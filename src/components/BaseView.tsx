@@ -1,0 +1,623 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  Clock,
+  Cpu,
+  Database,
+  Flame,
+  Play,
+  Radar,
+  Shield,
+  Sparkles,
+  Wrench,
+  Zap,
+} from 'lucide-react';
+import { soundEngine } from '../audio/soundEngine';
+import {
+  CONSUMABLES,
+  EXPANSION_STAGES,
+  EXPEDITIONS,
+  RESOURCE_HINTS,
+  formatDurationShort,
+  getExpeditionById,
+  getExpeditionSlots,
+  getGridStructureById,
+} from '../data/baseGridConfig';
+import {
+  ConsumableId,
+  ExpeditionId,
+  GridStructureId,
+  PlayerProgress,
+  SkillId,
+} from '../types/game';
+import { BaseGridView } from './BaseGridView';
+import { LabTechTreeView } from './LabTechTreeView';
+
+interface BaseViewProps {
+  progress: PlayerProgress;
+  onPlaceStructure: (defId: GridStructureId, x: number, y: number) => boolean;
+  onMoveStructure: (uid: string, x: number, y: number) => boolean;
+  onUpgradeStructure: (uid: string) => void;
+  onRemoveStructure: (uid: string) => void;
+  onOverclockStructure: (uid: string) => void;
+  onSpecializeStructure: (uid: string, specId: 'a' | 'b') => void;
+  onCollectAllResources: () => void;
+  onConvertAlloyToPlasma: () => void;
+  onExpandPerimeter: () => boolean;
+  onResetBaseLayout: () => void;
+  onClaimOnboarding: (taskId: string) => void;
+  onStartExpedition: (expeditionId: ExpeditionId) => void;
+  onClaimExpedition: (uid: string) => void;
+  onCraftConsumable: (consumableId: ConsumableId) => void;
+  onSynthesizeSkill: (skillId: SkillId) => void;
+  onUpgradeSkill: (skillId: SkillId) => void;
+  onEquipSkill: (skillId: SkillId, targetSlotIndex?: number) => void;
+  onStartBaseSiege: () => void;
+}
+
+export const BaseView: React.FC<BaseViewProps> = ({
+  progress,
+  onPlaceStructure,
+  onMoveStructure,
+  onUpgradeStructure,
+  onRemoveStructure,
+  onOverclockStructure,
+  onSpecializeStructure,
+  onCollectAllResources,
+  onConvertAlloyToPlasma,
+  onExpandPerimeter,
+  onResetBaseLayout,
+  onClaimOnboarding,
+  onStartExpedition,
+  onClaimExpedition,
+  onCraftConsumable,
+  onSynthesizeSkill,
+  onUpgradeSkill,
+  onEquipSkill,
+  onStartBaseSiege,
+}) => {
+  const [subTab, setSubTab] = useState<'grid' | 'lab' | 'ops' | 'siege'>('grid');
+  const [activeHintId, setActiveHintId] = useState<string | null>(null);
+  const [now, setNow] = useState<number>(() => Date.now());
+
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  const base = progress.base;
+  const gridItems = base.gridItems || [];
+  const ccItem = gridItems.find((i) => i.defId === 'command_center');
+  const ccLv = ccItem?.level || base.buildings.command_center || 1;
+  const expansionStage = base.expansionStage ?? 0;
+  const perimeterLabel =
+    EXPANSION_STAGES[Math.max(0, Math.min(4, expansionStage))]?.label || '8×8';
+
+  const hangarItem = gridItems.find((i) => i.defId === 'expedition_hangar');
+  const hangarLv = hangarItem?.level || 0;
+  const expeditionSlots = getExpeditionSlots(hangarLv);
+
+  const workshopItem = gridItems.find((i) => i.defId === 'consumables_workshop');
+  const workshopLv = workshopItem?.level || 0;
+  const workshopDiscount = workshopItem?.specId === 'a' ? 0.75 : 1.0;
+
+  const readyExpeditionsCount = (base.expeditions || []).filter((e) => e.endsAt <= now).length;
+
+  const defenseStats = useMemo(() => {
+    let turrets = 0;
+    let walls = 0;
+    let traps = 0;
+    let totalHp = 0;
+    for (const item of gridItems) {
+      const def = getGridStructureById(item.defId);
+      const hp = def.hpBase + (item.level - 1) * def.hpPerLevel;
+      totalHp += hp;
+      if (def.isTurret) turrets += 1;
+      if (def.isWall) walls += 1;
+      if (def.isTrap) traps += 1;
+    }
+    return { turrets, walls, traps, totalHp };
+  }, [gridItems]);
+
+  const activeHint = RESOURCE_HINTS.find((h) => h.id === activeHintId);
+
+  const radarLv = base.buildings.radar_array || 0;
+  const radarMult = 1 + radarLv * 0.1;
+  const expectedAlloy = 32 + base.siegeLevel * 12;
+  const expectedTech = Math.round((16 + base.siegeLevel * 7) * radarMult);
+  const expectedNanites = 10 + base.siegeLevel * 4;
+  const expectedCrystals = 20 + Math.min(60, base.siegeLevel * 5);
+  const expectedCores = base.siegeLevel % 3 === 0 ? (base.siegeLevel >= 9 ? 2 : 1) : 0;
+
+  return (
+    <div className="flex-1 overflow-y-auto custom-scroll px-4 pb-6 pt-3">
+      {/* Header & 5-Resource Strip */}
+      <div className="mb-3 border-b border-slate-800/80 pb-3">
+        <div className="flex items-baseline justify-between gap-2">
+          <div>
+            <h2 className="font-display text-sm font-semibold tracking-tight text-slate-100">
+              Цитадель «Рубеж» 4.0
+            </h2>
+            <p className="mt-0.5 text-xs text-slate-400">
+              Сектор {perimeterLabel} (до 16×16) · 5 ресурсов · Оборона
+            </p>
+          </div>
+          <span className="font-mono-num text-xs font-semibold text-teal-300">
+            Штаб ур.{ccLv}
+          </span>
+        </div>
+
+        {/* 5 Base Resources Bar (tappable for tooltip) */}
+        <div className="mt-2.5 grid grid-cols-5 divide-x divide-slate-800/90 rounded-xl border border-slate-800 bg-slate-900/65 py-1.5 text-center">
+          <button
+            type="button"
+            onClick={() => setActiveHintId((v) => (v === 'alloy' ? null : 'alloy'))}
+            className="px-1 transition-colors hover:bg-slate-800/40"
+          >
+            <div className="flex items-center justify-center gap-0.5 font-mono-num text-[11px] font-bold text-amber-300">
+              <Wrench className="h-3 w-3 shrink-0" />
+              <span>{progress.alloy}</span>
+            </div>
+            <div className="mt-0.5 text-[9.5px] text-slate-400">Сплав</div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveHintId((v) => (v === 'techData' ? null : 'techData'))}
+            className="px-1 transition-colors hover:bg-slate-800/40"
+          >
+            <div className="flex items-center justify-center gap-0.5 font-mono-num text-[11px] font-bold text-violet-300">
+              <Database className="h-3 w-3 shrink-0" />
+              <span>{progress.techData}</span>
+            </div>
+            <div className="mt-0.5 text-[9.5px] text-slate-400">Данные</div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveHintId((v) => (v === 'plasma' ? null : 'plasma'))}
+            className="px-1 transition-colors hover:bg-slate-800/40"
+          >
+            <div className="flex items-center justify-center gap-0.5 font-mono-num text-[11px] font-bold text-sky-300">
+              <Zap className="h-3 w-3 shrink-0" />
+              <span>{progress.plasma || 0}</span>
+            </div>
+            <div className="mt-0.5 text-[9.5px] text-slate-400">Плазма</div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveHintId((v) => (v === 'nanites' ? null : 'nanites'))}
+            className="px-1 transition-colors hover:bg-slate-800/40"
+          >
+            <div className="flex items-center justify-center gap-0.5 font-mono-num text-[11px] font-bold text-emerald-300">
+              <Cpu className="h-3 w-3 shrink-0" />
+              <span>{progress.nanites || 0}</span>
+            </div>
+            <div className="mt-0.5 text-[9.5px] text-slate-400">Наниты</div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveHintId((v) => (v === 'swarmCores' ? null : 'swarmCores'))}
+            className="px-1 transition-colors hover:bg-slate-800/40"
+          >
+            <div className="flex items-center justify-center gap-0.5 font-mono-num text-[11px] font-bold text-rose-300">
+              <Flame className="h-3 w-3 shrink-0" />
+              <span>{progress.swarmCores || 0}</span>
+            </div>
+            <div className="mt-0.5 text-[9.5px] text-slate-400">Ядра</div>
+          </button>
+        </div>
+
+        {/* Resource Tooltip Drawer */}
+        {activeHint && (
+          <div className="mt-2 rounded-lg border border-slate-700/80 bg-slate-950/90 px-3 py-2 text-[11px]">
+            <div className="flex items-center justify-between font-semibold" style={{ color: activeHint.accent }}>
+              <span>{activeHint.name}</span>
+              <button
+                type="button"
+                onClick={() => setActiveHintId(null)}
+                className="text-[10px] text-slate-400 hover:text-slate-200"
+              >
+                Скрыть
+              </button>
+            </div>
+            <div className="mt-0.5 text-slate-300">Добыча: {activeHint.source}</div>
+            <div className="text-slate-400">Применение: {activeHint.usage}</div>
+          </div>
+        )}
+      </div>
+
+      {/* 4 Single-Line Sub-tabs */}
+      <div className="mb-3.5 grid grid-cols-4 gap-1 rounded-xl border border-slate-800 bg-slate-950/75 p-1">
+        <button
+          type="button"
+          onClick={() => {
+            soundEngine.uiClick();
+            setSubTab('grid');
+          }}
+          className={`flex items-center justify-center gap-1 rounded-lg py-2 text-[11px] font-semibold whitespace-nowrap transition-colors ${
+            subTab === 'grid' ? 'bg-slate-800 text-teal-300' : 'text-slate-400 hover:text-slate-200'
+          }`}
+        >
+          <span>Сетка</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            soundEngine.uiClick();
+            setSubTab('lab');
+          }}
+          className={`flex items-center justify-center gap-1 rounded-lg py-2 text-[11px] font-semibold whitespace-nowrap transition-colors ${
+            subTab === 'lab' ? 'bg-slate-800 text-violet-300' : 'text-slate-400 hover:text-slate-200'
+          }`}
+        >
+          <span>Синтез</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            soundEngine.uiClick();
+            setSubTab('ops');
+          }}
+          className={`flex items-center justify-center gap-1 rounded-lg py-2 text-[11px] font-semibold whitespace-nowrap transition-colors ${
+            subTab === 'ops' ? 'bg-slate-800 text-amber-300' : 'text-slate-400 hover:text-slate-200'
+          }`}
+        >
+          <span>Дроны</span>
+          {readyExpeditionsCount > 0 && (
+            <span className="rounded bg-amber-400 px-1 font-mono-num text-[9px] font-bold text-slate-950">
+              {readyExpeditionsCount}
+            </span>
+          )}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            soundEngine.uiClick();
+            setSubTab('siege');
+          }}
+          className={`flex items-center justify-center gap-1 rounded-lg py-2 text-[11px] font-semibold whitespace-nowrap transition-colors ${
+            subTab === 'siege' ? 'bg-slate-800 text-rose-300' : 'text-slate-400 hover:text-slate-200'
+          }`}
+        >
+          <span>Оборона</span>
+        </button>
+      </div>
+
+      {/* TAB 1: CLASH OF CLANS 16x16 GRID BUILDER */}
+      {subTab === 'grid' && (
+        <BaseGridView
+          progress={progress}
+          now={now}
+          onPlaceStructure={onPlaceStructure}
+          onMoveStructure={onMoveStructure}
+          onUpgradeStructure={onUpgradeStructure}
+          onRemoveStructure={onRemoveStructure}
+          onOverclockStructure={onOverclockStructure}
+          onSpecializeStructure={onSpecializeStructure}
+          onCollectAllResources={onCollectAllResources}
+          onConvertAlloyToPlasma={onConvertAlloyToPlasma}
+          onExpandPerimeter={onExpandPerimeter}
+          onResetBaseLayout={onResetBaseLayout}
+          onClaimOnboarding={onClaimOnboarding}
+          onOpenLabTab={() => setSubTab('lab')}
+          onOpenWorkshopTab={() => setSubTab('ops')}
+        />
+      )}
+
+      {/* TAB 2: INTERACTIVE LAB TECH TREE */}
+      {subTab === 'lab' && (
+        <LabTechTreeView
+          progress={progress}
+          onSynthesizeSkill={onSynthesizeSkill}
+          onUpgradeSkill={onUpgradeSkill}
+          onEquipSkill={onEquipSkill}
+        />
+      )}
+
+      {/* TAB 3: EXPEDITIONS HANGAR & CONSUMABLES WORKSHOP */}
+      {subTab === 'ops' && (
+        <div className="space-y-4">
+          {/* Expedition Hangar Section */}
+          <section className="rounded-xl border border-slate-800 bg-slate-900/60 p-3.5">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <h3 className="font-display text-sm font-bold text-slate-100">
+                  Ангар Экспедиций
+                </h3>
+                <p className="text-[11px] text-slate-400">
+                  {hangarLv > 0
+                    ? `Ур. ${hangarLv} · Слотов дронов: ${(base.expeditions || []).length}/${expeditionSlots}`
+                    : 'Постройте «Ангар Экспедиций» на сетке Цитадели (раздел Инфраструктура)'}
+                </p>
+              </div>
+              <Radar className="h-4 w-4 text-emerald-300" />
+            </div>
+
+            {hangarLv <= 0 ? (
+              <button
+                type="button"
+                onClick={() => setSubTab('grid')}
+                className="mt-3 w-full rounded-lg border border-emerald-500/40 bg-emerald-500/10 py-2 text-xs font-semibold text-emerald-300"
+              >
+                Перейти к постройке на сетке
+              </button>
+            ) : (
+              <div className="mt-3 space-y-2.5">
+                {/* Active Expeditions */}
+                {(base.expeditions || []).map((act) => {
+                  const def = getExpeditionById(act.expeditionId);
+                  const remSec = Math.max(0, Math.ceil((act.endsAt - now) / 1000));
+                  const done = remSec <= 0;
+                  return (
+                    <div
+                      key={act.uid}
+                      className="flex items-center justify-between gap-2 rounded-lg border border-slate-700/80 bg-slate-950/80 px-3 py-2"
+                    >
+                      <div className="min-w-0">
+                        <div className="truncate text-xs font-semibold text-slate-100">
+                          {def.name}
+                        </div>
+                        <div className="mt-0.5 flex items-center gap-1.5 font-mono-num text-[11px] text-slate-400">
+                          <Clock className="h-3 w-3" />
+                          <span>{done ? 'Дрон вернулся!' : `Осталось ${formatDurationShort(remSec)}`}</span>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={!done}
+                        onClick={() => {
+                          soundEngine.victory();
+                          onClaimExpedition(act.uid);
+                        }}
+                        className={`shrink-0 rounded-lg px-3 py-1.5 text-xs font-bold whitespace-nowrap ${
+                          done
+                            ? 'bg-emerald-400 text-slate-950 active:scale-95'
+                            : 'bg-slate-800 text-slate-500 cursor-not-allowed'
+                        }`}
+                      >
+                        {done ? 'Забрать' : 'В пути'}
+                      </button>
+                    </div>
+                  );
+                })}
+
+                {/* Available Routes */}
+                <div className="space-y-2 pt-1">
+                  {EXPEDITIONS.map((ex) => {
+                    const locked = hangarLv < ex.hangarLevelReq;
+                    const slotsFull = (base.expeditions || []).length >= expeditionSlots;
+                    const canStart = !locked && !slotsFull;
+                    return (
+                      <div
+                        key={ex.id}
+                        className="rounded-lg border border-slate-800/90 bg-slate-950/55 p-2.5"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2">
+                              <span className="text-xs font-semibold text-slate-100">{ex.name}</span>
+                              <span className="font-mono-num text-[10px] text-slate-400">
+                                {formatDurationShort(ex.durationSec)}
+                              </span>
+                            </div>
+                            <p className="mt-0.5 text-[11px] text-slate-400">{ex.description}</p>
+                            <div className="mt-1.5 flex flex-wrap gap-2 font-mono-num text-[10.5px]">
+                              <span className="text-amber-300">+{ex.rewards.alloy} Сплава</span>
+                              <span className="text-violet-300">+{ex.rewards.techData} Данных</span>
+                              <span className="text-sky-300">+{ex.rewards.plasma} Плазмы</span>
+                              <span className="text-emerald-300">+{ex.rewards.nanites} Нанитов</span>
+                              {ex.rewards.swarmCores > 0 && (
+                                <span className="text-rose-300">+{ex.rewards.swarmCores} Ядро Роя</span>
+                              )}
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            disabled={!canStart}
+                            onClick={() => {
+                              soundEngine.uiClick();
+                              onStartExpedition(ex.id);
+                            }}
+                            className={`shrink-0 rounded-lg px-3 py-1.5 text-xs font-bold whitespace-nowrap ${
+                              canStart
+                                ? 'bg-teal-400 text-slate-950 active:scale-95'
+                                : 'bg-slate-800 text-slate-500 cursor-not-allowed'
+                            }`}
+                          >
+                            {locked
+                              ? `Ангар ур.${ex.hangarLevelReq}`
+                              : slotsFull
+                                ? 'Нет слотов'
+                                : 'Отправить'}
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </section>
+
+          {/* Consumables Workshop Section */}
+          <section className="rounded-xl border border-slate-800 bg-slate-900/60 p-3.5">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <h3 className="font-display text-sm font-bold text-slate-100">
+                  Цех Расходников
+                </h3>
+                <p className="text-[11px] text-slate-400">
+                  {workshopLv > 0
+                    ? `Ур. ${workshopLv} · Тактические заряды для Обороны Базы`
+                    : 'Постройте «Цех Расходников» на сетке Цитадели (раздел Инфраструктура)'}
+                </p>
+              </div>
+              <Sparkles className="h-4 w-4 text-amber-300" />
+            </div>
+
+            {workshopLv <= 0 ? (
+              <button
+                type="button"
+                onClick={() => setSubTab('grid')}
+                className="mt-3 w-full rounded-lg border border-amber-500/40 bg-amber-500/10 py-2 text-xs font-semibold text-amber-300"
+              >
+                Перейти к постройке на сетке
+              </button>
+            ) : (
+              <div className="mt-3 space-y-2">
+                {CONSUMABLES.map((c) => {
+                  const stock = base.consumables[c.id] || 0;
+                  const locked = workshopLv < c.workshopLevelReq;
+                  const full = stock >= c.maxStack;
+                  const naniteCost = Math.max(1, Math.round(c.naniteCost * workshopDiscount));
+                  const plasmaCost = Math.max(1, Math.round(c.plasmaCost * workshopDiscount));
+                  const canCraft =
+                    !locked &&
+                    !full &&
+                    (progress.nanites || 0) >= naniteCost &&
+                    (progress.plasma || 0) >= plasmaCost;
+
+                  return (
+                    <div
+                      key={c.id}
+                      className="flex items-start justify-between gap-2 rounded-lg border border-slate-800/90 bg-slate-950/60 p-2.5"
+                    >
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs font-semibold" style={{ color: c.accent }}>
+                            {c.name}
+                          </span>
+                          <span className="font-mono-num text-[10.5px] text-slate-400">
+                            {stock}/{c.maxStack}
+                          </span>
+                        </div>
+                        <p className="mt-0.5 text-[11px] text-slate-400">{c.description}</p>
+                        <div className="mt-1 flex items-center gap-2.5 font-mono-num text-[10.5px]">
+                          <span
+                            className={
+                              (progress.nanites || 0) >= naniteCost ? 'text-emerald-300' : 'text-rose-400'
+                            }
+                          >
+                            Наниты {naniteCost}
+                          </span>
+                          <span
+                            className={
+                              (progress.plasma || 0) >= plasmaCost ? 'text-sky-300' : 'text-rose-400'
+                            }
+                          >
+                            Плазма {plasmaCost}
+                          </span>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={!canCraft}
+                        onClick={() => {
+                          soundEngine.upgradePick();
+                          onCraftConsumable(c.id);
+                        }}
+                        className={`shrink-0 rounded-lg px-3 py-1.5 text-xs font-bold whitespace-nowrap ${
+                          canCraft
+                            ? 'bg-amber-400 text-slate-950 active:scale-95'
+                            : 'bg-slate-800 text-slate-500 cursor-not-allowed'
+                        }`}
+                      >
+                        {locked
+                          ? `Цех ур.${c.workshopLevelReq}`
+                          : full
+                            ? 'Макс.'
+                            : 'Собрать'}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        </div>
+      )}
+
+      {/* TAB 4: BASE DEFENSE 4.0 LAUNCHER */}
+      {subTab === 'siege' && (
+        <div className="space-y-3.5">
+          <div className="rounded-2xl border border-rose-500/35 bg-[#120D1A] p-4">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <div className="text-xs font-semibold text-rose-300">
+                  Штурм периметра · Осада {base.siegeLevel}
+                </div>
+                <h3 className="font-display mt-1 text-base font-bold text-slate-100">
+                  Оборона Цитадели ({perimeterLabel})
+                </h3>
+              </div>
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-rose-400/35 bg-rose-500/10 text-rose-300">
+                <Shield className="h-5 w-5" />
+              </div>
+            </div>
+
+            <p className="mt-2 text-xs leading-relaxed text-slate-300">
+              Рой штурмует вашу реальную планировку периметра {perimeterLabel} со всех четырёх
+              сторон. Расставляйте стены-лабиринты, ловушки и башни — если враги уничтожат Командный
+              Центр, оборона будет прорвана.
+            </p>
+
+            {/* Real Grid Defense Readiness Metrics */}
+            <div className="mt-3.5 grid grid-cols-3 divide-x divide-slate-800 border-y border-slate-800/90 py-2.5 text-center">
+              <div>
+                <div className="font-mono-num text-sm font-bold text-rose-300">
+                  {defenseStats.turrets}
+                </div>
+                <div className="mt-0.5 text-[10px] text-slate-400">Боевых башен</div>
+              </div>
+              <div>
+                <div className="font-mono-num text-sm font-bold text-cyan-300">
+                  {defenseStats.walls} / {defenseStats.traps}
+                </div>
+                <div className="mt-0.5 text-[10px] text-slate-400">Стен / Ловушек</div>
+              </div>
+              <div>
+                <div className="font-mono-num text-sm font-bold text-amber-300">
+                  {defenseStats.totalHp}
+                </div>
+                <div className="mt-0.5 text-[10px] text-slate-400">Сумм. ОЗ базы</div>
+              </div>
+            </div>
+
+            {expectedCores > 0 && (
+              <div className="mt-3 rounded-lg border border-rose-500/40 bg-rose-500/12 px-3 py-2 text-xs font-semibold text-rose-200">
+                Босс осады: победа принесёт +{expectedCores} Ядро Роя для специализаций 5+ ур.!
+              </div>
+            )}
+
+            <div className="mt-3 flex items-center justify-between text-xs">
+              <span className="text-slate-400">Награда за победу:</span>
+              <div className="flex flex-wrap justify-end gap-2.5 font-mono-num font-semibold">
+                <span className="text-amber-300">+{expectedAlloy} Сплав</span>
+                <span className="text-violet-300">+{expectedTech} Данные</span>
+                <span className="text-emerald-300">+{expectedNanites} Наниты</span>
+                <span className="text-cyan-300">+{expectedCrystals} крист.</span>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                soundEngine.uiClick();
+                onStartBaseSiege();
+              }}
+              className="mt-4 flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-rose-500 px-4 py-3 text-sm font-semibold text-white whitespace-nowrap transition-transform hover:bg-rose-400 active:scale-[0.98]"
+            >
+              <Play className="h-4 w-4 fill-current" />
+              <span>Начать оборону Цитадели (Осада {base.siegeLevel})</span>
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

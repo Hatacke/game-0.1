@@ -1,0 +1,3024 @@
+import { ACT2_MISSIONS, ACT2_SECTORS } from './act2Campaign100';
+import { ACT2_ENEMY_ARCHIVE, ACT2_EPILOGUE_STORY } from './act2EnemiesBosses';
+import {
+  ACT3_ENEMY_ARCHIVE,
+  ACT3_EPILOGUE_STORY,
+  ACT3_MISSIONS,
+  ACT3_SECTORS,
+} from './act3Campaign50';
+import { EXPANSION_ENEMY_ARCHIVE, EXPANSION_FIELD_OBJECT_ARCHIVE } from './enemiesExpansion';
+import { EXOTIC_WEAPONS } from './exoticWeaponsAndSkins';
+import { QUANTUM_SKILLS } from './quantumSkills';
+import {
+  EXPANSION_EPILOGUE_STORY,
+  EXPANSION_MISSIONS,
+  EXPANSION_SECTORS,
+} from './sectorsExpansion';
+import { SKILLS_EXPANSION } from './skillsExpansion';
+import { EXPANSION_WEAPONS } from './weaponsExpansion';
+import {
+  ContractMetric,
+  EnemyArchiveEntry,
+  EnemyType,
+  FieldObjectArchiveEntry,
+  FieldObjectKind,
+  MetaUpgradeDef,
+  MissionConfig,
+  PlayerProgress,
+  RogueliteUpgrade,
+  SectorConfig,
+  SkillDef,
+  SkillId,
+  WeaponDef,
+  WeaponId,
+} from '../types/game';
+
+export const SECTORS: SectorConfig[] = [
+  {
+    id: 1,
+    roman: 'I',
+    name: 'Пепельный Периметр',
+    subtitle: 'Внешнее кольцо энергосети',
+    modifierType: 'none',
+    modifierName: 'Стабильный контур',
+    modifierDescription: 'Стандартные условия боя. Идеально для калибровки орудий «Бастиона».',
+    lore: 'Некогда индустриальный пояс, питавший внешние города. После Обвала Сети пепельные эстакады застыли в тишине, а патрульные узлы Роя превратили периметр в первый рубеж обороны машин.',
+    palette: {
+      bgTop: '#0B1220',
+      bgBottom: '#131D2E',
+      laneFill: 'rgba(15, 23, 42, 0.52)',
+      laneActiveFill: 'rgba(45, 212, 191, 0.11)',
+      laneBorder: 'rgba(148, 163, 184, 0.14)',
+      gridLine: 'rgba(45, 212, 191, 0.08)',
+      allyPrimary: '#2DD4BF',
+      allySecondary: '#99F6E4',
+      enemyPrimary: '#FB7185',
+      enemyAccent: '#F43F5E',
+      accentHex: '#2DD4BF',
+      surfaceTint: 'rgba(45, 212, 191, 0.08)',
+    },
+  },
+  {
+    id: 2,
+    roman: 'II',
+    name: 'Кристальный Разлом',
+    subtitle: 'Высоковольтный каньон',
+    modifierType: 'ion_storm',
+    modifierName: 'Ионная буря',
+    modifierDescription:
+      'Каждые 15 сек. по полю проходит импульс на 5 сек.: перезарядка навыков в 2 раза быстрее, но враги движутся на 25% быстрее.',
+    lore: 'Тектонический разлом, где расплавленный кремний застыл в виде исполинских кристаллов. Блуждающие разряды ускоряют сервоприводы Роя, но одновременно насыщают конденсаторы «Бастиона».',
+    palette: {
+      bgTop: '#160D29',
+      bgBottom: '#22133D',
+      laneFill: 'rgba(26, 15, 48, 0.56)',
+      laneActiveFill: 'rgba(34, 211, 238, 0.12)',
+      laneBorder: 'rgba(232, 121, 249, 0.18)',
+      gridLine: 'rgba(34, 211, 238, 0.09)',
+      allyPrimary: '#22D3EE',
+      allySecondary: '#A5F3FC',
+      enemyPrimary: '#E879F9',
+      enemyAccent: '#D946EF',
+      accentHex: '#22D3EE',
+      surfaceTint: 'rgba(34, 211, 238, 0.08)',
+    },
+  },
+  {
+    id: 3,
+    roman: 'III',
+    name: 'Цитадель Ядра',
+    subtitle: 'Центральный Реактор',
+    modifierType: 'overheat',
+    modifierName: 'Перегрев',
+    modifierDescription:
+      'Одна из трёх линий периодически раскаляется: враги на ней получают повышенный урон, но и сами наносят усиленный урон.',
+    lore: 'Сердце старого мира — многоуровневая обсидиановая цитадель вокруг Центрального Реактора. Тепловые сбросы раскаляют тактические мосты, но именно здесь проходит путь к верхним шпилям сети.',
+    palette: {
+      bgTop: '#190A0E',
+      bgBottom: '#291016',
+      laneFill: 'rgba(34, 12, 18, 0.58)',
+      laneActiveFill: 'rgba(251, 191, 36, 0.12)',
+      laneBorder: 'rgba(251, 191, 36, 0.18)',
+      gridLine: 'rgba(248, 113, 113, 0.09)',
+      allyPrimary: '#FBBF24',
+      allySecondary: '#FDE68A',
+      enemyPrimary: '#EF4444',
+      enemyAccent: '#DC2626',
+      accentHex: '#FBBF24',
+      surfaceTint: 'rgba(251, 191, 36, 0.08)',
+    },
+  },
+  {
+    id: 4,
+    roman: 'IV',
+    name: 'Ледяной Архив',
+    subtitle: 'Криогенные серверные залы',
+    modifierType: 'cryo_storm',
+    modifierName: 'Криошторм',
+    modifierDescription:
+      'Одна из линий периодически покрывается льдом: враги на ней замедлены на 40% и получают повышенный крит-урон, но темп стрельбы героя на этой линии снижается на 20%.',
+    lore: 'За Реактором скрываются замороженные хранилища данных прежней цивилизации. Системы охлаждения вышли из-под контроля, превратив коридоры в хрупкий ледяной лабиринт под охраной дронов-ремонтников и прыгунов.',
+    palette: {
+      bgTop: '#071322',
+      bgBottom: '#0F253D',
+      laneFill: 'rgba(10, 26, 46, 0.58)',
+      laneActiveFill: 'rgba(56, 189, 248, 0.13)',
+      laneBorder: 'rgba(125, 211, 252, 0.2)',
+      gridLine: 'rgba(56, 189, 248, 0.09)',
+      allyPrimary: '#38BDF8',
+      allySecondary: '#BAE6FD',
+      enemyPrimary: '#818CF8',
+      enemyAccent: '#6366F1',
+      accentHex: '#38BDF8',
+      surfaceTint: 'rgba(56, 189, 248, 0.09)',
+    },
+  },
+  {
+    id: 5,
+    roman: 'V',
+    name: 'Орбитальный Шпиль',
+    subtitle: 'Главный ретранслятор энергосети',
+    modifierType: 'gravity_shift',
+    modifierName: 'Гравитационный сдвиг',
+    modifierDescription:
+      'Каждые 14 сек. гравитационная волна смещает врагов на соседние линии, но на 5 сек. усиливает урон всех навыков героя на 40%.',
+    lore: 'Вершина энергосети, уходящая в стратосферу. Именно отсюда Архитектор Роя транслировал сигнал подчинения, а за куполом Шпиля открылся проход в саму аномалию Разлома.',
+    palette: {
+      bgTop: '#061614',
+      bgBottom: '#0E2924',
+      laneFill: 'rgba(9, 32, 28, 0.58)',
+      laneActiveFill: 'rgba(52, 211, 153, 0.13)',
+      laneBorder: 'rgba(52, 211, 153, 0.2)',
+      gridLine: 'rgba(52, 211, 153, 0.09)',
+      allyPrimary: '#34D399',
+      allySecondary: '#A7F3D0',
+      enemyPrimary: '#F97316',
+      enemyAccent: '#EA580C',
+      accentHex: '#34D399',
+      surfaceTint: 'rgba(52, 211, 153, 0.09)',
+    },
+  },
+  {
+    id: 6,
+    roman: 'VI',
+    name: 'Горизонт Пустоты',
+    subtitle: 'Эпицентр первичного Разлома',
+    modifierType: 'time_anomaly',
+    modifierName: 'Аномалия времени',
+    modifierDescription:
+      'Каждые 18 сек. на 6 сек. включается искажение: враги ускоряются на 20%, но при их уничтожении вы получаете +25% золота и двойной заряд Овердрайва.',
+    lore: 'За пределами орбитального ретранслятора пульсирует древний узел управления, породивший Рой. Здесь законы времени искажены, а на страже стоят носители роя, снайперы и сам Владыка Разлома.',
+    palette: {
+      bgTop: '#120A1E',
+      bgBottom: '#1F1033',
+      laneFill: 'rgba(20, 11, 36, 0.6)',
+      laneActiveFill: 'rgba(245, 158, 11, 0.13)',
+      laneBorder: 'rgba(192, 132, 252, 0.22)',
+      gridLine: 'rgba(245, 158, 11, 0.09)',
+      allyPrimary: '#F59E0B',
+      allySecondary: '#FDE68A',
+      enemyPrimary: '#C084FC',
+      enemyAccent: '#F43F5E',
+      accentHex: '#C084FC',
+      surfaceTint: 'rgba(192, 132, 252, 0.09)',
+    },
+  },
+  {
+    id: 7,
+    roman: 'VII',
+    name: 'Пепельная Звезда',
+    subtitle: 'Термоядерный рубеж короны',
+    modifierType: 'solar_flare',
+    modifierName: 'Солнечная вспышка',
+    modifierDescription:
+      'Каждые 16 сек. на 5 сек. вспышка обжигает всех врагов на поле, но временно глушит авто-турели и вдвое замедляет набор Овердрайва.',
+    lore: 'За Горизонтом Пустоты открылся термоядерный коллектор, питающий скрытую сеть Роя. Потоки раскалённой плазмы обжигают всё живое, но путь к истинному Нексусу лежит прямо через звёздную корону.',
+    palette: {
+      bgTop: '#1A0D06',
+      bgBottom: '#2E160A',
+      laneFill: 'rgba(38, 17, 7, 0.6)',
+      laneActiveFill: 'rgba(251, 146, 60, 0.14)',
+      laneBorder: 'rgba(245, 158, 11, 0.22)',
+      gridLine: 'rgba(251, 146, 60, 0.09)',
+      allyPrimary: '#FB923C',
+      allySecondary: '#FED7AA',
+      enemyPrimary: '#F43F5E',
+      enemyAccent: '#E11D48',
+      accentHex: '#F59E0B',
+      surfaceTint: 'rgba(245, 158, 11, 0.09)',
+    },
+  },
+  {
+    id: 8,
+    roman: 'VIII',
+    name: 'Нексус Бесконечности',
+    subtitle: 'Истинное ядро Машинного Роя',
+    modifierType: 'quantum_resonance',
+    modifierName: 'Квантовый резонанс',
+    modifierDescription:
+      'Каждые 15 сек. на 6 сек. включается резонанс: выстрелы героя получают +1 рикошет и +25% к шансу крита, но враги ускоряются на 15%.',
+    lore: 'Абсолютный центр управления всех ветвей Роя — кристаллический гиперузел за гранью энергосети. Здесь собраны отборные эшелоны машин и сам Омега-Конструкт.',
+    palette: {
+      bgTop: '#070818',
+      bgBottom: '#131030',
+      laneFill: 'rgba(13, 14, 38, 0.62)',
+      laneActiveFill: 'rgba(45, 212, 191, 0.13)',
+      laneBorder: 'rgba(244, 114, 182, 0.24)',
+      gridLine: 'rgba(45, 212, 191, 0.09)',
+      allyPrimary: '#2DD4BF',
+      allySecondary: '#99F6E4',
+      enemyPrimary: '#F472B6',
+      enemyAccent: '#EC4899',
+      accentHex: '#F472B6',
+      surfaceTint: 'rgba(244, 114, 182, 0.09)',
+    },
+  },
+  ...EXPANSION_SECTORS,
+  ...ACT2_SECTORS,
+  ...ACT3_SECTORS,
+];
+
+const RAW_MISSIONS: MissionConfig[] = [
+  // ==================== SECTOR 1 (4 MISSIONS) ====================
+  {
+    id: '1-1',
+    index: 0,
+    sectorId: 1,
+    numberInSector: 1,
+    name: 'Первый контакт',
+    objectiveType: 'survive_waves',
+    objectiveLabel: 'Выдержать 5 затяжных волн',
+    targetCount: 5,
+    crystalRewardFirst: 50,
+    crystalRewardReplay: 18,
+    briefing:
+      'Командир, ядро «Бастиона» вышло на внешний периметр. Впереди пять плотных волн Роя. Берегите навыки — их перезарядка требует времени — и копите Овердрайв для критических моментов.',
+    waves: [
+      {
+        spawns: [
+          { type: 'scout', count: 16, interval: 1.45, delay: 0.6 },
+          { type: 'scout', count: 8, interval: 1.15, delay: 14.0 },
+        ],
+        crystals: 1,
+        empCells: 1,
+      },
+      {
+        spawns: [
+          { type: 'scout', count: 16, interval: 1.35, delay: 0.6 },
+          { type: 'shieldbearer', count: 4, interval: 4.8, delay: 4.0 },
+          { type: 'scout', count: 10, interval: 1.1, delay: 16.0 },
+        ],
+        crystals: 1,
+        empCells: 1,
+        iskraHint: 'Щитоносцы режут обычный урон вдвое — берегите «Орбитальный луч» под них.',
+      },
+      {
+        spawns: [
+          { type: 'scout', count: 18, interval: 1.2, delay: 0.5 },
+          { type: 'sapper', count: 5, interval: 4.0, delay: 4.0 },
+          { type: 'shieldbearer', count: 4, interval: 4.8, delay: 8.5 },
+        ],
+        crystals: 2,
+        repairPods: 1,
+        iskraHint:
+          'Обнаружены Сапёры! Они медленные, но их взрыв по области сокрушит «Бастион» — бейте их в первую очередь.',
+      },
+      {
+        spawns: [
+          { type: 'shieldbearer', count: 6, interval: 3.6, delay: 0.6 },
+          { type: 'scout', count: 22, interval: 1.05, delay: 1.5 },
+          { type: 'sapper', count: 6, interval: 3.5, delay: 6.0 },
+        ],
+        crystals: 2,
+        empCells: 1,
+      },
+      {
+        spawns: [
+          { type: 'shieldbearer', count: 7, interval: 3.3, delay: 0.6 },
+          { type: 'scout', count: 26, interval: 0.95, delay: 1.2 },
+          { type: 'sapper', count: 7, interval: 3.2, delay: 5.0 },
+        ],
+        crystals: 2,
+        empCells: 1,
+        repairPods: 1,
+      },
+    ],
+  },
+  {
+    id: '1-2',
+    index: 1,
+    sectorId: 1,
+    numberInSector: 2,
+    name: 'Сбор энергии',
+    objectiveType: 'collect_crystals',
+    objectiveLabel: 'Разбить 6 энергокристаллов и выжить',
+    targetCount: 6,
+    crystalRewardFirst: 60,
+    crystalRewardReplay: 20,
+    briefing:
+      'Для прорыва через заслоны сектора «Бастиону» требуется заряд. Разбейте 6 энергокристаллов среди четырёх длинных волн Роя — кристаллы сокращают долгое восстановление навыков.',
+    waves: [
+      {
+        spawns: [
+          { type: 'scout', count: 16, interval: 1.35, delay: 0.5 },
+          { type: 'shieldbearer', count: 4, interval: 4.4, delay: 3.5 },
+          { type: 'sapper', count: 3, interval: 4.8, delay: 12.0 },
+        ],
+        crystals: 2,
+        empCells: 1,
+        iskraHint: 'Кристаллы ускоряют перезарядку навыков, дают золото и заряд Овердрайва.',
+      },
+      {
+        spawns: [
+          { type: 'scout', count: 18, interval: 1.2, delay: 0.6 },
+          { type: 'sapper', count: 5, interval: 3.8, delay: 3.5 },
+          { type: 'shieldbearer', count: 5, interval: 4.0, delay: 6.0 },
+        ],
+        crystals: 2,
+        repairPods: 1,
+      },
+      {
+        spawns: [
+          { type: 'shieldbearer', count: 6, interval: 3.4, delay: 0.6 },
+          { type: 'scout', count: 22, interval: 1.0, delay: 1.8 },
+          { type: 'sapper', count: 6, interval: 3.3, delay: 5.0 },
+        ],
+        crystals: 2,
+        empCells: 1,
+      },
+      {
+        spawns: [
+          { type: 'shieldbearer', count: 7, interval: 3.1, delay: 0.6 },
+          { type: 'scout', count: 24, interval: 0.92, delay: 1.5 },
+          { type: 'sapper', count: 7, interval: 3.0, delay: 4.5 },
+        ],
+        crystals: 2,
+        empCells: 1,
+        repairPods: 1,
+      },
+    ],
+  },
+  {
+    id: '1-3',
+    index: 2,
+    sectorId: 1,
+    numberInSector: 3,
+    name: 'Пепельный заслон',
+    objectiveType: 'survive_waves',
+    objectiveLabel: 'Выдержать 6 волн штурма',
+    targetCount: 6,
+    crystalRewardFirst: 70,
+    crystalRewardReplay: 24,
+    briefing:
+      'Передовой укрепрайон перед воротами Стража. На дальних дистанциях замечены Снайперы-излучатели — они останавливаются высоко на линии и наводят красный луч на «Бастион».',
+    waves: [
+      {
+        spawns: [
+          { type: 'scout', count: 18, interval: 1.25, delay: 0.5 },
+          { type: 'sniper', count: 2, interval: 7.0, delay: 6.0 },
+        ],
+        crystals: 2,
+        empCells: 1,
+        iskraHint: 'Снайперы наводят луч издалека — быстро переводите фокус на их линию!',
+      },
+      {
+        spawns: [
+          { type: 'shieldbearer', count: 5, interval: 3.8, delay: 0.6 },
+          { type: 'scout', count: 18, interval: 1.15, delay: 2.0 },
+          { type: 'sniper', count: 3, interval: 6.2, delay: 5.0 },
+        ],
+        crystals: 2,
+        repairPods: 1,
+      },
+      {
+        spawns: [
+          { type: 'sapper', count: 6, interval: 3.4, delay: 1.0 },
+          { type: 'scout', count: 20, interval: 1.05, delay: 0.5 },
+          { type: 'shieldbearer', count: 5, interval: 3.8, delay: 5.5 },
+        ],
+        crystals: 2,
+        empCells: 1,
+      },
+      {
+        spawns: [
+          { type: 'sniper', count: 4, interval: 5.5, delay: 2.0 },
+          { type: 'shieldbearer', count: 6, interval: 3.4, delay: 0.8 },
+          { type: 'sapper', count: 5, interval: 3.6, delay: 6.0 },
+        ],
+        crystals: 2,
+        empCells: 1,
+      },
+      {
+        spawns: [
+          { type: 'scout', count: 24, interval: 0.9, delay: 0.5 },
+          { type: 'sniper', count: 4, interval: 5.2, delay: 4.0 },
+          { type: 'shieldbearer', count: 6, interval: 3.2, delay: 3.0 },
+          { type: 'sapper', count: 6, interval: 3.2, delay: 7.0 },
+        ],
+        crystals: 2,
+        repairPods: 1,
+      },
+      {
+        spawns: [
+          { type: 'shieldbearer', count: 7, interval: 3.0, delay: 0.6 },
+          { type: 'sniper', count: 5, interval: 4.8, delay: 3.0 },
+          { type: 'sapper', count: 7, interval: 2.9, delay: 4.5 },
+          { type: 'scout', count: 24, interval: 0.88, delay: 1.5 },
+        ],
+        crystals: 3,
+        empCells: 2,
+      },
+    ],
+  },
+  {
+    id: '1-4',
+    index: 3,
+    sectorId: 1,
+    numberInSector: 4,
+    name: 'Страж Периметра',
+    objectiveType: 'defeat_boss',
+    objectiveLabel: 'Победить Стража Периметра',
+    targetCount: 1,
+    bossType: 'boss_perimeter',
+    crystalRewardFirst: 95,
+    crystalRewardReplay: 30,
+    briefing:
+      'Путь к Кристальному Разлому перекрывает тяжёлый осадный автомат — Страж Периметра. Пройдите три волны его авангарда, накопите Овердрайв и сломите броню Стража.',
+    bossIntroLine: 'Внимание! Страж Периметра выходит на рубеж. Следите за красной разметкой удара!',
+    waves: [
+      {
+        spawns: [
+          { type: 'scout', count: 18, interval: 1.2, delay: 0.5 },
+          { type: 'shieldbearer', count: 5, interval: 3.8, delay: 2.8 },
+          { type: 'sniper', count: 2, interval: 7.0, delay: 8.0 },
+        ],
+        crystals: 2,
+        empCells: 1,
+      },
+      {
+        spawns: [
+          { type: 'scout', count: 20, interval: 1.1, delay: 0.5 },
+          { type: 'sapper', count: 6, interval: 3.4, delay: 2.5 },
+          { type: 'shieldbearer', count: 5, interval: 3.6, delay: 4.5 },
+        ],
+        crystals: 2,
+        repairPods: 1,
+      },
+      {
+        spawns: [
+          { type: 'shieldbearer', count: 6, interval: 3.2, delay: 0.6 },
+          { type: 'sniper', count: 4, interval: 5.5, delay: 3.0 },
+          { type: 'sapper', count: 6, interval: 3.2, delay: 5.0 },
+          { type: 'scout', count: 18, interval: 1.0, delay: 2.0 },
+        ],
+        crystals: 2,
+        empCells: 1,
+      },
+      {
+        spawns: [
+          { type: 'boss_perimeter', count: 1, interval: 1, lanes: [1] },
+          { type: 'scout', count: 18, interval: 3.0, delay: 4.5 },
+          { type: 'sapper', count: 6, interval: 6.5, delay: 8.5 },
+          { type: 'shieldbearer', count: 4, interval: 9.0, delay: 11.0 },
+          { type: 'sniper', count: 3, interval: 12.0, delay: 14.0 },
+        ],
+        crystals: 3,
+        empCells: 2,
+        repairPods: 1,
+      },
+    ],
+  },
+
+  // ==================== SECTOR 2 (4 MISSIONS) ====================
+  {
+    id: '2-1',
+    index: 4,
+    sectorId: 2,
+    numberInSector: 1,
+    name: 'Сквозь шторм',
+    objectiveType: 'survive_waves',
+    objectiveLabel: 'Выдержать 6 волн быстрых врагов',
+    targetCount: 6,
+    crystalRewardFirst: 90,
+    crystalRewardReplay: 28,
+    briefing:
+      'Мы вошли в Кристальный Разлом. Ионная буря ускоряет врагов, но вдвое ускоряет восстановление долгих навыков. В секторе действуют Фазовые прыгуны, телепортирующиеся между линиями.',
+    waves: [
+      {
+        spawns: [
+          { type: 'scout', count: 20, interval: 1.05, delay: 0.5 },
+          { type: 'phase_jumper', count: 5, interval: 4.0, delay: 4.0 },
+        ],
+        crystals: 2,
+        empCells: 1,
+        iskraHint: 'Фазовые прыгуны меняют линию прямо на ходу — отслеживайте фиолетовые вспышки!',
+      },
+      {
+        spawns: [
+          { type: 'scout', count: 20, interval: 1.0, delay: 0.5 },
+          { type: 'phase_jumper', count: 6, interval: 3.6, delay: 3.0 },
+          { type: 'sapper', count: 5, interval: 3.6, delay: 5.5 },
+        ],
+        crystals: 2,
+        empCells: 1,
+      },
+      {
+        spawns: [
+          { type: 'scout', count: 22, interval: 0.95, delay: 0.5 },
+          { type: 'shieldbearer', count: 6, interval: 3.4, delay: 2.2 },
+          { type: 'phase_jumper', count: 6, interval: 3.4, delay: 6.0 },
+        ],
+        crystals: 2,
+        repairPods: 1,
+      },
+      {
+        spawns: [
+          { type: 'scout', count: 24, interval: 0.88, delay: 0.5 },
+          { type: 'sapper', count: 6, interval: 3.1, delay: 2.8 },
+          { type: 'phase_jumper', count: 7, interval: 3.1, delay: 4.5 },
+          { type: 'sniper', count: 3, interval: 6.5, delay: 7.0 },
+        ],
+        crystals: 2,
+        empCells: 1,
+      },
+      {
+        spawns: [
+          { type: 'shieldbearer', count: 7, interval: 3.0, delay: 0.6 },
+          { type: 'phase_jumper', count: 8, interval: 2.8, delay: 2.2 },
+          { type: 'sapper', count: 7, interval: 2.9, delay: 4.0 },
+          { type: 'scout', count: 24, interval: 0.85, delay: 1.0 },
+        ],
+        crystals: 3,
+        empCells: 1,
+        repairPods: 1,
+      },
+      {
+        spawns: [
+          { type: 'scout', count: 28, interval: 0.78, delay: 0.4 },
+          { type: 'phase_jumper', count: 9, interval: 2.6, delay: 2.0 },
+          { type: 'sapper', count: 8, interval: 2.6, delay: 4.0 },
+          { type: 'shieldbearer', count: 7, interval: 2.9, delay: 5.0 },
+        ],
+        crystals: 3,
+        empCells: 2,
+      },
+    ],
+  },
+  {
+    id: '2-2',
+    index: 5,
+    sectorId: 2,
+    numberInSector: 2,
+    name: 'Прорыв Щитов',
+    objectiveType: 'destroy_shieldbearers',
+    objectiveLabel: 'Уничтожить 19 Щитоносцев',
+    targetCount: 19,
+    crystalRewardFirst: 105,
+    crystalRewardReplay: 32,
+    briefing:
+      'Рой выстроил многослойную фалангу из 19 Щитоносцев при поддержке Дронов-ремонтников. Сбивайте Ремонтников первыми, а щиты жгите «Орбитальным лучом» и «Стазис-штормом».',
+    waves: [
+      {
+        spawns: [
+          { type: 'shieldbearer', count: 4, interval: 3.6, delay: 0.6 },
+          { type: 'scout', count: 16, interval: 1.25, delay: 1.5 },
+          { type: 'medic', count: 2, interval: 6.5, delay: 5.0 },
+        ],
+        crystals: 2,
+        empCells: 1,
+        iskraHint: 'Дроны-ремонтники лечат всех врагов вокруг — уничтожайте их без промедления!',
+      },
+      {
+        spawns: [
+          { type: 'shieldbearer', count: 4, interval: 3.3, delay: 0.6 },
+          { type: 'medic', count: 3, interval: 5.6, delay: 3.8 },
+          { type: 'sapper', count: 5, interval: 3.6, delay: 4.0 },
+          { type: 'phase_jumper', count: 5, interval: 3.8, delay: 6.0 },
+        ],
+        crystals: 2,
+        repairPods: 1,
+      },
+      {
+        spawns: [
+          { type: 'shieldbearer', count: 4, interval: 3.1, delay: 0.6 },
+          { type: 'medic', count: 3, interval: 5.2, delay: 3.5 },
+          { type: 'sniper', count: 3, interval: 6.0, delay: 5.0 },
+          { type: 'scout', count: 18, interval: 1.0, delay: 1.2 },
+        ],
+        crystals: 3,
+        empCells: 2,
+      },
+      {
+        spawns: [
+          { type: 'shieldbearer', count: 5, interval: 2.9, delay: 0.6 },
+          { type: 'medic', count: 4, interval: 4.8, delay: 3.0 },
+          { type: 'sapper', count: 6, interval: 3.0, delay: 4.0 },
+          { type: 'phase_jumper', count: 6, interval: 3.0, delay: 5.5 },
+        ],
+        crystals: 3,
+        empCells: 2,
+        repairPods: 1,
+      },
+    ],
+  },
+  {
+    id: '2-3',
+    index: 6,
+    sectorId: 2,
+    numberInSector: 3,
+    name: 'Роевые врата',
+    objectiveType: 'survive_waves',
+    objectiveLabel: 'Выдержать 6 волн с Носителями',
+    targetCount: 6,
+    crystalRewardFirst: 115,
+    crystalRewardReplay: 36,
+    briefing:
+      'В глубине каньона обнаружены Роевые носители — тяжёлые дроны-матки, непрерывно выпускающие Разведчиков прямо в бою. Уничтожайте носителей до того, как они наводнят все три линии.',
+    waves: [
+      {
+        spawns: [
+          { type: 'carrier', count: 2, interval: 8.5, delay: 2.0 },
+          { type: 'scout', count: 16, interval: 1.2, delay: 0.5 },
+          { type: 'shieldbearer', count: 4, interval: 4.0, delay: 4.0 },
+        ],
+        crystals: 2,
+        empCells: 1,
+        iskraHint: 'Роевые носители выпускают новых дронов каждые несколько секунд — фокусируйте огонь на них!',
+      },
+      {
+        spawns: [
+          { type: 'carrier', count: 2, interval: 8.0, delay: 2.0 },
+          { type: 'phase_jumper', count: 6, interval: 3.2, delay: 1.5 },
+          { type: 'medic', count: 2, interval: 6.0, delay: 5.5 },
+        ],
+        crystals: 2,
+        repairPods: 1,
+      },
+      {
+        spawns: [
+          { type: 'carrier', count: 3, interval: 7.5, delay: 1.5 },
+          { type: 'sapper', count: 6, interval: 3.3, delay: 3.0 },
+          { type: 'sniper', count: 3, interval: 6.2, delay: 5.0 },
+        ],
+        crystals: 2,
+        empCells: 2,
+      },
+      {
+        spawns: [
+          { type: 'carrier', count: 3, interval: 7.0, delay: 1.5 },
+          { type: 'shieldbearer', count: 6, interval: 3.2, delay: 0.8 },
+          { type: 'medic', count: 3, interval: 5.2, delay: 4.5 },
+          { type: 'scout', count: 18, interval: 1.0, delay: 2.0 },
+        ],
+        crystals: 3,
+        empCells: 1,
+      },
+      {
+        spawns: [
+          { type: 'carrier', count: 4, interval: 6.5, delay: 1.2 },
+          { type: 'phase_jumper', count: 8, interval: 2.8, delay: 2.0 },
+          { type: 'sapper', count: 6, interval: 3.0, delay: 4.0 },
+        ],
+        crystals: 2,
+        repairPods: 1,
+      },
+      {
+        spawns: [
+          { type: 'carrier', count: 4, interval: 6.0, delay: 1.0 },
+          { type: 'shieldbearer', count: 7, interval: 2.9, delay: 0.6 },
+          { type: 'medic', count: 4, interval: 4.8, delay: 3.5 },
+          { type: 'sniper', count: 4, interval: 5.4, delay: 4.5 },
+        ],
+        crystals: 3,
+        empCells: 2,
+      },
+    ],
+  },
+  {
+    id: '2-4',
+    index: 7,
+    sectorId: 2,
+    numberInSector: 4,
+    name: 'Сердце Разлома',
+    objectiveType: 'defeat_boss',
+    objectiveLabel: 'Победить Инженера Разлома',
+    targetCount: 1,
+    bossType: 'boss_engineer',
+    crystalRewardFirst: 140,
+    crystalRewardReplay: 44,
+    briefing:
+      'В сердце каньона нас ждёт Инженер Разлома — координатор дронов-подрывников. Прорвитесь через три плотные волны охраны, а затем перехватывайте Сапёров и жгите босса лучом.',
+    bossIntroLine: 'Инженер Разлома активировал фабрикатор! Переключайте линии и сбивайте Сапёров.',
+    waves: [
+      {
+        spawns: [
+          { type: 'scout', count: 18, interval: 1.1, delay: 0.5 },
+          { type: 'phase_jumper', count: 6, interval: 3.2, delay: 3.0 },
+          { type: 'shieldbearer', count: 4, interval: 4.0, delay: 4.5 },
+        ],
+        crystals: 2,
+        empCells: 1,
+      },
+      {
+        spawns: [
+          { type: 'carrier', count: 2, interval: 8.0, delay: 2.0 },
+          { type: 'sapper', count: 6, interval: 3.2, delay: 2.5 },
+          { type: 'medic', count: 3, interval: 5.8, delay: 5.0 },
+        ],
+        crystals: 2,
+        repairPods: 1,
+      },
+      {
+        spawns: [
+          { type: 'shieldbearer', count: 6, interval: 3.0, delay: 0.6 },
+          { type: 'phase_jumper', count: 7, interval: 2.8, delay: 2.0 },
+          { type: 'sniper', count: 3, interval: 6.0, delay: 4.5 },
+          { type: 'sapper', count: 5, interval: 3.4, delay: 5.5 },
+        ],
+        crystals: 3,
+        empCells: 2,
+      },
+      {
+        spawns: [
+          { type: 'boss_engineer', count: 1, interval: 1, lanes: [1] },
+          { type: 'scout', count: 18, interval: 3.0, delay: 4.5 },
+          { type: 'phase_jumper', count: 6, interval: 6.5, delay: 7.5 },
+          { type: 'carrier', count: 2, interval: 15.0, delay: 12.0 },
+        ],
+        crystals: 4,
+        empCells: 2,
+        repairPods: 1,
+      },
+    ],
+  },
+
+  // ==================== SECTOR 3 (4 MISSIONS) ====================
+  {
+    id: '3-1',
+    index: 8,
+    sectorId: 3,
+    numberInSector: 1,
+    name: 'Осада',
+    objectiveType: 'survive_waves',
+    objectiveLabel: 'Выдержать 6 тяжёлых волн',
+    targetCount: 6,
+    crystalRewardFirst: 130,
+    crystalRewardReplay: 40,
+    briefing:
+      'Мы у врат Цитадели Ядра. Сбросы тепла раскаляют линии, усиливая любой урон на них. Разведка подтвердила появление Джаггернаутов — тяжёлых осадных машин, ведущих огонь издалека.',
+    waves: [
+      {
+        spawns: [
+          { type: 'scout', count: 20, interval: 1.0, delay: 0.5 },
+          { type: 'shieldbearer', count: 5, interval: 3.4, delay: 2.2 },
+          { type: 'juggernaut', count: 2, interval: 8.5, delay: 7.5 },
+        ],
+        crystals: 2,
+        empCells: 1,
+        iskraHint: 'Джаггернаут открывает дальний огонь с середины поля — не давайте ему накапливать залпы!',
+      },
+      {
+        spawns: [
+          { type: 'shieldbearer', count: 6, interval: 3.0, delay: 0.6 },
+          { type: 'sapper', count: 6, interval: 3.1, delay: 2.8 },
+          { type: 'medic', count: 3, interval: 5.6, delay: 5.5 },
+          { type: 'sniper', count: 3, interval: 6.5, delay: 7.0 },
+        ],
+        crystals: 2,
+        repairPods: 1,
+      },
+      {
+        spawns: [
+          { type: 'scout', count: 22, interval: 0.88, delay: 0.5 },
+          { type: 'phase_jumper', count: 7, interval: 2.9, delay: 2.5 },
+          { type: 'juggernaut', count: 3, interval: 7.2, delay: 5.0 },
+        ],
+        crystals: 2,
+        empCells: 2,
+      },
+      {
+        spawns: [
+          { type: 'carrier', count: 3, interval: 7.2, delay: 1.5 },
+          { type: 'shieldbearer', count: 7, interval: 2.8, delay: 0.6 },
+          { type: 'sapper', count: 7, interval: 2.8, delay: 3.0 },
+          { type: 'medic', count: 3, interval: 5.2, delay: 5.0 },
+        ],
+        crystals: 3,
+        empCells: 1,
+        repairPods: 1,
+      },
+      {
+        spawns: [
+          { type: 'scout', count: 24, interval: 0.8, delay: 0.4 },
+          { type: 'juggernaut', count: 3, interval: 6.5, delay: 3.5 },
+          { type: 'phase_jumper', count: 8, interval: 2.6, delay: 3.0 },
+          { type: 'sniper', count: 4, interval: 5.5, delay: 6.0 },
+        ],
+        crystals: 3,
+        empCells: 2,
+      },
+      {
+        spawns: [
+          { type: 'juggernaut', count: 4, interval: 5.8, delay: 1.5 },
+          { type: 'carrier', count: 3, interval: 7.0, delay: 2.5 },
+          { type: 'shieldbearer', count: 7, interval: 2.6, delay: 0.6 },
+          { type: 'medic', count: 4, interval: 4.8, delay: 4.0 },
+          { type: 'sapper', count: 7, interval: 2.6, delay: 5.0 },
+        ],
+        crystals: 3,
+        empCells: 2,
+        repairPods: 1,
+      },
+    ],
+  },
+  {
+    id: '3-2',
+    index: 9,
+    sectorId: 3,
+    numberInSector: 2,
+    name: 'Зачистка',
+    objectiveType: 'timed_elimination',
+    objectiveLabel: 'Уничтожить 46 элитных врагов за 185 сек.',
+    targetCount: 46,
+    timeLimitSec: 185,
+    crystalRewardFirst: 150,
+    crystalRewardReplay: 48,
+    briefing:
+      'Защитный шлюз реактора закроется через 185 секунд. Перед нами три усиленных элитных эшелона гарнизона Цитадели — бейте по перегретой линии и взрывайте ЭМИ-заряды.',
+    waves: [
+      {
+        spawns: [
+          { type: 'shieldbearer', count: 4, interval: 2.8, delay: 0.5, elite: true },
+          { type: 'scout', count: 5, interval: 1.3, delay: 1.2, elite: true },
+          { type: 'phase_jumper', count: 2, interval: 4.2, delay: 4.5, elite: true },
+        ],
+        crystals: 2,
+        empCells: 2,
+        iskraHint: 'Таймер запущен! Вкладывайте золото в урон и бейте по перегретой линии.',
+      },
+      {
+        spawns: [
+          { type: 'sapper', count: 4, interval: 2.6, delay: 0.6, elite: true },
+          { type: 'juggernaut', count: 2, interval: 6.2, delay: 3.0, elite: true },
+          { type: 'medic', count: 2, interval: 5.2, delay: 4.0, elite: true },
+          { type: 'sniper', count: 2, interval: 5.5, delay: 5.5, elite: true },
+        ],
+        crystals: 2,
+        empCells: 2,
+        repairPods: 1,
+      },
+      {
+        spawns: [
+          { type: 'carrier', count: 2, interval: 6.5, delay: 1.0, elite: true },
+          { type: 'juggernaut', count: 2, interval: 5.8, delay: 3.0, elite: true },
+          { type: 'shieldbearer', count: 4, interval: 2.6, delay: 0.8, elite: true },
+          { type: 'phase_jumper', count: 3, interval: 2.8, delay: 4.0, elite: true },
+        ],
+        crystals: 3,
+        empCells: 2,
+      },
+    ],
+  },
+  {
+    id: '3-3',
+    index: 10,
+    sectorId: 3,
+    numberInSector: 3,
+    name: 'Тепловой штурм',
+    objectiveType: 'survive_waves',
+    objectiveLabel: 'Выдержать 6 волн у Реактора',
+    targetCount: 6,
+    crystalRewardFirst: 165,
+    crystalRewardReplay: 52,
+    briefing:
+      'Внутреннее кольцо охлаждения пылает. Противник бросает в бой смешанные бронегруппы Джаггернаутов, Снайперов и Носителей. Удержите позицию до открытия ядра.',
+    waves: [
+      {
+        spawns: [
+          { type: 'juggernaut', count: 2, interval: 7.5, delay: 2.0 },
+          { type: 'sniper', count: 3, interval: 5.8, delay: 3.5 },
+          { type: 'scout', count: 20, interval: 0.95, delay: 0.5 },
+        ],
+        crystals: 2,
+        empCells: 2,
+      },
+      {
+        spawns: [
+          { type: 'carrier', count: 3, interval: 7.0, delay: 1.5 },
+          { type: 'medic', count: 3, interval: 5.4, delay: 4.0 },
+          { type: 'sapper', count: 6, interval: 3.0, delay: 3.0 },
+        ],
+        crystals: 2,
+        repairPods: 1,
+      },
+      {
+        spawns: [
+          { type: 'shieldbearer', count: 7, interval: 2.7, delay: 0.6 },
+          { type: 'juggernaut', count: 3, interval: 6.5, delay: 3.0 },
+          { type: 'phase_jumper', count: 7, interval: 2.8, delay: 2.5 },
+        ],
+        crystals: 3,
+        empCells: 2,
+      },
+      {
+        spawns: [
+          { type: 'sniper', count: 5, interval: 4.8, delay: 1.5 },
+          { type: 'carrier', count: 3, interval: 6.8, delay: 2.5 },
+          { type: 'sapper', count: 7, interval: 2.8, delay: 4.0 },
+          { type: 'medic', count: 3, interval: 5.0, delay: 5.5 },
+        ],
+        crystals: 2,
+        repairPods: 1,
+      },
+      {
+        spawns: [
+          { type: 'juggernaut', count: 4, interval: 5.8, delay: 1.0 },
+          { type: 'shieldbearer', count: 7, interval: 2.6, delay: 0.8 },
+          { type: 'phase_jumper', count: 8, interval: 2.5, delay: 3.0 },
+          { type: 'sniper', count: 4, interval: 5.0, delay: 5.0 },
+        ],
+        crystals: 3,
+        empCells: 2,
+      },
+      {
+        spawns: [
+          { type: 'juggernaut', count: 4, interval: 5.4, delay: 1.0 },
+          { type: 'carrier', count: 4, interval: 6.2, delay: 2.0 },
+          { type: 'medic', count: 4, interval: 4.5, delay: 3.5 },
+          { type: 'sapper', count: 8, interval: 2.5, delay: 4.5 },
+        ],
+        crystals: 3,
+        empCells: 2,
+        repairPods: 1,
+      },
+    ],
+  },
+  {
+    id: '3-4',
+    index: 11,
+    sectorId: 3,
+    numberInSector: 4,
+    name: 'Перезапуск',
+    objectiveType: 'defeat_boss',
+    objectiveLabel: 'Уничтожить Ядро Роя',
+    targetCount: 1,
+    bossType: 'boss_core',
+    crystalRewardFirst: 200,
+    crystalRewardReplay: 62,
+    briefing:
+      'Центральный Реактор перед нами, командир. Его удерживает Ядро Роя — двухфазный боевой интеллект. Прорвите его защиту, чтобы разблокировать путь в глубинные сектора сети.',
+    bossIntroLine: 'Ядро Роя обнаружено! Готовьтесь к переходу босса во вторую фазу на 50% прочности.',
+    bossPhaseTwoLine: 'Критический порог! Ядро переходит во вторую фазу — двойной тепловой удар!',
+    waves: [
+      {
+        spawns: [
+          { type: 'shieldbearer', count: 5, interval: 2.9, delay: 0.6 },
+          { type: 'scout', count: 18, interval: 0.95, delay: 1.0 },
+          { type: 'juggernaut', count: 2, interval: 7.0, delay: 5.5 },
+        ],
+        crystals: 2,
+        empCells: 1,
+      },
+      {
+        spawns: [
+          { type: 'carrier', count: 3, interval: 7.0, delay: 1.5 },
+          { type: 'sniper', count: 4, interval: 5.2, delay: 3.0 },
+          { type: 'sapper', count: 6, interval: 3.0, delay: 4.0 },
+        ],
+        crystals: 2,
+        repairPods: 1,
+      },
+      {
+        spawns: [
+          { type: 'juggernaut', count: 3, interval: 6.0, delay: 1.5 },
+          { type: 'medic', count: 3, interval: 5.0, delay: 3.0 },
+          { type: 'phase_jumper', count: 7, interval: 2.6, delay: 2.0 },
+          { type: 'shieldbearer', count: 5, interval: 3.0, delay: 4.0 },
+        ],
+        crystals: 3,
+        empCells: 2,
+      },
+      {
+        spawns: [
+          { type: 'boss_core', count: 1, interval: 1, lanes: [1] },
+          { type: 'shieldbearer', count: 6, interval: 6.5, delay: 5.0 },
+          { type: 'scout', count: 18, interval: 3.0, delay: 3.5 },
+          { type: 'medic', count: 3, interval: 11.5, delay: 9.0 },
+          { type: 'sniper', count: 3, interval: 13.0, delay: 12.0 },
+        ],
+        crystals: 4,
+        empCells: 2,
+        repairPods: 1,
+      },
+    ],
+  },
+
+  // ==================== SECTOR 4 (4 MISSIONS: ЛЕДЯНОЙ АРХИВ) ====================
+  {
+    id: '4-1',
+    index: 12,
+    sectorId: 4,
+    numberInSector: 1,
+    name: 'Замёрзший канал',
+    objectiveType: 'survive_waves',
+    objectiveLabel: 'Выдержать 6 затяжных волн',
+    targetCount: 6,
+    crystalRewardFirst: 175,
+    crystalRewardReplay: 54,
+    briefing:
+      'Мы в Ледяном Архиве. Криошторм сковывает одну из линий льдом: враги там медленнее и уязвимее к критам, но холод снижает темп вашей стрельбы на замороженной линии.',
+    waves: [
+      {
+        spawns: [
+          { type: 'scout', count: 22, interval: 0.95, delay: 0.5 },
+          { type: 'phase_jumper', count: 7, interval: 3.0, delay: 2.5 },
+          { type: 'medic', count: 3, interval: 6.0, delay: 5.5 },
+        ],
+        crystals: 2,
+        empCells: 1,
+        iskraHint: 'В ледяной линии враги замедлены и получают усиленные криты — идеальная зона для зачистки!',
+      },
+      {
+        spawns: [
+          { type: 'shieldbearer', count: 6, interval: 2.9, delay: 0.5 },
+          { type: 'juggernaut', count: 3, interval: 6.8, delay: 4.0 },
+          { type: 'sapper', count: 6, interval: 3.0, delay: 3.5 },
+        ],
+        crystals: 2,
+        repairPods: 1,
+      },
+      {
+        spawns: [
+          { type: 'carrier', count: 3, interval: 7.0, delay: 1.5 },
+          { type: 'phase_jumper', count: 8, interval: 2.5, delay: 0.8 },
+          { type: 'medic', count: 3, interval: 5.2, delay: 4.0 },
+          { type: 'sniper', count: 3, interval: 6.0, delay: 5.0 },
+        ],
+        crystals: 3,
+        empCells: 2,
+      },
+      {
+        spawns: [
+          { type: 'juggernaut', count: 4, interval: 5.8, delay: 1.0 },
+          { type: 'shieldbearer', count: 6, interval: 2.8, delay: 0.6 },
+          { type: 'sapper', count: 7, interval: 2.6, delay: 4.5 },
+          { type: 'medic', count: 3, interval: 5.2, delay: 5.5 },
+        ],
+        crystals: 2,
+        empCells: 1,
+        repairPods: 1,
+      },
+      {
+        spawns: [
+          { type: 'sniper', count: 5, interval: 4.8, delay: 1.2 },
+          { type: 'carrier', count: 3, interval: 6.5, delay: 2.5 },
+          { type: 'phase_jumper', count: 9, interval: 2.3, delay: 0.8 },
+          { type: 'sapper', count: 7, interval: 2.5, delay: 4.0 },
+        ],
+        crystals: 3,
+        empCells: 2,
+      },
+      {
+        spawns: [
+          { type: 'juggernaut', count: 4, interval: 5.4, delay: 1.0 },
+          { type: 'carrier', count: 4, interval: 6.0, delay: 2.0 },
+          { type: 'medic', count: 4, interval: 4.5, delay: 3.5 },
+          { type: 'phase_jumper', count: 9, interval: 2.2, delay: 1.5 },
+        ],
+        crystals: 3,
+        empCells: 2,
+        repairPods: 1,
+      },
+    ],
+  },
+  {
+    id: '4-2',
+    index: 13,
+    sectorId: 4,
+    numberInSector: 2,
+    name: 'Охота на Операторов',
+    objectiveType: 'destroy_medics',
+    objectiveLabel: 'Уничтожить 18 Дронов-ремонтников',
+    targetCount: 18,
+    crystalRewardFirst: 190,
+    crystalRewardReplay: 58,
+    briefing:
+      'Серверные залы охраняют звенья из 18 Ремонтников, непрерывно восстанавливающих тяжёлые машины. Сфокусируйте огонь на ремонтных узлах и сдерживайте строй «Стазис-штормом».',
+    waves: [
+      {
+        spawns: [
+          { type: 'medic', count: 3, interval: 4.8, delay: 1.5 },
+          { type: 'shieldbearer', count: 6, interval: 2.9, delay: 0.5 },
+          { type: 'scout', count: 16, interval: 1.05, delay: 2.0 },
+        ],
+        crystals: 2,
+        empCells: 2,
+        iskraHint: 'Приоритет — зелёные Ремонтники. Без них тяжёлый строй быстро рухнет.',
+      },
+      {
+        spawns: [
+          { type: 'medic', count: 4, interval: 4.4, delay: 1.2 },
+          { type: 'juggernaut', count: 3, interval: 6.5, delay: 2.5 },
+          { type: 'phase_jumper', count: 7, interval: 2.8, delay: 2.0 },
+          { type: 'sapper', count: 5, interval: 3.2, delay: 5.0 },
+        ],
+        crystals: 2,
+        repairPods: 1,
+        empCells: 1,
+      },
+      {
+        spawns: [
+          { type: 'medic', count: 4, interval: 4.0, delay: 1.0 },
+          { type: 'carrier', count: 3, interval: 6.8, delay: 2.0 },
+          { type: 'sniper', count: 4, interval: 5.2, delay: 3.5 },
+          { type: 'shieldbearer', count: 6, interval: 2.7, delay: 0.6 },
+        ],
+        crystals: 3,
+        empCells: 2,
+      },
+      {
+        spawns: [
+          { type: 'medic', count: 4, interval: 3.8, delay: 1.0 },
+          { type: 'juggernaut', count: 4, interval: 5.5, delay: 2.0 },
+          { type: 'sapper', count: 6, interval: 2.7, delay: 3.5 },
+          { type: 'phase_jumper', count: 8, interval: 2.4, delay: 2.5 },
+        ],
+        crystals: 3,
+        empCells: 2,
+        repairPods: 1,
+      },
+    ],
+  },
+  {
+    id: '4-3',
+    index: 14,
+    sectorId: 4,
+    numberInSector: 3,
+    name: 'Криогенный барьер',
+    objectiveType: 'collect_crystals',
+    objectiveLabel: 'Разбить 8 энергокристаллов и выжить',
+    targetCount: 8,
+    crystalRewardFirst: 205,
+    crystalRewardReplay: 62,
+    briefing:
+      'Охлаждающие контуры перекрыли шлюз к Хранителю Архива. Разбейте 8 энергокристаллов на заледенелых линиях, чтобы разморозить проход и пережить контрнаступление Роя.',
+    waves: [
+      {
+        spawns: [
+          { type: 'scout', count: 22, interval: 0.9, delay: 0.5 },
+          { type: 'sniper', count: 4, interval: 5.4, delay: 3.0 },
+          { type: 'shieldbearer', count: 6, interval: 3.0, delay: 2.0 },
+        ],
+        crystals: 2,
+        empCells: 1,
+      },
+      {
+        spawns: [
+          { type: 'carrier', count: 3, interval: 6.8, delay: 1.5 },
+          { type: 'juggernaut', count: 3, interval: 6.2, delay: 3.0 },
+          { type: 'medic', count: 3, interval: 5.2, delay: 4.5 },
+        ],
+        crystals: 3,
+        repairPods: 1,
+      },
+      {
+        spawns: [
+          { type: 'phase_jumper', count: 9, interval: 2.4, delay: 0.6 },
+          { type: 'sapper', count: 7, interval: 2.7, delay: 2.5 },
+          { type: 'sniper', count: 4, interval: 5.0, delay: 4.0 },
+        ],
+        crystals: 3,
+        empCells: 2,
+      },
+      {
+        spawns: [
+          { type: 'juggernaut', count: 4, interval: 5.4, delay: 1.0 },
+          { type: 'carrier', count: 4, interval: 6.2, delay: 2.5 },
+          { type: 'medic', count: 4, interval: 4.6, delay: 4.0 },
+          { type: 'sapper', count: 7, interval: 2.6, delay: 5.0 },
+        ],
+        crystals: 3,
+        empCells: 2,
+        repairPods: 1,
+      },
+    ],
+  },
+  {
+    id: '4-4',
+    index: 15,
+    sectorId: 4,
+    numberInSector: 4,
+    name: 'Хранитель Архива',
+    objectiveType: 'defeat_boss',
+    objectiveLabel: 'Победить Крио-Монолит',
+    targetCount: 1,
+    bossType: 'boss_cryo',
+    crystalRewardFirst: 235,
+    crystalRewardReplay: 72,
+    briefing:
+      'В центре Архива возвышается Крио-Монолит — ледяной страж баз данных. Он призывает Ремонтников для восстановления собственного корпуса и выпускает замораживающие разряды.',
+    bossIntroLine: 'Крио-Монолит активирован! Не позволяйте его Ремонтникам добираться до ядра!',
+    waves: [
+      {
+        spawns: [
+          { type: 'phase_jumper', count: 8, interval: 2.5, delay: 0.5 },
+          { type: 'shieldbearer', count: 6, interval: 2.8, delay: 1.2 },
+          { type: 'medic', count: 3, interval: 5.5, delay: 4.0 },
+        ],
+        crystals: 2,
+        empCells: 2,
+      },
+      {
+        spawns: [
+          { type: 'juggernaut', count: 3, interval: 6.0, delay: 1.0 },
+          { type: 'carrier', count: 3, interval: 6.8, delay: 2.5 },
+          { type: 'sapper', count: 6, interval: 2.9, delay: 3.5 },
+        ],
+        crystals: 2,
+        repairPods: 1,
+      },
+      {
+        spawns: [
+          { type: 'sniper', count: 5, interval: 4.8, delay: 1.5 },
+          { type: 'juggernaut', count: 3, interval: 5.8, delay: 2.5 },
+          { type: 'medic', count: 4, interval: 4.6, delay: 4.0 },
+          { type: 'phase_jumper', count: 8, interval: 2.4, delay: 2.0 },
+        ],
+        crystals: 3,
+        empCells: 2,
+      },
+      {
+        spawns: [
+          { type: 'boss_cryo', count: 1, interval: 1, lanes: [1] },
+          { type: 'phase_jumper', count: 10, interval: 4.2, delay: 4.5 },
+          { type: 'scout', count: 18, interval: 2.8, delay: 3.5 },
+          { type: 'sniper', count: 4, interval: 11.0, delay: 10.0 },
+        ],
+        crystals: 4,
+        empCells: 2,
+        repairPods: 1,
+      },
+    ],
+  },
+
+  // ==================== SECTOR 5 (4 MISSIONS: ОРБИТАЛЬНЫЙ ШПИЛЬ) ====================
+  {
+    id: '5-1',
+    index: 16,
+    sectorId: 5,
+    numberInSector: 1,
+    name: 'Восхождение',
+    objectiveType: 'survive_waves',
+    objectiveLabel: 'Выдержать 6 тяжёлых волн',
+    targetCount: 6,
+    crystalRewardFirst: 215,
+    crystalRewardReplay: 65,
+    briefing:
+      'Мы достигли Орбитального Шпиля. Каждые 14 секунд Гравитационный сдвиг перебрасывает врагов между линиями, но временно усиливает ваши навыки на 40%. Реагируйте на смещения мгновенно!',
+    waves: [
+      {
+        spawns: [
+          { type: 'scout', count: 24, interval: 0.88, delay: 0.5 },
+          { type: 'phase_jumper', count: 8, interval: 2.6, delay: 2.0 },
+          { type: 'juggernaut', count: 3, interval: 6.5, delay: 5.0 },
+        ],
+        crystals: 2,
+        empCells: 2,
+        iskraHint: 'После Гравитационного сдвига урон всех навыков растёт на 40% — используйте момент!',
+      },
+      {
+        spawns: [
+          { type: 'shieldbearer', count: 7, interval: 2.6, delay: 0.5 },
+          { type: 'medic', count: 4, interval: 4.8, delay: 3.2 },
+          { type: 'sapper', count: 7, interval: 2.6, delay: 3.5 },
+          { type: 'sniper', count: 4, interval: 5.4, delay: 5.0 },
+        ],
+        crystals: 2,
+        repairPods: 1,
+      },
+      {
+        spawns: [
+          { type: 'carrier', count: 4, interval: 6.5, delay: 1.5 },
+          { type: 'juggernaut', count: 4, interval: 5.6, delay: 2.0 },
+          { type: 'phase_jumper', count: 9, interval: 2.3, delay: 1.5 },
+        ],
+        crystals: 3,
+        empCells: 2,
+      },
+      {
+        spawns: [
+          { type: 'scout', count: 28, interval: 0.75, delay: 0.4 },
+          { type: 'sapper', count: 8, interval: 2.3, delay: 2.5 },
+          { type: 'shieldbearer', count: 7, interval: 2.5, delay: 3.0 },
+          { type: 'juggernaut', count: 3, interval: 6.2, delay: 6.0 },
+        ],
+        crystals: 2,
+        empCells: 2,
+        repairPods: 1,
+      },
+      {
+        spawns: [
+          { type: 'juggernaut', count: 5, interval: 5.0, delay: 1.0 },
+          { type: 'medic', count: 5, interval: 4.2, delay: 3.0 },
+          { type: 'phase_jumper', count: 10, interval: 2.1, delay: 2.0 },
+          { type: 'sniper', count: 5, interval: 4.8, delay: 4.5 },
+        ],
+        crystals: 3,
+        empCells: 2,
+      },
+      {
+        spawns: [
+          { type: 'juggernaut', count: 5, interval: 4.8, delay: 1.0 },
+          { type: 'carrier', count: 4, interval: 5.8, delay: 2.0 },
+          { type: 'shieldbearer', count: 8, interval: 2.3, delay: 0.6 },
+          { type: 'sapper', count: 8, interval: 2.3, delay: 3.0 },
+          { type: 'medic', count: 5, interval: 4.2, delay: 4.0 },
+        ],
+        crystals: 3,
+        empCells: 2,
+        repairPods: 1,
+      },
+    ],
+  },
+  {
+    id: '5-2',
+    index: 17,
+    sectorId: 5,
+    numberInSector: 2,
+    name: 'Прорыв к орбите',
+    objectiveType: 'timed_elimination',
+    objectiveLabel: 'Уничтожить 51 элитного врага за 195 сек.',
+    targetCount: 51,
+    timeLimitSec: 195,
+    crystalRewardFirst: 235,
+    crystalRewardReplay: 72,
+    briefing:
+      'Орбитальный лифт заблокируется через 195 секунд. Перед нами три усиленных эшелона элитной гвардии Шпиля — сочетайте Овердрайв ядра, ЭМИ-заряды и «Стазис-шторм».',
+    waves: [
+      {
+        spawns: [
+          { type: 'phase_jumper', count: 4, interval: 2.4, delay: 0.5, elite: true },
+          { type: 'shieldbearer', count: 4, interval: 2.6, delay: 1.2, elite: true },
+          { type: 'juggernaut', count: 2, interval: 5.8, delay: 3.5, elite: true },
+          { type: 'medic', count: 2, interval: 4.8, delay: 4.5, elite: true },
+        ],
+        crystals: 2,
+        empCells: 2,
+        iskraHint: 'Не экономьте Овердрайв — каждая секунда на счету!',
+      },
+      {
+        spawns: [
+          { type: 'sapper', count: 4, interval: 2.4, delay: 0.6, elite: true },
+          { type: 'carrier', count: 2, interval: 6.2, delay: 2.0, elite: true },
+          { type: 'sniper', count: 3, interval: 4.6, delay: 3.0, elite: true },
+          { type: 'juggernaut', count: 3, interval: 5.2, delay: 4.0, elite: true },
+        ],
+        crystals: 3,
+        empCells: 2,
+        repairPods: 1,
+      },
+      {
+        spawns: [
+          { type: 'juggernaut', count: 3, interval: 5.0, delay: 1.0, elite: true },
+          { type: 'phase_jumper', count: 4, interval: 2.3, delay: 1.5, elite: true },
+          { type: 'medic', count: 3, interval: 4.5, delay: 3.5, elite: true },
+          { type: 'sapper', count: 2, interval: 3.0, delay: 5.0, elite: true },
+        ],
+        crystals: 3,
+        empCells: 2,
+      },
+    ],
+  },
+  {
+    id: '5-3',
+    index: 18,
+    sectorId: 5,
+    numberInSector: 3,
+    name: 'Купол Шпиля',
+    objectiveType: 'destroy_shieldbearers',
+    objectiveLabel: 'Уничтожить 22 Щитоносца',
+    targetCount: 22,
+    crystalRewardFirst: 250,
+    crystalRewardReplay: 78,
+    briefing:
+      'Последний оборонительный периметр перед Архитектором. Двадцать два тяжёлых Щитоносца прикрывают снайперские батареи и носителей роя. Пробейте этот барьер!',
+    waves: [
+      {
+        spawns: [
+          { type: 'shieldbearer', count: 4, interval: 3.0, delay: 0.5 },
+          { type: 'sniper', count: 4, interval: 5.0, delay: 3.0 },
+          { type: 'scout', count: 20, interval: 0.9, delay: 1.5 },
+        ],
+        crystals: 2,
+        empCells: 2,
+      },
+      {
+        spawns: [
+          { type: 'shieldbearer', count: 5, interval: 2.8, delay: 0.5 },
+          { type: 'carrier', count: 3, interval: 6.5, delay: 2.5 },
+          { type: 'medic', count: 3, interval: 5.0, delay: 4.0 },
+        ],
+        crystals: 3,
+        repairPods: 1,
+      },
+      {
+        spawns: [
+          { type: 'shieldbearer', count: 4, interval: 2.7, delay: 0.5 },
+          { type: 'juggernaut', count: 4, interval: 5.5, delay: 2.0 },
+          { type: 'sapper', count: 7, interval: 2.6, delay: 3.5 },
+        ],
+        crystals: 3,
+        empCells: 2,
+      },
+      {
+        spawns: [
+          { type: 'shieldbearer', count: 5, interval: 2.5, delay: 0.5 },
+          { type: 'sniper', count: 5, interval: 4.5, delay: 2.5 },
+          { type: 'medic', count: 4, interval: 4.5, delay: 3.5 },
+          { type: 'phase_jumper', count: 9, interval: 2.2, delay: 2.0 },
+        ],
+        crystals: 3,
+        empCells: 2,
+        repairPods: 1,
+      },
+    ],
+  },
+  {
+    id: '5-4',
+    index: 19,
+    sectorId: 5,
+    numberInSector: 4,
+    name: 'Сингулярность',
+    objectiveType: 'defeat_boss',
+    objectiveLabel: 'Победить Архитектора Роя',
+    targetCount: 1,
+    bossType: 'boss_architect',
+    crystalRewardFirst: 290,
+    crystalRewardReplay: 90,
+    briefing:
+      'Вершина Шпиля, командир. Перед нами Архитектор Роя. Победите его двухфазную форму, чтобы открыть портал к последнему источнику сигнала — Горизонту Пустоты.',
+    bossIntroLine: 'Архитектор Роя вышел на орбитальную платформу! Все системы «Бастиона» — на максимум!',
+    bossPhaseTwoLine: 'Сингулярность на пределе! Архитектор меняет позиции и наводит двойной луч!',
+    waves: [
+      {
+        spawns: [
+          { type: 'juggernaut', count: 3, interval: 6.0, delay: 1.0 },
+          { type: 'phase_jumper', count: 8, interval: 2.4, delay: 0.6 },
+          { type: 'medic', count: 3, interval: 4.8, delay: 3.5 },
+        ],
+        crystals: 2,
+        empCells: 2,
+      },
+      {
+        spawns: [
+          { type: 'carrier', count: 4, interval: 6.2, delay: 1.5 },
+          { type: 'sniper', count: 5, interval: 4.8, delay: 2.5 },
+          { type: 'sapper', count: 7, interval: 2.7, delay: 3.5 },
+        ],
+        crystals: 3,
+        repairPods: 1,
+      },
+      {
+        spawns: [
+          { type: 'juggernaut', count: 4, interval: 5.5, delay: 1.0 },
+          { type: 'shieldbearer', count: 7, interval: 2.5, delay: 0.6 },
+          { type: 'medic', count: 4, interval: 4.5, delay: 3.5 },
+          { type: 'phase_jumper', count: 9, interval: 2.2, delay: 2.0 },
+        ],
+        crystals: 3,
+        empCells: 2,
+      },
+      {
+        spawns: [
+          { type: 'boss_architect', count: 1, interval: 1, lanes: [1] },
+          { type: 'phase_jumper', count: 10, interval: 4.2, delay: 4.5 },
+          { type: 'juggernaut', count: 4, interval: 11.0, delay: 8.5 },
+          { type: 'medic', count: 4, interval: 10.5, delay: 10.0 },
+          { type: 'sniper', count: 4, interval: 12.0, delay: 13.0 },
+        ],
+        crystals: 4,
+        empCells: 2,
+        repairPods: 2,
+      },
+    ],
+  },
+
+  // ==================== SECTOR 6 (NEW: ГОРИЗОНТ ПУСТОТЫ, 4 MISSIONS) ====================
+  {
+    id: '6-1',
+    index: 20,
+    sectorId: 6,
+    numberInSector: 1,
+    name: 'Край Разлома',
+    objectiveType: 'survive_waves',
+    objectiveLabel: 'Выдержать 7 волн аномалии',
+    targetCount: 7,
+    crystalRewardFirst: 270,
+    crystalRewardReplay: 85,
+    briefing:
+      'Мы шагнули в Горизонт Пустоты. Аномалия времени периодически ускоряет врагов на 20%, но при их уничтожении даёт +25% золота и двойной прирост заряда Овердрайва.',
+    waves: [
+      {
+        spawns: [
+          { type: 'scout', count: 26, interval: 0.85, delay: 0.5 },
+          { type: 'phase_jumper', count: 8, interval: 2.5, delay: 2.0 },
+          { type: 'sniper', count: 4, interval: 5.5, delay: 4.0 },
+        ],
+        crystals: 2,
+        empCells: 2,
+        iskraHint: 'Во время Аномалии времени враги быстрее, но дают двойной заряд Овердрайва и +25% золота!',
+      },
+      {
+        spawns: [
+          { type: 'carrier', count: 4, interval: 6.5, delay: 1.5 },
+          { type: 'shieldbearer', count: 7, interval: 2.6, delay: 0.6 },
+          { type: 'medic', count: 4, interval: 4.8, delay: 3.5 },
+        ],
+        crystals: 3,
+        repairPods: 1,
+      },
+      {
+        spawns: [
+          { type: 'juggernaut', count: 4, interval: 5.6, delay: 1.5 },
+          { type: 'sapper', count: 8, interval: 2.5, delay: 2.5 },
+          { type: 'sniper', count: 5, interval: 4.8, delay: 4.0 },
+        ],
+        crystals: 3,
+        empCells: 2,
+      },
+      {
+        spawns: [
+          { type: 'phase_jumper', count: 10, interval: 2.2, delay: 0.6 },
+          { type: 'carrier', count: 4, interval: 6.2, delay: 2.0 },
+          { type: 'medic', count: 4, interval: 4.6, delay: 3.5 },
+          { type: 'shieldbearer', count: 7, interval: 2.6, delay: 4.0 },
+        ],
+        crystals: 3,
+        empCells: 2,
+        repairPods: 1,
+      },
+      {
+        spawns: [
+          { type: 'juggernaut', count: 5, interval: 5.2, delay: 1.0 },
+          { type: 'sniper', count: 5, interval: 4.6, delay: 2.5 },
+          { type: 'sapper', count: 9, interval: 2.3, delay: 3.5 },
+          { type: 'scout', count: 26, interval: 0.78, delay: 1.0 },
+        ],
+        crystals: 3,
+        empCells: 2,
+      },
+      {
+        spawns: [
+          { type: 'carrier', count: 5, interval: 5.8, delay: 1.2 },
+          { type: 'juggernaut', count: 4, interval: 5.4, delay: 2.5 },
+          { type: 'medic', count: 5, interval: 4.4, delay: 3.5 },
+          { type: 'phase_jumper', count: 10, interval: 2.1, delay: 1.5 },
+        ],
+        crystals: 3,
+        repairPods: 1,
+      },
+      {
+        spawns: [
+          { type: 'juggernaut', count: 5, interval: 4.8, delay: 1.0 },
+          { type: 'carrier', count: 5, interval: 5.5, delay: 2.0 },
+          { type: 'sniper', count: 6, interval: 4.4, delay: 3.0 },
+          { type: 'sapper', count: 9, interval: 2.2, delay: 4.0 },
+          { type: 'medic', count: 5, interval: 4.2, delay: 4.5 },
+        ],
+        crystals: 4,
+        empCells: 2,
+        repairPods: 1,
+      },
+    ],
+  },
+  {
+    id: '6-2',
+    index: 21,
+    sectorId: 6,
+    numberInSector: 2,
+    name: 'Искажение времени',
+    objectiveType: 'timed_elimination',
+    objectiveLabel: 'Уничтожить 56 элитных врагов за 205 сек.',
+    targetCount: 56,
+    timeLimitSec: 205,
+    crystalRewardFirst: 295,
+    crystalRewardReplay: 92,
+    briefing:
+      'Временной коридор схлопнется через 205 секунд. Уничтожьте 56 элитных машин Пустоты — используйте Аномалию времени для ускоренного набора Овердрайва.',
+    waves: [
+      {
+        spawns: [
+          { type: 'phase_jumper', count: 5, interval: 2.3, delay: 0.5, elite: true },
+          { type: 'shieldbearer', count: 4, interval: 2.6, delay: 1.2, elite: true },
+          { type: 'sniper', count: 3, interval: 4.5, delay: 3.0, elite: true },
+          { type: 'juggernaut', count: 2, interval: 6.0, delay: 4.5, elite: true },
+        ],
+        crystals: 3,
+        empCells: 2,
+      },
+      {
+        spawns: [
+          { type: 'carrier', count: 3, interval: 6.0, delay: 1.0, elite: true },
+          { type: 'sapper', count: 5, interval: 2.4, delay: 2.0, elite: true },
+          { type: 'medic', count: 3, interval: 4.6, delay: 3.5, elite: true },
+          { type: 'juggernaut', count: 3, interval: 5.2, delay: 4.0, elite: true },
+        ],
+        crystals: 3,
+        empCells: 2,
+        repairPods: 1,
+      },
+      {
+        spawns: [
+          { type: 'juggernaut', count: 3, interval: 5.0, delay: 1.0, elite: true },
+          { type: 'sniper', count: 4, interval: 4.4, delay: 2.0, elite: true },
+          { type: 'phase_jumper', count: 5, interval: 2.2, delay: 1.5, elite: true },
+        ],
+        crystals: 3,
+        empCells: 2,
+      },
+    ],
+  },
+  {
+    id: '6-3',
+    index: 22,
+    sectorId: 6,
+    numberInSector: 3,
+    name: 'Последний рубеж',
+    objectiveType: 'destroy_medics',
+    objectiveLabel: 'Уничтожить 22 Дронов-ремонтников',
+    targetCount: 22,
+    crystalRewardFirst: 320,
+    crystalRewardReplay: 100,
+    briefing:
+      'Перед тронным залом Владыки выстроен плотный заслон под прикрытием 22 Ремонтников. Прорвите ремонтную сеть и лишите Владыку резервов.',
+    waves: [
+      {
+        spawns: [
+          { type: 'medic', count: 4, interval: 4.4, delay: 1.0 },
+          { type: 'juggernaut', count: 3, interval: 6.0, delay: 2.0 },
+          { type: 'shieldbearer', count: 6, interval: 2.8, delay: 0.6 },
+        ],
+        crystals: 3,
+        empCells: 2,
+      },
+      {
+        spawns: [
+          { type: 'medic', count: 4, interval: 4.2, delay: 1.0 },
+          { type: 'carrier', count: 4, interval: 6.2, delay: 2.0 },
+          { type: 'sniper', count: 5, interval: 4.6, delay: 3.0 },
+        ],
+        crystals: 3,
+        repairPods: 1,
+      },
+      {
+        spawns: [
+          { type: 'medic', count: 4, interval: 4.0, delay: 1.0 },
+          { type: 'juggernaut', count: 4, interval: 5.4, delay: 1.5 },
+          { type: 'sapper', count: 8, interval: 2.4, delay: 3.0 },
+          { type: 'phase_jumper', count: 9, interval: 2.2, delay: 2.0 },
+        ],
+        crystals: 3,
+        empCells: 2,
+      },
+      {
+        spawns: [
+          { type: 'medic', count: 5, interval: 3.8, delay: 1.0 },
+          { type: 'juggernaut', count: 5, interval: 5.0, delay: 1.5 },
+          { type: 'carrier', count: 4, interval: 5.8, delay: 2.5 },
+          { type: 'sniper', count: 5, interval: 4.5, delay: 3.5 },
+        ],
+        crystals: 4,
+        empCells: 2,
+        repairPods: 1,
+      },
+    ],
+  },
+  {
+    id: '6-4',
+    index: 23,
+    sectorId: 6,
+    numberInSector: 4,
+    name: 'Владыка Разлома',
+    objectiveType: 'defeat_boss',
+    objectiveLabel: 'Победить Владыку Разлома',
+    targetCount: 1,
+    bossType: 'boss_void',
+    crystalRewardFirst: 450,
+    crystalRewardReplay: 140,
+    briefing:
+      'Перед нами хранитель Горизонта — Владыка Разлома. Пройдите три яростных штурмовых волны и сразите его двухфазную форму, чтобы открыть прорыв к Пепельной Звезде.',
+    bossIntroLine: 'Владыка Разлома пробудился! Держите оборону и бейте всеми силами «Бастиона»!',
+    bossPhaseTwoLine: 'Разлом рвётся на части! Владыка переходит во вторую фазу — двойной луч Пустоты!',
+    waves: [
+      {
+        spawns: [
+          { type: 'juggernaut', count: 3, interval: 5.8, delay: 1.0 },
+          { type: 'carrier', count: 4, interval: 6.2, delay: 2.0 },
+          { type: 'phase_jumper', count: 9, interval: 2.2, delay: 0.6 },
+        ],
+        crystals: 3,
+        empCells: 2,
+      },
+      {
+        spawns: [
+          { type: 'sniper', count: 6, interval: 4.5, delay: 1.5 },
+          { type: 'shieldbearer', count: 8, interval: 2.5, delay: 0.6 },
+          { type: 'medic', count: 4, interval: 4.5, delay: 3.5 },
+          { type: 'sapper', count: 8, interval: 2.5, delay: 4.0 },
+        ],
+        crystals: 3,
+        repairPods: 1,
+      },
+      {
+        spawns: [
+          { type: 'juggernaut', count: 5, interval: 5.0, delay: 1.0 },
+          { type: 'carrier', count: 4, interval: 5.8, delay: 2.0 },
+          { type: 'medic', count: 4, interval: 4.4, delay: 3.5 },
+          { type: 'sniper', count: 5, interval: 4.6, delay: 4.0 },
+        ],
+        crystals: 4,
+        empCells: 2,
+        repairPods: 1,
+      },
+      {
+        spawns: [
+          { type: 'boss_void', count: 1, interval: 1, lanes: [1] },
+          { type: 'carrier', count: 3, interval: 13.0, delay: 6.0 },
+          { type: 'sniper', count: 5, interval: 10.5, delay: 8.0 },
+          { type: 'juggernaut', count: 4, interval: 12.5, delay: 10.0 },
+          { type: 'medic', count: 4, interval: 11.0, delay: 12.0 },
+        ],
+        crystals: 5,
+        empCells: 3,
+        repairPods: 2,
+      },
+    ],
+  },
+
+  // ==================== SECTOR 7 (ПЕПЕЛЬНАЯ ЗВЕЗДА, 4 MISSIONS) ====================
+  {
+    id: '7-1',
+    index: 24,
+    sectorId: 7,
+    numberInSector: 1,
+    name: 'Корона пламени',
+    objectiveType: 'survive_waves',
+    objectiveLabel: 'Выдержать 7 плотных волн короны',
+    targetCount: 7,
+    crystalRewardFirst: 340,
+    crystalRewardReplay: 105,
+    briefing:
+      'Мы вышли на орбиту Пепельной Звезды. Солнечная вспышка каждые 16 сек. обжигает врагов на всём поле, но на 5 сек. глушит авто-турели и замедляет набор Овердрайва.',
+    waves: [
+      {
+        spawns: [
+          { type: 'scout', count: 38, interval: 0.72, delay: 0.4 },
+          { type: 'phase_jumper', count: 12, interval: 2.1, delay: 1.5 },
+          { type: 'shieldbearer', count: 9, interval: 2.4, delay: 2.0 },
+        ],
+        crystals: 3,
+        empCells: 2,
+        iskraHint: 'Во время Солнечной вспышки турели отключаются, но жар сжигает броню врагов!',
+      },
+      {
+        spawns: [
+          { type: 'carrier', count: 6, interval: 5.4, delay: 1.2 },
+          { type: 'sniper', count: 7, interval: 4.2, delay: 2.5 },
+          { type: 'medic', count: 6, interval: 4.0, delay: 3.0 },
+        ],
+        crystals: 3,
+        repairPods: 1,
+      },
+      {
+        spawns: [
+          { type: 'juggernaut', count: 6, interval: 4.8, delay: 1.0 },
+          { type: 'sapper', count: 14, interval: 2.0, delay: 2.0 },
+          { type: 'shieldbearer', count: 10, interval: 2.3, delay: 1.5 },
+        ],
+        crystals: 3,
+        empCells: 2,
+      },
+      {
+        spawns: [
+          { type: 'phase_jumper', count: 15, interval: 1.9, delay: 0.5 },
+          { type: 'carrier', count: 6, interval: 5.2, delay: 2.0 },
+          { type: 'sniper', count: 7, interval: 4.0, delay: 3.0 },
+          { type: 'medic', count: 6, interval: 4.0, delay: 3.5 },
+        ],
+        crystals: 3,
+        empCells: 2,
+        repairPods: 1,
+      },
+      {
+        spawns: [
+          { type: 'scout', count: 44, interval: 0.62, delay: 0.4 },
+          { type: 'juggernaut', count: 7, interval: 4.4, delay: 1.5 },
+          { type: 'sapper', count: 14, interval: 1.9, delay: 2.5 },
+          { type: 'sniper', count: 7, interval: 4.0, delay: 3.5 },
+        ],
+        crystals: 4,
+        empCells: 2,
+      },
+      {
+        spawns: [
+          { type: 'carrier', count: 7, interval: 4.8, delay: 1.0 },
+          { type: 'juggernaut', count: 7, interval: 4.5, delay: 2.0 },
+          { type: 'medic', count: 7, interval: 3.8, delay: 3.0 },
+          { type: 'phase_jumper', count: 15, interval: 1.8, delay: 1.5 },
+        ],
+        crystals: 4,
+        repairPods: 1,
+      },
+      {
+        spawns: [
+          { type: 'juggernaut', count: 8, interval: 4.2, delay: 1.0 },
+          { type: 'carrier', count: 7, interval: 4.8, delay: 2.0 },
+          { type: 'sniper', count: 8, interval: 3.8, delay: 2.5 },
+          { type: 'sapper', count: 15, interval: 1.8, delay: 3.0 },
+          { type: 'medic', count: 7, interval: 3.8, delay: 3.5 },
+        ],
+        crystals: 4,
+        empCells: 3,
+        repairPods: 1,
+      },
+    ],
+  },
+  {
+    id: '7-2',
+    index: 25,
+    sectorId: 7,
+    numberInSector: 2,
+    name: 'Выжженный мост',
+    objectiveType: 'timed_elimination',
+    objectiveLabel: 'Уничтожить 60 элитных врагов за 215 сек.',
+    targetCount: 60,
+    timeLimitSec: 215,
+    crystalRewardFirst: 365,
+    crystalRewardReplay: 112,
+    briefing:
+      'Термомост обрушится через 215 секунд. Перед нами три массивных элитных эшелона — удерживайте напор «Стазис-штормом» и выжигайте броню «Орбитальным лучом».',
+    waves: [
+      {
+        spawns: [
+          { type: 'phase_jumper', count: 7, interval: 2.0, delay: 0.5, elite: true },
+          { type: 'shieldbearer', count: 6, interval: 2.3, delay: 1.0, elite: true },
+          { type: 'sniper', count: 4, interval: 4.0, delay: 2.5, elite: true },
+          { type: 'juggernaut', count: 3, interval: 5.2, delay: 3.5, elite: true },
+        ],
+        crystals: 3,
+        empCells: 2,
+      },
+      {
+        spawns: [
+          { type: 'carrier', count: 4, interval: 5.4, delay: 1.0, elite: true },
+          { type: 'sapper', count: 7, interval: 2.1, delay: 1.5, elite: true },
+          { type: 'medic', count: 5, interval: 4.0, delay: 2.5, elite: true },
+          { type: 'juggernaut', count: 4, interval: 4.8, delay: 3.5, elite: true },
+        ],
+        crystals: 3,
+        empCells: 2,
+        repairPods: 1,
+      },
+      {
+        spawns: [
+          { type: 'juggernaut', count: 5, interval: 4.6, delay: 1.0, elite: true },
+          { type: 'sniper', count: 5, interval: 3.9, delay: 2.0, elite: true },
+          { type: 'phase_jumper', count: 6, interval: 1.9, delay: 1.2, elite: true },
+          { type: 'shieldbearer', count: 4, interval: 2.5, delay: 2.5, elite: true },
+        ],
+        crystals: 4,
+        empCells: 3,
+      },
+    ],
+  },
+  {
+    id: '7-3',
+    index: 26,
+    sectorId: 7,
+    numberInSector: 3,
+    name: 'Охота в плазме',
+    objectiveType: 'destroy_shieldbearers',
+    objectiveLabel: 'Уничтожить 26 Щитоносцев',
+    targetCount: 26,
+    crystalRewardFirst: 390,
+    crystalRewardReplay: 120,
+    briefing:
+      'Путь к термоядерному колоссу перекрыт бронированной стеной из 26 Щитоносцев. Разряды «Стазис-шторма» и «Орбитальный луч» полностью игнорируют их экраны.',
+    waves: [
+      {
+        spawns: [
+          { type: 'shieldbearer', count: 6, interval: 2.4, delay: 0.5 },
+          { type: 'scout', count: 32, interval: 0.72, delay: 1.0 },
+          { type: 'sniper', count: 6, interval: 4.2, delay: 2.5 },
+        ],
+        crystals: 3,
+        empCells: 2,
+      },
+      {
+        spawns: [
+          { type: 'shieldbearer', count: 7, interval: 2.3, delay: 0.5 },
+          { type: 'carrier', count: 5, interval: 5.2, delay: 2.0 },
+          { type: 'medic', count: 6, interval: 4.0, delay: 3.0 },
+          { type: 'sapper', count: 12, interval: 2.1, delay: 3.5 },
+        ],
+        crystals: 3,
+        repairPods: 1,
+      },
+      {
+        spawns: [
+          { type: 'shieldbearer', count: 7, interval: 2.2, delay: 0.5 },
+          { type: 'juggernaut', count: 6, interval: 4.6, delay: 1.5 },
+          { type: 'phase_jumper', count: 14, interval: 1.9, delay: 2.0 },
+        ],
+        crystals: 4,
+        empCells: 2,
+      },
+      {
+        spawns: [
+          { type: 'shieldbearer', count: 8, interval: 2.0, delay: 0.5 },
+          { type: 'juggernaut', count: 6, interval: 4.4, delay: 1.5 },
+          { type: 'medic', count: 6, interval: 3.8, delay: 3.0 },
+          { type: 'sniper', count: 7, interval: 3.9, delay: 3.5 },
+        ],
+        crystals: 4,
+        empCells: 3,
+        repairPods: 1,
+      },
+    ],
+  },
+  {
+    id: '7-4',
+    index: 27,
+    sectorId: 7,
+    numberInSector: 4,
+    name: 'Гелиос-Титан',
+    objectiveType: 'defeat_boss',
+    objectiveLabel: 'Победить Гелиоса-Титана',
+    targetCount: 1,
+    bossType: 'boss_helios',
+    crystalRewardFirst: 470,
+    crystalRewardReplay: 145,
+    briefing:
+      'В центре короны стоит Гелиос-Титан — термоядерный осадный гигант. Пройдите три волны его гвардии, сдерживайте Джаггернаутов и Снайперов «Стазис-штормом» и обрушьте титана.',
+    bossIntroLine: 'Гелиос-Титан разжигает корону! Сбивайте его Снайперов и следите за телеграфией!',
+    waves: [
+      {
+        spawns: [
+          { type: 'juggernaut', count: 5, interval: 5.0, delay: 1.0 },
+          { type: 'carrier', count: 5, interval: 5.4, delay: 2.0 },
+          { type: 'phase_jumper', count: 14, interval: 1.9, delay: 0.6 },
+        ],
+        crystals: 3,
+        empCells: 2,
+      },
+      {
+        spawns: [
+          { type: 'sniper', count: 8, interval: 3.8, delay: 1.2 },
+          { type: 'shieldbearer', count: 11, interval: 2.2, delay: 0.6 },
+          { type: 'medic', count: 6, interval: 3.9, delay: 3.0 },
+          { type: 'sapper', count: 12, interval: 2.1, delay: 3.5 },
+        ],
+        crystals: 3,
+        repairPods: 1,
+      },
+      {
+        spawns: [
+          { type: 'juggernaut', count: 7, interval: 4.5, delay: 1.0 },
+          { type: 'carrier', count: 6, interval: 5.0, delay: 2.0 },
+          { type: 'medic', count: 6, interval: 3.8, delay: 3.0 },
+          { type: 'sniper', count: 7, interval: 4.0, delay: 3.5 },
+        ],
+        crystals: 4,
+        empCells: 3,
+        repairPods: 1,
+      },
+      {
+        spawns: [
+          { type: 'boss_helios', count: 1, interval: 1, lanes: [1] },
+          { type: 'juggernaut', count: 6, interval: 11.5, delay: 7.0 },
+          { type: 'sniper', count: 7, interval: 9.5, delay: 8.5 },
+          { type: 'carrier', count: 4, interval: 12.5, delay: 10.0 },
+          { type: 'medic', count: 5, interval: 10.5, delay: 11.0 },
+        ],
+        crystals: 5,
+        empCells: 3,
+        repairPods: 2,
+      },
+    ],
+  },
+
+  // ==================== SECTOR 8 (НЕКСУС БЕСКОНЕЧНОСТИ, 4 MISSIONS) ====================
+  {
+    id: '8-1',
+    index: 28,
+    sectorId: 8,
+    numberInSector: 1,
+    name: 'Предел матрицы',
+    objectiveType: 'survive_waves',
+    objectiveLabel: 'Выдержать 8 волн Нексуса',
+    targetCount: 8,
+    crystalRewardFirst: 430,
+    crystalRewardReplay: 130,
+    briefing:
+      'Мы в Нексусе Бесконечности — последнем оплоте Роя. Квантовый резонанс периодически даёт выстрелам +1 рикошет и +25% крита, но ускоряет врагов на 15%.',
+    waves: [
+      {
+        spawns: [
+          { type: 'scout', count: 42, interval: 0.65, delay: 0.4 },
+          { type: 'phase_jumper', count: 14, interval: 1.9, delay: 1.5 },
+          { type: 'sniper', count: 7, interval: 4.0, delay: 3.0 },
+        ],
+        crystals: 3,
+        empCells: 2,
+        iskraHint: 'Во время Квантового резонанса выстрелы получают дополнительный рикошет и +25% крита!',
+      },
+      {
+        spawns: [
+          { type: 'carrier', count: 7, interval: 4.8, delay: 1.0 },
+          { type: 'shieldbearer', count: 12, interval: 2.1, delay: 0.6 },
+          { type: 'medic', count: 6, interval: 3.9, delay: 3.0 },
+        ],
+        crystals: 3,
+        repairPods: 1,
+      },
+      {
+        spawns: [
+          { type: 'juggernaut', count: 7, interval: 4.5, delay: 1.0 },
+          { type: 'sapper', count: 15, interval: 1.85, delay: 2.0 },
+          { type: 'sniper', count: 8, interval: 3.8, delay: 3.0 },
+        ],
+        crystals: 3,
+        empCells: 2,
+      },
+      {
+        spawns: [
+          { type: 'phase_jumper', count: 16, interval: 1.75, delay: 0.5 },
+          { type: 'carrier', count: 7, interval: 4.8, delay: 2.0 },
+          { type: 'medic', count: 7, interval: 3.7, delay: 3.0 },
+          { type: 'shieldbearer', count: 11, interval: 2.1, delay: 3.5 },
+        ],
+        crystals: 4,
+        empCells: 2,
+        repairPods: 1,
+      },
+      {
+        spawns: [
+          { type: 'juggernaut', count: 8, interval: 4.2, delay: 1.0 },
+          { type: 'sniper', count: 8, interval: 3.7, delay: 2.0 },
+          { type: 'sapper', count: 16, interval: 1.75, delay: 3.0 },
+          { type: 'scout', count: 44, interval: 0.6, delay: 0.8 },
+        ],
+        crystals: 4,
+        empCells: 3,
+      },
+      {
+        spawns: [
+          { type: 'carrier', count: 8, interval: 4.5, delay: 1.0 },
+          { type: 'juggernaut', count: 7, interval: 4.4, delay: 2.0 },
+          { type: 'medic', count: 8, interval: 3.5, delay: 3.0 },
+          { type: 'phase_jumper', count: 16, interval: 1.7, delay: 1.5 },
+        ],
+        crystals: 4,
+        repairPods: 1,
+      },
+      {
+        spawns: [
+          { type: 'juggernaut', count: 8, interval: 4.1, delay: 1.0 },
+          { type: 'shieldbearer', count: 13, interval: 1.95, delay: 0.6 },
+          { type: 'sniper', count: 9, interval: 3.5, delay: 2.5 },
+          { type: 'sapper', count: 16, interval: 1.7, delay: 3.5 },
+        ],
+        crystals: 4,
+        empCells: 3,
+      },
+      {
+        spawns: [
+          { type: 'juggernaut', count: 9, interval: 3.9, delay: 1.0 },
+          { type: 'carrier', count: 8, interval: 4.4, delay: 1.5 },
+          { type: 'sniper', count: 9, interval: 3.5, delay: 2.5 },
+          { type: 'sapper', count: 18, interval: 1.65, delay: 3.0 },
+          { type: 'medic', count: 8, interval: 3.5, delay: 3.5 },
+        ],
+        crystals: 5,
+        empCells: 3,
+        repairPods: 2,
+      },
+    ],
+  },
+  {
+    id: '8-2',
+    index: 29,
+    sectorId: 8,
+    numberInSector: 2,
+    name: 'Сбор сингулярности',
+    objectiveType: 'collect_crystals',
+    objectiveLabel: 'Разбить 10 энергокристаллов и выжить',
+    targetCount: 10,
+    crystalRewardFirst: 460,
+    crystalRewardReplay: 140,
+    briefing:
+      'Для взлома врат Омега-Конструкта необходимо разрушить 10 квантовых энергокристаллов под огнём пяти тяжёлых волн Нексуса.',
+    waves: [
+      {
+        spawns: [
+          { type: 'scout', count: 40, interval: 0.65, delay: 0.4 },
+          { type: 'shieldbearer', count: 11, interval: 2.2, delay: 1.2 },
+          { type: 'sniper', count: 7, interval: 4.0, delay: 2.5 },
+        ],
+        crystals: 3,
+        empCells: 2,
+      },
+      {
+        spawns: [
+          { type: 'carrier', count: 7, interval: 4.8, delay: 1.2 },
+          { type: 'juggernaut', count: 6, interval: 4.6, delay: 2.0 },
+          { type: 'medic', count: 6, interval: 3.8, delay: 3.0 },
+        ],
+        crystals: 3,
+        repairPods: 1,
+      },
+      {
+        spawns: [
+          { type: 'phase_jumper', count: 16, interval: 1.75, delay: 0.6 },
+          { type: 'sapper', count: 15, interval: 1.85, delay: 2.0 },
+          { type: 'sniper', count: 8, interval: 3.7, delay: 3.0 },
+        ],
+        crystals: 3,
+        empCells: 2,
+      },
+      {
+        spawns: [
+          { type: 'juggernaut', count: 8, interval: 4.2, delay: 1.0 },
+          { type: 'carrier', count: 7, interval: 4.7, delay: 2.0 },
+          { type: 'medic', count: 7, interval: 3.6, delay: 3.0 },
+          { type: 'shieldbearer', count: 12, interval: 2.0, delay: 3.5 },
+        ],
+        crystals: 3,
+        empCells: 3,
+        repairPods: 1,
+      },
+      {
+        spawns: [
+          { type: 'juggernaut', count: 9, interval: 3.9, delay: 1.0 },
+          { type: 'carrier', count: 8, interval: 4.4, delay: 2.0 },
+          { type: 'sapper', count: 16, interval: 1.7, delay: 3.0 },
+          { type: 'sniper', count: 9, interval: 3.5, delay: 3.5 },
+        ],
+        crystals: 4,
+        empCells: 3,
+        repairPods: 1,
+      },
+    ],
+  },
+  {
+    id: '8-3',
+    index: 30,
+    sectorId: 8,
+    numberInSector: 3,
+    name: 'Гвардия Нексуса',
+    objectiveType: 'timed_elimination',
+    objectiveLabel: 'Уничтожить 66 элитных врагов за 225 сек.',
+    targetCount: 66,
+    timeLimitSec: 225,
+    crystalRewardFirst: 500,
+    crystalRewardReplay: 150,
+    briefing:
+      'Врата центрального ядра закроются через 225 секунд. Сокрушите 66 элитных машин гвардии Нексуса, ловя окна Квантового резонанса для массовых критов и рикошетов.',
+    waves: [
+      {
+        spawns: [
+          { type: 'phase_jumper', count: 8, interval: 1.85, delay: 0.5, elite: true },
+          { type: 'shieldbearer', count: 7, interval: 2.1, delay: 1.0, elite: true },
+          { type: 'sniper', count: 5, interval: 3.7, delay: 2.0, elite: true },
+          { type: 'juggernaut', count: 3, interval: 5.0, delay: 3.0, elite: true },
+        ],
+        crystals: 3,
+        empCells: 2,
+      },
+      {
+        spawns: [
+          { type: 'carrier', count: 5, interval: 5.0, delay: 1.0, elite: true },
+          { type: 'sapper', count: 8, interval: 1.9, delay: 1.5, elite: true },
+          { type: 'medic', count: 5, interval: 3.8, delay: 2.5, elite: true },
+          { type: 'juggernaut', count: 4, interval: 4.6, delay: 3.5, elite: true },
+        ],
+        crystals: 4,
+        empCells: 3,
+        repairPods: 1,
+      },
+      {
+        spawns: [
+          { type: 'juggernaut', count: 5, interval: 4.4, delay: 1.0, elite: true },
+          { type: 'sniper', count: 6, interval: 3.6, delay: 1.8, elite: true },
+          { type: 'phase_jumper', count: 6, interval: 1.8, delay: 1.2, elite: true },
+          { type: 'shieldbearer', count: 4, interval: 2.4, delay: 2.5, elite: true },
+        ],
+        crystals: 4,
+        empCells: 3,
+      },
+    ],
+  },
+  {
+    id: '8-4',
+    index: 31,
+    sectorId: 8,
+    numberInSector: 4,
+    name: 'Омега-Конструкт',
+    objectiveType: 'defeat_boss',
+    objectiveLabel: 'Уничтожить Омега-Конструкт',
+    targetCount: 1,
+    bossType: 'boss_omega',
+    crystalRewardFirst: 650,
+    crystalRewardReplay: 200,
+    briefing:
+      'Абсолютный финал кампании, командир. Перед нами истинное ядро всего Роя — Омега-Конструкт. Выдержите три ураганные волны охраны и сокрушите его двухфазную форму раз и навсегда!',
+    bossIntroLine: 'Омега-Конструкт активирован! Все контуры «Бастиона» и «Стазис-шторм» — в бой!',
+    bossPhaseTwoLine: 'Омега-Конструкт перегружен! Фаза II — двойные квантовые лучи и массовый призыв!',
+    waves: [
+      {
+        spawns: [
+          { type: 'juggernaut', count: 6, interval: 4.6, delay: 1.0 },
+          { type: 'carrier', count: 6, interval: 4.8, delay: 1.8 },
+          { type: 'phase_jumper', count: 16, interval: 1.75, delay: 0.5 },
+        ],
+        crystals: 3,
+        empCells: 2,
+      },
+      {
+        spawns: [
+          { type: 'sniper', count: 9, interval: 3.6, delay: 1.2 },
+          { type: 'shieldbearer', count: 13, interval: 2.0, delay: 0.6 },
+          { type: 'medic', count: 7, interval: 3.6, delay: 2.8 },
+          { type: 'sapper', count: 15, interval: 1.85, delay: 3.2 },
+        ],
+        crystals: 4,
+        repairPods: 1,
+      },
+      {
+        spawns: [
+          { type: 'juggernaut', count: 8, interval: 4.1, delay: 1.0 },
+          { type: 'carrier', count: 7, interval: 4.6, delay: 1.8 },
+          { type: 'medic', count: 7, interval: 3.6, delay: 2.8 },
+          { type: 'sniper', count: 8, interval: 3.7, delay: 3.2 },
+        ],
+        crystals: 4,
+        empCells: 3,
+        repairPods: 2,
+      },
+      {
+        spawns: [
+          { type: 'boss_omega', count: 1, interval: 1, lanes: [1] },
+          { type: 'carrier', count: 5, interval: 11.5, delay: 5.5 },
+          { type: 'sniper', count: 8, interval: 9.0, delay: 7.5 },
+          { type: 'juggernaut', count: 6, interval: 11.5, delay: 9.5 },
+          { type: 'medic', count: 6, interval: 10.0, delay: 11.0 },
+        ],
+        crystals: 6,
+        empCells: 4,
+        repairPods: 2,
+      },
+    ],
+  },
+];
+
+const BASE_MISSIONS_SCALED: MissionConfig[] = RAW_MISSIONS.map((m) => {
+  const scaledFirst = Math.max(20, Math.round(m.crystalRewardFirst * 0.65));
+  const scaledReplay = Math.max(8, Math.round(m.crystalRewardReplay * 0.65));
+
+  if (m.sectorId >= 7) {
+    return {
+      ...m,
+      crystalRewardFirst: scaledFirst,
+      crystalRewardReplay: scaledReplay,
+    };
+  }
+
+  const waves = m.waves.map((w) => ({
+    ...w,
+    spawns: w.spawns.map((s) => {
+      if (s.type.startsWith('boss_')) return s;
+      const boostedCount = Math.max(s.count, Math.round(s.count * 1.15));
+      const tightenedInterval = Number(Math.max(0.45, s.interval * 0.95).toFixed(2));
+      return {
+        ...s,
+        count: boostedCount,
+        interval: tightenedInterval,
+      };
+    }),
+  }));
+
+  if (m.objectiveType === 'timed_elimination') {
+    const totalElites = waves.reduce(
+      (acc, w) =>
+        acc +
+        w.spawns.reduce((wAcc, s) => wAcc + (s.elite ? s.count : 0), 0),
+      0
+    );
+    return {
+      ...m,
+      waves,
+      crystalRewardFirst: scaledFirst,
+      crystalRewardReplay: scaledReplay,
+      targetCount: totalElites,
+      objectiveLabel: `Уничтожить ${totalElites} элитных врагов за ${m.timeLimitSec} сек.`,
+    };
+  }
+
+  return {
+    ...m,
+    waves,
+    crystalRewardFirst: scaledFirst,
+    crystalRewardReplay: scaledReplay,
+  };
+});
+
+export const MISSIONS: MissionConfig[] = [
+  ...BASE_MISSIONS_SCALED,
+  ...EXPANSION_MISSIONS,
+  ...ACT2_MISSIONS,
+  ...ACT3_MISSIONS,
+];
+
+export const SKILLS_CATALOG: SkillDef[] = [
+  {
+    id: 'pulse_wave',
+    name: 'Импульсная волна',
+    branch: 'defense',
+    tier: 1,
+    shortHint: 'Все линии · Отброс',
+    description: 'Отбрасывает всех врагов назад и наносит урон по всему полю.',
+    accent: '#2DD4BF',
+    baseCooldown: 22,
+    cooldownStep: 1.5,
+    maxLevel: 7,
+    upgradeBaseCost: 35,
+    upgradeCostStep: 30,
+    upgradeAlloyCost: 10,
+    upgradeBonusLabel: '+18% урона, -1.5с КД',
+    synthesis: null,
+  },
+  {
+    id: 'orbital_beam',
+    name: 'Орбитальный луч',
+    branch: 'assault',
+    tier: 1,
+    shortHint: '1 линия · Пробитие',
+    description: 'Выжигает активную линию, игнорируя броню Щитоносцев.',
+    accent: '#F59E0B',
+    baseCooldown: 28,
+    cooldownStep: 2.0,
+    maxLevel: 7,
+    upgradeBaseCost: 40,
+    upgradeCostStep: 35,
+    upgradeAlloyCost: 10,
+    upgradeBonusLabel: '+20% урона, -2с КД',
+    synthesis: null,
+  },
+  {
+    id: 'stasis_storm',
+    name: 'Стазис-шторм',
+    branch: 'control',
+    tier: 1,
+    shortHint: 'Все линии · Замедл.',
+    description: 'Замедляет врагов и их атаки на всём поле, нанося периодический урон.',
+    accent: '#A78BFA',
+    baseCooldown: 34,
+    cooldownStep: 2.0,
+    maxLevel: 7,
+    upgradeBaseCost: 45,
+    upgradeCostStep: 35,
+    upgradeAlloyCost: 12,
+    upgradeBonusLabel: '+0.8с длит., -2с КД',
+    synthesis: null,
+  },
+  {
+    id: 'gravity_well',
+    name: 'Грави-воронка',
+    branch: 'control',
+    tier: 2,
+    shortHint: '1 линия · Стяжка',
+    description:
+      'Стягивает врагов на активной линии в одну точку и вешает уязвимость +25% урона на 4 сек.',
+    accent: '#EC4899',
+    baseCooldown: 24,
+    cooldownStep: 1.5,
+    maxLevel: 7,
+    upgradeBaseCost: 45,
+    upgradeCostStep: 35,
+    upgradeAlloyCost: 14,
+    upgradeBonusLabel: '+5% уязвимости, -1.5с КД',
+    synthesis: {
+      labLevel: 2,
+      buildingId: 'radar_array',
+      buildingLevel: 1,
+      alloyCost: 26,
+      techDataCost: 14,
+    },
+  },
+  {
+    id: 'interceptor_drone',
+    name: 'Дрон-перехватчик',
+    branch: 'automation',
+    tier: 2,
+    shortHint: 'Авто-цель · 8 сек',
+    description:
+      'Выпускает боевого дрона, который сам летает между линиями и атакует опасные цели и кристаллы.',
+    accent: '#38BDF8',
+    baseCooldown: 30,
+    cooldownStep: 2.0,
+    maxLevel: 7,
+    upgradeBaseCost: 50,
+    upgradeCostStep: 40,
+    upgradeAlloyCost: 16,
+    upgradeBonusLabel: '+1.5с работы, +15% урона',
+    synthesis: {
+      labLevel: 2,
+      buildingId: 'turret_perimeter',
+      buildingLevel: 1,
+      alloyCost: 28,
+      techDataCost: 16,
+    },
+  },
+  {
+    id: 'core_overcharge',
+    name: 'Режим «Форсаж»',
+    branch: 'overclock',
+    tier: 2,
+    shortHint: 'Бафф · +Овердрайв',
+    description:
+      'На 5 сек даёт +50% крит-шанса, +1 к пробитию и мгновенно заряжает Овердрайв на +35%.',
+    accent: '#FACC15',
+    baseCooldown: 32,
+    cooldownStep: 2.0,
+    maxLevel: 7,
+    upgradeBaseCost: 55,
+    upgradeCostStep: 40,
+    upgradeAlloyCost: 16,
+    upgradeBonusLabel: '+0.7с длит., +5% Овердрайва',
+    synthesis: {
+      labLevel: 3,
+      buildingId: 'energy_reactor',
+      buildingLevel: 2,
+      alloyCost: 34,
+      techDataCost: 18,
+    },
+  },
+  ...SKILLS_EXPANSION,
+  ...QUANTUM_SKILLS,
+];
+
+export const SKILLS: Record<
+  SkillId,
+  SkillDef & {
+    hintLabel: string;
+  }
+> = SKILLS_CATALOG.reduce(
+  (acc, def) => {
+    acc[def.id] = { ...def, hintLabel: def.shortHint };
+    return acc;
+  },
+  {} as Record<SkillId, SkillDef & { hintLabel: string }>
+);
+
+export function getSkillById(id: SkillId): SkillDef {
+  return SKILLS_CATALOG.find((s) => s.id === id) || SKILLS_CATALOG[0];
+}
+
+export function getSkillCooldownForLevel(def: SkillDef, level: number): number {
+  const clamped = Math.max(1, Math.min(def.maxLevel, level));
+  return Math.max(4, Number((def.baseCooldown - (clamped - 1) * def.cooldownStep).toFixed(1)));
+}
+
+export function getSkillUpgradeCost(def: SkillDef, currentLevel: number): number {
+  return def.upgradeBaseCost + Math.max(0, currentLevel - 1) * def.upgradeCostStep;
+}
+
+export function getSkillUpgradeAlloyCost(def: SkillDef, currentLevel: number): number {
+  const base = def.upgradeAlloyCost ?? 10;
+  return base + Math.max(0, currentLevel - 1) * 8;
+}
+
+export function getSkillSynthesisStatus(
+  progress: PlayerProgress,
+  def: SkillDef
+): {
+  unlocked: boolean;
+  labMet: boolean;
+  buildingMet: boolean;
+  alloyMet: boolean;
+  techMet: boolean;
+  coreMet: boolean;
+  canSynthesize: boolean;
+} {
+  const unlocked = progress.unlockedSkills.includes(def.id);
+  if (unlocked || !def.synthesis) {
+    return {
+      unlocked: true,
+      labMet: true,
+      buildingMet: true,
+      alloyMet: true,
+      techMet: true,
+      coreMet: true,
+      canSynthesize: false,
+    };
+  }
+  const req = def.synthesis;
+  const labLv = progress.base?.buildings.synthesis_lab || 1;
+  const bLv = progress.base?.buildings[req.buildingId] || 0;
+  const labMet = labLv >= req.labLevel;
+  const buildingMet = bLv >= req.buildingLevel;
+  const alloyMet = (progress.alloy || 0) >= req.alloyCost;
+  const techMet = (progress.techData || 0) >= req.techDataCost;
+  const coreMet = (progress.swarmCores || 0) >= (req.swarmCoreCost || 0);
+  return {
+    unlocked: false,
+    labMet,
+    buildingMet,
+    alloyMet,
+    techMet,
+    coreMet,
+    canSynthesize: labMet && buildingMet && alloyMet && techMet && coreMet,
+  };
+}
+
+export function getContractMetricValue(progress: PlayerProgress, metric: ContractMetric): number {
+  if (metric === 'interceptKills') return progress.stats.totalInterceptKills || 0;
+  if (metric === 'crystalsBroken') return progress.stats.totalCrystalsDestroyed || 0;
+  return progress.stats.flawlessWinsCount || 0;
+}
+
+export const ROGUELITE_UPGRADES: RogueliteUpgrade[] = [
+  {
+    id: 'ricochet',
+    name: 'Рикошет',
+    description: 'Выстрелы отскакивают в соседнюю цель на 60% урона (+1 отскок).',
+    tag: 'Оружие',
+    maxStacks: 4,
+    icon: 'ricochet',
+  },
+  {
+    id: 'crit',
+    name: 'Крит +15%',
+    description: 'Повышает шанс критического удара на 15% (двойной урон).',
+    tag: 'Точность',
+    maxStacks: 5,
+    icon: 'crit',
+  },
+  {
+    id: 'slow',
+    name: 'Замедление',
+    description: 'Попадания замедляют движение врагов на 25% на 2 сек.',
+    tag: 'Контроль',
+    maxStacks: 3,
+    icon: 'slow',
+  },
+  {
+    id: 'turret',
+    name: 'Авто-турель на линию',
+    description: 'Устанавливает автономную турель, прикрывающую одну из линий.',
+    tag: 'Поддержка',
+    maxStacks: 3,
+    icon: 'turret',
+  },
+  {
+    id: 'cooldown',
+    name: 'Перезарядка навыков -15%',
+    description: 'Ускоряет восстановление всех трёх навыков героя на 15%.',
+    tag: 'Навыки',
+    maxStacks: 4,
+    icon: 'cooldown',
+  },
+  {
+    id: 'pierce',
+    name: 'Пробивной импульс',
+    description: 'Обычные выстрелы наносят +35% урона по щитам, Джаггернаутам и боссам.',
+    tag: 'Бронебой',
+    maxStacks: 4,
+    icon: 'pierce',
+  },
+  {
+    id: 'blast',
+    name: 'Осколочный взрыв',
+    description: 'Уничтоженные враги взрываются, задевая цели рядом.',
+    tag: 'Область',
+    maxStacks: 3,
+    icon: 'blast',
+  },
+  {
+    id: 'gold',
+    name: 'Коллектор золота',
+    description: 'Увеличивает получаемое в бою золото с врагов и кристаллов на 25%.',
+    tag: 'Экономика',
+    maxStacks: 3,
+    icon: 'gold',
+  },
+  {
+    id: 'chain_lightning',
+    name: 'Цепная молния',
+    description: 'Каждый 4-й выстрел выпускает дугу, поражающую до 3 врагов на разных линиях.',
+    tag: 'Разряд',
+    maxStacks: 3,
+    icon: 'lightning',
+  },
+  {
+    id: 'overdrive_boost',
+    name: 'Ускоритель Овердрайва',
+    description: 'Шкала Овердрайва заполняется на 30% быстрее и действует на 2 сек. дольше.',
+    tag: 'Ядро',
+    maxStacks: 3,
+    icon: 'overdrive',
+  },
+  {
+    id: 'frost_nova',
+    name: 'Крио-импульс',
+    description: 'Разрушение кристаллов и ЭМИ-зарядов замораживает всех врагов поблизости.',
+    tag: 'Крио',
+    maxStacks: 3,
+    icon: 'frost',
+  },
+];
+
+export const META_UPGRADES: MetaUpgradeDef[] = [
+  {
+    key: 'attack',
+    name: 'Урон орудия',
+    description: 'Постоянно усиливает базовый урон главного орудия героя.',
+    maxLevel: 40,
+    baseCost: 30,
+    costStep: 25,
+    effectPerLevelLabel: '+14% урона',
+  },
+  {
+    key: 'bastionHp',
+    name: 'Прочность Бастиона',
+    description: 'Укрепляет защитный каркас и увеличивает максимальный запас прочности.',
+    maxLevel: 40,
+    baseCost: 30,
+    costStep: 25,
+    effectPerLevelLabel: '+18% ОЗ ядра',
+  },
+  {
+    key: 'goldIncome',
+    name: 'Добыча золота',
+    description: 'Повышает стартовый запас и приток боевого золота в каждой миссии.',
+    maxLevel: 40,
+    baseCost: 35,
+    costStep: 28,
+    effectPerLevelLabel: '+10% золота',
+  },
+  {
+    key: 'skillPower',
+    name: 'Мощь навыков',
+    description: 'Увеличивает урон и эффективность всех активных навыков Бастиона.',
+    maxLevel: 40,
+    baseCost: 40,
+    costStep: 30,
+    effectPerLevelLabel: '+16% к навыкам',
+  },
+];
+
+export const WEAPONS: WeaponDef[] = [
+  {
+    id: 'pulse_rifle',
+    name: 'Импульсная винтовка',
+    tagline: 'Сбалансированное орудие',
+    description: 'Стабильный урон и темп стрельбы. Универсальный выбор для любых секторов.',
+    unlockBossId: null,
+    unlockLabel: 'Доступно со старта',
+    damageMult: 1.0,
+    fireRateMult: 1.0,
+    armorPierce: 0,
+    pierceCount: 1,
+    splashRadius: 0,
+    splashMult: 0,
+    chainEveryNShots: 0,
+    rampPerHit: 0,
+    rampMaxBonus: 0,
+    projectileColor: '#38BDF8',
+  },
+  {
+    id: 'plasma_scatter',
+    name: 'Плазменный дробовик',
+    tagline: 'Урон по области',
+    description: 'Снаряд взрывается при попадании, нанося 65% урона соседним врагам на линии.',
+    unlockBossId: 'boss_perimeter',
+    unlockLabel: 'Победить Стража Периметра (Сектор I)',
+    damageMult: 0.72,
+    fireRateMult: 0.85,
+    armorPierce: 0,
+    pierceCount: 1,
+    splashRadius: 58,
+    splashMult: 0.65,
+    chainEveryNShots: 0,
+    rampPerHit: 0,
+    rampMaxBonus: 0,
+    projectileColor: '#FB923C',
+  },
+  {
+    id: 'rail_lance',
+    name: 'Рельсотрон «Копьё»',
+    tagline: 'Пробитие и анти-броня',
+    description: 'Медленный мощный луч. Пробивает до 3 целей на линии и игнорирует 50% брони щитов.',
+    unlockBossId: 'boss_engineer',
+    unlockLabel: 'Победить Инженера Роя (Сектор II)',
+    damageMult: 2.05,
+    fireRateMult: 0.46,
+    armorPierce: 0.5,
+    pierceCount: 3,
+    splashRadius: 0,
+    splashMult: 0,
+    chainEveryNShots: 0,
+    rampPerHit: 0,
+    rampMaxBonus: 0,
+    projectileColor: '#FACC15',
+  },
+  {
+    id: 'arc_projector',
+    name: 'Тесла-проектор',
+    tagline: 'Высокий темп и дуга',
+    description: 'Быстрые разряды. Каждый 3-й выстрел бьёт молнией по врагу на соседней линии (40% урона) и слегка замедляет.',
+    unlockBossId: 'boss_core',
+    unlockLabel: 'Победить Стража Ядра (Сектор III)',
+    damageMult: 0.56,
+    fireRateMult: 1.65,
+    armorPierce: 0.15,
+    pierceCount: 1,
+    splashRadius: 0,
+    splashMult: 0,
+    chainEveryNShots: 3,
+    rampPerHit: 0,
+    rampMaxBonus: 0,
+    projectileColor: '#A78BFA',
+  },
+  {
+    id: 'void_resonator',
+    name: 'Резонатор Пустоты',
+    tagline: 'Фокус и разгон по боссам',
+    description: 'Каждый последовательный выстрел по одной цели усиливает урон на +8% (до +48%). Сбрасывается при смене цели.',
+    unlockBossId: 'boss_cryo',
+    unlockLabel: 'Победить Крио-Монолит (Сектор IV)',
+    damageMult: 0.85,
+    fireRateMult: 1.0,
+    armorPierce: 0.25,
+    pierceCount: 1,
+    splashRadius: 0,
+    splashMult: 0,
+    chainEveryNShots: 0,
+    rampPerHit: 0.08,
+    rampMaxBonus: 0.48,
+    projectileColor: '#F43F5E',
+  },
+  ...EXPANSION_WEAPONS,
+  ...EXOTIC_WEAPONS,
+];
+
+export function getWeaponById(id?: WeaponId): WeaponDef {
+  return WEAPONS.find((w) => w.id === id) || WEAPONS[0];
+}
+
+export function getWeaponForBoss(bossType?: string): WeaponDef | undefined {
+  if (!bossType) return undefined;
+  return WEAPONS.find((w) => w.unlockBossId === bossType);
+}
+
+export function canForgeWeapon(progress: PlayerProgress, weapon: WeaponDef): boolean {
+  if (!weapon.forgeReq || progress.unlockedWeapons.includes(weapon.id)) return false;
+  const forgeLv = progress.base?.buildings.weapon_forge || 0;
+  const coresNeeded = weapon.forgeReq.swarmCoreCost || 0;
+  return (
+    forgeLv >= weapon.forgeReq.forgeLevel &&
+    (progress.alloy || 0) >= weapon.forgeReq.alloyCost &&
+    (progress.techData || 0) >= weapon.forgeReq.techDataCost &&
+    (progress.swarmCores || 0) >= coresNeeded
+  );
+}
+
+export const ENEMY_ARCHIVE: EnemyArchiveEntry[] = [
+  {
+    type: 'scout',
+    name: 'Разведчик',
+    role: 'Лёгкий дрон перехвата',
+    threatLevel: 'Низкая',
+    description:
+      'Быстрые геометрические дроны, действующие плотными стаями. По отдельности хрупки, но способны перегрузить защиту числом.',
+    tactic: 'Эффективны «Рикошет», «Цепная молния» и своевременное переключение линий.',
+    accentColor: '#FB7185',
+  },
+  {
+    type: 'shieldbearer',
+    name: 'Щитоносец',
+    role: 'Тяжёлый штурмовой узел',
+    threatLevel: 'Средняя',
+    description:
+      'Оснащён направленным энергетическим экраном, поглощающим 50% урона от обычных снарядов.',
+    tactic: 'Пробивайте «Орбитальным лучом», отбрасывайте «Импульсной волной» или берите «Пробивной импульс».',
+    accentColor: '#F59E0B',
+  },
+  {
+    type: 'sapper',
+    name: 'Сапёр',
+    role: 'Тяжёлый дрон-подрывник',
+    threatLevel: 'Высокая',
+    description:
+      'Медленный бронированный носитель нестабильного заряда. Достигнув «Бастиона», детонирует с мощным взрывом по области, нанося огромный урон ядру и глуша ближайшие турели.',
+    tactic:
+      'Приоритизируйте огонь по его линии заранее, тормозите «Стазис-штормом» или отбрасывайте «Импульсной волной» до входа в зону подрыва.',
+    accentColor: '#F43F5E',
+  },
+  {
+    type: 'sniper',
+    name: 'Снайпер-излучатель',
+    role: 'Дальнобойный лазерный дрон',
+    threatLevel: 'Высокая',
+    description:
+      'Останавливается в верхней трети линии, наводит тонкий алый луч и наносит точечный удар большой мощности по «Бастиону».',
+    tactic: 'Сбивайте его до завершения наведения луча или срывайте прицеливание «Стазис-штормом».',
+    accentColor: '#FB7185',
+  },
+  {
+    type: 'phase_jumper',
+    name: 'Фазовый прыгун',
+    role: 'Маневренный диверсант',
+    threatLevel: 'Высокая',
+    description:
+      'Экспериментальный дрон Разлома с фазовым сместителем. Периодически телепортируется на соседнюю линию, уходя из-под прямого огня.',
+    tactic: 'Отслеживайте фиолетовую вспышку прыжка или поражайте его «Цепной молнией» и ЭМИ-зарядами.',
+    accentColor: '#A855F7',
+  },
+  {
+    type: 'medic',
+    name: 'Дрон-ремонтник',
+    role: 'Узел полевого восстановления',
+    threatLevel: 'Высокая',
+    description:
+      'Медленный поддерживающий дрон, испускающий регенеративные импульсы и восстанавливающий 18% прочности всем врагам вокруг.',
+    tactic: 'Уничтожайте в первую очередь до того, как он восстановит Щитоносцев и Джаггернаутов.',
+    accentColor: '#10B981',
+  },
+  {
+    type: 'carrier',
+    name: 'Роевой носитель',
+    role: 'Тяжёлый дрон-матка',
+    threatLevel: 'Очень высокая',
+    description:
+      'Крупная пятиугольная платформа, способная прямо на ходу выпускать пары Разведчиков на поле боя.',
+    tactic: 'Фокусируйте огонь и «Орбитальный луч» на Носителе, пока он не наводнил все линии.',
+    accentColor: '#818CF8',
+  },
+  {
+    type: 'juggernaut',
+    name: 'Джаггернаут',
+    role: 'Осадный бронеход дальнего боя',
+    threatLevel: 'Очень высокая',
+    description:
+      'Массивная восьмигранная машина с толстой бронёй и устойчивостью к отбрасыванию. Останавливается на средней дистанции и обстреливает «Бастион» плазмой.',
+    tactic: 'Используйте Овердрайв ядра, «Орбитальный луч» и «Пробивной импульс» для быстрого уничтожения.',
+    accentColor: '#F97316',
+  },
+  {
+    type: 'boss_perimeter',
+    name: 'Страж Периметра',
+    role: 'Босс Сектора I',
+    threatLevel: 'Критическая',
+    description:
+      'Монолитный осадный шагоход внешнего кольца. Заряжает прицельный таран по выбранной линии.',
+    tactic: 'Замедляйте телеграфию удара «Стазис-штормом» или сбивайте её «Импульсной волной» и бейте лучом.',
+    accentColor: '#FB7185',
+  },
+  {
+    type: 'boss_engineer',
+    name: 'Инженер Разлома',
+    role: 'Босс Сектора II',
+    threatLevel: 'Критическая',
+    description:
+      'Кристаллический координатор, собирающий Сапёров прямо в бою и направляющий их по флангам.',
+    tactic: 'Используйте ускорение откатов во время Ионной бури, чтобы зачищать Сапёров и сжигать босса лучом.',
+    accentColor: '#E879F9',
+  },
+  {
+    type: 'boss_core',
+    name: 'Ядро Роя',
+    role: 'Босс Сектора III',
+    threatLevel: 'Критическая',
+    description:
+      'Управляющий интеллект, захвативший Реактор. При потере половины прочности переходит в режим перегрузки с двойными ударами.',
+    tactic: 'Берегите «Стазис-шторм» для второй фазы и используйте перегретые линии для решающего урона.',
+    accentColor: '#EF4444',
+  },
+  {
+    type: 'boss_cryo',
+    name: 'Крио-Монолит',
+    role: 'Босс Сектора IV',
+    threatLevel: 'Критическая',
+    description:
+      'Исполинский криогенный страж серверных залов. Выпускает ледяные копья по линиям и регулярно вызывает Дронов-ремонтников.',
+    tactic: 'Быстро сбивайте призванных Ремонтников и применяйте «Орбитальный луч» по замороженному сектору.',
+    accentColor: '#38BDF8',
+  },
+  {
+    type: 'boss_architect',
+    name: 'Архитектор Роя',
+    role: 'Босс Сектора V',
+    threatLevel: 'Критическая',
+    description:
+      'Верховный координатор автономного Роя на вершине Орбитального Шпиля. Во второй фазе перестраивает гравитацию и бьёт по двум линиям.',
+    tactic: 'Копите Овердрайв ко второй фазе, сбивайте телеграфию волной и синхронизируйте навыки с Гравитационным сдвигом.',
+    accentColor: '#34D399',
+  },
+  {
+    type: 'boss_void',
+    name: 'Владыка Разлома',
+    role: 'Босс Сектора VI',
+    threatLevel: 'Критическая',
+    description:
+      'Первичный разум в эпицентре Пустоты, управляющий самим Разломом. Призывает Носителей и Снайперов, а во второй фазе обрушивает двойные лучи Пустоты.',
+    tactic: 'Используйте Аномалию времени для ускоренной зарядки Овердрайва и тормозите двойные залпы «Стазис-штормом».',
+    accentColor: '#C084FC',
+  },
+  {
+    type: 'boss_helios',
+    name: 'Гелиос-Титан',
+    role: 'Босс Сектора VII',
+    threatLevel: 'Абсолютная',
+    description:
+      'Термоядерный титан Пепельной Звезды, питающий внешние ветви Роя. Поддерживает наступление призывом Джаггернаутов и Снайперов.',
+    tactic: 'Ловите Джаггернаутов в «Стазис-шторм», используйте Солнечную вспышку для дожигания врагов и бейте лучом по центру.',
+    accentColor: '#FB923C',
+  },
+  {
+    type: 'boss_omega',
+    name: 'Омега-Конструкт',
+    role: 'Босс Сектора VIII',
+    threatLevel: 'Абсолютная',
+    description:
+      'Истинное гиперядро Машинного Роя в Нексусе Бесконечности. В двухфазном бою обрушивает двойные квантовые удары и призывает Носителей и Ремонтников.',
+    tactic:
+      'Синхронизируйте Овердрайв с Квантовым резонансом, держите «Стазис-шторм» под вторую фазу и зачищайте Ремонтников мгновенно.',
+    accentColor: '#F472B6',
+  },
+  ...EXPANSION_ENEMY_ARCHIVE,
+  ...ACT2_ENEMY_ARCHIVE,
+  ...ACT3_ENEMY_ARCHIVE,
+];
+
+export const EPILOGUE_STORY = EXPANSION_EPILOGUE_STORY;
+export { ACT2_EPILOGUE_STORY, ACT3_EPILOGUE_STORY };
+
+export const FIELD_OBJECT_ARCHIVE: FieldObjectArchiveEntry[] = [
+  {
+    kind: 'crystal',
+    name: 'Энергокристалл',
+    role: 'Энергетический узел',
+    effectSummary: '+Золото · −2.5с отката · +Овердрайв',
+    description:
+      'Кристаллический накопитель энергии на линии боя. При разрушении приносит боевое золото, ускоряет перезарядку всех трёх навыков на 2.5 сек. и заряжает Овердрайв ядра.',
+    tactic:
+      'Переводите огонь на линию с кристаллом или пробивайте его «Импульсной волной» и «Орбитальным лучом» прямо сквозь строй врагов.',
+    accentColor: '#22D3EE',
+  },
+  {
+    kind: 'emp_cell',
+    name: 'ЭМИ-заряд',
+    role: 'Тактический детонатор',
+    effectSummary: 'Урон по области · Оглушение 2.6с',
+    description:
+      'Нестабильная электромагнитная капсула. При подрыве выпускает мощный ЭМИ-разряд по области, нанося урон всем врагам вокруг и оглушая их на 2.6 сек. (у боссов срывает подготовку атаки).',
+    tactic:
+      'Дождитесь, пока рядом с капсулой соберётся группа врагов, и взорвите её выстрелами, чтобы остановить наступление.',
+    accentColor: '#F59E0B',
+  },
+  {
+    kind: 'repair_pod',
+    name: 'Ремкапсула',
+    role: 'Полевой модуль ремонта',
+    effectSummary: '+16% ОЗ «Бастиона» · +Овердрайв',
+    description:
+      'Автономный ремонтный контейнер энергосети. Разрушение капсулы высвобождает восстановительный импульс, возвращая «Бастиону» 16% максимальной прочности и заряжая Овердрайв.',
+    tactic:
+      'Сбивайте в первую очередь, если ядро получило повреждения — это поможет удержать прочность и заработать три звезды.',
+    accentColor: '#34D399',
+  },
+  ...EXPANSION_FIELD_OBJECT_ARCHIVE,
+];
+
+export function getEnemyArchiveEntry(type: EnemyType): EnemyArchiveEntry | undefined {
+  return ENEMY_ARCHIVE.find((e) => e.type === type);
+}
+
+export function getFieldObjectArchiveEntry(
+  kind: FieldObjectKind
+): FieldObjectArchiveEntry | undefined {
+  return FIELD_OBJECT_ARCHIVE.find((f) => f.kind === kind);
+}
+
+export function getSectorById(id: number): SectorConfig {
+  return SECTORS.find((s) => s.id === id) || SECTORS[0];
+}
+
+export function getMissionById(id: string): MissionConfig {
+  return MISSIONS.find((m) => m.id === id) || MISSIONS[0];
+}
+
+export function getMetaUpgradeCost(def: MetaUpgradeDef, currentLevel: number): number {
+  return def.baseCost + currentLevel * def.costStep;
+}

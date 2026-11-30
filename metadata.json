@@ -1,0 +1,6 @@
+{
+  "name": "Рубеж: Хроники Разлома",
+  "description": "Вертикальная тактическая PvE-стратегия о защите мобильного ядра «Бастион» и прорыве к Центральному Реактору.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

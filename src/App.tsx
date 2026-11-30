@@ -1,0 +1,1646 @@
+import { useEffect, useRef, useState } from 'react';
+import {
+  Building2,
+  Database,
+  Gem,
+  Map as MapIcon,
+  Settings,
+  Shield,
+  Trophy,
+  Volume2,
+  VolumeX,
+  Wrench,
+  X,
+} from 'lucide-react';
+import { musicEngine } from './audio/musicEngine';
+import { soundEngine } from './audio/soundEngine';
+import { AudioSettingsPanel } from './components/AudioSettingsPanel';
+import { BaseDefenseView } from './components/BaseDefenseView';
+import { BaseView } from './components/BaseView';
+import { BriefingModal } from './components/BriefingModal';
+import { CampaignMap } from './components/CampaignMap';
+import { CombatScreen } from './components/CombatScreen';
+import {
+  createDeepRaidMissionConfig,
+  DEEP_RAID_RATING_MILESTONES,
+  DeepRaidView,
+} from './components/DeepRaidView';
+import { EndlessView } from './components/EndlessView';
+import { HeroUpgrades } from './components/HeroUpgrades';
+import { QuestsView } from './components/QuestsView';
+import {
+  ACHIEVEMENTS_100,
+  getUnclaimedAchievements100Count,
+} from './data/achievements100';
+import {
+  ALLOY_TO_PLASMA_COST,
+  ALLOY_TO_PLASMA_YIELD,
+  EXPANSION_STAGES,
+  GRID_SIZE,
+  ONBOARDING_TASKS,
+  OVERCLOCK_DURATION_MS,
+  getConsumableById,
+  getExpeditionById,
+  getExpeditionSlots,
+  getGridEnergyStats,
+  getGridStructureById,
+  getGridUpgradeCost,
+  getStructureMaxCount,
+  isAreaFree,
+  isItemOverclocked,
+  resetBaseGridWithRefund,
+  syncBuildingsSummary,
+} from './data/baseGridConfig';
+import {
+  canForgeWeapon,
+  getMetaUpgradeCost,
+  getSkillById,
+  getSkillSynthesisStatus,
+  getSkillUpgradeAlloyCost,
+  getSkillUpgradeCost,
+  getWeaponById,
+  getWeaponForBoss,
+  META_UPGRADES,
+  MISSIONS,
+} from './data/campaign';
+import {
+  applyOutcomeToDailyQuests,
+  DAILY_ALL_CLEAR_BONUS,
+  getDailyQuestDef,
+  getDailyQuestsSummary,
+  syncDailyQuests,
+} from './data/dailyQuests';
+import { createEndlessMissionConfig, ENDLESS_MILESTONES } from './data/endlessGenerator';
+import { evaluateUnlockedSkins } from './data/exoticWeaponsAndSkins';
+import {
+  getUnclaimedEndlessMilestoneCount,
+  loadEndlessProgress,
+  recordEndlessRun,
+  resetEndlessProgress,
+  saveEndlessProgress,
+} from './state/endlessPersistence';
+import {
+  collectAllBaseResources,
+  exportProgressJson,
+  importProgressJson,
+  loadProgress,
+  resetProgress,
+  saveProgress,
+} from './state/persistence';
+import {
+  AchievementId,
+  BaseDefenseOutcome,
+  BaseGridItem,
+  ConsumableId,
+  DailyQuestId,
+  DeepRaidMutatorId,
+  DeepRaidRecord,
+  DiscoveryEvent,
+  EndlessProgress,
+  EnemyType,
+  ExpeditionId,
+  FieldObjectKind,
+  GridStructureId,
+  HeroSkinId,
+  MetaUpgradeKey,
+  MissionConfig,
+  MissionOutcome,
+  PlayerProgress,
+  PlayerStats,
+  SkillId,
+  WeaponId,
+} from './types/game';
+
+type MenuTab = 'map' | 'base' | 'hero' | 'quests';
+
+function mergeCounts<K extends string>(
+  prev: Partial<Record<K, number>>,
+  delta: Partial<Record<K, number>> | undefined
+): Partial<Record<K, number>> {
+  if (!delta) return prev;
+  const next: Partial<Record<K, number>> = { ...prev };
+  for (const [k, v] of Object.entries(delta) as Array<[K, number | undefined]>) {
+    if (typeof v === 'number' && v > 0) {
+      next[k] = (next[k] || 0) + v;
+    }
+  }
+  return next;
+}
+
+function accumulateOutcomeStats(
+  prevStats: PlayerStats,
+  mission: MissionConfig,
+  outcome: MissionOutcome
+): PlayerStats {
+  const isEndless = Boolean(mission.isEndless || outcome.isEndless);
+  const isSiege = Boolean(mission.isBaseSiege || outcome.isBaseSiege);
+
+  let nextStreak = prevStats.streakFlawlessMissions || 0;
+  if (!isEndless) {
+    if (outcome.victory && outcome.flawlessBastion) {
+      nextStreak += 1;
+    } else if (!outcome.flawlessBastion) {
+      nextStreak = 0;
+    }
+  }
+
+  const nextWeaponsUsedWins: Partial<Record<WeaponId, number>> = {
+    ...(prevStats.weaponsUsedWins || {}),
+  };
+  if (outcome.victory && outcome.weaponId) {
+    nextWeaponsUsedWins[outcome.weaponId] = (nextWeaponsUsedWins[outcome.weaponId] || 0) + 1;
+  }
+
+  const bossesThisRun = outcome.bossesDefeatedCount ?? (outcome.bossDefeated ? 1 : 0);
+  const nextSiegeLevel =
+    isSiege && outcome.victory
+      ? Math.max(
+          prevStats.highestSiegeLevel || 0,
+          outcome.siegeLevel ?? mission.siegeLevel ?? 1
+        )
+      : prevStats.highestSiegeLevel || 0;
+
+  return {
+    ...prevStats,
+    totalEnemiesDefeated: prevStats.totalEnemiesDefeated + outcome.enemiesDefeated,
+    flawlessWinsCount: prevStats.flawlessWinsCount + (outcome.flawlessBastion ? 1 : 0),
+    totalCrystalsDestroyed: prevStats.totalCrystalsDestroyed + outcome.crystalsDestroyed,
+    totalSappersDefused: prevStats.totalSappersDefused + outcome.sappersDefused,
+    totalOverdrivesUsed: prevStats.totalOverdrivesUsed + outcome.overdrivesUsed,
+    totalBossesDefeated: prevStats.totalBossesDefeated + bossesThisRun,
+    totalInterceptKills: (prevStats.totalInterceptKills || 0) + (outcome.interceptKills || 0),
+    maxBarrierShieldReached: prevStats.maxBarrierShieldReached || outcome.reachedMaxShield,
+    totalEliteDefeated: (prevStats.totalEliteDefeated || 0) + (outcome.eliteDefeated || 0),
+    enemiesByType: mergeCounts<EnemyType>(
+      prevStats.enemiesByType || {},
+      outcome.enemiesKilledByType
+    ),
+    fieldObjectsByKind: mergeCounts<FieldObjectKind>(
+      prevStats.fieldObjectsByKind || {},
+      outcome.fieldObjectsByKind
+    ),
+    bossModulesDestroyed:
+      (prevStats.bossModulesDestroyed || 0) + (outcome.bossModulesDestroyed || 0),
+    siegesWon: (prevStats.siegesWon || 0) + (isSiege && outcome.victory ? 1 : 0),
+    flawlessSieges:
+      (prevStats.flawlessSieges || 0) +
+      (isSiege && outcome.victory && outcome.flawlessBastion ? 1 : 0),
+    highestSiegeLevel: nextSiegeLevel,
+    weaponsUsedWins: nextWeaponsUsedWins,
+    skillsUsedTotal: (prevStats.skillsUsedTotal || 0) + (outcome.skillsUsed || 0),
+    tacticalUpgradesBought:
+      (prevStats.tacticalUpgradesBought || 0) + (outcome.tacticalUpgradesBought || 0),
+    goldSpentInCombat: (prevStats.goldSpentInCombat || 0) + (outcome.goldSpent || 0),
+    goldEarnedTotal: (prevStats.goldEarnedTotal || 0) + (outcome.goldEarned || 0),
+    streakFlawlessMissions: nextStreak,
+    bestFlawlessStreak: Math.max(prevStats.bestFlawlessStreak || 0, nextStreak),
+    alloyCollectedTotal: (prevStats.alloyCollectedTotal || 0) + (outcome.alloyEarned || 0),
+    techDataCollectedTotal:
+      (prevStats.techDataCollectedTotal || 0) + (outcome.techDataEarned || 0),
+  };
+}
+
+export default function App() {
+  const [progress, setProgress] = useState<PlayerProgress>(() => loadProgress());
+  const [endlessProgress, setEndlessProgress] = useState<EndlessProgress>(() =>
+    loadEndlessProgress()
+  );
+  const [activeTab, setActiveTab] = useState<MenuTab>('map');
+  const [mapSubMode, setMapSubMode] = useState<'campaign' | 'endless' | 'deep_raid'>('campaign');
+  const [briefingMission, setBriefingMission] = useState<MissionConfig | null>(null);
+  const [activeMission, setActiveMission] = useState<MissionConfig | null>(null);
+  const [activeBaseDefense, setActiveBaseDefense] = useState(false);
+  const [baseDefenseRunKey, setBaseDefenseRunKey] = useState(0);
+  const [showSettings, setShowSettings] = useState(false);
+  const [focusMissionId, setFocusMissionId] = useState<string | null>(null);
+  const mapScrollTopRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    soundEngine.setMuted(progress.muted);
+    soundEngine.setSfxVolume(progress.sfxVolume);
+    musicEngine.setVolume(progress.musicVolume);
+    saveProgress(progress);
+  }, [progress]);
+
+  const handleToggleMute = () => {
+    setProgress((prev) => {
+      const nextMuted = !prev.muted;
+      soundEngine.setMuted(nextMuted);
+      if (!nextMuted) soundEngine.uiClick();
+      return { ...prev, muted: nextMuted };
+    });
+  };
+
+  const handleChangeMusicVolume = (volume: number) => {
+    const clamped = Math.max(0, Math.min(1, volume));
+    setProgress((prev) => {
+      const nextMuted = clamped > 0 && prev.muted ? false : prev.muted;
+      if (nextMuted !== prev.muted) soundEngine.setMuted(nextMuted);
+      musicEngine.setVolume(clamped);
+      return { ...prev, muted: nextMuted, musicVolume: clamped };
+    });
+  };
+
+  const handleChangeSfxVolume = (volume: number) => {
+    const clamped = Math.max(0, Math.min(1, volume));
+    setProgress((prev) => {
+      const nextMuted = clamped > 0 && prev.muted ? false : prev.muted;
+      if (nextMuted !== prev.muted) soundEngine.setMuted(nextMuted);
+      soundEngine.setSfxVolume(clamped);
+      return { ...prev, muted: nextMuted, sfxVolume: clamped };
+    });
+  };
+
+  const handleToggleHaptics = () => {
+    setProgress((prev) => {
+      const next = !prev.hapticsEnabled;
+      if (next && typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+        try {
+          navigator.vibrate(15);
+        } catch {
+          // ignore
+        }
+      }
+      return { ...prev, hapticsEnabled: next };
+    });
+  };
+
+  const handleTogglePerformanceMode = () => {
+    setProgress((prev) => ({
+      ...prev,
+      performanceMode: prev.performanceMode === 'high_fps' ? 'auto' : 'high_fps',
+    }));
+  };
+
+  const handleChangeCommanderName = (name: string) => {
+    setProgress((prev) => ({
+      ...prev,
+      commanderName: name.trim().slice(0, 18) || 'Командир',
+    }));
+  };
+
+  const handleSelectSkin = (skinId: HeroSkinId) => {
+    setProgress((prev) => {
+      if (!prev.unlockedSkins.includes(skinId)) return prev;
+      return { ...prev, selectedSkin: skinId };
+    });
+  };
+
+  const handleExportSave = (): string => exportProgressJson(progress);
+
+  const handleImportSave = (rawJson: string): boolean => {
+    const loaded = importProgressJson(rawJson);
+    if (!loaded) return false;
+    setProgress(loaded);
+    return true;
+  };
+
+  const handleBuyMetaUpgrade = (key: MetaUpgradeKey) => {
+    const def = META_UPGRADES.find((u) => u.key === key);
+    if (!def) return;
+    setProgress((prev) => {
+      const currentLv = prev.metaUpgrades[key] || 0;
+      if (currentLv >= def.maxLevel) return prev;
+      const cost = getMetaUpgradeCost(def, currentLv);
+      if (prev.crystals < cost) return prev;
+      soundEngine.upgradePick();
+      return {
+        ...prev,
+        crystals: prev.crystals - cost,
+        metaUpgrades: {
+          ...prev.metaUpgrades,
+          [key]: currentLv + 1,
+        },
+      };
+    });
+  };
+
+  const handleSelectWeapon = (weaponId: WeaponId) => {
+    setProgress((prev) => {
+      if (!prev.unlockedWeapons.includes(weaponId) || prev.selectedWeapon === weaponId) {
+        return prev;
+      }
+      return {
+        ...prev,
+        selectedWeapon: weaponId,
+      };
+    });
+  };
+
+  const handleForgeWeapon = (weaponId: WeaponId) => {
+    const def = getWeaponById(weaponId);
+    if (!def.forgeReq) return;
+    setProgress((prev) => {
+      if (!canForgeWeapon(prev, def) || !def.forgeReq) return prev;
+      soundEngine.upgradePick();
+      const next: PlayerProgress = {
+        ...prev,
+        alloy: prev.alloy - def.forgeReq.alloyCost,
+        techData: prev.techData - def.forgeReq.techDataCost,
+        swarmCores: Math.max(0, (prev.swarmCores || 0) - (def.forgeReq.swarmCoreCost || 0)),
+        unlockedWeapons: [...prev.unlockedWeapons, weaponId],
+        selectedWeapon: weaponId,
+      };
+      return {
+        ...next,
+        unlockedSkins: evaluateUnlockedSkins(next),
+      };
+    });
+  };
+
+  const handleEquipSkill = (skillId: SkillId, targetSlotIndex?: number) => {
+    setProgress((prev) => {
+      if (!prev.unlockedSkills.includes(skillId)) return prev;
+      const next = [...prev.equippedSkills];
+      if (targetSlotIndex !== undefined && targetSlotIndex >= 0 && targetSlotIndex < 3) {
+        const existingIdx = next.indexOf(skillId);
+        if (existingIdx === targetSlotIndex) return prev;
+        if (existingIdx !== -1) {
+          const displaced = next[targetSlotIndex];
+          next[targetSlotIndex] = skillId;
+          next[existingIdx] = displaced;
+        } else {
+          next[targetSlotIndex] = skillId;
+        }
+      } else {
+        if (next.includes(skillId)) return prev;
+        next[2] = skillId;
+      }
+      return {
+        ...prev,
+        equippedSkills: next,
+      };
+    });
+  };
+
+  const handleSynthesizeSkill = (skillId: SkillId) => {
+    const def = getSkillById(skillId);
+    if (!def.synthesis) return;
+    setProgress((prev) => {
+      const st = getSkillSynthesisStatus(prev, def);
+      if (!st.canSynthesize || !def.synthesis) return prev;
+      soundEngine.upgradePick();
+      const next: PlayerProgress = {
+        ...prev,
+        alloy: prev.alloy - def.synthesis.alloyCost,
+        techData: prev.techData - def.synthesis.techDataCost,
+        swarmCores: Math.max(0, (prev.swarmCores || 0) - (def.synthesis.swarmCoreCost || 0)),
+        unlockedSkills: [...prev.unlockedSkills, skillId],
+      };
+      return {
+        ...next,
+        unlockedSkins: evaluateUnlockedSkins(next),
+      };
+    });
+  };
+
+  const handleUpgradeSkill = (skillId: SkillId) => {
+    const def = getSkillById(skillId);
+    setProgress((prev) => {
+      if (!prev.unlockedSkills.includes(skillId)) return prev;
+      const currentLv = prev.skillLevels[skillId] || 1;
+      if (currentLv >= def.maxLevel) return prev;
+      const crystalCost = getSkillUpgradeCost(def, currentLv);
+      const alloyCost = getSkillUpgradeAlloyCost(def, currentLv);
+      if (prev.crystals < crystalCost || prev.alloy < alloyCost) return prev;
+      soundEngine.upgradePick();
+      return {
+        ...prev,
+        crystals: prev.crystals - crystalCost,
+        alloy: prev.alloy - alloyCost,
+        skillLevels: {
+          ...prev.skillLevels,
+          [skillId]: currentLv + 1,
+        },
+      };
+    });
+  };
+
+  // ==================== CITADEL 3.0 / 4.0 GRID & BASE HANDLERS ====================
+  const handlePlaceStructure = (defId: GridStructureId, x: number, y: number): boolean => {
+    const def = getGridStructureById(defId);
+    if (def.id === 'command_center') return false;
+
+    const ccLv = progress.base.buildings.command_center || 1;
+    const expStage = progress.base.expansionStage ?? 0;
+    const count = progress.base.gridItems.filter((i) => i.defId === defId).length;
+    if (count >= getStructureMaxCount(defId, ccLv, expStage)) return false;
+
+    if (
+      x < 0 ||
+      y < 0 ||
+      x + def.size > GRID_SIZE ||
+      y + def.size > GRID_SIZE ||
+      !isAreaFree(progress.base.gridItems, x, y, def.size, def.size, undefined, expStage)
+    ) {
+      return false;
+    }
+
+    if (def.energyPerLevel > 0) {
+      const energy = getGridEnergyStats(progress.base.gridItems);
+      if (energy.free < def.energyPerLevel) return false;
+    }
+
+    if (progress.alloy < def.baseAlloyCost || progress.crystals < def.baseCrystalCost) {
+      return false;
+    }
+
+    setProgress((prev) => {
+      const prevCcLv = prev.base.buildings.command_center || 1;
+      const prevExpStage = prev.base.expansionStage ?? 0;
+      const prevCount = prev.base.gridItems.filter((i) => i.defId === defId).length;
+      if (prevCount >= getStructureMaxCount(defId, prevCcLv, prevExpStage)) return prev;
+      if (!isAreaFree(prev.base.gridItems, x, y, def.size, def.size, undefined, prevExpStage)) {
+        return prev;
+      }
+      if (def.energyPerLevel > 0 && getGridEnergyStats(prev.base.gridItems).free < def.energyPerLevel) {
+        return prev;
+      }
+      if (prev.alloy < def.baseAlloyCost || prev.crystals < def.baseCrystalCost) return prev;
+
+      const newItem: BaseGridItem = {
+        uid: `${defId}_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+        defId,
+        x,
+        y,
+        width: def.size,
+        height: def.size,
+        level: 1,
+      };
+      const nextItems = [...prev.base.gridItems, newItem];
+      return {
+        ...prev,
+        alloy: prev.alloy - def.baseAlloyCost,
+        crystals: prev.crystals - def.baseCrystalCost,
+        base: {
+          ...prev.base,
+          gridItems: nextItems,
+          buildings: syncBuildingsSummary(nextItems, prev.base.buildings),
+        },
+      };
+    });
+    return true;
+  };
+
+  const handleMoveStructure = (uid: string, x: number, y: number): boolean => {
+    const item = progress.base.gridItems.find((i) => i.uid === uid);
+    if (!item) return false;
+    const expStage = progress.base.expansionStage ?? 0;
+    if (!isAreaFree(progress.base.gridItems, x, y, item.width, item.height, uid, expStage)) {
+      return false;
+    }
+
+    setProgress((prev) => {
+      const target = prev.base.gridItems.find((i) => i.uid === uid);
+      if (!target) return prev;
+      const prevExpStage = prev.base.expansionStage ?? 0;
+      if (!isAreaFree(prev.base.gridItems, x, y, target.width, target.height, uid, prevExpStage)) {
+        return prev;
+      }
+      const nextItems = prev.base.gridItems.map((i) => (i.uid === uid ? { ...i, x, y } : i));
+      return {
+        ...prev,
+        base: {
+          ...prev.base,
+          gridItems: nextItems,
+        },
+      };
+    });
+    return true;
+  };
+
+  const handleUpgradeStructure = (uid: string) => {
+    setProgress((prev) => {
+      const item = prev.base.gridItems.find((i) => i.uid === uid);
+      if (!item) return prev;
+      const def = getGridStructureById(item.defId);
+      if (item.level >= def.maxLevel) return prev;
+
+      const ccItem = prev.base.gridItems.find((i) => i.defId === 'command_center');
+      const ccLv = ccItem?.level || 1;
+      if (def.id !== 'command_center' && item.level >= ccLv) return prev;
+
+      if (def.energyPerLevel > 0 && getGridEnergyStats(prev.base.gridItems).free < def.energyPerLevel) {
+        return prev;
+      }
+
+      const cost = getGridUpgradeCost(def, item.level);
+      if (
+        prev.alloy < cost.alloy ||
+        prev.crystals < cost.crystals ||
+        (prev.plasma || 0) < cost.plasma
+      ) {
+        return prev;
+      }
+
+      const nextItems = prev.base.gridItems.map((i) =>
+        i.uid === uid ? { ...i, level: i.level + 1 } : i
+      );
+      return {
+        ...prev,
+        alloy: prev.alloy - cost.alloy,
+        crystals: prev.crystals - cost.crystals,
+        plasma: (prev.plasma || 0) - cost.plasma,
+        base: {
+          ...prev.base,
+          gridItems: nextItems,
+          buildings: syncBuildingsSummary(nextItems, prev.base.buildings),
+        },
+      };
+    });
+  };
+
+  const handleRemoveStructure = (uid: string) => {
+    setProgress((prev) => {
+      const target = prev.base.gridItems.find((i) => i.uid === uid);
+      if (!target || target.defId === 'command_center') return prev;
+      const def = getGridStructureById(target.defId);
+      const refund = Math.floor(def.baseAlloyCost * 0.5);
+      const nextItems = prev.base.gridItems.filter((i) => i.uid !== uid);
+      return {
+        ...prev,
+        alloy: prev.alloy + refund,
+        base: {
+          ...prev.base,
+          gridItems: nextItems,
+          buildings: syncBuildingsSummary(nextItems, prev.base.buildings),
+        },
+      };
+    });
+  };
+
+  const handleOverclockStructure = (uid: string) => {
+    const now = Date.now();
+    setProgress((prev) => {
+      const target = prev.base.gridItems.find((i) => i.uid === uid);
+      if (!target || isItemOverclocked(target, now)) return prev;
+      const def = getGridStructureById(target.defId);
+      if ((prev.plasma || 0) < def.overclockPlasmaCost) return prev;
+
+      const nextItems = prev.base.gridItems.map((i) =>
+        i.uid === uid ? { ...i, overclockUntil: now + OVERCLOCK_DURATION_MS } : i
+      );
+      return {
+        ...prev,
+        plasma: (prev.plasma || 0) - def.overclockPlasmaCost,
+        base: {
+          ...prev.base,
+          gridItems: nextItems,
+        },
+      };
+    });
+  };
+
+  const handleSpecializeStructure = (uid: string, specId: 'a' | 'b') => {
+    setProgress((prev) => {
+      const target = prev.base.gridItems.find((i) => i.uid === uid);
+      if (!target || target.level < 5 || target.specId) return prev;
+      const def = getGridStructureById(target.defId);
+      const opt = def.specializations.find((s) => s.id === specId);
+      if (!opt || (prev.swarmCores || 0) < opt.coreCost) return prev;
+
+      const nextItems = prev.base.gridItems.map((i) =>
+        i.uid === uid ? { ...i, specId } : i
+      );
+      return {
+        ...prev,
+        swarmCores: (prev.swarmCores || 0) - opt.coreCost,
+        base: {
+          ...prev.base,
+          gridItems: nextItems,
+        },
+      };
+    });
+  };
+
+  const handleCollectAllResources = () => {
+    setProgress((prev) => {
+      const { nextProgress, alloyGain, plasmaGain, nanitesGain } = collectAllBaseResources(prev);
+      if (alloyGain <= 0 && plasmaGain <= 0 && nanitesGain <= 0) return prev;
+      return nextProgress;
+    });
+  };
+
+  const handleConvertAlloyToPlasma = () => {
+    setProgress((prev) => {
+      const synth = prev.base.gridItems.find((i) => i.defId === 'plasma_synthesizer');
+      if (!synth || prev.alloy < ALLOY_TO_PLASMA_COST) return prev;
+      const gain =
+        synth.specId === 'b' ? Math.round(ALLOY_TO_PLASMA_YIELD * 1.5) : ALLOY_TO_PLASMA_YIELD;
+      return {
+        ...prev,
+        alloy: prev.alloy - ALLOY_TO_PLASMA_COST,
+        plasma: (prev.plasma || 0) + gain,
+      };
+    });
+  };
+
+  const handleExpandPerimeter = (): boolean => {
+    const currentStage = progress.base.expansionStage ?? 0;
+    const nextDef = EXPANSION_STAGES[currentStage + 1];
+    if (!nextDef) return false;
+    const ccLv = progress.base.buildings.command_center || 1;
+    if (
+      ccLv < nextDef.ccLevelReq ||
+      progress.alloy < nextDef.alloyCost ||
+      (progress.plasma || 0) < nextDef.plasmaCost
+    ) {
+      return false;
+    }
+
+    soundEngine.upgradePick();
+    setProgress((prev) => {
+      const st = prev.base.expansionStage ?? 0;
+      const def = EXPANSION_STAGES[st + 1];
+      if (!def) return prev;
+      const prevCcLv = prev.base.buildings.command_center || 1;
+      if (
+        prevCcLv < def.ccLevelReq ||
+        prev.alloy < def.alloyCost ||
+        (prev.plasma || 0) < def.plasmaCost
+      ) {
+        return prev;
+      }
+      return {
+        ...prev,
+        alloy: prev.alloy - def.alloyCost,
+        plasma: (prev.plasma || 0) - def.plasmaCost,
+        base: {
+          ...prev.base,
+          expansionStage: def.stage,
+        },
+      };
+    });
+    return true;
+  };
+
+  const handleResetBaseLayout = () => {
+    soundEngine.uiClick();
+    setProgress((prev) => {
+      const res = resetBaseGridWithRefund(prev.base.gridItems);
+      return {
+        ...prev,
+        alloy: prev.alloy + res.refundAlloy,
+        crystals: prev.crystals + res.refundCrystals,
+        plasma: (prev.plasma || 0) + res.refundPlasma,
+        swarmCores: (prev.swarmCores || 0) + res.refundCores,
+        base: {
+          ...prev.base,
+          gridItems: res.nextItems,
+          buildings: syncBuildingsSummary(res.nextItems, prev.base.buildings),
+        },
+        stats: {
+          ...prev.stats,
+          alloyCollectedTotal: prev.stats.alloyCollectedTotal + res.refundAlloy,
+        },
+      };
+    });
+  };
+
+  const handleClaimOnboarding = (taskId: string) => {
+    const task = ONBOARDING_TASKS.find((t) => t.id === taskId);
+    if (!task) return;
+    setProgress((prev) => {
+      const claimed = prev.base.onboardingClaimed || [];
+      if (claimed.includes(taskId)) return prev;
+      if (!task.isComplete(prev.base.gridItems)) return prev;
+      soundEngine.upgradePick();
+      return {
+        ...prev,
+        alloy: prev.alloy + task.alloyReward,
+        base: {
+          ...prev.base,
+          onboardingClaimed: [...claimed, taskId],
+        },
+        stats: {
+          ...prev.stats,
+          alloyCollectedTotal: prev.stats.alloyCollectedTotal + task.alloyReward,
+        },
+      };
+    });
+  };
+
+  const handleStartExpedition = (expeditionId: ExpeditionId) => {
+    const def = getExpeditionById(expeditionId);
+    const now = Date.now();
+    setProgress((prev) => {
+      const hangar = prev.base.gridItems.find((i) => i.defId === 'expedition_hangar');
+      if (!hangar || hangar.level < def.hangarLevelReq) return prev;
+      const slots = getExpeditionSlots(hangar.level);
+      if ((prev.base.expeditions || []).length >= slots) return prev;
+
+      const speedMult =
+        (hangar.specId === 'b' ? 0.75 : 1.0) * (isItemOverclocked(hangar, now) ? 0.8 : 1.0);
+      const durationMs = Math.max(15000, Math.round(def.durationSec * 1000 * speedMult));
+
+      return {
+        ...prev,
+        base: {
+          ...prev.base,
+          expeditions: [
+            ...(prev.base.expeditions || []),
+            {
+              uid: `exp_${now}_${Math.floor(Math.random() * 1000)}`,
+              expeditionId,
+              startedAt: now,
+              endsAt: now + durationMs,
+            },
+          ],
+        },
+      };
+    });
+  };
+
+  const handleClaimExpedition = (uid: string) => {
+    const now = Date.now();
+    setProgress((prev) => {
+      const act = (prev.base.expeditions || []).find((e) => e.uid === uid);
+      if (!act || act.endsAt > now) return prev;
+      const def = getExpeditionById(act.expeditionId);
+      const hangar = prev.base.gridItems.find((i) => i.defId === 'expedition_hangar');
+      const rewardMult =
+        (hangar?.specId === 'a' ? 1.3 : 1.0) *
+        (hangar && isItemOverclocked(hangar, now) ? 1.25 : 1.0);
+
+      const alloyAdd = Math.round(def.rewards.alloy * rewardMult);
+      const techAdd = Math.round(def.rewards.techData * rewardMult);
+      const plasmaAdd = Math.round(def.rewards.plasma * rewardMult);
+      const nanitesAdd = Math.round(def.rewards.nanites * rewardMult);
+      const coresAdd = def.rewards.swarmCores;
+
+      return {
+        ...prev,
+        alloy: prev.alloy + alloyAdd,
+        techData: prev.techData + techAdd,
+        plasma: (prev.plasma || 0) + plasmaAdd,
+        nanites: (prev.nanites || 0) + nanitesAdd,
+        swarmCores: (prev.swarmCores || 0) + coresAdd,
+        base: {
+          ...prev.base,
+          expeditions: (prev.base.expeditions || []).filter((e) => e.uid !== uid),
+        },
+        stats: {
+          ...prev.stats,
+          alloyCollectedTotal: prev.stats.alloyCollectedTotal + alloyAdd,
+          techDataCollectedTotal: prev.stats.techDataCollectedTotal + techAdd,
+        },
+      };
+    });
+  };
+
+  const handleCraftConsumable = (consumableId: ConsumableId) => {
+    const def = getConsumableById(consumableId);
+    setProgress((prev) => {
+      const workshop = prev.base.gridItems.find((i) => i.defId === 'consumables_workshop');
+      if (!workshop || workshop.level < def.workshopLevelReq) return prev;
+      const stock = prev.base.consumables[consumableId] || 0;
+      if (stock >= def.maxStack) return prev;
+
+      const discount = workshop.specId === 'a' ? 0.75 : 1.0;
+      const naniteCost = Math.max(1, Math.round(def.naniteCost * discount));
+      const plasmaCost = Math.max(1, Math.round(def.plasmaCost * discount));
+      if ((prev.nanites || 0) < naniteCost || (prev.plasma || 0) < plasmaCost) return prev;
+
+      return {
+        ...prev,
+        nanites: (prev.nanites || 0) - naniteCost,
+        plasma: (prev.plasma || 0) - plasmaCost,
+        base: {
+          ...prev.base,
+          consumables: {
+            ...prev.base.consumables,
+            [consumableId]: stock + 1,
+          },
+        },
+      };
+    });
+  };
+
+  const handleStartBaseSiege = () => {
+    soundEngine.uiClick();
+    setBaseDefenseRunKey((k) => k + 1);
+    setActiveBaseDefense(true);
+  };
+
+  const handleBaseDefenseComplete = (outcome: BaseDefenseOutcome) => {
+    setProgress((prev) => {
+      const nextConsumables = { ...prev.base.consumables };
+      for (const [k, used] of Object.entries(outcome.consumedItems || {}) as Array<
+        [ConsumableId, number | undefined]
+      >) {
+        if (typeof used === 'number' && used > 0) {
+          nextConsumables[k] = Math.max(0, (nextConsumables[k] || 0) - used);
+        }
+      }
+
+      return {
+        ...prev,
+        alloy: prev.alloy + outcome.alloyEarned,
+        techData: prev.techData + outcome.techDataEarned,
+        nanites: (prev.nanites || 0) + outcome.nanitesEarned,
+        crystals: prev.crystals + outcome.crystalsEarned,
+        swarmCores: (prev.swarmCores || 0) + outcome.swarmCoresEarned,
+        base: {
+          ...prev.base,
+          siegeLevel: outcome.victory ? prev.base.siegeLevel + 1 : prev.base.siegeLevel,
+          consumables: nextConsumables,
+        },
+        stats: {
+          ...prev.stats,
+          totalEnemiesDefeated: prev.stats.totalEnemiesDefeated + outcome.enemiesDefeated,
+          totalBossesDefeated: prev.stats.totalBossesDefeated + (outcome.bossDefeated ? 1 : 0),
+          siegesWon: (prev.stats.siegesWon || 0) + (outcome.victory ? 1 : 0),
+          flawlessSieges:
+            (prev.stats.flawlessSieges || 0) +
+            (outcome.victory && outcome.wallsIntact ? 1 : 0),
+          highestSiegeLevel: outcome.victory
+            ? Math.max(prev.stats.highestSiegeLevel || 0, outcome.siegeLevel)
+            : prev.stats.highestSiegeLevel || 0,
+          alloyCollectedTotal: prev.stats.alloyCollectedTotal + outcome.alloyEarned,
+          techDataCollectedTotal: prev.stats.techDataCollectedTotal + outcome.techDataEarned,
+        },
+      };
+    });
+  };
+
+  const handleMissionComplete = (mission: MissionConfig, outcome: MissionOutcome) => {
+    if (mission.isEndless || outcome.isEndless) {
+      setEndlessProgress((prev) => recordEndlessRun(prev, outcome).next);
+
+      setProgress((prev) => {
+        const discovered = Array.from(
+          new Set([...prev.discoveredEnemies, ...outcome.newlyDiscoveredEnemies])
+        );
+        const next: PlayerProgress = {
+          ...prev,
+          crystals: prev.crystals + outcome.crystalsEarned,
+          alloy: prev.alloy + (outcome.alloyEarned || 0),
+          techData: prev.techData + (outcome.techDataEarned || 0),
+          plasma: (prev.plasma || 0) + (outcome.plasmaEarned || 0),
+          swarmCores: (prev.swarmCores || 0) + (outcome.swarmCoresEarned || 0),
+          discoveredEnemies: discovered,
+          stats: accumulateOutcomeStats(prev.stats, mission, outcome),
+          dailyQuests: applyOutcomeToDailyQuests(prev.dailyQuests, outcome),
+        };
+        return {
+          ...next,
+          unlockedSkins: evaluateUnlockedSkins(next),
+        };
+      });
+      return;
+    }
+
+    if (mission.isDeepRaid || outcome.isDeepRaid) {
+      setProgress((prev) => {
+        const discovered = Array.from(
+          new Set([...prev.discoveredEnemies, ...outcome.newlyDiscoveredEnemies])
+        );
+        const depth = outcome.deepRaidDepth ?? mission.deepRaidDepth ?? 1;
+        const score = outcome.victory ? (outcome.deepRaidScore ?? 0) : 0;
+        const record: DeepRaidRecord = {
+          id: `raid_${Date.now()}`,
+          dateIso: new Date().toISOString(),
+          depth,
+          mutatorCount: outcome.deepRaidMutatorCount ?? (mission.deepRaidMutators?.length || 0),
+          score,
+          wavesCleared: outcome.wavesCleared ?? (outcome.victory ? 5 : 0),
+          victory: outcome.victory,
+          sectorName: outcome.deepRaidSectorName || mission.deepRaidSectorName || 'Аномалия',
+        };
+        const prevRaid = prev.deepRaid;
+        const nextRaid = {
+          ...prevRaid,
+          bestDepth: outcome.victory ? Math.max(prevRaid.bestDepth, depth) : prevRaid.bestDepth,
+          bestScore: Math.max(prevRaid.bestScore, score),
+          totalRating: prevRaid.totalRating + score,
+          totalRuns: prevRaid.totalRuns + 1,
+          victories: prevRaid.victories + (outcome.victory ? 1 : 0),
+          recentRuns: [record, ...(prevRaid.recentRuns || [])].slice(0, 12),
+        };
+        const next: PlayerProgress = {
+          ...prev,
+          crystals: prev.crystals + outcome.crystalsEarned,
+          alloy: prev.alloy + (outcome.alloyEarned || 0),
+          techData: prev.techData + (outcome.techDataEarned || 0),
+          plasma: (prev.plasma || 0) + (outcome.plasmaEarned || 0),
+          swarmCores: (prev.swarmCores || 0) + (outcome.swarmCoresEarned || 0),
+          discoveredEnemies: discovered,
+          deepRaid: nextRaid,
+          stats: accumulateOutcomeStats(prev.stats, mission, outcome),
+          dailyQuests: applyOutcomeToDailyQuests(prev.dailyQuests, outcome),
+        };
+        return {
+          ...next,
+          unlockedSkins: evaluateUnlockedSkins(next),
+        };
+      });
+      return;
+    }
+
+    if (mission.isBaseSiege || outcome.isBaseSiege) {
+      setProgress((prev) => {
+        const discovered = Array.from(
+          new Set([...prev.discoveredEnemies, ...outcome.newlyDiscoveredEnemies])
+        );
+        const next: PlayerProgress = {
+          ...prev,
+          crystals: prev.crystals + outcome.crystalsEarned,
+          alloy: prev.alloy + (outcome.alloyEarned || 0),
+          techData: prev.techData + (outcome.techDataEarned || 0),
+          plasma: (prev.plasma || 0) + (outcome.plasmaEarned || 0),
+          swarmCores: (prev.swarmCores || 0) + (outcome.swarmCoresEarned || 0),
+          discoveredEnemies: discovered,
+          base: {
+            ...prev.base,
+            siegeLevel: outcome.victory ? prev.base.siegeLevel + 1 : prev.base.siegeLevel,
+          },
+          stats: accumulateOutcomeStats(prev.stats, mission, outcome),
+          dailyQuests: applyOutcomeToDailyQuests(prev.dailyQuests, outcome),
+        };
+        return {
+          ...next,
+          unlockedSkins: evaluateUnlockedSkins(next),
+        };
+      });
+      return;
+    }
+
+    const nextIdx = outcome.victory
+      ? Math.min(MISSIONS.length - 1, mission.index + 1)
+      : mission.index;
+    setFocusMissionId(MISSIONS[nextIdx]?.id ?? mission.id);
+    mapScrollTopRef.current = null;
+
+    setProgress((prev) => {
+      const prevStars = prev.missionStars[mission.id] || 0;
+      const nextStars = outcome.victory ? Math.max(prevStars, outcome.stars) : prevStars;
+      const nextUnlocked = outcome.victory
+        ? Math.min(MISSIONS.length - 1, Math.max(prev.unlockedMissionIndex, mission.index + 1))
+        : prev.unlockedMissionIndex;
+
+      const discovered = Array.from(
+        new Set([...prev.discoveredEnemies, ...outcome.newlyDiscoveredEnemies])
+      );
+
+      const sectorFinaleNum = mission.sectorId <= 8 ? 4 : 5;
+      const clearedSectors =
+        outcome.victory && mission.numberInSector === sectorFinaleNum
+          ? Array.from(new Set([...prev.clearedSectors, mission.sectorId]))
+          : prev.clearedSectors;
+
+      const bossWeapon = outcome.victory ? getWeaponForBoss(mission.bossType) : undefined;
+      const unlockedWeapons =
+        bossWeapon && !prev.unlockedWeapons.includes(bossWeapon.id)
+          ? [...prev.unlockedWeapons, bossWeapon.id]
+          : prev.unlockedWeapons;
+
+      const next: PlayerProgress = {
+        ...prev,
+        unlockedMissionIndex: nextUnlocked,
+        missionStars:
+          nextStars > 0
+            ? { ...prev.missionStars, [mission.id]: nextStars }
+            : prev.missionStars,
+        crystals: prev.crystals + outcome.crystalsEarned,
+        alloy: prev.alloy + (outcome.alloyEarned || 0),
+        techData: prev.techData + (outcome.techDataEarned || 0),
+        plasma: (prev.plasma || 0) + (outcome.plasmaEarned || 0),
+        swarmCores: (prev.swarmCores || 0) + (outcome.swarmCoresEarned || 0),
+        discoveredEnemies: discovered,
+        clearedSectors,
+        unlockedWeapons,
+        campaignCompleted: prev.campaignCompleted || outcome.isFinalCampaignVictory,
+        stats: accumulateOutcomeStats(prev.stats, mission, outcome),
+        dailyQuests: applyOutcomeToDailyQuests(prev.dailyQuests, outcome),
+      };
+      return {
+        ...next,
+        unlockedSkins: evaluateUnlockedSkins(next),
+      };
+    });
+  };
+
+  const handleStartEndless = () => {
+    setActiveMission(createEndlessMissionConfig());
+  };
+
+  const handleStartDeepRaid = (depth: number, mutators: DeepRaidMutatorId[]) => {
+    setActiveMission(createDeepRaidMissionConfig(depth, mutators));
+  };
+
+  const handleClaimDeepRaidMilestone = (rating: number) => {
+    const ms = DEEP_RAID_RATING_MILESTONES.find((m) => m.rating === rating);
+    if (!ms) return;
+    setProgress((prev) => {
+      if ((prev.deepRaid?.totalRating || 0) < ms.rating) return prev;
+      if ((prev.deepRaid?.claimedRatingMilestones || []).includes(rating)) return prev;
+      soundEngine.upgradePick();
+      return {
+        ...prev,
+        crystals: prev.crystals + ms.crystals,
+        plasma: (prev.plasma || 0) + ms.plasma,
+        swarmCores: (prev.swarmCores || 0) + ms.swarmCores,
+        deepRaid: {
+          ...prev.deepRaid,
+          claimedRatingMilestones: [...(prev.deepRaid.claimedRatingMilestones || []), rating],
+        },
+      };
+    });
+  };
+
+  const handleClaimEndlessMilestone = (wave: number) => {
+    const def = ENDLESS_MILESTONES.find((m) => m.wave === wave);
+    if (!def) return;
+    if (endlessProgress.bestWave < def.wave || endlessProgress.claimedMilestones.includes(wave)) {
+      return;
+    }
+    soundEngine.upgradePick();
+    setEndlessProgress((prev) => {
+      if (prev.bestWave < def.wave || prev.claimedMilestones.includes(wave)) return prev;
+      const next: EndlessProgress = {
+        ...prev,
+        claimedMilestones: [...prev.claimedMilestones, wave],
+      };
+      saveEndlessProgress(next);
+      return next;
+    });
+    setProgress((prev) => ({
+      ...prev,
+      crystals: prev.crystals + def.crystalReward,
+    }));
+  };
+
+  const handleResetEndlessProgress = () => {
+    const fresh = resetEndlessProgress();
+    setEndlessProgress(fresh);
+  };
+
+  const handleClaimAchievement = (id: AchievementId) => {
+    const def = ACHIEVEMENTS_100.find((a) => a.id === id);
+    if (!def) return;
+    setProgress((prev) => {
+      if (prev.claimedAchievements.includes(id)) return prev;
+      if (def.getCurrent(prev) < def.target) return prev;
+      soundEngine.upgradePick();
+      return {
+        ...prev,
+        crystals: prev.crystals + def.rewards.crystals,
+        alloy: prev.alloy + def.rewards.alloy,
+        techData: prev.techData + def.rewards.techData,
+        claimedAchievements: [...prev.claimedAchievements, id],
+        stats: {
+          ...prev.stats,
+          alloyCollectedTotal: prev.stats.alloyCollectedTotal + def.rewards.alloy,
+          techDataCollectedTotal: prev.stats.techDataCollectedTotal + def.rewards.techData,
+        },
+      };
+    });
+  };
+
+  const handleClaimAllAchievements = () => {
+    setProgress((prev) => {
+      let crystals = 0;
+      let alloy = 0;
+      let techData = 0;
+      const newlyClaimed: AchievementId[] = [];
+      for (const def of ACHIEVEMENTS_100) {
+        if (!prev.claimedAchievements.includes(def.id) && def.getCurrent(prev) >= def.target) {
+          crystals += def.rewards.crystals;
+          alloy += def.rewards.alloy;
+          techData += def.rewards.techData;
+          newlyClaimed.push(def.id);
+        }
+      }
+      if (newlyClaimed.length === 0) return prev;
+      soundEngine.victory();
+      return {
+        ...prev,
+        crystals: prev.crystals + crystals,
+        alloy: prev.alloy + alloy,
+        techData: prev.techData + techData,
+        claimedAchievements: [...prev.claimedAchievements, ...newlyClaimed],
+        stats: {
+          ...prev.stats,
+          alloyCollectedTotal: prev.stats.alloyCollectedTotal + alloy,
+          techDataCollectedTotal: prev.stats.techDataCollectedTotal + techData,
+        },
+      };
+    });
+  };
+
+  const handleMarkIntelSeen = (event: DiscoveryEvent) => {
+    setProgress((prev) => {
+      const alreadySeen = prev.seenIntelIds.includes(event.id);
+      const needsEnemyDiscover =
+        event.enemyType !== undefined && !prev.discoveredEnemies.includes(event.enemyType);
+      if (alreadySeen && !needsEnemyDiscover) return prev;
+      return {
+        ...prev,
+        seenIntelIds: alreadySeen ? prev.seenIntelIds : [...prev.seenIntelIds, event.id],
+        discoveredEnemies:
+          needsEnemyDiscover && event.enemyType
+            ? [...prev.discoveredEnemies, event.enemyType]
+            : prev.discoveredEnemies,
+      };
+    });
+  };
+
+  const handleClaimDailyQuest = (questId: DailyQuestId) => {
+    const def = getDailyQuestDef(questId);
+    if (!def) return;
+    setProgress((prev) => {
+      const synced = syncDailyQuests(prev.dailyQuests);
+      const target = synced.quests.find((q) => q.questId === questId);
+      if (!target || target.claimed || target.progress < def.target) return prev;
+      soundEngine.upgradePick();
+      return {
+        ...prev,
+        crystals: prev.crystals + def.crystalReward,
+        dailyQuests: {
+          ...synced,
+          quests: synced.quests.map((q) =>
+            q.questId === questId ? { ...q, claimed: true } : q
+          ),
+        },
+      };
+    });
+  };
+
+  const handleClaimDailyBonus = () => {
+    setProgress((prev) => {
+      const synced = syncDailyQuests(prev.dailyQuests);
+      const summary = getDailyQuestsSummary(synced);
+      if (!summary.bonusReady) return prev;
+      soundEngine.victory();
+      return {
+        ...prev,
+        crystals: prev.crystals + DAILY_ALL_CLEAR_BONUS,
+        dailyQuests: {
+          ...synced,
+          bonusClaimed: true,
+        },
+      };
+    });
+  };
+
+  const unclaimedAchievements = getUnclaimedAchievements100Count(progress);
+  const unclaimedEndlessMilestones = getUnclaimedEndlessMilestoneCount(endlessProgress);
+  const unclaimedDeepRaidMilestones = DEEP_RAID_RATING_MILESTONES.filter(
+    (m) =>
+      (progress.deepRaid?.totalRating || 0) >= m.rating &&
+      !(progress.deepRaid?.claimedRatingMilestones || []).includes(m.rating)
+  ).length;
+  const dailySummary = getDailyQuestsSummary(progress.dailyQuests);
+  const totalQuestsBadge = unclaimedAchievements + dailySummary.unclaimedCount;
+  const readyExpeditionsCount = (progress.base.expeditions || []).filter(
+    (e) => e.endsAt <= Date.now()
+  ).length;
+
+  const handleResetProgress = () => {
+    soundEngine.uiClick();
+    const fresh = resetProgress();
+    setProgress(fresh);
+    setFocusMissionId(MISSIONS[0].id);
+    mapScrollTopRef.current = 0;
+  };
+
+  return (
+    <div className="relative flex h-[100dvh] w-full items-center justify-center overflow-hidden bg-[#050810]">
+      <div
+        className="pointer-events-none fixed inset-0 opacity-45"
+        style={{
+          backgroundImage:
+            'radial-gradient(circle at 50% 18%, rgba(45, 212, 191, 0.14), transparent 52%), radial-gradient(circle at 20% 85%, rgba(232, 121, 249, 0.08), transparent 45%)',
+        }}
+      />
+
+      <main className="relative flex h-[100dvh] w-full max-w-[430px] flex-col overflow-hidden bg-[#0A101D] shadow-[0_0_60px_rgba(0,0,0,0.75)] sm:border-x sm:border-slate-800/80">
+        {activeBaseDefense ? (
+          <BaseDefenseView
+            key={`bd_${baseDefenseRunKey}`}
+            progress={progress}
+            muted={progress.muted}
+            onToggleMute={handleToggleMute}
+            onComplete={handleBaseDefenseComplete}
+            onExit={() => setActiveBaseDefense(false)}
+            onNextSiege={() => setBaseDefenseRunKey((k) => k + 1)}
+          />
+        ) : activeMission ? (
+          <CombatScreen
+            key={activeMission.id}
+            mission={activeMission}
+            progress={progress}
+            endlessBestWave={endlessProgress.bestWave}
+            endlessBestScore={endlessProgress.bestScore}
+            muted={progress.muted}
+            musicVolume={progress.musicVolume}
+            sfxVolume={progress.sfxVolume}
+            hapticsEnabled={progress.hapticsEnabled}
+            performanceMode={progress.performanceMode}
+            onToggleMute={handleToggleMute}
+            onChangeMusicVolume={handleChangeMusicVolume}
+            onChangeSfxVolume={handleChangeSfxVolume}
+            onToggleHaptics={handleToggleHaptics}
+            onTogglePerformanceMode={handleTogglePerformanceMode}
+            onMarkIntelSeen={handleMarkIntelSeen}
+            onMissionComplete={handleMissionComplete}
+            onExitToMap={() => setActiveMission(null)}
+            onLaunchMission={(next) => {
+              if (next.isBaseSiege) {
+                setActiveMission(next);
+              } else {
+                setActiveMission(null);
+                setBriefingMission(next);
+              }
+            }}
+          />
+        ) : (
+          <>
+            {/* Main Menu Top Bar */}
+            <header className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-800/90 bg-[#0B1220] px-3.5 py-3">
+              <div className="min-w-0">
+                <h1 className="font-display truncate text-xs font-bold tracking-tight text-slate-100">
+                  Рубеж: Хроники Разлома
+                </h1>
+              </div>
+
+              <div className="flex shrink-0 items-center gap-2">
+                <div className="flex items-center gap-2 font-mono-num text-[11px] font-semibold">
+                  <span className="flex items-center gap-1 text-amber-300" title="Сплав">
+                    <Wrench className="h-3 w-3" />
+                    {progress.alloy}
+                  </span>
+                  <span className="flex items-center gap-1 text-violet-300" title="Техноданные">
+                    <Database className="h-3 w-3" />
+                    {progress.techData}
+                  </span>
+                  <span className="flex items-center gap-1 text-cyan-300" title="Кристаллы">
+                    <Gem className="h-3 w-3 text-cyan-400" />
+                    {progress.crystals}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundEngine.uiClick();
+                    setShowSettings(true);
+                  }}
+                  aria-label="Настройки аудио"
+                  className="flex h-7 w-7 items-center justify-center rounded-lg border border-slate-800 bg-slate-900 text-slate-300 transition-colors hover:border-slate-700 hover:text-white"
+                >
+                  <Settings className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={handleToggleMute}
+                  aria-label={progress.muted ? 'Включить звук' : 'Выключить звук'}
+                  className="flex h-7 w-7 items-center justify-center rounded-lg border border-slate-800 bg-slate-900 text-slate-300 transition-colors hover:border-slate-700 hover:text-white"
+                >
+                  {progress.muted ? (
+                    <VolumeX className="h-3.5 w-3.5" />
+                  ) : (
+                    <Volume2 className="h-3.5 w-3.5" />
+                  )}
+                </button>
+              </div>
+            </header>
+
+            {/* Map Tab: Campaign / Endless / Deep Raid Switcher */}
+            {activeTab === 'map' && (
+              <div className="shrink-0 border-b border-slate-800/80 bg-[#0D1526]/95 px-3 py-2">
+                <div className="grid grid-cols-3 gap-1 rounded-xl border border-slate-800 bg-slate-950/80 p-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      soundEngine.uiClick();
+                      setMapSubMode('campaign');
+                    }}
+                    className={`rounded-lg py-1.5 text-[11px] font-semibold whitespace-nowrap transition-colors ${
+                      mapSubMode === 'campaign'
+                        ? 'bg-teal-400/15 text-teal-300'
+                        : 'text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    Кампания (48)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      soundEngine.uiClick();
+                      setMapSubMode('endless');
+                    }}
+                    className={`flex items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-semibold whitespace-nowrap transition-colors ${
+                      mapSubMode === 'endless'
+                        ? 'bg-teal-400/15 text-teal-300'
+                        : 'text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    <span>Рубеж</span>
+                    {unclaimedEndlessMilestones > 0 && (
+                      <span className="rounded bg-amber-400 px-1 font-mono-num text-[9.5px] font-bold text-slate-950">
+                        {unclaimedEndlessMilestones}
+                      </span>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      soundEngine.uiClick();
+                      setMapSubMode('deep_raid');
+                    }}
+                    className={`flex items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-semibold whitespace-nowrap transition-colors ${
+                      mapSubMode === 'deep_raid'
+                        ? 'bg-fuchsia-400/15 text-fuchsia-300'
+                        : 'text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    <span>Глубокий Рейд</span>
+                    {unclaimedDeepRaidMilestones > 0 && (
+                      <span className="rounded bg-amber-400 px-1 font-mono-num text-[9.5px] font-bold text-slate-950">
+                        {unclaimedDeepRaidMilestones}
+                      </span>
+                    )}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Active Tab Content */}
+            {activeTab === 'map' && mapSubMode === 'campaign' && (
+              <CampaignMap
+                progress={progress}
+                focusMissionId={focusMissionId}
+                savedScrollTop={mapScrollTopRef.current}
+                onSaveScrollTop={(top) => {
+                  mapScrollTopRef.current = top;
+                }}
+                onSelectMission={(mission) => {
+                  soundEngine.uiClick();
+                  setFocusMissionId(mission.id);
+                  setBriefingMission(mission);
+                }}
+              />
+            )}
+            {activeTab === 'map' && mapSubMode === 'endless' && (
+              <EndlessView
+                endlessProgress={endlessProgress}
+                progress={progress}
+                onSelectWeapon={handleSelectWeapon}
+                onEquipSkill={handleEquipSkill}
+                onStartEndless={handleStartEndless}
+                onClaimMilestone={handleClaimEndlessMilestone}
+                onResetEndless={handleResetEndlessProgress}
+              />
+            )}
+            {activeTab === 'map' && mapSubMode === 'deep_raid' && (
+              <DeepRaidView
+                progress={progress}
+                onSelectWeapon={handleSelectWeapon}
+                onEquipSkill={handleEquipSkill}
+                onStartDeepRaid={handleStartDeepRaid}
+                onClaimRatingMilestone={handleClaimDeepRaidMilestone}
+              />
+            )}
+            {activeTab === 'base' && (
+              <BaseView
+                progress={progress}
+                onPlaceStructure={handlePlaceStructure}
+                onMoveStructure={handleMoveStructure}
+                onUpgradeStructure={handleUpgradeStructure}
+                onRemoveStructure={handleRemoveStructure}
+                onOverclockStructure={handleOverclockStructure}
+                onSpecializeStructure={handleSpecializeStructure}
+                onCollectAllResources={handleCollectAllResources}
+                onConvertAlloyToPlasma={handleConvertAlloyToPlasma}
+                onExpandPerimeter={handleExpandPerimeter}
+                onResetBaseLayout={handleResetBaseLayout}
+                onClaimOnboarding={handleClaimOnboarding}
+                onStartExpedition={handleStartExpedition}
+                onClaimExpedition={handleClaimExpedition}
+                onCraftConsumable={handleCraftConsumable}
+                onSynthesizeSkill={handleSynthesizeSkill}
+                onUpgradeSkill={handleUpgradeSkill}
+                onEquipSkill={handleEquipSkill}
+                onStartBaseSiege={handleStartBaseSiege}
+              />
+            )}
+            {activeTab === 'hero' && (
+              <HeroUpgrades
+                progress={progress}
+                endlessBestWave={endlessProgress.bestWave}
+                onBuyUpgrade={handleBuyMetaUpgrade}
+                onSelectWeapon={handleSelectWeapon}
+                onForgeWeapon={handleForgeWeapon}
+                onEquipSkill={handleEquipSkill}
+                onUpgradeSkill={handleUpgradeSkill}
+                onSynthesizeSkill={handleSynthesizeSkill}
+                onChangeCommanderName={handleChangeCommanderName}
+                onSelectSkin={handleSelectSkin}
+                onExportSave={handleExportSave}
+                onImportSave={handleImportSave}
+                onResetProgress={handleResetProgress}
+              />
+            )}
+            {activeTab === 'quests' && (
+              <QuestsView
+                progress={progress}
+                onClaimAchievement={handleClaimAchievement}
+                onClaimAllAchievements={handleClaimAllAchievements}
+                onClaimDailyQuest={handleClaimDailyQuest}
+                onClaimDailyBonus={handleClaimDailyBonus}
+              />
+            )}
+
+            {/* Bottom Navigation Bar */}
+            <nav
+              aria-label="Основная навигация"
+              className="grid shrink-0 grid-cols-4 border-t border-slate-800/90 bg-[#0B1220] px-2 py-1.5"
+            >
+              <button
+                type="button"
+                onClick={() => {
+                  soundEngine.uiClick();
+                  setActiveTab('map');
+                }}
+                className={`flex min-h-[46px] flex-col items-center justify-center gap-1 rounded-lg transition-colors whitespace-nowrap ${
+                  activeTab === 'map'
+                    ? 'bg-teal-400/12 text-teal-300'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                <div className="relative">
+                  <MapIcon className="h-4 w-4" />
+                  {(unclaimedEndlessMilestones > 0 || unclaimedDeepRaidMilestones > 0) && (
+                    <span
+                      className="absolute -right-1.5 -top-1 h-2 w-2 rounded-full bg-amber-400"
+                      aria-label="Доступна награда рубежа или рейда"
+                    />
+                  )}
+                </div>
+                <span className="text-[11px] font-semibold">Карта</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  soundEngine.uiClick();
+                  setActiveTab('base');
+                }}
+                className={`flex min-h-[46px] flex-col items-center justify-center gap-1 rounded-lg transition-colors whitespace-nowrap ${
+                  activeTab === 'base'
+                    ? 'bg-teal-400/12 text-teal-300'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                <div className="relative">
+                  <Building2 className="h-4 w-4" />
+                  {readyExpeditionsCount > 0 && (
+                    <span
+                      className="absolute -right-2 -top-1 rounded-full bg-emerald-400 px-1 font-mono-num text-[9px] font-bold leading-tight text-slate-950"
+                      aria-label="Готовы экспедиции"
+                    >
+                      {readyExpeditionsCount}
+                    </span>
+                  )}
+                </div>
+                <span className="text-[11px] font-semibold">База</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  soundEngine.uiClick();
+                  setActiveTab('hero');
+                }}
+                className={`flex min-h-[46px] flex-col items-center justify-center gap-1 rounded-lg transition-colors whitespace-nowrap ${
+                  activeTab === 'hero'
+                    ? 'bg-teal-400/12 text-teal-300'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                <Shield className="h-4 w-4" />
+                <span className="text-[11px] font-semibold">Герой</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  soundEngine.uiClick();
+                  setProgress((prev) => {
+                    const synced = syncDailyQuests(prev.dailyQuests);
+                    if (synced.dateKey === prev.dailyQuests.dateKey) return prev;
+                    return { ...prev, dailyQuests: synced };
+                  });
+                  setActiveTab('quests');
+                }}
+                className={`relative flex min-h-[46px] flex-col items-center justify-center gap-1 rounded-lg transition-colors whitespace-nowrap ${
+                  activeTab === 'quests'
+                    ? 'bg-teal-400/12 text-teal-300'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                <div className="relative">
+                  <Trophy className="h-4 w-4" />
+                  {totalQuestsBadge > 0 && (
+                    <span
+                      className="absolute -right-2 -top-1 rounded-full bg-amber-400 px-1 font-mono-num text-[9px] font-bold leading-tight text-slate-950"
+                      aria-label="Доступны награды"
+                    >
+                      {totalQuestsBadge}
+                    </span>
+                  )}
+                </div>
+                <span className="text-[11px] font-semibold">Задания</span>
+              </button>
+            </nav>
+
+            {/* Pre-Mission Briefing Modal */}
+            {briefingMission && (
+              <BriefingModal
+                mission={briefingMission}
+                previousStars={progress.missionStars[briefingMission.id] || 0}
+                progress={progress}
+                onSelectWeapon={handleSelectWeapon}
+                onEquipSkill={handleEquipSkill}
+                onClose={() => {
+                  soundEngine.uiClick();
+                  setBriefingMission(null);
+                }}
+                onStart={() => {
+                  soundEngine.uiClick();
+                  const target = briefingMission;
+                  setFocusMissionId(target.id);
+                  mapScrollTopRef.current = null;
+                  setBriefingMission(null);
+                  setActiveMission(target);
+                }}
+              />
+            )}
+
+            {/* Audio & Game Settings Modal */}
+            {showSettings && (
+              <div
+                className="absolute inset-0 z-40 flex items-center justify-center bg-slate-950/82 p-4 backdrop-blur-xs"
+                onClick={() => {
+                  soundEngine.uiClick();
+                  setShowSettings(false);
+                }}
+              >
+                <div
+                  className="w-full max-w-[350px] rounded-2xl border border-slate-700/80 bg-[#0C1322] p-4 shadow-2xl"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <div className="mb-3.5 flex items-center justify-between">
+                    <div>
+                      <h3 className="font-display text-sm font-semibold text-slate-100">
+                        Настройки
+                      </h3>
+                      <p className="mt-0.5 text-[11px] text-slate-400">
+                        Раздельная регулировка музыки и эффектов
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        soundEngine.uiClick();
+                        setShowSettings(false);
+                      }}
+                      aria-label="Закрыть настройки"
+                      className="flex h-7 w-7 items-center justify-center rounded-lg border border-slate-800 bg-slate-900 text-slate-400 hover:text-slate-100"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
+
+                  <AudioSettingsPanel
+                    muted={progress.muted}
+                    musicVolume={progress.musicVolume}
+                    sfxVolume={progress.sfxVolume}
+                    hapticsEnabled={progress.hapticsEnabled}
+                    performanceMode={progress.performanceMode}
+                    onToggleMute={handleToggleMute}
+                    onChangeMusicVolume={handleChangeMusicVolume}
+                    onChangeSfxVolume={handleChangeSfxVolume}
+                    onToggleHaptics={handleToggleHaptics}
+                    onTogglePerformanceMode={handleTogglePerformanceMode}
+                  />
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      soundEngine.uiClick();
+                      setShowSettings(false);
+                    }}
+                    className="mt-4 w-full rounded-xl bg-teal-400 py-2.5 text-sm font-semibold text-slate-950 transition-transform active:scale-[0.98]"
+                  >
+                    Готово
+                  </button>
+                </div>
+              </div>
+            )}
+          </>
+        )}
+      </main>
+    </div>
+  );
+}

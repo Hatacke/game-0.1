@@ -1,0 +1,1024 @@
+export type SectorId =
+  | 1
+  | 2
+  | 3
+  | 4
+  | 5
+  | 6
+  | 7
+  | 8
+  | 9
+  | 10
+  | 11
+  | 12
+  | 13
+  | 14
+  | 15
+  | 16
+  | 17
+  | 18
+  | 19
+  | 20
+  | 21
+  | 22
+  | 23
+  | 24
+  | 25
+  | 26
+  | 27
+  | 28
+  | 29
+  | 30
+  | 31
+  | 32
+  | 33
+  | 34
+  | 35
+  | 36
+  | 37
+  | 38
+  // Act III (5.0 "За Пределом")
+  | 39
+  | 40
+  | 41
+  | 42
+  | 43
+  | 44
+  | 45
+  | 46
+  | 47
+  | 48;
+
+export type EnemyType =
+  | 'scout'
+  | 'shieldbearer'
+  | 'sapper'
+  | 'phase_jumper'
+  | 'medic'
+  | 'juggernaut'
+  | 'sniper'
+  | 'carrier'
+  // 12 new regular enemies (2.0)
+  | 'stealth'
+  | 'splitter'
+  | 'jammer'
+  | 'shield_proj'
+  | 'berserker'
+  | 'mortar'
+  | 'leech'
+  | 'mirror'
+  | 'chrono'
+  | 'incubator'
+  | 'breaker'
+  | 'commander'
+  // 10 new regular enemies (4.0 Act II)
+  | 'warper'
+  | 'parasite'
+  | 'cryo_drone'
+  | 'siphon'
+  | 'rammer'
+  | 'reflector'
+  | 'brood_queen'
+  | 'linker'
+  | 'volatile'
+  | 'nexus_guard'
+  // Original bosses (I–VIII) & legacy
+  | 'boss_perimeter'
+  | 'boss_engineer'
+  | 'boss_core'
+  | 'boss_cryo'
+  | 'boss_architect'
+  | 'boss_void'
+  | 'boss_helios'
+  | 'boss_omega'
+  | 'boss_prism'
+  | 'boss_singularity'
+  | 'boss_magnetar'
+  | 'boss_hydra'
+  | 'boss_crimson'
+  | 'boss_chronos'
+  | 'boss_eternity'
+  // 10 new bosses (IX–XVIII, 2.0)
+  | 'boss_vulcan'
+  | 'boss_stormbird'
+  | 'boss_matriarch'
+  | 'boss_corrosion_hydra'
+  | 'boss_magnet_colossus'
+  | 'boss_arsenal'
+  | 'boss_chronos_x'
+  | 'boss_megaconveyor'
+  | 'boss_stardevourer'
+  | 'boss_nexus_abs'
+  // 10 new bosses (XIX–XXXVIII, 4.0 Act II)
+  | 'boss_ice_leviathan'
+  | 'boss_phantom_dreadnought'
+  | 'boss_mirror_emperor'
+  | 'boss_energy_devourer'
+  | 'boss_titan_rammer'
+  | 'boss_swarm_smith'
+  | 'boss_triple_singularity'
+  | 'boss_entropy_lord'
+  | 'boss_high_inquisitor'
+  | 'boss_primal_source'
+  // 5 new regular enemies (5.0 Act III)
+  | 'quantum_wraith'
+  | 'void_weaver'
+  | 'null_paladin'
+  | 'rift_colossus'
+  | 'chrono_archon'
+  // 10 new bosses (XXXIX–XLVIII, 5.0 Act III)
+  | 'boss_rift_sentinel'
+  | 'boss_quantum_hydra'
+  | 'boss_void_empress'
+  | 'boss_tachyon_titan'
+  | 'boss_astral_weaver'
+  | 'boss_entropy_engine'
+  | 'boss_eclipse_monarch'
+  | 'boss_omega_prime'
+  | 'boss_reality_eater'
+  | 'boss_beyond_absolute';
+
+export type SkillBranch =
+  | 'assault'
+  | 'control'
+  | 'automation'
+  | 'defense'
+  | 'overclock'
+  | 'tactics'
+  | 'quantum';
+
+export type SkillId =
+  // 3 starter + 3 legacy unlockable (now in Lab Synthesis)
+  | 'pulse_wave'
+  | 'orbital_beam'
+  | 'stasis_storm'
+  | 'gravity_well'
+  | 'interceptor_drone'
+  | 'core_overcharge'
+  // Branch 1: Штурм
+  | 'plasma_barrage'
+  | 'carpet_strike'
+  | 'rail_salvo'
+  | 'shrapnel_bomb'
+  | 'solar_collapse'
+  // Branch 2: Контроль
+  | 'cryo_freeze'
+  | 'emp_flash'
+  | 'grav_rewind'
+  | 'time_loop'
+  | 'magnetic_trap'
+  // Branch 3: Автоматизация
+  | 'sentry_turret'
+  | 'micro_drone_swarm'
+  | 'laser_satellite'
+  | 'demolition_drone'
+  | 'auto_repair_drone'
+  // Branch 4: Оборона
+  | 'kinetic_barrier'
+  | 'reflective_dome'
+  | 'emergency_reset'
+  | 'energy_absorption'
+  | 'indestructibility'
+  // Branch 5: Разгон
+  | 'twin_barrel'
+  | 'headhunter'
+  | 'chain_resonance'
+  | 'instant_intercept'
+  | 'reactor_overdrive'
+  // Branch 6: Тактика и Взлом
+  | 'vulnerability_mark'
+  | 'swarm_hack'
+  | 'gold_impulse'
+  | 'crystal_detonation'
+  | 'acid_field'
+  // Branch 7: Квантовый синтез (5.0)
+  | 'quantum_singularity'
+  | 'chrono_inversion'
+  | 'photon_cataclysm'
+  | 'aegis_protocol'
+  | 'omega_resonance';
+
+export type BuildingId =
+  | 'command_center'
+  | 'alloy_factory'
+  | 'energy_reactor'
+  | 'synthesis_lab'
+  | 'turret_perimeter'
+  | 'dome_generator'
+  | 'weapon_forge'
+  | 'radar_array';
+
+export type GridStructureId =
+  | BuildingId
+  | 'plasma_synthesizer'
+  | 'nano_incubator'
+  | 'expedition_hangar'
+  | 'consumables_workshop'
+  | 'laser_tower'
+  | 'mortar_battery'
+  | 'energy_wall'
+  | 'emp_mine'
+  | 'cryo_trap';
+
+export type GridCategory = 'economy' | 'defense' | 'walls' | 'infrastructure';
+
+export interface SpecializationOption {
+  id: 'a' | 'b';
+  name: string;
+  effectSummary: string;
+  coreCost: number;
+}
+
+export interface GridStructureDef {
+  id: GridStructureId;
+  category: GridCategory;
+  name: string;
+  shortName: string;
+  role: string;
+  description: string;
+  bonusPerLevelLabel: string;
+  accent: string;
+  size: 1 | 2; // 2 = 2x2 Command Center, 1 = 1x1
+  maxLevel: number;
+  baseAlloyCost: number;
+  alloyCostStep: number;
+  baseCrystalCost: number;
+  crystalCostStep: number;
+  plasmaCostFromLevel?: number;
+  basePlasmaCost?: number;
+  plasmaCostStep?: number;
+  energyPerLevel: number; // negative = produces MW, positive = consumes MW
+  hpBase: number;
+  hpPerLevel: number;
+  isWall?: boolean;
+  isTrap?: boolean;
+  isTurret?: boolean;
+  attackRange?: number; // in grid cells
+  attackDamage?: number;
+  attackRate?: number;
+  splashRadius?: number; // in grid cells
+  overclockPlasmaCost: number;
+  specializations: [SpecializationOption, SpecializationOption];
+  syncsBuildingId?: BuildingId;
+}
+
+export interface BaseGridItem {
+  uid: string;
+  defId: GridStructureId;
+  x: number; // 0..15
+  y: number; // 0..15
+  width: 1 | 2;
+  height: 1 | 2;
+  level: number;
+  specId?: 'a' | 'b';
+  overclockUntil?: number;
+}
+
+export type ConsumableId =
+  | 'nano_repair'
+  | 'emp_strike'
+  | 'plasma_overcharge'
+  | 'citadel_shield';
+
+export interface ConsumableDef {
+  id: ConsumableId;
+  name: string;
+  shortName: string;
+  description: string;
+  accent: string;
+  naniteCost: number;
+  plasmaCost: number;
+  maxStack: number;
+  workshopLevelReq: number;
+}
+
+export type ExpeditionId =
+  | 'perimeter_scout'
+  | 'alloy_convoy'
+  | 'plasma_rift'
+  | 'core_expedition';
+
+export interface ExpeditionDef {
+  id: ExpeditionId;
+  name: string;
+  description: string;
+  durationSec: number;
+  hangarLevelReq: number;
+  accent: string;
+  rewards: {
+    alloy: number;
+    techData: number;
+    plasma: number;
+    nanites: number;
+    swarmCores: number;
+  };
+}
+
+export interface ActiveExpedition {
+  uid: string;
+  expeditionId: ExpeditionId;
+  startedAt: number;
+  endsAt: number;
+}
+
+export interface BaseDefenseOutcome {
+  victory: boolean;
+  siegeLevel: number;
+  ccHpPercent: number;
+  structuresIntact: number;
+  structuresTotal: number;
+  wallsIntact: boolean;
+  enemiesDefeated: number;
+  bossDefeated: boolean;
+  alloyEarned: number;
+  techDataEarned: number;
+  nanitesEarned: number;
+  crystalsEarned: number;
+  swarmCoresEarned: number;
+  consumedItems: Partial<Record<ConsumableId, number>>;
+}
+
+export interface BuildingDef {
+  id: BuildingId;
+  name: string;
+  shortName: string;
+  role: string;
+  description: string;
+  bonusPerLevelLabel: string;
+  accent: string;
+  maxLevel: number;
+  baseAlloyCost: number;
+  alloyCostStep: number;
+  baseCrystalCost: number;
+  crystalCostStep: number;
+  energyPerLevel: number; // negative = produces energy, positive = consumes energy
+  padCoords: { x: number; y: number }; // schematic position in SVG 0..360 x 0..300
+}
+
+export interface BaseState {
+  buildings: Record<BuildingId, number>;
+  lastAlloyCollectAt: number;
+  lastPlasmaCollectAt: number;
+  lastNanitesCollectAt: number;
+  siegeLevel: number;
+  gridItems: BaseGridItem[];
+  expeditions: ActiveExpedition[];
+  consumables: Record<ConsumableId, number>;
+  expansionStage?: 0 | 1 | 2 | 3 | 4;
+  onboardingClaimed?: string[];
+  migratedTo16?: boolean;
+}
+
+export interface SkillSynthesisReq {
+  labLevel: number;
+  buildingId: BuildingId;
+  buildingLevel: number;
+  alloyCost: number;
+  techDataCost: number;
+  swarmCoreCost?: number;
+}
+
+export type ContractMetric = 'interceptKills' | 'crystalsBroken' | 'perfectMissions';
+
+export interface SkillDef {
+  id: SkillId;
+  name: string;
+  branch: SkillBranch;
+  tier: 1 | 2 | 3 | 4 | 5 | 6;
+  shortHint: string;
+  description: string;
+  accent: string;
+  baseCooldown: number;
+  cooldownStep: number;
+  maxLevel: number;
+  upgradeBaseCost: number; // crystals
+  upgradeCostStep: number;
+  upgradeAlloyCost?: number; // alloy per level
+  upgradeBonusLabel: string;
+  isQuantum?: boolean;
+  synthesis: SkillSynthesisReq | null; // null = starter unlocked
+  contract?: {
+    metric: ContractMetric;
+    target: number;
+    label: string;
+  } | null;
+}
+
+export type WeaponId =
+  | 'pulse_rifle'
+  | 'plasma_scatter'
+  | 'rail_lance'
+  | 'arc_projector'
+  | 'void_resonator'
+  // 10 new weapons (2.0)
+  | 'twin_gatling'
+  | 'cryo_blizzard'
+  | 'ricochet_disc'
+  | 'acid_launcher'
+  | 'wasp_missiles'
+  | 'prism_laser'
+  | 'grav_mortar'
+  | 'shadow_sniper'
+  | 'nova_rifle'
+  | 'quantum_splitter'
+  // 5 exotic weapons (5.0)
+  | 'singularity_cannon'
+  | 'tachyon_lance'
+  | 'astral_helix'
+  | 'chrono_reaver'
+  | 'beyond_catalyst';
+
+export interface WeaponDef {
+  id: WeaponId;
+  name: string;
+  tagline: string;
+  description: string;
+  isExotic?: boolean;
+  unlockBossId: string | null; // null = starter or forge craftable
+  unlockLabel: string;
+  forgeReq?: {
+    forgeLevel: number;
+    alloyCost: number;
+    techDataCost: number;
+    swarmCoreCost?: number;
+  };
+  damageMult: number;
+  fireRateMult: number;
+  armorPierce: number; // 0..1
+  pierceCount: number;
+  splashRadius: number;
+  splashMult: number;
+  chainEveryNShots: number;
+  rampPerHit: number;
+  rampMaxBonus: number;
+  // 2.0 mechanics
+  gatlingRampPerShot?: number;
+  gatlingMaxBonus?: number;
+  cryoSlowDuration?: number;
+  cryoBonusVsSlowed?: number;
+  guaranteedRicochetMult?: number;
+  acidPoolDuration?: number;
+  homingSalvoCount?: number;
+  continuousBeamRamp?: number;
+  knockbackPower?: number;
+  baseCritBonus?: number;
+  critDamageMult?: number;
+  novaEveryNShots?: number;
+  splitOnKillCount?: number;
+  // 5.0 exotic mechanics
+  singularityPull?: boolean;
+  executeThreshold?: number;
+  cooldownRefundOnKill?: number;
+  vulnerabilizeOnHit?: number;
+  projectileColor: string;
+}
+
+export type HeroSkinId =
+  | 'vanguard_default'
+  | 'crimson_valkyrie'
+  | 'cryo_seraph'
+  | 'solar_archon'
+  | 'void_phantom'
+  | 'beyond_ascendant';
+
+export interface HeroSkinDef {
+  id: HeroSkinId;
+  name: string;
+  tagline: string;
+  description: string;
+  unlockLabel: string;
+  primaryColor: string;
+  secondaryColor: string;
+  coreColor: string;
+  hullColor: string;
+  wingStyle: 'standard' | 'blade' | 'seraph' | 'crown' | 'phantom' | 'prismatic';
+}
+
+export type MusicThemeId = 'adaptive' | 'synthwave' | 'ambient';
+
+export type DeepRaidMutatorId =
+  | 'swift_swarm'
+  | 'iron_carapace'
+  | 'fragile_shield'
+  | 'overclocked_foes'
+  | 'elite_vanguard'
+  | 'twin_boss';
+
+export interface DeepRaidMutatorDef {
+  id: DeepRaidMutatorId;
+  name: string;
+  description: string;
+  rewardBonusPct: number;
+  accent: string;
+}
+
+export interface DeepRaidRecord {
+  id: string;
+  dateIso: string;
+  depth: number;
+  score: number;
+  sectorName: string;
+  mutatorCount: number;
+  victory: boolean;
+  wavesCleared: number;
+}
+
+export interface DeepRaidProgress {
+  bestDepth: number;
+  bestScore: number;
+  totalRating: number;
+  totalRuns: number;
+  victories: number;
+  claimedRatingMilestones: number[];
+  recentRuns: DeepRaidRecord[];
+}
+
+export type FieldObjectKind =
+  | 'crystal'
+  | 'emp_cell'
+  | 'repair_pod'
+  // 8 new interactive objects (2.0)
+  | 'emp_mine'
+  | 'plasma_barrel'
+  | 'data_capsule'
+  | 'repair_container'
+  | 'overclock_beacon'
+  | 'cooldown_reset'
+  | 'grav_anchor'
+  | 'gold_safe';
+
+export type MissionObjectiveType =
+  | 'survive_waves'
+  | 'collect_crystals'
+  | 'destroy_shieldbearers'
+  | 'destroy_medics'
+  | 'timed_elimination'
+  | 'defeat_boss'
+  | 'endless_survival'
+  | 'base_siege';
+
+export type LocationModifierType =
+  | 'none'
+  | 'ion_storm'
+  | 'overheat'
+  | 'cryo_storm'
+  | 'gravity_shift'
+  | 'time_anomaly'
+  | 'solar_flare'
+  | 'quantum_resonance'
+  | 'prism_overclock'
+  | 'singularity_surge'
+  | 'magnetic_pulse'
+  | 'nanite_swarm'
+  | 'crimson_overdrive'
+  | 'chrono_rift'
+  | 'eternity_collapse'
+  // 10 new sector modifiers (IX–XVIII, 2.0)
+  | 'lava_eruptions'
+  | 'tailwind_storm'
+  | 'digital_fog'
+  | 'corrosion'
+  | 'polarity_shift'
+  | 'minefield'
+  | 'duplication'
+  | 'conveyor'
+  | 'meteor_shower'
+  | 'singularity_flux'
+  // Act II modifiers (XIX–XXXVIII, 4.0)
+  | 'act2_cryo_corona'
+  | 'act2_fleet_wreckage'
+  | 'act2_plasma_storm'
+  | 'act2_mirror_prism'
+  | 'act2_monolith_shadow'
+  | 'act2_acid_belt'
+  | 'act2_resonance_tunnel'
+  | 'act2_sun_shard'
+  | 'act2_cyber_necropolis'
+  | 'act2_gravity_pit'
+  | 'act2_titan_forge'
+  | 'act2_echo_nebula'
+  | 'act2_inquisition'
+  | 'act2_quantum_seam'
+  | 'act2_supernova'
+  | 'act2_swarm_bastion'
+  | 'act2_shadow_labyrinth'
+  | 'act2_entropy_limit'
+  | 'act2_architect_gate'
+  | 'act2_singularity_source'
+  // Act III modifiers (XXXIX–XLVIII, 5.0)
+  | 'act3_quantum_drift'
+  | 'act3_void_tides'
+  | 'act3_tachyon_surge'
+  | 'act3_null_field'
+  | 'act3_astral_mirror'
+  | 'act3_entropy_cascade'
+  | 'act3_eclipse_corona'
+  | 'act3_omega_nexus'
+  | 'act3_reality_fracture'
+  | 'act3_beyond_horizon';
+
+export interface SectorPalette {
+  bgTop: string;
+  bgBottom: string;
+  laneFill: string;
+  laneActiveFill: string;
+  laneBorder: string;
+  gridLine: string;
+  allyPrimary: string;
+  allySecondary: string;
+  enemyPrimary: string;
+  enemyAccent: string;
+  accentHex: string;
+  surfaceTint: string;
+}
+
+export interface SectorConfig {
+  id: SectorId;
+  roman: string;
+  name: string;
+  subtitle: string;
+  modifierType: LocationModifierType;
+  modifierName: string;
+  modifierDescription: string;
+  lore: string;
+  palette: SectorPalette;
+}
+
+export interface WaveSpawnEntry {
+  type: EnemyType;
+  count: number;
+  interval: number;
+  delay?: number;
+  lanes?: (0 | 1 | 2)[];
+  elite?: boolean;
+}
+
+export interface WaveConfig {
+  spawns: WaveSpawnEntry[];
+  crystals?: number;
+  empCells?: number;
+  repairPods?: number;
+  fieldItems?: Partial<Record<FieldObjectKind, number>>;
+  iskraHint?: string;
+}
+
+export interface MissionConfig {
+  id: string;
+  index: number;
+  sectorId: SectorId;
+  numberInSector: 1 | 2 | 3 | 4 | 5;
+  name: string;
+  objectiveType: MissionObjectiveType;
+  objectiveLabel: string;
+  targetCount: number;
+  timeLimitSec?: number;
+  bossType?: EnemyType;
+  bossIsOmega?: boolean;
+  crystalRewardFirst: number;
+  crystalRewardReplay: number;
+  alloyReward?: number;
+  techDataReward?: number;
+  briefing: string;
+  bossIntroLine?: string;
+  bossPhaseTwoLine?: string;
+  waves: WaveConfig[];
+  isEndless?: boolean;
+  isBaseSiege?: boolean;
+  siegeLevel?: number;
+  isDeepRaid?: boolean;
+  deepRaidDepth?: number;
+  deepRaidMutators?: DeepRaidMutatorId[];
+  deepRaidRewardMult?: number;
+  deepRaidSectorName?: string;
+}
+
+export interface EnemyArchiveEntry {
+  type: EnemyType;
+  name: string;
+  role: string;
+  threatLevel: string;
+  description: string;
+  tactic: string;
+  accentColor: string;
+}
+
+export interface FieldObjectArchiveEntry {
+  kind: FieldObjectKind;
+  name: string;
+  role: string;
+  effectSummary: string;
+  description: string;
+  tactic: string;
+  accentColor: string;
+}
+
+export type DiscoveryId = EnemyType | FieldObjectKind;
+
+export interface DiscoveryEvent {
+  id: DiscoveryId;
+  category: 'enemy' | 'boss' | 'item';
+  enemyType?: EnemyType;
+  itemKind?: FieldObjectKind;
+}
+
+export interface WaveBannerEvent {
+  waveNumber: number;
+  totalWaves: number | null;
+  threatPercent: number;
+  eliteChancePercent: number;
+  isFinaleAssault: boolean;
+  subtitle?: string;
+  isBossWave?: boolean;
+}
+
+export interface RogueliteUpgrade {
+  id: string;
+  name: string;
+  description: string;
+  tag: string;
+  maxStacks: number;
+  icon:
+    | 'ricochet'
+    | 'crit'
+    | 'slow'
+    | 'turret'
+    | 'cooldown'
+    | 'pierce'
+    | 'blast'
+    | 'gold'
+    | 'lightning'
+    | 'overdrive'
+    | 'frost';
+}
+
+export type MetaUpgradeKey = 'attack' | 'bastionHp' | 'goldIncome' | 'skillPower';
+
+export interface MetaUpgradeDef {
+  key: MetaUpgradeKey;
+  name: string;
+  description: string;
+  maxLevel: number;
+  baseCost: number;
+  costStep: number;
+  effectPerLevelLabel: string;
+}
+
+export type AchievementCategory =
+  | 'campaign'
+  | 'slayer'
+  | 'bosses'
+  | 'base_build'
+  | 'base_defense'
+  | 'arsenal'
+  | 'lab_skills'
+  | 'mastery'
+  | 'field_objects'
+  | 'economy';
+
+export type AchievementId = string;
+
+export interface PlayerStats {
+  totalEnemiesDefeated: number;
+  flawlessWinsCount: number;
+  totalCrystalsDestroyed: number;
+  totalSappersDefused: number;
+  totalOverdrivesUsed: number;
+  totalBossesDefeated: number;
+  totalInterceptKills: number;
+  maxBarrierShieldReached: boolean;
+  // 2.0 expanded counters for 100 achievements
+  totalEliteDefeated: number;
+  enemiesByType: Partial<Record<EnemyType, number>>;
+  fieldObjectsByKind: Partial<Record<FieldObjectKind, number>>;
+  bossModulesDestroyed: number;
+  siegesWon: number;
+  flawlessSieges: number;
+  highestSiegeLevel: number;
+  weaponsUsedWins: Partial<Record<WeaponId, number>>;
+  skillsUsedTotal: number;
+  tacticalUpgradesBought: number;
+  goldSpentInCombat: number;
+  goldEarnedTotal: number;
+  streakFlawlessMissions: number;
+  bestFlawlessStreak: number;
+  alloyCollectedTotal: number;
+  techDataCollectedTotal: number;
+}
+
+export type DailyQuestId =
+  | 'kill_50'
+  | 'kill_120'
+  | 'flawless_win'
+  | 'win_2_missions'
+  | 'three_stars'
+  | 'break_crystals_5'
+  | 'defuse_sappers_6'
+  | 'use_overdrive_2'
+  | 'use_skills_6'
+  | 'defeat_boss_1';
+
+export interface DailyQuestProgressItem {
+  questId: DailyQuestId;
+  progress: number;
+  claimed: boolean;
+}
+
+export interface DailyQuestsState {
+  dateKey: string;
+  quests: DailyQuestProgressItem[];
+  bonusClaimed: boolean;
+}
+
+export interface PlayerProgress {
+  unlockedMissionIndex: number;
+  missionStars: Record<string, number>;
+  crystals: number;
+  alloy: number;
+  techData: number;
+  plasma: number;
+  nanites: number;
+  swarmCores: number;
+  base: BaseState;
+  metaUpgrades: Record<MetaUpgradeKey, number>;
+  discoveredEnemies: EnemyType[];
+  clearedSectors: SectorId[];
+  campaignCompleted: boolean;
+  muted: boolean;
+  musicVolume: number;
+  sfxVolume: number;
+  stats: PlayerStats;
+  claimedAchievements: AchievementId[];
+  seenIntelIds: DiscoveryId[];
+  dailyQuests: DailyQuestsState;
+  selectedWeapon: WeaponId;
+  unlockedWeapons: WeaponId[];
+  equippedSkills: SkillId[];
+  unlockedSkills: SkillId[];
+  skillLevels: Record<SkillId, number>;
+  // 5.0 Commander Profile, Skins, Deep Raid & UX settings
+  commanderName: string;
+  selectedSkin: HeroSkinId;
+  unlockedSkins: HeroSkinId[];
+  hapticsEnabled: boolean;
+  performanceMode: 'auto' | 'high_fps';
+  musicTheme: MusicThemeId;
+  deepRaid: DeepRaidProgress;
+}
+
+export interface HudSnapshot {
+  bastionHp: number;
+  bastionMaxHp: number;
+  bastionShield: number;
+  bastionMaxShield: number;
+  baseWallHp: number;
+  baseWallMaxHp: number;
+  isBaseSiege: boolean;
+  siegeLevel: number;
+  stasisTimer: number;
+  stasisMaxTimer: number;
+  overdriveCharge: number;
+  overdriveActiveTimer: number;
+  overdriveMaxTimer: number;
+  gold: number;
+  waveIndex: number;
+  totalWaves: number | null;
+  isEndless: boolean;
+  endlessScore: number;
+  wavesCleared: number;
+  currentSectorId: SectorId;
+  objectiveCurrent: number;
+  objectiveTarget: number;
+  objectiveText: string;
+  timeRemaining: number | null;
+  activeLane: 0 | 1 | 2;
+  modifierState: {
+    type: LocationModifierType;
+    active: boolean;
+    countdown: number;
+    specialLane: 0 | 1 | 2 | null;
+  };
+  equippedSkills: SkillId[];
+  skills: Record<
+    SkillId,
+    {
+      cooldown: number;
+      maxCooldown: number;
+      ready: boolean;
+      level: number;
+    }
+  >;
+  coreOverchargeTimer: number;
+  interceptorDroneTimer: number;
+  activeSkillBuffs: {
+    twinBarrel: number;
+    headhunter: number;
+    chainResonance: number;
+    instantIntercept: number;
+    reflectiveDome: number;
+    energyAbsorption: number;
+    indestructibility: number;
+    goldImpulse: number;
+    overclockBeacon: number;
+  };
+  tacticalLevels: {
+    damage: number;
+    speed: number;
+    repairCount: number;
+    turretBoost: number;
+  };
+  tacticalCosts: {
+    damage: number;
+    speed: number;
+    repair: number;
+    turretBoost: number;
+  };
+  boss: {
+    name: string;
+    hp: number;
+    maxHp: number;
+    phase: 1 | 2;
+    telegraphLane: 0 | 1 | 2 | null;
+    telegraphProgress: number;
+    castLabel: string | null;
+    castProgress: number;
+    castInterruptible?: boolean;
+    castInterruptRatio?: number;
+    invulnerable?: boolean;
+    vulnerableLane?: 0 | 1 | 2 | null;
+  } | null;
+  equippedWeaponId: WeaponId;
+  activeUpgrades: Record<string, number>;
+}
+
+export interface MissionOutcome {
+  victory: boolean;
+  stars: number;
+  crystalsEarned: number;
+  alloyEarned: number;
+  techDataEarned: number;
+  hpPercent: number;
+  enemiesDefeated: number;
+  eliteDefeated: number;
+  isFirstClear: boolean;
+  isFinalCampaignVictory: boolean;
+  newlyDiscoveredEnemies: EnemyType[];
+  flawlessBastion: boolean;
+  crystalsDestroyed: number;
+  sappersDefused: number;
+  overdrivesUsed: number;
+  skillsUsed: number;
+  reachedMaxShield: boolean;
+  bossDefeated: boolean;
+  bossModulesDestroyed: number;
+  isEndless?: boolean;
+  isBaseSiege?: boolean;
+  isDeepRaid?: boolean;
+  deepRaidDepth?: number;
+  deepRaidScore?: number;
+  deepRaidSectorName?: string;
+  deepRaidMutatorCount?: number;
+  plasmaEarned?: number;
+  swarmCoresEarned?: number;
+  siegeLevel?: number;
+  wallsIntact?: boolean;
+  waveReached?: number;
+  wavesCleared?: number;
+  endlessScore?: number;
+  bossesDefeatedCount?: number;
+  durationSec?: number;
+  highestSectorTier?: number;
+  newlyUnlockedWeapon?: WeaponId | null;
+  interceptKills: number;
+  newlyUnlockedSkills?: SkillId[];
+  enemiesKilledByType: Partial<Record<EnemyType, number>>;
+  fieldObjectsByKind: Partial<Record<FieldObjectKind, number>>;
+  tacticalUpgradesBought: number;
+  goldSpent: number;
+  goldEarned: number;
+  weaponId: WeaponId;
+}
+
+export interface EndlessRunRecord {
+  id: string;
+  dateIso: string;
+  waveReached: number;
+  wavesCleared: number;
+  score: number;
+  enemiesDefeated: number;
+  bossesDefeated: number;
+  durationSec: number;
+  crystalsEarned: number;
+}
+
+export interface EndlessProgress {
+  bestWave: number;
+  bestScore: number;
+  totalRuns: number;
+  totalWavesCleared: number;
+  totalEnemiesDefeated: number;
+  totalBossesDefeated: number;
+  bestRunDurationSec: number;
+  highestCycleReached: number;
+  claimedMilestones: number[];
+  recentRuns: EndlessRunRecord[];
+}

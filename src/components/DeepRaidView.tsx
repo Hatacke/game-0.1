@@ -1,0 +1,733 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  AlertTriangle,
+  Check,
+  Clock,
+  Crown,
+  Database,
+  Flame,
+  Gem,
+  Hexagon,
+  Play,
+  Shield,
+  Skull,
+  Sparkles,
+  Trophy,
+  Wrench,
+  Zap,
+} from 'lucide-react';
+import { soundEngine } from '../audio/soundEngine';
+import { SECTORS } from '../data/campaign';
+import {
+  DeepRaidMutatorDef,
+  DeepRaidMutatorId,
+  EnemyType,
+  MissionConfig,
+  PlayerProgress,
+  SectorId,
+  SkillId,
+  WaveConfig,
+  WeaponId,
+} from '../types/game';
+import { SkillSelector } from './SkillSelector';
+import { WeaponSelector } from './WeaponSelector';
+
+export const DEEP_RAID_MUTATORS: DeepRaidMutatorDef[] = [
+  {
+    id: 'swift_swarm',
+    name: 'Форсаж Роя',
+    description: 'Враги движутся на 22% быстрее на всех линиях.',
+    rewardBonusPct: 20,
+    accent: '#38BDF8',
+  },
+  {
+    id: 'iron_carapace',
+    name: 'Квантовая броня',
+    description: '+35% прочности у всех врагов и боссов рейда.',
+    rewardBonusPct: 25,
+    accent: '#A78BFA',
+  },
+  {
+    id: 'fragile_shield',
+    name: 'Хрупкий контур',
+    description: 'Стартовый щит и макс. ОЗ «Бастиона» снижены на 25%.',
+    rewardBonusPct: 30,
+    accent: '#FB7185',
+  },
+  {
+    id: 'overclocked_foes',
+    name: 'Пробой ядра',
+    description: 'Враги наносят на 35% больше урона «Бастиону».',
+    rewardBonusPct: 25,
+    accent: '#F97316',
+  },
+  {
+    id: 'elite_vanguard',
+    name: 'Элитный авангард',
+    description: 'В каждой волне появляются усиленные элитные юниты.',
+    rewardBonusPct: 30,
+    accent: '#FACC15',
+  },
+  {
+    id: 'twin_boss',
+    name: 'Двойной босс',
+    description: 'Финальная волна усиливает босса в режим Омега и добавляет тяжёлый эскорт.',
+    rewardBonusPct: 45,
+    accent: '#E879F9',
+  },
+];
+
+export interface DeepRaidRatingMilestone {
+  rating: number;
+  title: string;
+  crystals: number;
+  plasma: number;
+  swarmCores: number;
+}
+
+export const DEEP_RAID_RATING_MILESTONES: DeepRaidRatingMilestone[] = [
+  { rating: 400, title: 'Разведчик Разлома', crystals: 120, plasma: 20, swarmCores: 1 },
+  { rating: 1200, title: 'Штурмовик Глубин', crystals: 220, plasma: 35, swarmCores: 2 },
+  { rating: 2600, title: 'Покоритель Аномалий', crystals: 360, plasma: 55, swarmCores: 3 },
+  { rating: 5000, title: 'Страж Сингулярности', crystals: 550, plasma: 80, swarmCores: 4 },
+  { rating: 9000, title: 'Легенда За Пределом', crystals: 850, plasma: 120, swarmCores: 6 },
+];
+
+interface HourlyRotation {
+  hourKey: number;
+  sectorId: SectorId;
+  sectorName: string;
+  sectorRoman: string;
+  modifierName: string;
+  modifierDescription: string;
+  accentHex: string;
+  bossType: EnemyType;
+  bossName: string;
+  roster: EnemyType[];
+  secondsLeft: number;
+}
+
+const RAID_BOSS_POOL: Array<{ type: EnemyType; name: string }> = [
+  { type: 'boss_rift_sentinel', name: 'Страж Предела' },
+  { type: 'boss_quantum_hydra', name: 'Квантовая Гидра' },
+  { type: 'boss_void_empress', name: 'Императрица Пустоты' },
+  { type: 'boss_tachyon_titan', name: 'Тахион-Титан' },
+  { type: 'boss_astral_weaver', name: 'Астральный Ткач' },
+  { type: 'boss_eclipse_monarch', name: 'Монарх Затмения' },
+  { type: 'boss_omega_prime', name: 'Омега-Прайм' },
+  { type: 'boss_primal_source', name: 'Первоисток Роя' },
+  { type: 'boss_triple_singularity', name: 'Тройная Сингулярность' },
+  { type: 'boss_beyond_absolute', name: 'Абсолют За Пределом' },
+];
+
+const RAID_ENEMY_POOLS: EnemyType[][] = [
+  ['quantum_wraith', 'warper', 'null_paladin', 'chrono_archon'],
+  ['void_weaver', 'brood_queen', 'rift_colossus', 'siphon'],
+  ['rammer', 'reflector', 'nexus_guard', 'volatile'],
+  ['quantum_wraith', 'void_weaver', 'null_paladin', 'rift_colossus'],
+  ['chrono_archon', 'cryo_drone', 'linker', 'nexus_guard'],
+];
+
+export function getHourlyDeepRaidRotation(nowMs = Date.now()): HourlyRotation {
+  const hourKey = Math.floor(nowMs / 3600000);
+  const nextHourMs = (hourKey + 1) * 3600000;
+  const secondsLeft = Math.max(0, Math.floor((nextHourMs - nowMs) / 1000));
+
+  // Deterministic pseudo-random sector from Sectors 19..48
+  const candidateSectors = SECTORS.filter((s) => s.id >= 19);
+  const sector = candidateSectors[hourKey % candidateSectors.length] || SECTORS[0];
+  const boss = RAID_BOSS_POOL[(hourKey * 3 + 1) % RAID_BOSS_POOL.length];
+  const roster = RAID_ENEMY_POOLS[(hourKey * 5 + 2) % RAID_ENEMY_POOLS.length];
+
+  return {
+    hourKey,
+    sectorId: sector.id,
+    sectorName: sector.name,
+    sectorRoman: sector.roman,
+    modifierName: sector.modifierName,
+    modifierDescription: sector.modifierDescription,
+    accentHex: sector.palette.accentHex,
+    bossType: boss.type,
+    bossName: boss.name,
+    roster,
+    secondsLeft,
+  };
+}
+
+export function createDeepRaidMissionConfig(
+  depth: number,
+  mutators: DeepRaidMutatorId[],
+  nowMs = Date.now()
+): MissionConfig {
+  const rot = getHourlyDeepRaidRotation(nowMs);
+  const clampedDepth = Math.max(1, Math.min(10, Math.floor(depth)));
+  const mutBonusPct = mutators.reduce((acc, mId) => {
+    const def = DEEP_RAID_MUTATORS.find((m) => m.id === mId);
+    return acc + (def ? def.rewardBonusPct : 0);
+  }, 0);
+  const rewardMult = Number((1 + (clampedDepth - 1) * 0.28 + mutBonusPct / 100).toFixed(2));
+  const eliteVanguard = mutators.includes('elite_vanguard');
+  const twinBoss = mutators.includes('twin_boss');
+
+  const waveCount = 5;
+  const waves: WaveConfig[] = [];
+  const [e0, e1, e2, e3] = rot.roster;
+
+  for (let w = 0; w < waveCount; w++) {
+    const isFinal = w === waveCount - 1;
+    if (isFinal) {
+      waves.push({
+        spawns: [
+          { type: rot.bossType, count: 1, interval: 1.0, lanes: [1] },
+          { type: e0, count: 4 + Math.floor(clampedDepth / 2), interval: 2.0, delay: 2.0, elite: eliteVanguard },
+          { type: e2, count: twinBoss ? 5 : 2, interval: 2.6, delay: 4.5, elite: true },
+        ],
+        crystals: 2,
+        empCells: 1,
+        repairPods: 1,
+        fieldItems: { overclock_beacon: 1, cooldown_reset: 1 },
+        iskraHint: `Босс Глубокого Рейда (Глубина ${clampedDepth}): ${rot.bossName}!`,
+      });
+    } else {
+      const cnt = 5 + w * 2 + clampedDepth;
+      waves.push({
+        spawns: [
+          {
+            type: w % 2 === 0 ? e0 : e1,
+            count: cnt,
+            interval: Math.max(0.65, 1.3 - w * 0.08 - clampedDepth * 0.03),
+            elite: eliteVanguard && w >= 1,
+          },
+          {
+            type: w % 2 === 0 ? e2 : e3,
+            count: Math.max(2, Math.floor(cnt * 0.52)),
+            interval: Math.max(0.95, 1.8 - w * 0.1),
+            delay: 1.5,
+            elite: eliteVanguard || w >= 2,
+          },
+        ],
+        crystals: 1,
+        empCells: w === 1 ? 1 : 0,
+        repairPods: w === 3 ? 1 : 0,
+        fieldItems: w === 2 ? { plasma_barrel: 1, data_capsule: 1 } : { overclock_beacon: 1 },
+        iskraHint:
+          w === 0
+            ? `Глубокий Рейд · Угроза ${clampedDepth}. Активна ротация «${rot.sectorName}» (${rot.modifierName}).`
+            : undefined,
+      });
+    }
+  }
+
+  return {
+    id: `deep_raid_${rot.hourKey}_d${clampedDepth}`,
+    index: 999,
+    sectorId: rot.sectorId,
+    numberInSector: 5,
+    name: `Глубокий Рейд · Угроза ${clampedDepth}`,
+    objectiveType: 'defeat_boss',
+    objectiveLabel: `Победить ${rot.bossName} (Глубина ${clampedDepth})`,
+    targetCount: 1,
+    bossType: rot.bossType,
+    bossIsOmega: twinBoss || clampedDepth >= 7,
+    crystalRewardFirst: Math.round((80 + clampedDepth * 24) * rewardMult),
+    crystalRewardReplay: Math.round((80 + clampedDepth * 24) * rewardMult),
+    alloyReward: Math.round((55 + clampedDepth * 16) * rewardMult),
+    techDataReward: Math.round((28 + clampedDepth * 9) * rewardMult),
+    briefing: `Секторальный рейд в аномалии «${rot.sectorName}». Множитель наград ×${rewardMult.toFixed(2)}.`,
+    bossIntroLine: `Внимание! ${rot.bossName} перехватывает наш рейд на Глубине ${clampedDepth}!`,
+    bossPhaseTwoLine: `${rot.bossName} в критической фазе — удерживайте все 3 линии!`,
+    waves,
+    isDeepRaid: true,
+    deepRaidDepth: clampedDepth,
+    deepRaidMutators: mutators,
+    deepRaidRewardMult: rewardMult,
+    deepRaidSectorName: rot.sectorName,
+  };
+}
+
+function formatCountdown(sec: number): string {
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
+
+interface LeaderboardRow {
+  name: string;
+  depth: number;
+  score: number;
+  isPlayer?: boolean;
+}
+
+const SEASON_RIVALS: LeaderboardRow[] = [
+  { name: 'Валькирия-9', depth: 10, score: 11420 },
+  { name: 'Архонт_Кей', depth: 9, score: 9280 },
+  { name: 'Цитадель_Ноль', depth: 8, score: 7450 },
+  { name: 'Искра_Прайм', depth: 7, score: 5620 },
+  { name: 'Гроза_Разлома', depth: 6, score: 4180 },
+  { name: 'Страж_Веги', depth: 5, score: 2890 },
+  { name: 'Квант-77', depth: 4, score: 1740 },
+  { name: 'Пилот_Ориона', depth: 3, score: 960 },
+  { name: 'Рекрут_04', depth: 2, score: 480 },
+];
+
+interface DeepRaidViewProps {
+  progress: PlayerProgress;
+  onSelectWeapon: (weaponId: WeaponId) => void;
+  onEquipSkill: (skillId: SkillId, targetSlotIndex?: number) => void;
+  onStartDeepRaid: (depth: number, mutators: DeepRaidMutatorId[]) => void;
+  onClaimRatingMilestone: (rating: number) => void;
+}
+
+export const DeepRaidView: React.FC<DeepRaidViewProps> = ({
+  progress,
+  onSelectWeapon,
+  onEquipSkill,
+  onStartDeepRaid,
+  onClaimRatingMilestone,
+}) => {
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const [depth, setDepth] = useState<number>(() =>
+    Math.max(1, Math.min(10, (progress.deepRaid?.bestDepth || 0) + 1))
+  );
+  const [selectedMutators, setSelectedMutators] = useState<DeepRaidMutatorId[]>([]);
+  const [section, setSection] = useState<'deploy' | 'leaderboard' | 'milestones'>('deploy');
+
+  useEffect(() => {
+    const id = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  const rotation = useMemo(() => getHourlyDeepRaidRotation(nowMs), [nowMs]);
+  const maxUnlockedDepth = Math.min(10, Math.max(3, (progress.deepRaid?.bestDepth || 0) + 2));
+
+  const mutBonusPct = selectedMutators.reduce((acc, mId) => {
+    const def = DEEP_RAID_MUTATORS.find((m) => m.id === mId);
+    return acc + (def ? def.rewardBonusPct : 0);
+  }, 0);
+  const rewardMult = Number((1 + (depth - 1) * 0.28 + mutBonusPct / 100).toFixed(2));
+  const estCrystals = Math.round((80 + depth * 24) * rewardMult);
+  const estAlloy = Math.round((55 + depth * 16) * rewardMult);
+  const estPlasma = Math.round((10 + depth * 4) * rewardMult);
+  const estCores = depth >= 4 ? Math.max(1, Math.floor((depth - 2) / 2) + (selectedMutators.length >= 2 ? 1 : 0)) : selectedMutators.length >= 3 ? 1 : 0;
+
+  const toggleMutator = (id: DeepRaidMutatorId) => {
+    soundEngine.uiClick();
+    setSelectedMutators((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+    );
+  };
+
+  const leaderboard = useMemo(() => {
+    const playerRow: LeaderboardRow = {
+      name: progress.commanderName || 'Командир',
+      depth: progress.deepRaid?.bestDepth || 0,
+      score: progress.deepRaid?.totalRating || 0,
+      isPlayer: true,
+    };
+    return [...SEASON_RIVALS, playerRow].sort((a, b) => b.score - a.score);
+  }, [progress.commanderName, progress.deepRaid]);
+
+  const playerRank = leaderboard.findIndex((r) => r.isPlayer) + 1;
+  const unclaimedMilestonesCount = DEEP_RAID_RATING_MILESTONES.filter(
+    (m) =>
+      (progress.deepRaid?.totalRating || 0) >= m.rating &&
+      !(progress.deepRaid?.claimedRatingMilestones || []).includes(m.rating)
+  ).length;
+
+  return (
+    <div className="flex-1 overflow-y-auto custom-scroll px-4 pb-6 pt-3">
+      {/* Hourly Rotation Banner */}
+      <div
+        className="mb-3 rounded-xl border border-slate-800/90 bg-slate-900/75 p-3.5"
+        style={{
+          backgroundImage: `linear-gradient(135deg, ${rotation.accentHex}1F 0%, rgba(15, 23, 42, 0.72) 65%)`,
+          borderColor: `${rotation.accentHex}44`,
+        }}
+      >
+        <div className="flex items-start justify-between gap-2">
+          <div>
+            <div className="flex items-center gap-1.5 text-[11px] font-semibold" style={{ color: rotation.accentHex }}>
+              <Flame className="h-3.5 w-3.5" />
+              <span>Часовая ротация · Сектор {rotation.sectorRoman}</span>
+            </div>
+            <h2 className="font-display mt-0.5 text-base font-bold text-slate-100">
+              {rotation.sectorName}
+            </h2>
+          </div>
+          <div className="flex items-center gap-1 rounded-lg border border-slate-700/80 bg-slate-950/80 px-2 py-1 font-mono-num text-[11px] text-slate-200">
+            <Clock className="h-3 w-3 text-cyan-300" />
+            <span>{formatCountdown(rotation.secondsLeft)}</span>
+          </div>
+        </div>
+
+        <p className="mt-2 text-xs leading-relaxed text-slate-300">
+          <span className="font-semibold" style={{ color: rotation.accentHex }}>
+            {rotation.modifierName}:{' '}
+          </span>
+          {rotation.modifierDescription}
+        </p>
+
+        <div className="mt-2.5 flex items-center justify-between border-t border-slate-800/80 pt-2 text-[11px]">
+          <span className="flex items-center gap-1 text-rose-300">
+            <Skull className="h-3.5 w-3.5" />
+            Босс: <strong className="text-slate-100">{rotation.bossName}</strong>
+          </span>
+          <span className="font-mono-num text-slate-400">
+            Рейтинг: <strong className="text-amber-300">{progress.deepRaid?.totalRating || 0}</strong> · #{playerRank}
+          </span>
+        </div>
+      </div>
+
+      {/* Sub-navigation */}
+      <div className="mb-3.5 grid grid-cols-3 gap-1 rounded-xl border border-slate-800 bg-slate-950/80 p-1">
+        <button
+          type="button"
+          onClick={() => {
+            soundEngine.uiClick();
+            setSection('deploy');
+          }}
+          className={`rounded-lg py-1.5 text-xs font-semibold whitespace-nowrap transition-colors ${
+            section === 'deploy' ? 'bg-slate-800 text-teal-300' : 'text-slate-400 hover:text-slate-200'
+          }`}
+        >
+          Вылет
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            soundEngine.uiClick();
+            setSection('leaderboard');
+          }}
+          className={`rounded-lg py-1.5 text-xs font-semibold whitespace-nowrap transition-colors ${
+            section === 'leaderboard' ? 'bg-slate-800 text-amber-300' : 'text-slate-400 hover:text-slate-200'
+          }`}
+        >
+          Лидеры
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            soundEngine.uiClick();
+            setSection('milestones');
+          }}
+          className={`flex items-center justify-center gap-1 rounded-lg py-1.5 text-xs font-semibold whitespace-nowrap transition-colors ${
+            section === 'milestones' ? 'bg-slate-800 text-fuchsia-300' : 'text-slate-400 hover:text-slate-200'
+          }`}
+        >
+          <span>Награды</span>
+          {unclaimedMilestonesCount > 0 && (
+            <span className="rounded bg-amber-400 px-1 font-mono-num text-[10px] font-bold text-slate-950">
+              {unclaimedMilestonesCount}
+            </span>
+          )}
+        </button>
+      </div>
+
+      {section === 'deploy' && (
+        <div className="space-y-3.5">
+          {/* Depth Selector I–X */}
+          <div className="rounded-xl border border-slate-800 bg-slate-900/65 p-3">
+            <div className="mb-2 flex items-center justify-between text-xs">
+              <span className="font-semibold text-slate-200">Уровень глубины (Угроза)</span>
+              <span className="font-mono-num text-[11px] text-teal-300">
+                Множитель ×{rewardMult.toFixed(2)}
+              </span>
+            </div>
+            <div className="grid grid-cols-5 gap-1.5">
+              {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((d) => {
+                const locked = d > maxUnlockedDepth;
+                const active = depth === d;
+                return (
+                  <button
+                    key={d}
+                    type="button"
+                    disabled={locked}
+                    onClick={() => {
+                      soundEngine.uiClick();
+                      setDepth(d);
+                    }}
+                    className={`min-h-[36px] rounded-lg border font-mono-num text-xs font-bold transition-all ${
+                      active
+                        ? 'border-teal-400 bg-teal-400/20 text-teal-200'
+                        : locked
+                          ? 'border-slate-800/50 bg-slate-950/40 text-slate-600 cursor-not-allowed'
+                          : 'border-slate-800 bg-slate-950/75 text-slate-300 hover:border-slate-600'
+                    }`}
+                  >
+                    {d}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="mt-2 text-[11px] text-slate-400">
+              Рекорд глубины: <strong className="font-mono-num text-slate-200">{progress.deepRaid?.bestDepth || 0}/10</strong> · Доступно до {maxUnlockedDepth} ур.
+            </p>
+          </div>
+
+          {/* Risk Mutators */}
+          <div className="rounded-xl border border-slate-800 bg-slate-900/65 p-3">
+            <div className="mb-2 flex items-center justify-between text-xs">
+              <span className="flex items-center gap-1.5 font-semibold text-slate-200">
+                <AlertTriangle className="h-3.5 w-3.5 text-amber-300" />
+                Мутаторы риска ({selectedMutators.length}/{DEEP_RAID_MUTATORS.length})
+              </span>
+              <span className="font-mono-num text-[11px] text-amber-300">+{mutBonusPct}% к награде</span>
+            </div>
+            <div className="grid grid-cols-2 gap-1.5">
+              {DEEP_RAID_MUTATORS.map((m) => {
+                const active = selectedMutators.includes(m.id);
+                return (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => toggleMutator(m.id)}
+                    className={`rounded-lg border p-2 text-left transition-all ${
+                      active
+                        ? 'bg-slate-800/95'
+                        : 'border-slate-800 bg-slate-950/65 hover:border-slate-700'
+                    }`}
+                    style={active ? { borderColor: m.accent } : undefined}
+                  >
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="truncate text-[11px] font-semibold text-slate-100">
+                        {m.name}
+                      </span>
+                      <span className="shrink-0 font-mono-num text-[10px] font-bold" style={{ color: m.accent }}>
+                        +{m.rewardBonusPct}%
+                      </span>
+                    </div>
+                    <p className="mt-0.5 text-[10px] leading-snug text-slate-400">{m.description}</p>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Compact Loadout Switchers */}
+          <WeaponSelector
+            selectedWeapon={progress.selectedWeapon}
+            unlockedWeapons={progress.unlockedWeapons}
+            onSelectWeapon={onSelectWeapon}
+            mode="compact"
+          />
+          <SkillSelector
+            progress={progress}
+            onEquipSkill={onEquipSkill}
+            mode="compact"
+          />
+
+          {/* Expected Rewards & Launch Button */}
+          <div className="rounded-xl border border-teal-500/35 bg-slate-900/80 p-3.5">
+            <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="text-slate-400">Прогноз награды за победу:</span>
+              <div className="flex flex-wrap items-center gap-2.5 font-mono-num font-semibold">
+                <span className="flex items-center gap-0.5 text-cyan-300">
+                  <Gem className="h-3 w-3" />+{estCrystals}
+                </span>
+                <span className="flex items-center gap-0.5 text-amber-300">
+                  <Wrench className="h-3 w-3" />+{estAlloy}
+                </span>
+                <span className="flex items-center gap-0.5 text-fuchsia-300">
+                  <Zap className="h-3 w-3" />+{estPlasma}
+                </span>
+                {estCores > 0 && (
+                  <span className="flex items-center gap-0.5 text-yellow-300">
+                    <Hexagon className="h-3 w-3" />+{estCores}
+                  </span>
+                )}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                soundEngine.uiClick();
+                onStartDeepRaid(depth, selectedMutators);
+              }}
+              className="flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-teal-400 py-2.5 text-sm font-bold text-slate-950 transition-transform hover:bg-teal-300 active:scale-[0.98]"
+            >
+              <Play className="h-4 w-4 fill-slate-950" />
+              <span>Начать Глубокий Рейд · Угроза {depth}</span>
+            </button>
+          </div>
+        </div>
+      )}
+
+      {section === 'leaderboard' && (
+        <div className="space-y-2">
+          <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-3 text-xs text-slate-300">
+            <div className="flex items-center justify-between">
+              <span className="flex items-center gap-1.5 font-semibold text-amber-300">
+                <Trophy className="h-4 w-4" />
+                Сезонная таблица лидеров
+              </span>
+              <span className="font-mono-num text-slate-400">
+                Ваше место: <strong className="text-teal-300">#{playerRank}</strong>
+              </span>
+            </div>
+            <p className="mt-1 text-[11px] text-slate-400">
+              Побеждайте в Глубоких Рейдах с мутаторами риска, чтобы повышать Рейтинг Рейда и подниматься в таблице.
+            </p>
+          </div>
+
+          {leaderboard.map((row, idx) => (
+            <div
+              key={`${row.name}_${idx}`}
+              className={`flex items-center justify-between rounded-xl border px-3 py-2.5 text-xs ${
+                row.isPlayer
+                  ? 'border-teal-400/60 bg-teal-500/12 text-slate-100'
+                  : 'border-slate-800/80 bg-slate-900/50 text-slate-300'
+              }`}
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span
+                  className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-md font-mono-num text-[11px] font-bold ${
+                    idx === 0
+                      ? 'bg-amber-400/20 text-amber-300'
+                      : idx === 1
+                        ? 'bg-slate-400/20 text-slate-200'
+                        : idx === 2
+                          ? 'bg-orange-400/20 text-orange-300'
+                          : 'bg-slate-800 text-slate-400'
+                  }`}
+                >
+                  {idx === 0 ? <Crown className="h-3.5 w-3.5" /> : idx + 1}
+                </span>
+                <div className="min-w-0">
+                  <div className="truncate font-semibold">
+                    {row.name}
+                    {row.isPlayer && (
+                      <span className="ml-1.5 text-[10px] font-medium text-teal-300">(Вы)</span>
+                    )}
+                  </div>
+                  <div className="font-mono-num text-[10px] text-slate-400">
+                    Макс. глубина: {row.depth}/10
+                  </div>
+                </div>
+              </div>
+              <div className="font-mono-num text-right">
+                <div className="font-bold text-amber-300">{row.score}</div>
+                <div className="text-[10px] text-slate-500">рейтинг</div>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {section === 'milestones' && (
+        <div className="space-y-2.5">
+          {DEEP_RAID_RATING_MILESTONES.map((ms) => {
+            const rating = progress.deepRaid?.totalRating || 0;
+            const claimed = (progress.deepRaid?.claimedRatingMilestones || []).includes(ms.rating);
+            const ready = rating >= ms.rating && !claimed;
+            const pct = Math.min(100, Math.round((rating / ms.rating) * 100));
+
+            return (
+              <div
+                key={ms.rating}
+                className={`rounded-xl border p-3 ${
+                  ready
+                    ? 'border-amber-400/55 bg-amber-950/20'
+                    : claimed
+                      ? 'border-slate-800/60 bg-slate-950/40 opacity-70'
+                      : 'border-slate-800 bg-slate-900/55'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <div className="text-xs font-semibold text-slate-100">{ms.title}</div>
+                    <div className="font-mono-num text-[11px] text-slate-400">
+                      Рейтинг: {Math.min(rating, ms.rating)}/{ms.rating}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={!ready}
+                    onClick={() => {
+                      soundEngine.upgradePick();
+                      onClaimRatingMilestone(ms.rating);
+                    }}
+                    className={`flex min-h-[34px] items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-semibold whitespace-nowrap ${
+                      claimed
+                        ? 'bg-slate-800 text-teal-300 cursor-default'
+                        : ready
+                          ? 'bg-amber-400 text-slate-950 hover:bg-amber-300 active:scale-95'
+                          : 'bg-slate-800/70 text-slate-500 cursor-not-allowed'
+                    }`}
+                  >
+                    {claimed ? (
+                      <>
+                        <Check className="h-3.5 w-3.5" />
+                        <span>Получено</span>
+                      </>
+                    ) : (
+                      <span>Забрать</span>
+                    )}
+                  </button>
+                </div>
+
+                <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
+                  <div
+                    className="h-full rounded-full bg-gradient-to-r from-teal-400 to-amber-400"
+                    style={{ width: `${pct}%` }}
+                  />
+                </div>
+
+                <div className="mt-2 flex items-center gap-3 font-mono-num text-[11px]">
+                  <span className="flex items-center gap-0.5 text-cyan-300">
+                    <Gem className="h-3 w-3" />+{ms.crystals}
+                  </span>
+                  <span className="flex items-center gap-0.5 text-fuchsia-300">
+                    <Sparkles className="h-3 w-3" />+{ms.plasma} плазмы
+                  </span>
+                  <span className="flex items-center gap-0.5 text-yellow-300">
+                    <Hexagon className="h-3 w-3" />+{ms.swarmCores} Ядер Роя
+                  </span>
+                </div>
+              </div>
+            );
+          })}
+
+          {progress.deepRaid?.recentRuns && progress.deepRaid.recentRuns.length > 0 && (
+            <div className="mt-4 rounded-xl border border-slate-800 bg-slate-900/55 p-3">
+              <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-slate-200">
+                <Database className="h-3.5 w-3.5 text-cyan-300" />
+                <span>Последние рейды</span>
+              </div>
+              <div className="space-y-1.5">
+                {progress.deepRaid.recentRuns.slice(0, 5).map((run) => (
+                  <div
+                    key={run.id}
+                    className="flex items-center justify-between rounded-lg bg-slate-950/60 px-2.5 py-1.5 text-[11px]"
+                  >
+                    <div className="min-w-0">
+                      <span className="font-semibold text-slate-200">
+                        Угроза {run.depth} · {run.sectorName}
+                      </span>
+                      <span className="ml-2 text-[10px] text-slate-500">
+                        {run.mutatorCount > 0 ? `+${run.mutatorCount} мут.` : 'Стандарт'}
+                      </span>
+                    </div>
+                    <span
+                      className={`font-mono-num font-bold ${
+                        run.victory ? 'text-teal-300' : 'text-rose-400'
+                      }`}
+                    >
+                      {run.victory ? `+${run.score}` : 'Поражение'}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {(!progress.deepRaid?.recentRuns || progress.deepRaid.recentRuns.length === 0) && (
+            <div className="flex items-center gap-2 rounded-xl border border-slate-800/80 bg-slate-900/40 p-3 text-xs text-slate-400">
+              <Shield className="h-4 w-4 shrink-0 text-slate-500" />
+              <span>Совершите первый вылет в Глубокий Рейд, чтобы открыть журнал экспедиций.</span>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+};

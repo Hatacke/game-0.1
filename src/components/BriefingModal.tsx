@@ -1,0 +1,157 @@
+import React from 'react';
+import { Database, Gem, Play, Star, Wrench, X } from 'lucide-react';
+import { getSectorById } from '../data/campaign';
+import { MissionConfig, PlayerProgress, SkillId, WeaponId } from '../types/game';
+import { IskraAvatar } from './IskraAvatar';
+import { SkillSelector } from './SkillSelector';
+import { WeaponSelector } from './WeaponSelector';
+
+interface BriefingModalProps {
+  mission: MissionConfig;
+  previousStars: number;
+  progress: PlayerProgress;
+  onSelectWeapon: (weaponId: WeaponId) => void;
+  onEquipSkill: (skillId: SkillId, targetSlotIndex?: number) => void;
+  onStart: () => void;
+  onClose: () => void;
+}
+
+export const BriefingModal: React.FC<BriefingModalProps> = ({
+  mission,
+  previousStars,
+  progress,
+  onSelectWeapon,
+  onEquipSkill,
+  onStart,
+  onClose,
+}) => {
+  const sector = getSectorById(mission.sectorId);
+
+  return (
+    <div className="absolute inset-0 z-40 flex items-center justify-center bg-slate-950/82 p-4 backdrop-blur-xs">
+      <div className="w-full max-w-[390px] max-h-[92dvh] overflow-y-auto custom-scroll rounded-2xl border border-slate-700/80 bg-[#0C1322] p-5 shadow-2xl">
+        {/* Top bar */}
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <div className="flex items-center gap-1.5 text-xs text-slate-400">
+              <span style={{ color: sector.palette.accentHex }} className="font-semibold">
+                Сектор {sector.roman}
+              </span>
+              <span aria-hidden="true">·</span>
+              <span>{sector.name}</span>
+            </div>
+            <h2 className="font-display mt-1 text-base font-semibold text-slate-100">
+              {mission.name}
+            </h2>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Закрыть брифинг"
+            className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-slate-800 hover:text-slate-100"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        {/* Iskra briefing dialogue */}
+        <div className="mt-3.5 flex items-start gap-3 rounded-xl border border-slate-800 bg-slate-900/70 p-3">
+          <IskraAvatar
+            size={44}
+            accentColor={sector.palette.accentHex}
+            mood={mission.objectiveType === 'defeat_boss' ? 'alert' : 'calm'}
+            className="shrink-0"
+          />
+          <div className="min-w-0">
+            <div className="text-xs font-semibold" style={{ color: sector.palette.accentHex }}>
+              Навигатор «Искра»
+            </div>
+            <p className="mt-1 text-xs leading-relaxed text-slate-200">{mission.briefing}</p>
+          </div>
+        </div>
+
+        {/* Objective & Modifier */}
+        <div className="mt-3.5 space-y-2 border-y border-slate-800/90 py-2.5 text-xs">
+          <div className="flex items-baseline justify-between gap-3">
+            <span className="text-slate-400">Задача миссии</span>
+            <span className="text-right font-semibold text-slate-100">{mission.objectiveLabel}</span>
+          </div>
+          <div className="flex items-baseline justify-between gap-3">
+            <span className="text-slate-400">Условие сектора</span>
+            <span className="text-right font-medium" style={{ color: sector.palette.accentHex }}>
+              {sector.modifierName}
+            </span>
+          </div>
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-slate-400">Награда</span>
+            <div className="flex flex-wrap items-center justify-end gap-2.5">
+              <span className="flex items-center gap-1 font-mono-num font-semibold text-cyan-300">
+                <Gem className="h-3.5 w-3.5" />
+                {previousStars === 0 ? mission.crystalRewardFirst : mission.crystalRewardReplay}
+              </span>
+              {(mission.alloyReward || 0) > 0 && (
+                <span className="flex items-center gap-1 font-mono-num font-semibold text-amber-300">
+                  <Wrench className="h-3 w-3" />
+                  {mission.alloyReward}
+                </span>
+              )}
+              {(mission.techDataReward || 0) > 0 && (
+                <span className="flex items-center gap-1 font-mono-num font-semibold text-violet-300">
+                  <Database className="h-3 w-3" />
+                  {mission.techDataReward}
+                </span>
+              )}
+              {previousStars > 0 && (
+                <span className="flex items-center gap-0.5">
+                  {[1, 2, 3].map((n) => (
+                    <Star
+                      key={n}
+                      className={`h-3 w-3 ${
+                        n <= previousStars ? 'fill-amber-400 text-amber-400' : 'text-slate-700'
+                      }`}
+                    />
+                  ))}
+                </span>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* Pre-mission Weapon & Skill Loadout */}
+        <div className="mt-3.5 space-y-2.5">
+          <WeaponSelector
+            mode="compact"
+            selectedWeapon={progress.selectedWeapon}
+            unlockedWeapons={progress.unlockedWeapons}
+            onSelectWeapon={onSelectWeapon}
+          />
+          <SkillSelector
+            mode="compact"
+            progress={progress}
+            onEquipSkill={onEquipSkill}
+          />
+        </div>
+
+        {/* Actions */}
+        <div className="mt-4 flex items-center gap-2.5">
+          <button
+            type="button"
+            onClick={onClose}
+            className="flex-1 rounded-xl border border-slate-700 bg-slate-900 py-3 text-xs font-semibold text-slate-300 whitespace-nowrap transition-colors hover:bg-slate-800"
+          >
+            Назад
+          </button>
+          <button
+            type="button"
+            onClick={onStart}
+            className="flex flex-[1.7] items-center justify-center gap-2 rounded-xl py-3 text-sm font-semibold text-slate-950 whitespace-nowrap transition-transform active:scale-[0.98]"
+            style={{ backgroundColor: sector.palette.accentHex }}
+          >
+            <Play className="h-4 w-4 fill-current" />
+            <span>В бой</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};

@@ -1,0 +1,1636 @@
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  Clock,
+  Coins,
+  Crosshair,
+  Database,
+  Flame,
+  Gauge,
+  Gem,
+  Hexagon,
+  Orbit,
+  Pause,
+  Play,
+  RotateCcw,
+  Shield,
+  Snowflake,
+  Sparkles,
+  Star,
+  Sun,
+  Trophy,
+  Volume2,
+  VolumeX,
+  Wrench,
+  Zap,
+} from 'lucide-react';
+import { soundEngine } from '../audio/soundEngine';
+import { createBaseSiegeMissionConfig } from '../data/baseConfig';
+import {
+  ACT2_EPILOGUE_STORY,
+  ACT3_EPILOGUE_STORY,
+  EPILOGUE_STORY,
+  getSectorById,
+  getSkillById,
+  getWeaponById,
+  MISSIONS,
+  SKILLS,
+} from '../data/campaign';
+import { CombatEngine } from '../engine/combatEngine';
+import {
+  DiscoveryEvent,
+  HudSnapshot,
+  MissionConfig,
+  MissionOutcome,
+  PlayerProgress,
+  RogueliteUpgrade,
+  SkillId,
+  WaveBannerEvent,
+} from '../types/game';
+import { AudioSettingsPanel } from './AudioSettingsPanel';
+import { DiscoveryModal } from './DiscoveryModal';
+import { IskraAvatar } from './IskraAvatar';
+import { SkillEmblem } from './SkillSelector';
+
+interface CombatScreenProps {
+  mission: MissionConfig;
+  progress: PlayerProgress;
+  endlessBestWave?: number;
+  endlessBestScore?: number;
+  muted: boolean;
+  musicVolume: number;
+  sfxVolume: number;
+  hapticsEnabled?: boolean;
+  performanceMode?: 'auto' | 'high_fps';
+  onToggleMute: () => void;
+  onChangeMusicVolume: (volume: number) => void;
+  onChangeSfxVolume: (volume: number) => void;
+  onToggleHaptics?: () => void;
+  onTogglePerformanceMode?: () => void;
+  onMarkIntelSeen: (event: DiscoveryEvent) => void;
+  onMissionComplete: (mission: MissionConfig, outcome: MissionOutcome) => void;
+  onExitToMap: () => void;
+  onLaunchMission: (mission: MissionConfig) => void;
+}
+
+interface IskraToast {
+  id: number;
+  text: string;
+  mood: 'calm' | 'alert' | 'victory';
+}
+
+export const CombatScreen: React.FC<CombatScreenProps> = ({
+  mission,
+  progress,
+  endlessBestWave = 0,
+  endlessBestScore = 0,
+  muted,
+  musicVolume,
+  sfxVolume,
+  hapticsEnabled = true,
+  performanceMode = 'auto',
+  onToggleMute,
+  onChangeMusicVolume,
+  onChangeSfxVolume,
+  onToggleHaptics,
+  onTogglePerformanceMode,
+  onMarkIntelSeen,
+  onMissionComplete,
+  onExitToMap,
+  onLaunchMission,
+}) => {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const engineRef = useRef<CombatEngine | null>(null);
+
+  const [hud, setHud] = useState<HudSnapshot | null>(null);
+  const sector = getSectorById(hud?.currentSectorId ?? mission.sectorId);
+  const [paused, setPaused] = useState(false);
+  const [speed, setSpeed] = useState<1 | 2>(1);
+  const [toast, setToast] = useState<IskraToast | null>(null);
+  const [waveBanner, setWaveBanner] = useState<WaveBannerEvent | null>(null);
+  const [rogueliteCards, setRogueliteCards] = useState<RogueliteUpgrade[] | null>(null);
+  const [discoveryQueue, setDiscoveryQueue] = useState<DiscoveryEvent[]>([]);
+  const [outcome, setOutcome] = useState<MissionOutcome | null>(null);
+  const [showEpilogue, setShowEpilogue] = useState(false);
+  const [runKey, setRunKey] = useState(0);
+
+  const toastTimerRef = useRef<number | null>(null);
+  const waveBannerTimerRef = useRef<number | null>(null);
+  const prevBestRef = useRef({ wave: endlessBestWave, score: endlessBestScore });
+  const latestProgressRef = useRef(progress);
+  latestProgressRef.current = progress;
+  const equippedSkillsRef = useRef<SkillId[]>(progress.equippedSkills);
+  equippedSkillsRef.current =
+    hud?.equippedSkills && hud.equippedSkills.length > 0
+      ? hud.equippedSkills
+      : progress.equippedSkills;
+  const onMissionCompleteRef = useRef(onMissionComplete);
+  onMissionCompleteRef.current = onMissionComplete;
+  const onMarkIntelSeenRef = useRef(onMarkIntelSeen);
+  onMarkIntelSeenRef.current = onMarkIntelSeen;
+
+  useEffect(() => {
+    prevBestRef.current = { wave: endlessBestWave, score: endlessBestScore };
+  }, [runKey, mission.id]);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+
+    setPaused(false);
+    setSpeed(1);
+    setWaveBanner(null);
+    setRogueliteCards(null);
+    setDiscoveryQueue([]);
+    setOutcome(null);
+    setShowEpilogue(false);
+
+    const engine = new CombatEngine(canvas, mission, latestProgressRef.current, {
+      onHudUpdate: (snapshot) => setHud(snapshot),
+      onIskraMessage: (text, mood = 'calm', durationMs = 3200) => {
+        if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+        setToast({ id: Date.now(), text, mood });
+        toastTimerRef.current = window.setTimeout(() => {
+          setToast(null);
+        }, durationMs);
+      },
+      onRogueliteOffer: (cards) => {
+        setRogueliteCards(cards);
+      },
+      onDiscovery: (event) => {
+        onMarkIntelSeenRef.current(event);
+        setDiscoveryQueue((prev) => {
+          if (prev.some((item) => item.id === event.id)) return prev;
+          return [...prev, event];
+        });
+      },
+      onWaveBanner: (banner) => {
+        if (waveBannerTimerRef.current) window.clearTimeout(waveBannerTimerRef.current);
+        setWaveBanner(banner);
+        waveBannerTimerRef.current = window.setTimeout(() => {
+          setWaveBanner(null);
+        }, 2800);
+      },
+      onMissionComplete: (res) => {
+        setOutcome(res);
+        onMissionCompleteRef.current(mission, res);
+      },
+    });
+
+    engineRef.current = engine;
+    engine.start();
+
+    return () => {
+      if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+      if (waveBannerTimerRef.current) window.clearTimeout(waveBannerTimerRef.current);
+      engine.destroy();
+      engineRef.current = null;
+    };
+  }, [mission, runKey]);
+
+  // Keyboard shortcuts (1/2/3 lanes, Q/W/E skills, R Overdrive, Escape pause)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (outcome || rogueliteCards || discoveryQueue.length > 0) return;
+      if (e.key === '1') engineRef.current?.selectLane(0);
+      else if (e.key === '2') engineRef.current?.selectLane(1);
+      else if (e.key === '3') engineRef.current?.selectLane(2);
+      else if (e.key === 'ArrowLeft') {
+        const eng = engineRef.current;
+        if (eng) eng.selectLane(Math.max(0, eng.getActiveLane() - 1) as 0 | 1 | 2);
+      } else if (e.key === 'ArrowRight') {
+        const eng = engineRef.current;
+        if (eng) eng.selectLane(Math.min(2, eng.getActiveLane() + 1) as 0 | 1 | 2);
+      } else if (e.key.toLowerCase() === 'q') {
+        const sid = equippedSkillsRef.current[0];
+        if (sid) engineRef.current?.useSkill(sid);
+      } else if (e.key.toLowerCase() === 'w') {
+        const sid = equippedSkillsRef.current[1];
+        if (sid) engineRef.current?.useSkill(sid);
+      } else if (e.key.toLowerCase() === 'e') {
+        const sid = equippedSkillsRef.current[2];
+        if (sid) engineRef.current?.useSkill(sid);
+      } else if (e.key.toLowerCase() === 'r') engineRef.current?.activateOverdrive();
+      else if (e.key === 'Escape') {
+        setPaused((p) => {
+          const next = !p;
+          engineRef.current?.setPaused(next);
+          return next;
+        });
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [outcome, rogueliteCards, discoveryQueue.length]);
+
+  const handleDismissDiscovery = () => {
+    setDiscoveryQueue((prev) => prev.slice(1));
+    engineRef.current?.advanceDiscovery();
+  };
+
+  const togglePause = () => {
+    if (discoveryQueue.length > 0) return;
+    soundEngine.uiClick();
+    const next = !paused;
+    setPaused(next);
+    engineRef.current?.setPaused(next);
+  };
+
+  const toggleSpeed = () => {
+    soundEngine.uiClick();
+    const next: 1 | 2 = speed === 1 ? 2 : 1;
+    setSpeed(next);
+    engineRef.current?.setSpeed(next);
+  };
+
+  const handleRestart = () => {
+    soundEngine.uiClick();
+    setRunKey((k) => k + 1);
+  };
+
+  const handleSkillClick = (id: SkillId) => {
+    engineRef.current?.useSkill(id);
+  };
+
+  const handleUpgradePick = (id: string) => {
+    setRogueliteCards(null);
+    engineRef.current?.applyRogueliteUpgrade(id);
+  };
+
+  const hpPct = hud ? Math.max(0, Math.min(100, (hud.bastionHp / hud.bastionMaxHp) * 100)) : 100;
+  const nextMission = MISSIONS[mission.index + 1];
+  const overdriveReady = Boolean(hud && hud.overdriveCharge >= 100 && hud.overdriveActiveTimer <= 0);
+  const overdriveActive = Boolean(hud && hud.overdriveActiveTimer > 0);
+  const activeSkillOrder = (
+    hud?.equippedSkills && hud.equippedSkills.length > 0
+      ? hud.equippedSkills
+      : progress.equippedSkills
+  ).slice(0, 3);
+
+  return (
+    <div className="relative flex h-full w-full flex-col bg-[#080D18]">
+      {/* ==================== COMPACT TOP HUD ==================== */}
+      <header className="z-20 shrink-0 border-b border-slate-800/90 bg-[#0B1220]/95 px-3 py-1.5">
+        {/* Row 1: Objective, resources, controls */}
+        <div className="flex items-center justify-between gap-2">
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-1.5 text-[11px] text-slate-400">
+              <span className="truncate font-semibold text-slate-200">
+                {mission.isEndless ? sector.name : mission.name}
+              </span>
+              <span aria-hidden="true">·</span>
+              <span className="font-mono-num whitespace-nowrap text-slate-300">
+                {hud?.objectiveText || mission.objectiveLabel}
+              </span>
+              {mission.isEndless && hud && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className="font-mono-num whitespace-nowrap text-amber-300">
+                    {hud.endlessScore.toLocaleString('ru-RU')}
+                  </span>
+                </>
+              )}
+            </div>
+          </div>
+
+          <div className="flex shrink-0 items-center gap-1">
+            <button
+              type="button"
+              onClick={toggleSpeed}
+              aria-label="Переключить скорость боя"
+              className={`flex h-6 min-w-[32px] items-center justify-center rounded-md border px-1.5 font-mono-num text-[11px] font-bold transition-colors ${
+                speed === 2
+                  ? 'border-amber-400/70 bg-amber-400/15 text-amber-300'
+                  : 'border-slate-700/80 bg-slate-900 text-slate-300 hover:text-white'
+              }`}
+            >
+              ×{speed}
+            </button>
+            <button
+              type="button"
+              onClick={onToggleMute}
+              aria-label={muted ? 'Включить звук' : 'Выключить звук'}
+              className="flex h-6 w-6 items-center justify-center rounded-md border border-slate-700/80 bg-slate-900 text-slate-300 hover:text-white"
+            >
+              {muted ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
+            </button>
+            <button
+              type="button"
+              onClick={togglePause}
+              aria-label="Пауза"
+              className="flex h-6 w-6 items-center justify-center rounded-md border border-slate-700/80 bg-slate-900 text-slate-300 hover:text-white"
+            >
+              <Pause className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </div>
+
+        {/* Row 2: Bastion HP bar + Gold & Crystals + Timer */}
+        <div className="mt-1 flex items-center gap-2.5">
+          <div className="flex-1">
+            <div className="mb-0.5 flex items-center justify-between text-[10px]">
+              <span className="font-semibold text-slate-300">
+                Бастион
+                {hud && hud.stasisTimer > 0 && (
+                  <span className="ml-1.5 text-violet-300">
+                    · Стазис {hud.stasisTimer.toFixed(1)}с
+                  </span>
+                )}
+              </span>
+              <span className="font-mono-num text-slate-200">
+                {hud?.bastionHp ?? 120}/{hud?.bastionMaxHp ?? 120}
+                {hud && hud.bastionShield > 0 && (
+                  <span className="ml-1 text-sky-300">+{hud.bastionShield}</span>
+                )}
+              </span>
+            </div>
+            <div className="relative h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
+              <div
+                className="h-full transition-all duration-150"
+                style={{
+                  width: `${hpPct}%`,
+                  backgroundColor: hpPct > 40 ? sector.palette.allyPrimary : '#FB7185',
+                }}
+              />
+              {hud && hud.bastionShield > 0 && (
+                <div
+                  className="absolute inset-y-0 left-0 bg-gradient-to-r from-sky-400 to-amber-300 transition-all duration-150"
+                  style={{
+                    width: `${Math.min(100, (hud.bastionShield / Math.max(1, hud.bastionMaxShield)) * 100)}%`,
+                  }}
+                />
+              )}
+            </div>
+            {hud && hud.isBaseSiege && hud.baseWallMaxHp > 0 && (
+              <div className="mt-1 flex items-center gap-2 text-[9.5px]">
+                <span className="shrink-0 font-semibold text-cyan-300">Стены</span>
+                <div className="h-1 flex-1 overflow-hidden rounded-full bg-slate-800">
+                  <div
+                    className="h-full bg-cyan-400 transition-all duration-150"
+                    style={{
+                      width: `${Math.max(0, Math.min(100, (hud.baseWallHp / hud.baseWallMaxHp) * 100))}%`,
+                    }}
+                  />
+                </div>
+                <span className="font-mono-num shrink-0 text-cyan-200">
+                  {hud.baseWallHp}/{hud.baseWallMaxHp}
+                </span>
+              </div>
+            )}
+          </div>
+
+          <div className="flex shrink-0 items-center gap-2 font-mono-num text-xs">
+            {hud && hud.timeRemaining !== null && (
+              <span
+                className={`flex items-center gap-1 font-semibold ${
+                  hud.timeRemaining <= 15 ? 'text-rose-400' : 'text-amber-300'
+                }`}
+              >
+                <Clock className="h-3 w-3" />
+                {Math.ceil(hud.timeRemaining)}с
+              </span>
+            )}
+            <span className="flex items-center gap-1 text-amber-300">
+              <Coins className="h-3 w-3" />
+              {hud?.gold ?? 0}
+            </span>
+            <span className="flex items-center gap-1 text-cyan-300">
+              <Gem className="h-3 w-3" />
+              {progress.crystals}
+            </span>
+          </div>
+        </div>
+
+        {/* Optional Row 3: Boss HP bar + Cast bar OR Sector modifier */}
+        {hud?.boss ? (
+          <div className="mt-1.5 rounded-lg border border-rose-500/40 bg-rose-950/35 px-2.5 py-1">
+            <div className="mb-0.5 flex items-center justify-between text-[10px]">
+              <span className="font-display font-semibold text-rose-200">
+                {hud.boss.name}
+                {hud.boss.phase === 2 && (
+                  <span className="ml-1.5 text-amber-300">· Фаза II</span>
+                )}
+                {hud.boss.invulnerable && (
+                  <span className="ml-1.5 font-mono-num text-purple-300">· ЩИТ УЗЛОВ</span>
+                )}
+              </span>
+              <span className="font-mono-num text-rose-200">
+                {hud.boss.hp}/{hud.boss.maxHp}
+              </span>
+            </div>
+            <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-900">
+              <div
+                className={`h-full transition-all duration-100 ${
+                  hud.boss.invulnerable
+                    ? 'bg-gradient-to-r from-purple-500 to-fuchsia-400'
+                    : 'bg-gradient-to-r from-rose-600 to-amber-400'
+                }`}
+                style={{ width: `${Math.max(0, (hud.boss.hp / hud.boss.maxHp) * 100)}%` }}
+              />
+            </div>
+
+            {/* Boss strong-attack cast / charge bar directly below Boss HP */}
+            {hud.boss.castLabel && hud.boss.castProgress > 0 && (
+              <div className="mt-1">
+                <div className="mb-0.5 flex items-center justify-between gap-2 text-[9px]">
+                  <span className="truncate font-semibold text-amber-200">
+                    {hud.boss.castLabel}
+                  </span>
+                  <span className="font-mono-num shrink-0 text-rose-300">
+                    {hud.boss.castInterruptible
+                      ? `Сбив ${Math.round((hud.boss.castInterruptRatio ?? 0) * 100)}%`
+                      : `${Math.round(hud.boss.castProgress * 100)}%`}
+                  </span>
+                </div>
+                <div className="relative h-1.5 w-full overflow-hidden rounded-full bg-slate-950/90">
+                  <div
+                    className={`h-full transition-all duration-75 ${
+                      hud.boss.castInterruptible
+                        ? 'bg-gradient-to-r from-amber-400 via-orange-500 to-rose-500'
+                        : 'bg-gradient-to-r from-amber-500 to-rose-500'
+                    }`}
+                    style={{ width: `${Math.min(100, Math.round(hud.boss.castProgress * 100))}%` }}
+                  />
+                </div>
+              </div>
+            )}
+          </div>
+        ) : sector.modifierType !== 'none' && hud ? (
+          <div className="mt-1 flex items-center justify-between text-[10px] text-slate-400">
+            <span className="flex items-center gap-1">
+              {sector.modifierType === 'ion_storm' && <Zap className="h-3 w-3 text-cyan-300" />}
+              {sector.modifierType === 'overheat' && <Flame className="h-3 w-3 text-rose-400" />}
+              {sector.modifierType === 'cryo_storm' && <Snowflake className="h-3 w-3 text-sky-300" />}
+              {sector.modifierType === 'gravity_shift' && <Orbit className="h-3 w-3 text-emerald-300" />}
+              {sector.modifierType === 'time_anomaly' && <Clock className="h-3 w-3 text-purple-300" />}
+              {sector.modifierType === 'solar_flare' && <Sun className="h-3 w-3 text-amber-400" />}
+              {sector.modifierType === 'quantum_resonance' && <Sparkles className="h-3 w-3 text-pink-300" />}
+              {sector.modifierType === 'prism_overclock' && <Zap className="h-3 w-3 text-blue-300" />}
+              {sector.modifierType === 'singularity_surge' && <Orbit className="h-3 w-3 text-amber-300" />}
+              {sector.modifierType === 'magnetic_pulse' && <Zap className="h-3 w-3 text-cyan-300" />}
+              {sector.modifierType === 'nanite_swarm' && <Sparkles className="h-3 w-3 text-emerald-300" />}
+              {sector.modifierType === 'crimson_overdrive' && <Flame className="h-3 w-3 text-rose-400" />}
+              {sector.modifierType === 'chrono_rift' && <Clock className="h-3 w-3 text-violet-300" />}
+              {sector.modifierType === 'eternity_collapse' && <Sun className="h-3 w-3 text-yellow-300" />}
+              {(sector.modifierType === 'lava_eruptions' || sector.modifierType === 'meteor_shower') && (
+                <Flame className="h-3 w-3 text-orange-400" />
+              )}
+              {(sector.modifierType === 'tailwind_storm' ||
+                sector.modifierType === 'minefield' ||
+                sector.modifierType === 'conveyor') && (
+                <Zap className="h-3 w-3 text-amber-300" />
+              )}
+              {(sector.modifierType === 'digital_fog' ||
+                sector.modifierType === 'polarity_shift' ||
+                sector.modifierType === 'duplication' ||
+                sector.modifierType === 'singularity_flux' ||
+                sector.modifierType === 'act2_mirror_prism' ||
+                sector.modifierType === 'act2_quantum_seam' ||
+                sector.modifierType === 'act2_shadow_labyrinth' ||
+                sector.modifierType === 'act2_singularity_source') && (
+                <Orbit className="h-3 w-3 text-purple-300" />
+              )}
+              {(sector.modifierType === 'corrosion' || sector.modifierType === 'act2_acid_belt') && (
+                <Sparkles className="h-3 w-3 text-lime-400" />
+              )}
+              {sector.modifierType === 'act2_cryo_corona' && (
+                <Snowflake className="h-3 w-3 text-sky-300" />
+              )}
+              {(sector.modifierType === 'act2_plasma_storm' ||
+                sector.modifierType === 'act2_supernova') && (
+                <Flame className="h-3 w-3 text-rose-400" />
+              )}
+              {sector.modifierType === 'act2_sun_shard' && (
+                <Sun className="h-3 w-3 text-amber-400" />
+              )}
+              {(sector.modifierType === 'act2_fleet_wreckage' ||
+                sector.modifierType === 'act2_monolith_shadow' ||
+                sector.modifierType === 'act2_resonance_tunnel' ||
+                sector.modifierType === 'act2_cyber_necropolis' ||
+                sector.modifierType === 'act2_gravity_pit' ||
+                sector.modifierType === 'act2_titan_forge' ||
+                sector.modifierType === 'act2_echo_nebula' ||
+                sector.modifierType === 'act2_inquisition' ||
+                sector.modifierType === 'act2_swarm_bastion' ||
+                sector.modifierType === 'act2_entropy_limit' ||
+                sector.modifierType === 'act2_architect_gate' ||
+                sector.modifierType === 'act3_quantum_drift' ||
+                sector.modifierType === 'act3_tachyon_surge' ||
+                sector.modifierType === 'act3_null_field' ||
+                sector.modifierType === 'act3_omega_nexus') && (
+                <Zap className="h-3 w-3 text-cyan-300" />
+              )}
+              {(sector.modifierType === 'act3_void_tides' ||
+                sector.modifierType === 'act3_astral_mirror' ||
+                sector.modifierType === 'act3_reality_fracture') && (
+                <Orbit className="h-3 w-3 text-fuchsia-300" />
+              )}
+              {(sector.modifierType === 'act3_entropy_cascade' ||
+                sector.modifierType === 'act3_eclipse_corona') && (
+                <Flame className="h-3 w-3 text-amber-400" />
+              )}
+              {sector.modifierType === 'act3_beyond_horizon' && (
+                <Sparkles className="h-3 w-3 text-yellow-300" />
+              )}
+              <span>{sector.modifierName}</span>
+            </span>
+            <span className="font-mono-num" style={{ color: sector.palette.accentHex }}>
+              {sector.modifierType === 'ion_storm'
+                ? hud.modifierState.active
+                  ? `Активна · ${hud.modifierState.countdown}с (откат ×2)`
+                  : `Через ${hud.modifierState.countdown}с`
+                : sector.modifierType === 'gravity_shift'
+                  ? hud.modifierState.active
+                    ? `Навыки +40% · ${hud.modifierState.countdown}с`
+                    : `Сдвиг через ${hud.modifierState.countdown}с`
+                  : sector.modifierType === 'time_anomaly'
+                    ? hud.modifierState.active
+                      ? `Золото +25% · Овердрайв ×2 (${hud.modifierState.countdown}с)`
+                      : `Через ${hud.modifierState.countdown}с`
+                    : sector.modifierType === 'solar_flare'
+                      ? hud.modifierState.active
+                        ? `Ожог врагов · ${hud.modifierState.countdown}с`
+                        : `Вспышка через ${hud.modifierState.countdown}с`
+                      : sector.modifierType === 'quantum_resonance'
+                        ? hud.modifierState.active
+                          ? `+1 рикошет · +25% крит (${hud.modifierState.countdown}с)`
+                          : `Через ${hud.modifierState.countdown}с`
+                        : sector.modifierType === 'prism_overclock'
+                          ? hud.modifierState.active
+                            ? `Темп +35% · откат ×1.5 (${hud.modifierState.countdown}с)`
+                            : `Разгон через ${hud.modifierState.countdown}с`
+                          : sector.modifierType === 'singularity_surge'
+                            ? hud.modifierState.active
+                              ? `Урон +30% · Овердрайв ×1.8 (${hud.modifierState.countdown}с)`
+                              : `Импульс через ${hud.modifierState.countdown}с`
+                            : sector.modifierType === 'magnetic_pulse'
+                              ? hud.modifierState.active
+                                ? `Крит +30% · Враги −15% (${hud.modifierState.countdown}с)`
+                                : `Импульс через ${hud.modifierState.countdown}с`
+                              : sector.modifierType === 'nanite_swarm'
+                                ? hud.modifierState.active
+                                  ? `Навыки +55% · Золото +25% (${hud.modifierState.countdown}с)`
+                                  : `Рой через ${hud.modifierState.countdown}с`
+                                : sector.modifierType === 'crimson_overdrive'
+                                  ? hud.modifierState.active
+                                    ? `Урон +40% · +1 рикошет (${hud.modifierState.countdown}с)`
+                                    : `Форсаж через ${hud.modifierState.countdown}с`
+                                  : sector.modifierType === 'chrono_rift'
+                                    ? hud.modifierState.active
+                                      ? `Темп +40% · откат ×1.8 (${hud.modifierState.countdown}с)`
+                                      : `Разлом через ${hud.modifierState.countdown}с`
+                                    : sector.modifierType === 'eternity_collapse'
+                                      ? hud.modifierState.active
+                                        ? `Урон +35% · Темп +25% (${hud.modifierState.countdown}с)`
+                                        : `Коллапс через ${hud.modifierState.countdown}с`
+                                      : sector.modifierType === 'lava_eruptions'
+                                        ? `Выброс · Линия ${(hud.modifierState.specialLane ?? 0) + 1} (${hud.modifierState.countdown}с)`
+                                        : sector.modifierType === 'tailwind_storm'
+                                          ? 'Темп +30% · Враги +25%'
+                                          : sector.modifierType === 'digital_fog'
+                                            ? 'Туман · Ближний прицел'
+                                            : sector.modifierType === 'corrosion'
+                                              ? 'Коррозия щита и корпуса'
+                                              : sector.modifierType === 'polarity_shift'
+                                                ? `Инверсия · Линия ${(hud.modifierState.specialLane ?? 0) + 1} (${hud.modifierState.countdown}с)`
+                                                : sector.modifierType === 'minefield'
+                                                  ? `Мины · Заряд ${hud.modifierState.countdown}с`
+                                                  : sector.modifierType === 'duplication'
+                                                    ? 'Дробление роя'
+                                                    : sector.modifierType === 'conveyor'
+                                                      ? `Конвейер · Линия ${(hud.modifierState.specialLane ?? 0) + 1}`
+                                                      : sector.modifierType === 'meteor_shower'
+                                                        ? `Удар через ${hud.modifierState.countdown}с`
+                                                        : sector.modifierType === 'singularity_flux'
+                                                          ? hud.modifierState.active
+                                                            ? `Разлом · ×1.5 урона (${hud.modifierState.countdown}с)`
+                                                            : `Сдвиг через ${hud.modifierState.countdown}с`
+                                                          : sector.modifierType === 'act2_cryo_corona'
+                                                            ? hud.modifierState.active
+                                                              ? `Иней · Линия ${(hud.modifierState.specialLane ?? 0) + 1} (${hud.modifierState.countdown}с)`
+                                                              : `Крио через ${hud.modifierState.countdown}с`
+                                                            : sector.modifierType === 'act2_fleet_wreckage'
+                                                              ? 'Скорость +12% · капсулы'
+                                                              : sector.modifierType === 'act2_plasma_storm'
+                                                                ? hud.modifierState.active
+                                                                  ? `Разряд · Овердрайв ×1.35 (${hud.modifierState.countdown}с)`
+                                                                  : `Буря через ${hud.modifierState.countdown}с`
+                                                                : sector.modifierType === 'act2_mirror_prism'
+                                                                  ? hud.modifierState.active
+                                                                    ? `Призма · Крит ×1.2 (${hud.modifierState.countdown}с)`
+                                                                    : `Отражение через ${hud.modifierState.countdown}с`
+                                                                  : sector.modifierType === 'act2_monolith_shadow'
+                                                                    ? 'Броня врагов · Урон +25%'
+                                                                    : sector.modifierType === 'act2_acid_belt'
+                                                                      ? `Кислота · Разлив ${hud.modifierState.countdown}с`
+                                                                      : sector.modifierType === 'act2_resonance_tunnel'
+                                                                        ? hud.modifierState.active
+                                                                          ? `Резонанс · ×1.25 урон/темп (${hud.modifierState.countdown}с)`
+                                                                          : `Волна через ${hud.modifierState.countdown}с`
+                                                                        : sector.modifierType === 'act2_sun_shard'
+                                                                          ? `Протуберанец через ${hud.modifierState.countdown}с`
+                                                                          : sector.modifierType === 'act2_cyber_necropolis'
+                                                                            ? 'Ускоренный рой · +25% золото'
+                                                                            : sector.modifierType === 'act2_gravity_pit'
+                                                                              ? hud.modifierState.active
+                                                                                ? `Гравитация · Темп +35% (${hud.modifierState.countdown}с)`
+                                                                                : `Скважина через ${hud.modifierState.countdown}с`
+                                                                              : sector.modifierType === 'act2_titan_forge'
+                                                                                ? 'Тяжёлая броня · Овердрайв +45%'
+                                                                                : sector.modifierType === 'act2_echo_nebula'
+                                                                                  ? 'Ближний крит +25%'
+                                                                                  : sector.modifierType === 'act2_inquisition'
+                                                                                    ? `Приоритет · Линия ${(hud.modifierState.specialLane ?? 0) + 1} (${hud.modifierState.countdown}с)`
+                                                                                    : sector.modifierType === 'act2_quantum_seam'
+                                                                                      ? hud.modifierState.active
+                                                                                        ? `Сдвиг · +1 пробитие (${hud.modifierState.countdown}с)`
+                                                                                        : `Шов через ${hud.modifierState.countdown}с`
+                                                                                      : sector.modifierType === 'act2_supernova'
+                                                                                        ? `Сверхновая через ${hud.modifierState.countdown}с`
+                                                                                        : sector.modifierType === 'act2_swarm_bastion'
+                                                                                          ? 'Живучий рой · Ресурсы +'
+                                                                                          : sector.modifierType === 'act2_shadow_labyrinth'
+                                                                                            ? `Мгла · Линия ${(hud.modifierState.specialLane ?? 0) + 1} (${hud.modifierState.countdown}с)`
+                                                                                            : sector.modifierType === 'act2_entropy_limit'
+                                                                                              ? 'Энтропия · Урон и ОЗ ×1.15'
+                                                                                              : sector.modifierType === 'act2_architect_gate'
+                                                                                                ? hud.modifierState.active
+                                                                                                  ? `Врата · ×1.3 урон/темп (${hud.modifierState.countdown}с)`
+                                                                                                  : `Заряд врат через ${hud.modifierState.countdown}с`
+                                                                                                : sector.modifierType === 'act2_singularity_source'
+                                                                                                  ? 'Исток · Темп +35% · Овердрайв ×1.5'
+                                                                                                  : sector.modifierType === 'act3_quantum_drift'
+                                                                                                    ? hud.modifierState.active
+                                                                                                      ? `Дрейф · +1 пробитие · Крит +30% (${hud.modifierState.countdown}с)`
+                                                                                                      : `Дрейф через ${hud.modifierState.countdown}с`
+                                                                                                    : sector.modifierType === 'act3_void_tides'
+                                                                                                      ? hud.modifierState.active
+                                                                                                        ? `Прилив · откат ×1.6 (${hud.modifierState.countdown}с)`
+                                                                                                        : `Прилив через ${hud.modifierState.countdown}с`
+                                                                                                      : sector.modifierType === 'act3_tachyon_surge'
+                                                                                                        ? hud.modifierState.active
+                                                                                                          ? `Симфония · Темп +40% · Овердрайв ×1.5 (${hud.modifierState.countdown}с)`
+                                                                                                          : `Импульс через ${hud.modifierState.countdown}с`
+                                                                                                        : sector.modifierType === 'act3_null_field'
+                                                                                                          ? 'Поток · Темп +25% · Навыки +25%'
+                                                                                                          : sector.modifierType === 'act3_astral_mirror'
+                                                                                                            ? hud.modifierState.active
+                                                                                                              ? `Зеркало · +1 рикошет · Крит +35% (${hud.modifierState.countdown}с)`
+                                                                                                              : `Резонанс через ${hud.modifierState.countdown}с`
+                                                                                                            : sector.modifierType === 'act3_entropy_cascade'
+                                                                                                              ? 'Энтропия · Урон +30% · Золото +35%'
+                                                                                                              : sector.modifierType === 'act3_eclipse_corona'
+                                                                                                                ? `Затмение · Линия ${(hud.modifierState.specialLane ?? 0) + 1} (${hud.modifierState.countdown}с)`
+                                                                                                                : sector.modifierType === 'act3_omega_nexus'
+                                                                                                                  ? hud.modifierState.active
+                                                                                                                    ? `Омега · Урон +35% · Темп +25% (${hud.modifierState.countdown}с)`
+                                                                                                                    : `Перегрузка через ${hud.modifierState.countdown}с`
+                                                                                                                  : sector.modifierType === 'act3_reality_fracture'
+                                                                                                                    ? hud.modifierState.active
+                                                                                                                      ? `Излом · Навыки и Перехват +50% (${hud.modifierState.countdown}с)`
+                                                                                                                      : `Излом через ${hud.modifierState.countdown}с`
+                                                                                                                    : sector.modifierType === 'act3_beyond_horizon'
+                                                                                                                      ? 'Предел · Темп +40% · Овердрайв ×1.6'
+                                                                                                                      : `Линия ${(hud.modifierState.specialLane ?? 0) + 1} · смена ${hud.modifierState.countdown}с`}
+            </span>
+          </div>
+        ) : null}
+      </header>
+
+      {/* ==================== TALL CENTER BATTLEFIELD (~74% height) ==================== */}
+      <div className="relative min-h-0 flex-1 overflow-hidden">
+        <canvas
+          ref={canvasRef}
+          onPointerDown={(e) => engineRef.current?.handleCanvasPointer(e.clientX, e.clientY)}
+          className="block h-full w-full touch-none cursor-pointer"
+        />
+
+        {/* Subtle lane markers with active lane highlight */}
+        <div className="pointer-events-none absolute inset-x-0 top-1 grid grid-cols-3 px-3 text-center font-mono-num text-[10px]">
+          {(['I', 'II', 'III'] as const).map((label, idx) => {
+            const isSelected = (hud?.activeLane ?? 1) === idx;
+            return (
+              <span
+                key={label}
+                className="transition-colors duration-100"
+                style={{
+                  color: isSelected
+                    ? overdriveActive
+                      ? '#FDE047'
+                      : sector.palette.allyPrimary
+                    : 'rgba(148, 163, 184, 0.5)',
+                  fontWeight: isSelected ? 700 : 500,
+                }}
+              >
+                {label}
+              </span>
+            );
+          })}
+        </div>
+
+        {/* Non-blocking 3-second Iskra dialogue banner */}
+        {toast && (
+          <div className="pointer-events-none absolute inset-x-3 top-2.5 z-20 flex items-center gap-2.5 rounded-xl border border-slate-700/85 bg-[#0B1220]/92 px-3 py-2 shadow-lg backdrop-blur-xs">
+            <IskraAvatar
+              size={32}
+              accentColor={sector.palette.accentHex}
+              mood={toast.mood}
+              className="shrink-0"
+            />
+            <div className="min-w-0">
+              <div
+                className="text-[10px] font-semibold"
+                style={{ color: toast.mood === 'alert' ? '#FB7185' : sector.palette.accentHex }}
+              >
+                Искра
+              </div>
+              <p className="text-xs leading-snug text-slate-100">{toast.text}</p>
+            </div>
+          </div>
+        )}
+
+        {/* Brief wave escalation banner */}
+        {waveBanner && !outcome && (
+          <div
+            className={`pointer-events-none absolute inset-x-4 z-20 flex flex-col items-center transition-all ${
+              toast ? 'top-[76px]' : 'top-8'
+            }`}
+          >
+            <div
+              className={`rounded-xl border px-3.5 py-2 text-center shadow-xl backdrop-blur-xs ${
+                waveBanner.isFinaleAssault || waveBanner.isBossWave
+                  ? 'border-rose-400/60 bg-[#1B0B14]/92'
+                  : 'border-amber-400/45 bg-[#0B1220]/92'
+              }`}
+            >
+              <div className="font-display text-xs font-bold tracking-wide text-slate-50">
+                {waveBanner.totalWaves !== null
+                  ? `Волна ${waveBanner.waveNumber}/${waveBanner.totalWaves}`
+                  : `Волна ${waveBanner.waveNumber}`}
+                {waveBanner.threatPercent > 0 && (
+                  <>
+                    <span
+                      className={`mx-1.5 ${
+                        waveBanner.isFinaleAssault || waveBanner.isBossWave
+                          ? 'text-rose-400'
+                          : 'text-amber-300'
+                      }`}
+                    >
+                      ·
+                    </span>
+                    <span
+                      className={`font-mono-num ${
+                        waveBanner.isFinaleAssault || waveBanner.isBossWave
+                          ? 'text-rose-300'
+                          : 'text-amber-300'
+                      }`}
+                    >
+                      Угроза +{waveBanner.threatPercent}%
+                    </span>
+                  </>
+                )}
+              </div>
+              {(waveBanner.subtitle ||
+                waveBanner.eliteChancePercent > 0 ||
+                waveBanner.isFinaleAssault) && (
+                <div className="mt-0.5 flex items-center justify-center gap-1.5 font-mono-num text-[10px] text-slate-300">
+                  {waveBanner.subtitle && (
+                    <span
+                      className={
+                        waveBanner.isBossWave ? 'font-semibold text-rose-300' : 'text-teal-300'
+                      }
+                    >
+                      {waveBanner.subtitle}
+                    </span>
+                  )}
+                  {waveBanner.subtitle && waveBanner.eliteChancePercent > 0 && (
+                    <span className="text-slate-500">·</span>
+                  )}
+                  {waveBanner.eliteChancePercent > 0 && (
+                    <span className="text-amber-300/90">
+                      Элита +{waveBanner.eliteChancePercent}%
+                    </span>
+                  )}
+                  {!waveBanner.subtitle &&
+                    waveBanner.eliteChancePercent > 0 &&
+                    waveBanner.isFinaleAssault && <span className="text-slate-500">·</span>}
+                  {!waveBanner.subtitle && waveBanner.isFinaleAssault && (
+                    <span className="text-rose-300">Ускоренный штурм</span>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* ==================== STREAMLINED BOTTOM CONTROL PANEL ==================== */}
+      <footer className="z-20 shrink-0 border-t border-slate-800/90 bg-[#0B1220]/98 px-2.5 pb-2.5 pt-1.5">
+        {/* Overdrive Caption + Gauge / Activation Strip */}
+        <div className="mb-1 flex items-center justify-between px-0.5 text-[9.5px]">
+          <span className="truncate text-slate-400">
+            Овердрайв ядра <span className="text-amber-300/85">(Авто-усиление ×1.6 на 100%)</span>
+          </span>
+          <span className="font-mono-num shrink-0 text-amber-300">
+            {overdriveActive
+              ? `${(hud?.overdriveActiveTimer ?? 0).toFixed(1)}с`
+              : `${hud?.overdriveCharge ?? 0}%`}
+          </span>
+        </div>
+        <button
+          type="button"
+          disabled={!overdriveReady}
+          onClick={() => engineRef.current?.activateOverdrive()}
+          className={`relative mb-1.5 flex h-6 w-full items-center justify-between overflow-hidden rounded-md border px-2.5 text-[10px] font-semibold transition-all ${
+            overdriveReady
+              ? 'border-amber-200 bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-400 text-slate-950 shadow-[0_0_14px_rgba(251,191,36,0.45)] hover:brightness-105 active:scale-[0.99]'
+              : overdriveActive
+                ? 'border-amber-300 bg-gradient-to-r from-amber-500/35 via-yellow-400/35 to-amber-500/35 text-amber-100 shadow-[0_0_14px_rgba(251,191,36,0.35)] cursor-default'
+                : 'border-slate-800 bg-slate-950/90 text-slate-400 cursor-default'
+          }`}
+        >
+          {!overdriveReady && (
+            <div
+              className="pointer-events-none absolute inset-y-0 left-0 transition-all duration-150"
+              style={{
+                width: overdriveActive
+                  ? `${((hud?.overdriveActiveTimer ?? 0) / (hud?.overdriveMaxTimer ?? 6)) * 100}%`
+                  : `${hud?.overdriveCharge ?? 0}%`,
+                backgroundColor: overdriveActive
+                  ? 'rgba(250, 204, 21, 0.55)'
+                  : 'rgba(251, 191, 36, 0.2)',
+              }}
+            />
+          )}
+          <span className="relative z-10 flex items-center gap-1 whitespace-nowrap">
+            <Sparkles className="h-3 w-3" />
+            {overdriveReady
+              ? 'Активировать Овердрайв ядра'
+              : overdriveActive
+                ? 'Овердрайв активен · ×1.6 темп · 100% крит'
+                : 'Накопление заряда'}
+          </span>
+          <span className="relative z-10 font-mono-num whitespace-nowrap">
+            {overdriveReady
+              ? 'ГОТОВ'
+              : overdriveActive
+                ? 'АКТИВЕН'
+                : `${hud?.overdriveCharge ?? 0}%`}
+          </span>
+        </button>
+
+        {/* 3 Active Equipped Hero Skills */}
+        <div className="grid grid-cols-3 gap-1.5">
+          {activeSkillOrder.map((skillId) => {
+            const def = SKILLS[skillId] || getSkillById(skillId);
+            const st = hud?.skills[skillId];
+            const level = st?.level ?? progress.skillLevels[skillId] ?? 1;
+            const ready = st ? st.ready : true;
+            const cd = st ? st.cooldown : 0;
+            const maxCd = st ? st.maxCooldown : def.baseCooldown;
+            const fillRatio = ready ? 0 : Math.min(1, cd / maxCd);
+            const activeTimer =
+              skillId === 'interceptor_drone'
+                ? (hud?.interceptorDroneTimer ?? 0)
+                : skillId === 'core_overcharge'
+                  ? (hud?.coreOverchargeTimer ?? 0)
+                  : skillId === 'twin_barrel'
+                    ? (hud?.activeSkillBuffs.twinBarrel ?? 0)
+                    : skillId === 'headhunter'
+                      ? (hud?.activeSkillBuffs.headhunter ?? 0)
+                      : skillId === 'chain_resonance'
+                        ? (hud?.activeSkillBuffs.chainResonance ?? 0)
+                        : skillId === 'instant_intercept'
+                          ? (hud?.activeSkillBuffs.instantIntercept ?? 0)
+                          : skillId === 'reflective_dome'
+                            ? (hud?.activeSkillBuffs.reflectiveDome ?? 0)
+                            : skillId === 'energy_absorption'
+                              ? (hud?.activeSkillBuffs.energyAbsorption ?? 0)
+                              : skillId === 'indestructibility'
+                                ? (hud?.activeSkillBuffs.indestructibility ?? 0)
+                                : skillId === 'gold_impulse'
+                                  ? (hud?.activeSkillBuffs.goldImpulse ?? 0)
+                                  : 0;
+            const isEffectRunning = activeTimer > 0;
+
+            return (
+              <button
+                key={skillId}
+                type="button"
+                disabled={!ready}
+                onClick={() => handleSkillClick(skillId)}
+                className={`relative flex min-h-[56px] flex-col items-center justify-center overflow-hidden rounded-xl border px-1.5 py-1 text-center transition-all duration-150 ${
+                  isEffectRunning
+                    ? 'bg-slate-900'
+                    : ready
+                      ? 'bg-slate-900/95 hover:brightness-110 active:scale-[0.97]'
+                      : 'border-slate-800 bg-slate-950/85 opacity-80 cursor-not-allowed'
+                }`}
+                style={
+                  isEffectRunning
+                    ? {
+                        borderColor: def.accent,
+                        boxShadow: `0 0 14px -3px ${def.accent}`,
+                      }
+                    : ready
+                      ? {
+                          borderColor: `${def.accent}70`,
+                          boxShadow: `0 0 10px -5px ${def.accent}`,
+                        }
+                      : undefined
+                }
+              >
+                {!ready && (
+                  <div
+                    className="pointer-events-none absolute inset-x-0 bottom-0 bg-slate-950/75"
+                    style={{ height: `${fillRatio * 100}%` }}
+                  />
+                )}
+
+                <span
+                  className="pointer-events-none absolute right-1.5 top-0.5 z-10 font-mono-num text-[8px] font-semibold"
+                  style={{ color: ready ? def.accent : '#94A3B8' }}
+                >
+                  Ур.{level}
+                </span>
+
+                <div className="relative z-10 flex items-center gap-1.5">
+                  <SkillEmblem skill={def} size={20} />
+                  <span
+                    className="font-mono-num text-[11px] font-bold"
+                    style={{ color: isEffectRunning ? def.accent : ready ? '#F8FAFC' : '#94A3B8' }}
+                  >
+                    {isEffectRunning
+                      ? `${activeTimer.toFixed(1)}с`
+                      : ready
+                        ? 'Готов'
+                        : `${cd.toFixed(1)}с`}
+                  </span>
+                </div>
+                <span className="relative z-10 mt-0.5 max-w-full truncate text-[10px] font-semibold text-slate-100">
+                  {def.name}
+                </span>
+                <span className="relative z-10 max-w-full truncate text-[8.5px] leading-tight text-slate-400">
+                  {def.shortHint}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Quick Tactical Upgrade Bar (in-match gold; 4th Turret Boost in Base Siege) */}
+        <div
+          className={`mt-1.5 grid gap-1.5 ${hud?.isBaseSiege ? 'grid-cols-4' : 'grid-cols-3'}`}
+        >
+          <button
+            type="button"
+            disabled={!hud || hud.gold < hud.tacticalCosts.damage}
+            onClick={() => engineRef.current?.buyTacticalUpgrade('damage')}
+            className={`flex items-center justify-between rounded-lg border px-2 py-1.5 text-left transition-all ${
+              hud && hud.gold >= hud.tacticalCosts.damage
+                ? 'border-amber-400/45 bg-slate-900/90 text-slate-100 hover:bg-slate-800 active:scale-[0.98]'
+                : 'border-slate-800/80 bg-slate-950/60 text-slate-500 cursor-not-allowed'
+            }`}
+          >
+            <div className="flex min-w-0 items-center gap-1">
+              <Crosshair className="h-3.5 w-3.5 shrink-0 text-amber-300" />
+              <div className="min-w-0">
+                <div className="truncate text-[10px] font-semibold">Урон</div>
+                <div className="font-mono-num text-[9px] text-slate-400">
+                  Ур.{hud?.tacticalLevels.damage ?? 0}
+                </div>
+              </div>
+            </div>
+            <span className="font-mono-num text-[11px] font-bold text-amber-300">
+              {hud?.tacticalCosts.damage ?? 40}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            disabled={!hud || hud.gold < hud.tacticalCosts.speed}
+            onClick={() => engineRef.current?.buyTacticalUpgrade('speed')}
+            className={`flex items-center justify-between rounded-lg border px-2 py-1.5 text-left transition-all ${
+              hud && hud.gold >= hud.tacticalCosts.speed
+                ? 'border-sky-400/45 bg-slate-900/90 text-slate-100 hover:bg-slate-800 active:scale-[0.98]'
+                : 'border-slate-800/80 bg-slate-950/60 text-slate-500 cursor-not-allowed'
+            }`}
+          >
+            <div className="flex min-w-0 items-center gap-1">
+              <Gauge className="h-3.5 w-3.5 shrink-0 text-sky-300" />
+              <div className="min-w-0">
+                <div className="truncate text-[10px] font-semibold">Темп</div>
+                <div className="font-mono-num text-[9px] text-slate-400">
+                  Ур.{hud?.tacticalLevels.speed ?? 0}
+                </div>
+              </div>
+            </div>
+            <span className="font-mono-num text-[11px] font-bold text-amber-300">
+              {hud?.tacticalCosts.speed ?? 40}
+            </span>
+          </button>
+
+          {(() => {
+            const hpFull = Boolean(hud && hud.bastionHp >= hud.bastionMaxHp);
+            const shieldFull = Boolean(hud && hud.bastionShield >= hud.bastionMaxShield);
+            const wallFull = Boolean(!hud?.isBaseSiege || hud.baseWallHp >= hud.baseWallMaxHp);
+            const barrierMaxed = hpFull && shieldFull && wallFull;
+            const canBuyBarrier = Boolean(hud && hud.gold >= hud.tacticalCosts.repair && !barrierMaxed);
+            const subLabel = barrierMaxed
+              ? 'Макс.'
+              : !wallFull
+                ? 'Стены/ОЗ'
+                : hpFull
+                  ? '+щит'
+                  : '+25% ОЗ';
+            return (
+              <button
+                type="button"
+                disabled={!canBuyBarrier}
+                onClick={() => engineRef.current?.buyTacticalUpgrade('repair')}
+                className={`flex items-center justify-between rounded-lg border px-2 py-1.5 text-left transition-all ${
+                  canBuyBarrier
+                    ? hpFull
+                      ? 'border-sky-400/55 bg-slate-900/90 text-slate-100 hover:bg-slate-800 active:scale-[0.98]'
+                      : 'border-emerald-400/45 bg-slate-900/90 text-slate-100 hover:bg-slate-800 active:scale-[0.98]'
+                    : 'border-slate-800/80 bg-slate-950/60 text-slate-500 opacity-75 cursor-not-allowed'
+                }`}
+              >
+                <div className="flex min-w-0 items-center gap-1">
+                  <Shield
+                    className={`h-3.5 w-3.5 shrink-0 ${
+                      barrierMaxed
+                        ? 'text-slate-600'
+                        : hpFull
+                          ? 'text-sky-300'
+                          : 'text-emerald-300'
+                    }`}
+                  />
+                  <div className="min-w-0">
+                    <div className="truncate text-[10px] font-semibold">Барьер</div>
+                    <div className="font-mono-num truncate text-[9px] text-slate-400">
+                      {subLabel}
+                    </div>
+                  </div>
+                </div>
+                <span className="font-mono-num text-[11px] font-bold text-amber-300">
+                  {barrierMaxed ? '—' : (hud?.tacticalCosts.repair ?? 45)}
+                </span>
+              </button>
+            );
+          })()}
+
+          {hud?.isBaseSiege && (
+            <button
+              type="button"
+              disabled={!hud || hud.gold < hud.tacticalCosts.turretBoost}
+              onClick={() => engineRef.current?.buyTacticalUpgrade('turret_boost')}
+              className={`flex items-center justify-between rounded-lg border px-2 py-1.5 text-left transition-all ${
+                hud && hud.gold >= hud.tacticalCosts.turretBoost
+                  ? 'border-rose-400/45 bg-slate-900/90 text-slate-100 hover:bg-slate-800 active:scale-[0.98]'
+                  : 'border-slate-800/80 bg-slate-950/60 text-slate-500 cursor-not-allowed'
+              }`}
+            >
+              <div className="flex min-w-0 items-center gap-1">
+                <Flame className="h-3.5 w-3.5 shrink-0 text-rose-300" />
+                <div className="min-w-0">
+                  <div className="truncate text-[10px] font-semibold">Турели</div>
+                  <div className="font-mono-num text-[9px] text-slate-400">
+                    Ур.{hud.tacticalLevels.turretBoost}
+                  </div>
+                </div>
+              </div>
+              <span className="font-mono-num text-[11px] font-bold text-amber-300">
+                {hud.tacticalCosts.turretBoost}
+              </span>
+            </button>
+          )}
+        </div>
+      </footer>
+
+      {/* ==================== ROGUELITE WAVE UPGRADE MODAL ==================== */}
+      {rogueliteCards && !outcome && (
+        <div className="absolute inset-0 z-30 flex items-center justify-center bg-slate-950/82 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-[385px] rounded-2xl border border-slate-700/80 bg-[#0C1322] p-4 shadow-2xl">
+            <div className="text-center">
+              <div className="text-xs font-medium text-teal-300">
+                Волна {hud?.waveIndex ?? 1} отражена
+              </div>
+              <h3 className="font-display mt-1 text-base font-semibold text-slate-100">
+                Выберите улучшение
+              </h3>
+            </div>
+
+            <div className="mt-4 space-y-2.5">
+              {rogueliteCards.map((card) => {
+                const currentStack = hud?.activeUpgrades[card.id] || 0;
+                return (
+                  <button
+                    key={card.id}
+                    type="button"
+                    onClick={() => handleUpgradePick(card.id)}
+                    className="group flex w-full items-start gap-3 rounded-xl border border-slate-700/80 bg-slate-900/85 p-3.5 text-left transition-all duration-150 hover:border-teal-400/80 hover:bg-slate-900 active:scale-[0.99]"
+                  >
+                    <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-700 bg-slate-950 text-teal-300">
+                      <Sparkles className="h-4 w-4" />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-sm font-semibold text-slate-100 group-hover:text-teal-200">
+                          {card.name}
+                        </span>
+                        <span className="font-mono-num text-[11px] text-slate-400">
+                          {card.tag}
+                          {currentStack > 0 ? ` · Ур.${currentStack + 1}` : ''}
+                        </span>
+                      </div>
+                      <p className="mt-1 text-xs leading-relaxed text-slate-300">
+                        {card.description}
+                      </p>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ==================== FIRST-APPEARANCE DISCOVERY MODAL ==================== */}
+      {discoveryQueue.length > 0 && !outcome && !rogueliteCards && (
+        <DiscoveryModal
+          event={discoveryQueue[0]}
+          queueRemaining={discoveryQueue.length - 1}
+          onDismiss={handleDismissDiscovery}
+        />
+      )}
+
+      {/* ==================== PAUSE MODAL ==================== */}
+      {paused && !outcome && !rogueliteCards && discoveryQueue.length === 0 && (
+        <div className="absolute inset-0 z-30 flex items-center justify-center bg-slate-950/82 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-[345px] rounded-2xl border border-slate-700/80 bg-[#0C1322] p-5 text-center shadow-2xl">
+            <h3 className="font-display text-base font-semibold text-slate-100">Пауза</h3>
+            <p className="mt-1 text-xs text-slate-400">{mission.name}</p>
+            <p
+              className="mt-0.5 text-[11px] font-medium"
+              style={{ color: getWeaponById(hud?.equippedWeaponId ?? progress.selectedWeapon).projectileColor }}
+            >
+              Оружие: {getWeaponById(hud?.equippedWeaponId ?? progress.selectedWeapon).name}
+            </p>
+
+            <div className="mt-4">
+              <AudioSettingsPanel
+                compact
+                muted={muted}
+                musicVolume={musicVolume}
+                sfxVolume={sfxVolume}
+                hapticsEnabled={hapticsEnabled}
+                performanceMode={performanceMode}
+                onToggleMute={onToggleMute}
+                onChangeMusicVolume={onChangeMusicVolume}
+                onChangeSfxVolume={onChangeSfxVolume}
+                onToggleHaptics={onToggleHaptics}
+                onTogglePerformanceMode={onTogglePerformanceMode}
+              />
+            </div>
+
+            <div className="mt-4 space-y-2.5">
+              <button
+                type="button"
+                onClick={togglePause}
+                className="flex w-full items-center justify-center gap-2 rounded-xl bg-teal-400 py-3 text-sm font-semibold text-slate-950 whitespace-nowrap transition-transform active:scale-[0.98]"
+              >
+                <Play className="h-4 w-4 fill-current" />
+                <span>Продолжить</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleRestart}
+                className="flex w-full items-center justify-center gap-2 rounded-xl border border-slate-700 bg-slate-900 py-2.5 text-xs font-semibold text-slate-200 whitespace-nowrap hover:bg-slate-800"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                <span>Начать заново</span>
+              </button>
+              {mission.isEndless && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundEngine.uiClick();
+                    setPaused(false);
+                    engineRef.current?.retreatEndless();
+                  }}
+                  className="flex w-full items-center justify-center gap-2 rounded-xl border border-amber-400/45 bg-amber-400/12 py-2.5 text-xs font-semibold text-amber-200 whitespace-nowrap hover:bg-amber-400/20"
+                >
+                  <Trophy className="h-3.5 w-3.5" />
+                  <span>Завершить и сохранить результат</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  soundEngine.uiClick();
+                  onExitToMap();
+                }}
+                className="w-full rounded-xl py-2.5 text-xs font-medium text-slate-400 hover:text-slate-200 whitespace-nowrap"
+              >
+                {mission.isEndless ? 'Выйти без сохранения' : 'Вернуться на карту'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ==================== VICTORY / DEFEAT / ENDLESS SUMMARY MODAL ==================== */}
+      {outcome && !showEpilogue && (
+        <div className="absolute inset-0 z-40 flex items-center justify-center bg-slate-950/86 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-[360px] rounded-2xl border border-slate-700/80 bg-[#0C1322] p-5 text-center shadow-2xl">
+            {outcome.isEndless ? (
+              <>
+                <div className="text-xs font-semibold text-teal-300">Бесконечный рубеж</div>
+                <h3 className="font-display mt-1 text-lg font-bold text-slate-100">
+                  Забег завершён
+                </h3>
+
+                {((outcome.wavesCleared ?? 0) > prevBestRef.current.wave ||
+                  (outcome.endlessScore ?? 0) > prevBestRef.current.score) && (
+                  <div className="mt-2.5 inline-flex items-center gap-1.5 text-xs font-semibold text-amber-300">
+                    <Trophy className="h-4 w-4" />
+                    <span>Новый личный рекорд!</span>
+                  </div>
+                )}
+
+                <div className="mt-4 space-y-2 border-y border-slate-800/90 py-3 text-xs">
+                  <div className="flex items-center justify-between">
+                    <span className="text-slate-400">Пройдено волн</span>
+                    <span className="font-mono-num font-semibold text-slate-100">
+                      {outcome.wavesCleared ?? 0}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-slate-400">Набрано очков</span>
+                    <span className="font-mono-num font-semibold text-amber-300">
+                      {(outcome.endlessScore ?? 0).toLocaleString('ru-RU')}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-slate-400">Уничтожено целей</span>
+                    <span className="font-mono-num font-semibold text-slate-100">
+                      {outcome.enemiesDefeated}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-slate-400">Повержено боссов</span>
+                    <span className="font-mono-num font-semibold text-rose-300">
+                      {outcome.bossesDefeatedCount ?? 0}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-slate-400">Время выживания</span>
+                    <span className="font-mono-num font-semibold text-slate-200">
+                      {Math.floor((outcome.durationSec ?? 0) / 60)}:
+                      {((outcome.durationSec ?? 0) % 60).toString().padStart(2, '0')}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-slate-400">Получено кристаллов</span>
+                    <span className="flex items-center gap-1 font-mono-num font-semibold text-cyan-300">
+                      <Gem className="h-3.5 w-3.5" />+{outcome.crystalsEarned}
+                    </span>
+                  </div>
+                </div>
+
+                {outcome.newlyUnlockedSkills && outcome.newlyUnlockedSkills.length > 0 && (
+                  <div className="mt-3 rounded-xl border border-teal-400/50 bg-teal-400/12 px-3 py-2 text-left">
+                    <div className="text-[10px] font-semibold uppercase tracking-wide text-teal-300">
+                      Тактический контракт выполнен
+                    </div>
+                    {outcome.newlyUnlockedSkills.map((sid) => {
+                      const sDef = getSkillById(sid);
+                      return (
+                        <div key={sid} className="mt-1">
+                          <div className="text-xs font-bold text-slate-100">
+                            Навык: {sDef.name}
+                          </div>
+                          <div className="text-[10px] text-slate-300">{sDef.shortHint}</div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {outcome.newlyDiscoveredEnemies.length > 0 && (
+                  <p className="mt-2.5 text-[11px] text-teal-300">
+                    Открыты новые записи в разделе «Архив».
+                  </p>
+                )}
+
+                <div className="mt-5 space-y-2.5">
+                  <button
+                    type="button"
+                    onClick={handleRestart}
+                    className="w-full rounded-xl bg-teal-400 py-3 text-sm font-semibold text-slate-950 whitespace-nowrap transition-transform active:scale-[0.98]"
+                  >
+                    Новый забег
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      soundEngine.uiClick();
+                      onExitToMap();
+                    }}
+                    className="w-full rounded-xl border border-slate-700 bg-slate-900 py-2.5 text-xs font-semibold text-slate-300 whitespace-nowrap hover:bg-slate-800"
+                  >
+                    В меню режима
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <div
+                  className={`text-xs font-semibold ${
+                    outcome.victory ? 'text-teal-300' : 'text-rose-400'
+                  }`}
+                >
+                  {outcome.victory ? 'Рубеж удержан' : 'Прорыв обороны'}
+                </div>
+                <h3 className="font-display mt-1 text-lg font-bold text-slate-100">
+                  {outcome.victory ? 'Победа' : 'Поражение'}
+                </h3>
+
+                {outcome.victory && (
+                  <div className="mt-3 flex items-center justify-center gap-2">
+                    {[1, 2, 3].map((n) => (
+                      <Star
+                        key={n}
+                        className={`h-7 w-7 transition-transform ${
+                          n <= outcome.stars
+                            ? 'fill-amber-400 text-amber-400 scale-105'
+                            : 'text-slate-700'
+                        }`}
+                      />
+                    ))}
+                  </div>
+                )}
+
+                <div className="mt-4 space-y-2 border-y border-slate-800/90 py-3 text-xs">
+                  <div className="flex items-center justify-between">
+                    <span className="text-slate-400">Прочность «Бастиона»</span>
+                    <span className="font-mono-num font-semibold text-slate-100">
+                      {outcome.hpPercent}%
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-slate-400">Уничтожено целей</span>
+                    <span className="font-mono-num font-semibold text-slate-100">
+                      {outcome.enemiesDefeated}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-slate-400">Получено кристаллов</span>
+                    <span className="flex items-center gap-1 font-mono-num font-semibold text-cyan-300">
+                      <Gem className="h-3.5 w-3.5" />+{outcome.crystalsEarned}
+                    </span>
+                  </div>
+                  {(outcome.alloyEarned > 0 ||
+                    outcome.techDataEarned > 0 ||
+                    (outcome.plasmaEarned ?? 0) > 0 ||
+                    (outcome.swarmCoresEarned ?? 0) > 0) && (
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-slate-400">Ресурсы Цитадели</span>
+                      <div className="flex flex-wrap items-center justify-end gap-2.5 font-mono-num font-semibold">
+                        {outcome.alloyEarned > 0 && (
+                          <span className="flex items-center gap-1 text-amber-300">
+                            <Wrench className="h-3.5 w-3.5" />+{outcome.alloyEarned}
+                          </span>
+                        )}
+                        {outcome.techDataEarned > 0 && (
+                          <span className="flex items-center gap-1 text-violet-300">
+                            <Database className="h-3.5 w-3.5" />+{outcome.techDataEarned}
+                          </span>
+                        )}
+                        {(outcome.plasmaEarned ?? 0) > 0 && (
+                          <span className="flex items-center gap-1 text-fuchsia-300">
+                            <Zap className="h-3.5 w-3.5" />+{outcome.plasmaEarned}
+                          </span>
+                        )}
+                        {(outcome.swarmCoresEarned ?? 0) > 0 && (
+                          <span className="flex items-center gap-1 text-yellow-300">
+                            <Hexagon className="h-3.5 w-3.5" />+{outcome.swarmCoresEarned}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                  {outcome.isDeepRaid && (
+                    <div className="flex items-center justify-between">
+                      <span className="text-slate-400">
+                        Глубокий Рейд (Угр. {outcome.deepRaidDepth ?? mission.deepRaidDepth ?? 1})
+                      </span>
+                      <span className="font-mono-num font-semibold text-amber-300">
+                        {outcome.victory ? `+${outcome.deepRaidScore ?? 0} рейтинга` : 'Не пройден'}
+                      </span>
+                    </div>
+                  )}
+                </div>
+
+                {outcome.isBaseSiege && outcome.victory && (
+                  <p className="mt-2.5 text-[11px] font-semibold text-cyan-300">
+                    Осада {outcome.siegeLevel} отбита{outcome.wallsIntact ? ' · Энергостены целы!' : ''}
+                  </p>
+                )}
+
+                {outcome.flawlessBastion && (
+                  <p className="mt-2 text-[11px] font-semibold text-emerald-300">
+                    Безупречная оборона: «Бастион» не получил урона!
+                  </p>
+                )}
+
+                {outcome.newlyUnlockedWeapon && (
+                  <div className="mt-3 rounded-xl border border-amber-400/50 bg-amber-400/12 px-3 py-2 text-left">
+                    <div className="text-[10px] font-semibold uppercase tracking-wide text-amber-300">
+                      Новое оружие в Арсенале
+                    </div>
+                    <div className="mt-0.5 text-xs font-bold text-slate-100">
+                      {getWeaponById(outcome.newlyUnlockedWeapon).name}
+                    </div>
+                    <div className="text-[10px] text-slate-300">
+                      {getWeaponById(outcome.newlyUnlockedWeapon).tagline}
+                    </div>
+                  </div>
+                )}
+
+                {outcome.newlyUnlockedSkills && outcome.newlyUnlockedSkills.length > 0 && (
+                  <div className="mt-3 rounded-xl border border-teal-400/50 bg-teal-400/12 px-3 py-2 text-left">
+                    <div className="text-[10px] font-semibold uppercase tracking-wide text-teal-300">
+                      Тактический контракт выполнен
+                    </div>
+                    {outcome.newlyUnlockedSkills.map((sid) => {
+                      const sDef = getSkillById(sid);
+                      return (
+                        <div key={sid} className="mt-1">
+                          <div className="text-xs font-bold text-slate-100">
+                            Навык: {sDef.name}
+                          </div>
+                          <div className="text-[10px] text-slate-300">{sDef.shortHint}</div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {outcome.newlyDiscoveredEnemies.length > 0 && (
+                  <p className="mt-2 text-[11px] text-teal-300">
+                    Открыты новые записи в разделе «Архив».
+                  </p>
+                )}
+
+                <div className="mt-5 space-y-2.5">
+                  {outcome.isFinalCampaignVictory ||
+                  (outcome.victory &&
+                    !outcome.isBaseSiege &&
+                    !outcome.isEndless &&
+                    !outcome.isDeepRaid &&
+                    (mission.id === '38-5' || mission.id === '48-5')) ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        soundEngine.uiClick();
+                        setShowEpilogue(true);
+                      }}
+                      className="w-full rounded-xl bg-amber-400 py-3 text-sm font-semibold text-slate-950 whitespace-nowrap transition-transform active:scale-[0.98]"
+                    >
+                      {mission.id === '48-5'
+                        ? 'Закрыть Разлом навсегда'
+                        : mission.id === '38-5'
+                          ? 'Завершить Внешний Рубеж'
+                          : 'Освободить энергосеть'}
+                    </button>
+                  ) : outcome.victory && !outcome.isBaseSiege && !outcome.isDeepRaid && nextMission ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        soundEngine.uiClick();
+                        onLaunchMission(nextMission);
+                      }}
+                      className="w-full rounded-xl bg-teal-400 py-3 text-sm font-semibold text-slate-950 whitespace-nowrap transition-transform active:scale-[0.98]"
+                    >
+                      Следующая миссия
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (outcome.isBaseSiege && outcome.victory) {
+                          soundEngine.uiClick();
+                          onLaunchMission(
+                            createBaseSiegeMissionConfig((outcome.siegeLevel ?? 1) + 1)
+                          );
+                        } else {
+                          handleRestart();
+                        }
+                      }}
+                      className="w-full rounded-xl bg-teal-400 py-3 text-sm font-semibold text-slate-950 whitespace-nowrap transition-transform active:scale-[0.98]"
+                    >
+                      {outcome.isBaseSiege && outcome.victory
+                        ? 'Следующая осада'
+                        : outcome.isDeepRaid
+                          ? 'Повторить рейд'
+                          : 'Повторить миссию'}
+                    </button>
+                  )}
+
+                  <div className="flex items-center gap-2">
+                    {outcome.victory && !outcome.isBaseSiege && !outcome.isDeepRaid && (
+                      <button
+                        type="button"
+                        onClick={handleRestart}
+                        className="flex-1 rounded-xl border border-slate-700 bg-slate-900 py-2.5 text-xs font-semibold text-slate-300 whitespace-nowrap hover:bg-slate-800"
+                      >
+                        Переиграть
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        soundEngine.uiClick();
+                        onExitToMap();
+                      }}
+                      className="flex-1 rounded-xl border border-slate-700 bg-slate-900 py-2.5 text-xs font-semibold text-slate-300 whitespace-nowrap hover:bg-slate-800"
+                    >
+                      {outcome.isBaseSiege
+                        ? 'На Базу'
+                        : outcome.isDeepRaid
+                          ? 'В меню Рейда'
+                          : 'На карту'}
+                    </button>
+                  </div>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* ==================== FINAL RUSSIAN STORY ENDING SCREEN ==================== */}
+      {showEpilogue && (
+        <div className="absolute inset-0 z-50 flex flex-col justify-between bg-gradient-to-b from-[#091C18] via-[#0B1220] to-[#070B12] p-6">
+          {(() => {
+            const isAct3Finale = mission.id === '48-5';
+            const isAct2Finale = mission.id === '38-5';
+            const story = isAct3Finale
+              ? ACT3_EPILOGUE_STORY
+              : isAct2Finale
+                ? ACT2_EPILOGUE_STORY
+                : EPILOGUE_STORY;
+            return (
+              <>
+                <div className="flex flex-col items-center pt-4 text-center">
+                  <IskraAvatar
+                    size={64}
+                    accentColor={isAct3Finale ? '#E879F9' : '#FBBF24'}
+                    mood="victory"
+                  />
+                  <div
+                    className={`mt-4 text-xs font-semibold ${
+                      isAct3Finale ? 'text-fuchsia-300' : 'text-amber-300'
+                    }`}
+                  >
+                    {story.subtitle}
+                  </div>
+                  <h2 className="font-display mt-1 text-xl font-bold text-slate-50">
+                    {story.title}
+                  </h2>
+                </div>
+
+                <div className="my-4 space-y-3.5 overflow-y-auto custom-scroll rounded-2xl border border-amber-400/25 bg-slate-950/65 p-4 text-sm leading-relaxed text-slate-200">
+                  {story.paragraphs.map((p, idx) => (
+                    <p key={idx}>{p}</p>
+                  ))}
+                </div>
+
+                <div className="space-y-2.5">
+                  <div className="text-center font-mono-num text-xs text-slate-400">
+                    {isAct3Finale
+                      ? 'Акт III «За Пределом» завершён · Все 48 секторов освобождены'
+                      : isAct2Finale
+                        ? 'Акт II завершён · Акт III «За Пределом» открыт'
+                        : 'Акт I завершён · Внешний Рубеж открыт'}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      soundEngine.uiClick();
+                      onExitToMap();
+                    }}
+                    className="w-full rounded-xl bg-amber-400 py-3.5 text-sm font-semibold text-slate-950 whitespace-nowrap transition-transform active:scale-[0.98]"
+                  >
+                    Вернуться на карту секторов
+                  </button>
+                </div>
+              </>
+            );
+          })()}
+        </div>
+      )}
+    </div>
+  );
+};
