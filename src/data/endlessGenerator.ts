@@ -1,6 +1,7 @@
 import {
   EnemyType,
   FieldObjectKind,
+  LaneIndex,
   MissionConfig,
   SectorId,
   WaveConfig,
@@ -269,8 +270,15 @@ function pickWeightedEnemy(
   return entries[entries.length - 1].type;
 }
 
-function randomLanePattern(): (0 | 1 | 2)[] | undefined {
+function randomLanePattern(waveNumber: number): LaneIndex[] | undefined {
   const r = Math.random();
+  if (waveNumber >= 51) {
+    if (r < 0.32) return undefined;
+    if (r < 0.50) return [0, 1, 2, 3];
+    if (r < 0.68) return [3, 2, 1, 0];
+    if (r < 0.84) return [0, 2, 1, 3];
+    return [1, 3, 0, 2];
+  }
   if (r < 0.35) return undefined;
   if (r < 0.55) return [0, 1, 2];
   if (r < 0.72) return [2, 1, 0];
@@ -403,7 +411,7 @@ export function generateEndlessWave(waveNumber: number): GeneratedEndlessWave {
       count,
       interval: Number(groupInterval.toFixed(2)),
       delay: Number((0.6 + g * (1.8 + Math.random() * 1.4)).toFixed(2)),
-      lanes: randomLanePattern(),
+      lanes: randomLanePattern(w),
       elite: g === groupCount - 1 && w >= 4 && Math.random() < 0.35 + scaling.eliteChance * 0.3,
     });
   }

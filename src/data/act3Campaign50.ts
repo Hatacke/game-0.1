@@ -574,25 +574,26 @@ function buildAct3Waves(
         { type: e1, count: 2 + Math.floor(tier / 4), interval: 3.1, delay: 5.5, elite: tier >= 5 }
       );
     } else {
+      const speedFactor = objective === 'timed_elimination' ? 0.78 : 1;
       const baseCount = 5 + w * 2 + Math.floor(tier * 0.5);
       spawns.push({
         type: w % 2 === 0 ? e0 : e1,
         count: baseCount,
-        interval: Math.max(0.72, 1.35 - w * 0.09 - tier * 0.025),
+        interval: Math.max(0.52, Number(((1.35 - w * 0.09 - tier * 0.025) * speedFactor).toFixed(2))),
       });
       spawns.push({
         type: w % 2 === 0 ? e2 : e3,
         count: Math.max(2, Math.floor(baseCount * 0.5)),
-        interval: Math.max(1.05, 1.9 - w * 0.1),
-        delay: 1.6,
+        interval: Math.max(0.75, Number(((1.9 - w * 0.1) * speedFactor).toFixed(2))),
+        delay: 1.4,
         elite: w >= 2 && (tier >= 4 || numInSector >= 3),
       });
       if (w >= 2) {
         spawns.push({
           type: e3,
           count: 2 + Math.floor(w / 2),
-          interval: 2.4,
-          delay: 3.2,
+          interval: Number((2.2 * speedFactor).toFixed(2)),
+          delay: 2.8,
           elite: tier >= 6,
         });
       }
@@ -641,11 +642,13 @@ export const ACT3_MISSIONS: MissionConfig[] = ACT3_BLUEPRINTS.flatMap((bp, sIdx)
             ? 1
             : waves.length;
 
+    const timeLimitSec = objectiveType === 'timed_elimination' ? 175 : undefined;
+
     const objectiveLabel =
       objectiveType === 'collect_crystals'
         ? `Соберите ${targetCount} энергокристаллов`
         : objectiveType === 'timed_elimination'
-          ? `Уничтожьте ${targetCount} врагов за время`
+          ? `Уничтожьте ${targetCount} врагов за ${timeLimitSec}с`
           : isBoss
             ? `Победите босса: ${bp.bossName}`
             : `Выдержите ${waves.length} волн Акта III`;
@@ -659,7 +662,7 @@ export const ACT3_MISSIONS: MissionConfig[] = ACT3_BLUEPRINTS.flatMap((bp, sIdx)
       objectiveType,
       objectiveLabel,
       targetCount,
-      timeLimitSec: objectiveType === 'timed_elimination' ? 85 : undefined,
+      timeLimitSec,
       bossType: isBoss ? bp.bossType : undefined,
       bossIsOmega: isBoss && bp.sectorId >= 45,
       crystalRewardFirst: 95 + tier * 12 + (isBoss ? 55 : 0),

@@ -9,7 +9,8 @@ import {
 } from 'lucide-react';
 import { soundEngine } from '../audio/soundEngine';
 import { ENDLESS_MILESTONES } from '../data/endlessGenerator';
-import { EndlessProgress, PlayerProgress, SkillId, WeaponId } from '../types/game';
+import { EndlessProgress, PlayerProgress, SkillId, SupportHeroKind, WeaponId } from '../types/game';
+import { SupportHeroSelector } from './HeroPortraitSvg';
 import { SkillSelector } from './SkillSelector';
 import { WeaponSelector } from './WeaponSelector';
 
@@ -18,6 +19,7 @@ interface EndlessViewProps {
   progress: PlayerProgress;
   onSelectWeapon: (weaponId: WeaponId) => void;
   onEquipSkill: (skillId: SkillId, targetSlotIndex?: number) => void;
+  onSelectSupportHero?: (kind: SupportHeroKind | null) => void;
   onStartEndless: () => void;
   onClaimMilestone: (wave: number) => void;
   onResetEndless: () => void;
@@ -43,6 +45,7 @@ export const EndlessView: React.FC<EndlessViewProps> = ({
   progress,
   onSelectWeapon,
   onEquipSkill,
+  onSelectSupportHero,
   onStartEndless,
   onClaimMilestone,
   onResetEndless,
@@ -114,6 +117,10 @@ export const EndlessView: React.FC<EndlessViewProps> = ({
             mode="compact"
             progress={progress}
             onEquipSkill={onEquipSkill}
+          />
+          <SupportHeroSelector
+            progress={progress}
+            onSelectSupportHero={onSelectSupportHero}
           />
         </div>
 

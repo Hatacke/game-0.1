@@ -1,5 +1,6 @@
 import { soundEngine } from '../audio/soundEngine';
 import { getSkillById, getSkillCooldownForLevel } from '../data/campaign';
+import { getHeroSkinById } from '../data/exoticWeaponsAndSkins';
 import {
   getGridStructureById,
   getUnlockedBounds,
@@ -12,8 +13,14 @@ import {
   GridStructureId,
   PlayerProgress,
   SkillId,
+  TurretFirePriority,
 } from '../types/game';
-import { drawBaseStructureCanvas } from '../render/baseBuildingsRenderer';
+import {
+  drawBaseOutpostTerrain,
+  drawBaseStructureCanvas,
+  drawCitadelHeroUnit,
+} from '../render/baseBuildingsRenderer';
+import { drawGuardianHeroUnit } from '../render/heroRenderer';
 
 export type { BaseDefenseOutcome };
 
@@ -42,6 +49,7 @@ interface RuntimeStructure {
   cy: number;
   level: number;
   specId?: 'a' | 'b';
+  priority: TurretFirePriority;
   hp: number;
   maxHp: number;
   shieldHp: number;
@@ -90,6 +98,7 @@ interface RuntimeEnemy {
   hitFlash: number;
   stunTimer: number;
   slowTimer: number;
+  slowFactor?: number; // 0.35..0.75 speed multiplier when slowed
   burnTimer: number;
   vulnTimer: number;
   jumpCd: number;
@@ -113,6 +122,10 @@ interface RuntimeProjectile {
   fromEnemy: boolean;
   targetEnemyId?: number;
   life: number;
+  pierceLeft?: number;
+  hitIds?: Set<number>;
+  slowDurationOnHit?: number;
+  slowFactorOnHit?: number;
 }
 
 interface VisualEffect {
@@ -171,6 +184,28 @@ interface EquippedSkillRuntime {
   radiusPx: number;
 }
 
+export type DefenseHeroKind = 'titan' | 'valkyrie' | 'nova';
+
+export interface BaseDefenseHeroHud {
+  uid: string;
+  kind: DefenseHeroKind;
+  name: string;
+  roleTitle: string;
+  skillName: string;
+  accent: string;
+  level: number;
+  hp: number;
+  maxHp: number;
+  shieldHp: number;
+  alive: boolean;
+  respawnRemaining: number;
+  skillCooldown: number;
+  skillMaxCooldown: number;
+  skillActiveTimer: number;
+  selected: boolean;
+  synergies: string[];
+}
+
 export interface BaseDefenseSkillHud {
   id: SkillId;
   name: string;
@@ -198,6 +233,14 @@ export interface BaseDefenseHud {
   damagedStructuresCount: number;
   skills: BaseDefenseSkillHud[];
   pendingSkillId: SkillId | null;
+  heroes: BaseDefenseHeroHud[];
+  activeSynergies: Array<{
+    id: 'titan_valkyrie' | 'titan_nova' | 'valkyrie_nova';
+    name: string;
+    effect: string;
+    accent: string;
+  }>;
+  selectedHeroUid: string | null;
   waveTelegraphSec: number;
   breachDirections: string[];
   focusedEnemy: { name: string; hp: number; maxHp: number } | null;
@@ -205,6 +248,46 @@ export interface BaseDefenseHud {
   cameraZoom: number;
   boss: { name: string; hp: number; maxHp: number } | null;
   elapsedSec: number;
+}
+
+interface RuntimeDefenseHero {
+  uid: string;
+  kind: DefenseHeroKind;
+  name: string;
+  roleTitle: string;
+  skillName: string;
+  accent: string;
+  level: number;
+  specId?: 'a' | 'b';
+  postX: number;
+  postY: number;
+  x: number;
+  y: number;
+  targetX: number;
+  targetY: number;
+  hasMoveOrder: boolean;
+  moveMarkerTimer: number;
+  angle: number;
+  radius: number;
+  hp: number;
+  maxHp: number;
+  shieldHp: number;
+  maxShieldHp: number;
+  alive: boolean;
+  respawnTimer: number;
+  damage: number;
+  rangePx: number;
+  fireRate: number;
+  fireCd: number;
+  moveSpeed: number;
+  skillCooldown: number;
+  skillMaxCooldown: number;
+  skillTimer: number;
+  novaTickCd: number;
+  hitFlash: number;
+  muzzleFlash: number;
+  focusedEnemyId: number | null;
+  activeSynergies: string[];
 }
 
 const SPEED_REDUCTION = 0.75; // -25% enemy movement speed for tactical clarity
@@ -266,7 +349,7 @@ const ENEMY_TEMPLATES: Record<
     gold: 14,
     color: '#F43F5E',
     accent: '#FDA4AF',
-    wallMult: 2.35,
+    wallMult: 1.65,
   },
   phase_jumper: {
     name: 'Фазовый прыгун',
@@ -294,7 +377,7 @@ const ENEMY_TEMPLATES: Record<
     gold: 30,
     color: '#EF4444',
     accent: '#FCA5A5',
-    wallMult: 1.6,
+    wallMult: 1.4,
   },
   boss: {
     name: 'Осадный Титан',
@@ -308,7 +391,7 @@ const ENEMY_TEMPLATES: Record<
     gold: 95,
     color: '#F43F5E',
     accent: '#FDE047',
-    wallMult: 1.85,
+    wallMult: 1.5,
   },
 };
 
@@ -399,6 +482,10 @@ export class BaseDefenseEngine {
   private focusedEnemyId: number | null = null;
   private selectedStructureUid: string | null = null;
 
+  // Citadel Defense Heroes (Titan, Valkyrie, Nova)
+  private defenseHeroes: RuntimeDefenseHero[] = [];
+  private selectedHeroUid: string | null = null;
+
   // Camera Viewport & Zoom/Pan
   private viewW = 390;
   private viewH = 520;
@@ -437,6 +524,7 @@ export class BaseDefenseEngine {
 
     this.initSkills();
     this.initStructures();
+    this.initDefenseHeroes();
     this.computeFlowField();
 
     const cc = this.structures.find((s) => s.defId === 'command_center');
@@ -489,6 +577,12 @@ export class BaseDefenseEngine {
   private initStructures() {
     const placed: BaseGridItem[] = this.progress.base?.gridItems || [];
     const reactors = placed.filter((s) => s.defId === 'energy_reactor');
+    const earlyRadars = placed.filter((s) => s.defId === 'early_warning_radar');
+    const earlyRadarRangeMult =
+      earlyRadars.length > 0
+        ? 1 +
+          earlyRadars.reduce((acc, r) => acc + 0.1 + (r.specId === 'b' ? 0.08 : 0) + (r.level - 1) * 0.01, 0)
+        : 1.0;
     const hpUpgradeBonus = 1 + (this.progress.metaUpgrades?.bastionHp || 0) * 0.07;
 
     this.structures = placed.map((ps) => {
@@ -538,8 +632,25 @@ export class BaseDefenseEngine {
           damage *= 1.35;
           splashRadius = 56;
         }
+      } else if (ps.defId === 'rail_tower') {
+        if (ps.specId === 'a') fireRate *= 1.25;
+        if (ps.specId === 'b') damage *= 1.2;
+      } else if (ps.defId === 'flame_bunker') {
+        if (ps.specId === 'a') rangeCells *= 1.3;
+        if (ps.specId === 'b') hp = Math.round(hp * 1.5);
+      } else if (ps.defId === 'cryo_tower') {
+        if (ps.specId === 'a') rangeCells *= 1.25;
+        if (ps.specId === 'b') damage *= 1.45;
+      } else if (ps.defId === 'tesla_coil') {
+        if (ps.specId === 'b') damage *= 1.35;
+      } else if (ps.defId === 'inferno_emitter') {
+        if (ps.specId === 'b') rangeCells *= 1.2;
       } else if (ps.defId === 'energy_wall' && ps.specId === 'b') {
         hp = Math.round(hp * 1.5);
+      }
+
+      if (rangeCells > 0 && earlyRadarRangeMult > 1) {
+        rangeCells *= earlyRadarRangeMult;
       }
 
       if (overclocked && (damage > 0 || ps.defId === 'dome_generator')) {
@@ -551,6 +662,11 @@ export class BaseDefenseEngine {
         ps.defId === 'turret_perimeter' ||
         ps.defId === 'laser_tower' ||
         ps.defId === 'mortar_battery' ||
+        ps.defId === 'rail_tower' ||
+        ps.defId === 'flame_bunker' ||
+        ps.defId === 'cryo_tower' ||
+        ps.defId === 'tesla_coil' ||
+        ps.defId === 'inferno_emitter' ||
         (ps.defId === 'command_center' && damage > 0);
 
       return {
@@ -564,6 +680,7 @@ export class BaseDefenseEngine {
         cy,
         level: ps.level,
         specId: ps.specId,
+        priority: ps.priority || 'nearest',
         hp,
         maxHp: hp,
         shieldHp: 0,
@@ -604,6 +721,237 @@ export class BaseDefenseEngine {
     }
   }
 
+  private initDefenseHeroes() {
+    const bastionMult = 1 + (this.progress.metaUpgrades?.bastionHp || 0) * 0.05;
+    const attackMult = 1 + (this.progress.metaUpgrades?.attack || 0) * 0.06;
+    const heroes: RuntimeDefenseHero[] = [];
+
+    for (const st of this.structures) {
+      const def = getGridStructureById(st.defId);
+      if (!def.isHeroPost || !def.heroInfo) continue;
+
+      const info = def.heroInfo;
+      const kind = info.heroKind;
+      const lv = st.level;
+      let maxHp = Math.round((info.hpBase + (lv - 1) * info.hpPerLevel) * bastionMult);
+      if (kind === 'titan' && lv >= 3) {
+        maxHp = Math.round(maxHp * 1.15); // Titan Lv.3 Perk: +15% max HP
+      }
+      if (kind === 'titan' && st.specId === 'a') {
+        maxHp = Math.round(maxHp * 1.45);
+      }
+
+      const dmgScale = 1 + (lv - 1) * 0.25;
+      const damage = Math.round(info.attackDamage * dmgScale * attackMult);
+      const fireRate =
+        info.attackRate * (kind === 'valkyrie' && st.specId === 'b' ? 1.2 : 1.0);
+      const rangeCells = info.attackRange + (kind === 'valkyrie' && lv >= 3 ? 1.0 : 0);
+      const skillCdReduction =
+        (kind === 'titan' || kind === 'valkyrie') && lv >= 10 ? 0.8 : 1.0;
+
+      const spawnOffY = Math.min(st.h * BD_CELL * 0.45, 16);
+      const x = st.cx;
+      const y = st.cy + spawnOffY;
+      const initMaxShield = kind === 'titan' ? Math.round(maxHp * 0.55) : 0;
+
+      heroes.push({
+        uid: st.uid,
+        kind,
+        name: info.heroName,
+        roleTitle: info.roleTitle,
+        skillName: info.skillName,
+        accent: def.accent,
+        level: lv,
+        specId: st.specId,
+        postX: st.cx,
+        postY: st.cy,
+        x,
+        y,
+        targetX: x,
+        targetY: y,
+        hasMoveOrder: false,
+        moveMarkerTimer: 0,
+        angle: -Math.PI / 2,
+        radius: kind === 'titan' ? 11.2 : kind === 'valkyrie' ? 10.2 : 10.4,
+        hp: maxHp,
+        maxHp,
+        shieldHp: 0,
+        maxShieldHp: initMaxShield,
+        alive: true,
+        respawnTimer: 0,
+        damage,
+        rangePx: rangeCells * BD_CELL,
+        fireRate,
+        fireCd: 0.2,
+        moveSpeed: kind === 'titan' ? 54 : kind === 'valkyrie' ? 62 : 58,
+        skillCooldown: 0,
+        skillMaxCooldown: Number((info.skillCooldown * skillCdReduction).toFixed(1)),
+        skillTimer: 0,
+        novaTickCd: 0.8,
+        hitFlash: 0,
+        muzzleFlash: 0,
+        focusedEnemyId: null,
+        activeSynergies: [],
+      });
+    }
+
+    this.defenseHeroes = heroes;
+  }
+
+  public selectHero(uid: string | null) {
+    if (this.ended) return;
+    if (!uid || this.selectedHeroUid === uid) {
+      this.selectedHeroUid = null;
+      this.emitHud();
+      return;
+    }
+    const hero = this.defenseHeroes.find((h) => h.uid === uid && h.alive);
+    if (!hero) return;
+    this.selectedHeroUid = hero.uid;
+    this.selectedStructureUid = null;
+    soundEngine.uiClick();
+    this.emitHud();
+  }
+
+  public activateHeroSkill(uid: string) {
+    if (this.ended || this.paused) return;
+    const h = this.defenseHeroes.find((hero) => hero.uid === uid);
+    if (!h || !h.alive || h.skillCooldown > 0.05) return;
+
+    h.skillCooldown = h.skillMaxCooldown;
+
+    if (h.kind === 'titan') {
+      const lv3Mult = h.level >= 3 ? 1.15 : 1.0;
+      const shieldBonus = Math.round(
+        (300 + h.level * 80) * lv3Mult * (h.specId === 'a' ? 1.45 : 1)
+      );
+      h.shieldHp += shieldBonus;
+      h.maxShieldHp = Math.max(h.maxShieldHp, h.shieldHp);
+
+      const radius = h.specId === 'b' ? Math.round(68 * 1.35) : 68;
+      const shockDmg = Math.round((95 + h.level * 28) * (h.specId === 'b' ? 1.35 : 1));
+      for (const e of [...this.enemies]) {
+        if (Math.hypot(e.x - h.x, e.y - h.y) <= radius + e.radius) {
+          e.stunTimer = Math.max(e.stunTimer, e.isBoss ? 1.2 : 2.2);
+          this.damageEnemy(e, shockDmg, true, '#F59E0B');
+        }
+      }
+      this.effects.push({
+        kind: 'ring',
+        x: h.x,
+        y: h.y,
+        radius,
+        color: '#F59E0B',
+        timer: 0,
+        duration: 0.55,
+      });
+      this.spawnSparks(h.x, h.y, '#FDE047', 10, 88);
+      this.notes.push({
+        x: h.x,
+        y: h.y - 16,
+        text: 'ЩИТ И ВОЛНА!',
+        color: '#FCD34D',
+        size: 11,
+        timer: 0,
+        duration: 0.95,
+      });
+      soundEngine.skillPulseWave();
+    } else if (h.kind === 'valkyrie') {
+      const searchR = Math.max(h.rangePx * 1.35, 220);
+      const pickBestTarget = (): RuntimeEnemy | null => {
+        if (h.focusedEnemyId !== null) {
+          const foc = this.enemies.find((e) => e.id === h.focusedEnemyId);
+          if (foc) return foc;
+        }
+        let best: RuntimeEnemy | null = null;
+        let bestScore = -Infinity;
+        for (const e of this.enemies) {
+          const d = Math.hypot(e.x - h.x, e.y - h.y);
+          if (d > searchR && this.enemies.some((o) => Math.hypot(o.x - h.x, o.y - h.y) <= searchR)) {
+            continue;
+          }
+          const priorityBonus = e.isBoss ? 5000 : e.kind === 'juggernaut' ? 2500 : 0;
+          const score = priorityBonus + e.hp + e.shield - d * 0.2;
+          if (score > bestScore) {
+            bestScore = score;
+            best = e;
+          }
+        }
+        return best;
+      };
+
+      let firedCount = 0;
+      for (let shot = 0; shot < 3; shot++) {
+        const target = pickBestTarget();
+        if (!target) break;
+        firedCount += 1;
+        h.angle = Math.atan2(target.y - h.y, target.x - h.x);
+        h.muzzleFlash = 0.14;
+        const bossSpecBonus =
+          h.specId === 'a' && (target.isBoss || target.kind === 'juggernaut') ? 1.4 : 1.0;
+        const lv10BossBonus =
+          h.level >= 10 && (target.isBoss || target.kind === 'juggernaut') ? 1.25 : 1.0;
+        const shotDmg = Math.round(h.damage * 1.55 * bossSpecBonus * lv10BossBonus);
+
+        this.effects.push({
+          kind: 'beam',
+          x: h.x,
+          y: h.y,
+          x2: target.x,
+          y2: target.y,
+          radius: 3.1,
+          color: '#E879F9',
+          coreColor: '#FDF4FF',
+          timer: 0,
+          duration: 0.24,
+        });
+        this.damageEnemy(target, shotDmg, true, '#E879F9');
+      }
+
+      if (firedCount > 0) {
+        this.spawnSparks(h.x, h.y, '#F0ABFC', 8, 72);
+        this.notes.push({
+          x: h.x,
+          y: h.y - 16,
+          text: 'ПРИЦЕЛЬНЫЙ ЗАЛП!',
+          color: '#F5D0FE',
+          size: 11,
+          timer: 0,
+          duration: 0.95,
+        });
+        soundEngine.skillOrbitalBeam();
+      } else {
+        // No enemies present: refund cooldown cleanly
+        h.skillCooldown = 0;
+      }
+    } else {
+      // Nova: Поле восстановления (4s aura: heals structures & heroes in 3 cells + boosts turrets +30%)
+      h.skillTimer = 4.0;
+      h.novaTickCd = 0;
+      this.effects.push({
+        kind: 'ring',
+        x: h.x,
+        y: h.y,
+        radius: 72,
+        color: '#34D399',
+        timer: 0,
+        duration: 0.65,
+      });
+      this.notes.push({
+        x: h.x,
+        y: h.y - 16,
+        text: 'ПОЛЕ ВОССТАНОВЛЕНИЯ!',
+        color: '#6EE7B7',
+        size: 11,
+        timer: 0,
+        duration: 1.0,
+      });
+      soundEngine.medicHeal();
+    }
+
+    this.emitHud();
+  }
+
   // ============================================================================
   // CAMERA & VIEWPORT CONTROLS
   // ============================================================================
@@ -612,7 +960,7 @@ export class BaseDefenseEngine {
     if (cssW <= 10 || cssH <= 10) return;
     this.viewW = cssW;
     this.viewH = cssH;
-    this.dpr = Math.min(2, window.devicePixelRatio || 1);
+    this.dpr = Math.min(3, window.devicePixelRatio || 1);
 
     const backingW = Math.round(cssW * this.dpr);
     const backingH = Math.round(cssH * this.dpr);
@@ -794,7 +1142,31 @@ export class BaseDefenseEngine {
       return;
     }
 
-    // 2. Check tap on an enemy -> Focus Fire lock!
+    // 2. Check tap on an alive Defense Hero -> toggle Hero selection!
+    let tappedHero: RuntimeDefenseHero | null = null;
+    let bestHeroDist = Infinity;
+    for (const h of this.defenseHeroes) {
+      if (!h.alive) continue;
+      const d = Math.hypot(h.x - wx, h.y - wy);
+      if (d <= h.radius + 11 && d < bestHeroDist) {
+        bestHeroDist = d;
+        tappedHero = h;
+      }
+    }
+    if (tappedHero) {
+      this.selectedHeroUid =
+        this.selectedHeroUid === tappedHero.uid ? null : tappedHero.uid;
+      this.selectedStructureUid = null;
+      soundEngine.uiClick();
+      this.emitHud();
+      return;
+    }
+
+    const activeSelectedHero = this.selectedHeroUid
+      ? this.defenseHeroes.find((h) => h.uid === this.selectedHeroUid && h.alive)
+      : null;
+
+    // 3. Check tap on an enemy -> Hero Focus (if hero selected) or Global Focus Fire!
     let hitEnemy: RuntimeEnemy | null = null;
     let bestEnemyDist = Infinity;
     for (const e of this.enemies) {
@@ -808,20 +1180,24 @@ export class BaseDefenseEngine {
     if (hitEnemy) {
       this.focusedEnemyId = hitEnemy.id;
       this.selectedStructureUid = null;
+      if (activeSelectedHero) {
+        activeSelectedHero.focusedEnemyId = hitEnemy.id;
+        activeSelectedHero.hasMoveOrder = false;
+      }
       this.effects.push({
         kind: 'ring',
         x: hitEnemy.x,
         y: hitEnemy.y,
         radius: hitEnemy.radius + 16,
-        color: '#F43F5E',
+        color: activeSelectedHero ? '#FACC15' : '#F43F5E',
         timer: 0,
         duration: 0.35,
       });
       this.notes.push({
         x: hitEnemy.x,
         y: hitEnemy.y - hitEnemy.radius - 10,
-        text: 'ФОКУС ОГНЯ',
-        color: '#FDA4AF',
+        text: activeSelectedHero ? `ЦЕЛЬ: ${activeSelectedHero.name.toUpperCase()}` : 'ФОКУС ОГНЯ',
+        color: activeSelectedHero ? '#FDE047' : '#FDA4AF',
         size: 10,
         timer: 0,
         duration: 0.75,
@@ -831,7 +1207,20 @@ export class BaseDefenseEngine {
       return;
     }
 
-    // 3. Check tap on a defensive structure / turret -> toggle its attack range circle!
+    // 4. If a Defense Hero is selected and player taps ground -> command Hero movement!
+    if (activeSelectedHero) {
+      activeSelectedHero.targetX = wx;
+      activeSelectedHero.targetY = wy;
+      activeSelectedHero.hasMoveOrder = true;
+      activeSelectedHero.moveMarkerTimer = 0.55;
+      activeSelectedHero.focusedEnemyId = null;
+      this.selectedStructureUid = null;
+      soundEngine.uiClick();
+      this.emitHud();
+      return;
+    }
+
+    // 5. Check tap on a defensive structure / turret -> toggle its attack range circle!
     const tappedStructure = this.structures.find((st) => {
       if (!st.alive || (!st.isDefense && st.defId !== 'dome_generator')) return false;
       const sx = BD_OFFSET_X + st.gx * BD_CELL;
@@ -846,7 +1235,7 @@ export class BaseDefenseEngine {
       return;
     }
 
-    // 4. Tap empty ground -> move Hero Sentinel Drone & clear turret selection
+    // 6. Tap empty ground -> move Hero Sentinel Drone & clear turret selection
     this.selectedStructureUid = null;
     this.heroTargetX = wx;
     this.heroTargetY = wy;
@@ -868,7 +1257,7 @@ export class BaseDefenseEngine {
     this.repairUses += 1;
 
     for (const st of damaged) {
-      st.hp = Math.min(st.maxHp, st.hp + st.maxHp * 0.2);
+      st.hp = Math.min(st.maxHp, st.hp + st.maxHp * 0.15);
       this.spawnSparks(st.cx, st.cy, '#34D399', 4, 48);
     }
 
@@ -887,7 +1276,7 @@ export class BaseDefenseEngine {
     this.notes.push({
       x: rx,
       y: ry - 22,
-      text: `РЕМОНТ +20% (${damaged.length})`,
+      text: `РЕМОНТ +15% (${damaged.length})`,
       color: '#6EE7B7',
       size: 12,
       timer: 0,
@@ -1064,7 +1453,7 @@ export class BaseDefenseEngine {
       for (const st of this.structures) {
         if (!st.alive || st.isTrap) continue;
         if (Math.hypot(st.cx - wx, st.cy - wy) <= radius * 1.15) {
-          st.hp = Math.min(st.maxHp, st.hp + st.maxHp * 0.16);
+          st.hp = Math.min(st.maxHp, st.hp + st.maxHp * 0.11);
           const shieldAdd = Math.round(140 * powerScale);
           st.maxShieldHp = Math.max(st.maxShieldHp, st.shieldHp + shieldAdd);
           st.shieldHp += shieldAdd;
@@ -1213,7 +1602,7 @@ export class BaseDefenseEngine {
       [-1, -1],
     ];
 
-    for (let step = 0; step < 26; step++) {
+    for (let step = 0; step < 38; step++) {
       const key = `${gx},${gy}`;
       if (visited.has(key)) break;
       visited.add(key);
@@ -1320,7 +1709,7 @@ export class BaseDefenseEngine {
     this.breachPoints = this.selectBreachPoints(breachCount);
 
     const rawKinds: BaseEnemyKind[] = [];
-    const baseCount = 5 + lv * 2 + w * 2;
+    const baseCount = 5 + Math.round(lv * 1.6) + w * 2;
     for (let i = 0; i < baseCount; i++) {
       const r = Math.random();
       if (lv >= 3 && r < 0.14) rawKinds.push('juggernaut');
@@ -1336,8 +1725,11 @@ export class BaseDefenseEngine {
       breachIdx: i % this.breachPoints.length,
     }));
 
-    // 3.0 seconds pre-wave breach telegraph!
-    this.waveTelegraphTimer = 3.0;
+    // 3.0 seconds pre-wave breach telegraph + bonus from Early Warning Radars!
+    const earlyRadarCount = this.structures.filter(
+      (s) => s.alive && s.defId === 'early_warning_radar'
+    ).length;
+    this.waveTelegraphTimer = 3.0 + Math.min(3.0, earlyRadarCount * 1.2);
     this.waveTelegraphActive = true;
     this.wavePathFadeTimer = 0;
     this.waveSpawnTimer = 0.25;
@@ -1362,7 +1754,7 @@ export class BaseDefenseEngine {
 
   private spawnEnemyFromBreach(kind: BaseEnemyKind, breachIdx: number) {
     const tpl = ENEMY_TEMPLATES[kind];
-    const lvScale = 1 + (this.siegeLevel - 1) * 0.21;
+    const lvScale = 1 + (this.siegeLevel - 1) * 0.24;
     const bp = this.breachPoints[breachIdx] || this.breachPoints[0];
     const cc = this.structures.find((s) => s.defId === 'command_center');
 
@@ -1471,6 +1863,9 @@ export class BaseDefenseEngine {
     // Update structures & turrets
     this.updateStructures(dt);
 
+    // Update Citadel Defense Heroes
+    this.updateDefenseHeroes(dt);
+
     // Update Hero Sentinel Drone
     this.updateHeroDrone(dt);
 
@@ -1532,13 +1927,20 @@ export class BaseDefenseEngine {
       }
     }
 
-    // 2. Otherwise prioritize closest enemy to this turret
+    // 2. Apply configured turret fire priority ('nearest' | 'strongest' | 'fastest')
     let target: RuntimeEnemy | null = null;
-    let bestDist = Infinity;
+    let bestScore = -Infinity;
     for (const e of this.enemies) {
       const d = Math.hypot(e.x - st.cx, e.y - st.cy);
-      if (d <= st.rangePx + e.radius && d < bestDist) {
-        bestDist = d;
+      if (d > st.rangePx + e.radius) continue;
+      let score = -d;
+      if (st.priority === 'strongest') {
+        score = e.hp + e.shield * 1.15 - d * 0.01;
+      } else if (st.priority === 'fastest') {
+        score = e.speed * 10 - d * 0.01;
+      }
+      if (score > bestScore) {
+        bestScore = score;
         target = e;
       }
     }
@@ -1607,7 +2009,30 @@ export class BaseDefenseEngine {
         st.aimAngle = lerpAngle(st.aimAngle, desiredAngle, dt * 16);
       }
 
-      st.fireCd -= dt * rateMult;
+      let novaHasteMult = 1.0;
+      for (const h of this.defenseHeroes) {
+        if (!h.alive || h.kind !== 'nova') continue;
+        if (Math.hypot(h.x - st.cx, h.y - st.cy) > 72) continue;
+        if (h.skillTimer > 0) {
+          novaHasteMult = Math.max(novaHasteMult, h.level >= 6 ? 1.38 : 1.3);
+        } else if (h.level >= 6) {
+          // Nova Lv.6 Perk: +18% permanent fire-rate aura for nearby turrets
+          novaHasteMult = Math.max(novaHasteMult, 1.18);
+        }
+      }
+
+      // Overclock Tower aura (+15% fire rate within 4 cells, +28% with Spec B, +1.5%/lv)
+      let overclockAuraMult = 1.0;
+      for (const oc of this.structures) {
+        if (!oc.alive || oc.defId !== 'overclock_tower') continue;
+        const auraR = (oc.specId === 'a' ? 5.2 : 4.0) * BD_CELL;
+        if (Math.hypot(oc.cx - st.cx, oc.cy - st.cy) <= auraR) {
+          const bonus = (oc.specId === 'b' ? 0.28 : 0.15) + (oc.level - 1) * 0.015;
+          overclockAuraMult = Math.max(overclockAuraMult, 1 + bonus);
+        }
+      }
+
+      st.fireCd -= dt * rateMult * novaHasteMult * overclockAuraMult;
       if (st.fireCd > 0) continue;
       if (!target) {
         st.laserLockTargetId = null;
@@ -1627,33 +2052,52 @@ export class BaseDefenseEngine {
       const isCrit = Math.random() < critChance;
       const critMult = isCrit ? 1.65 : 1.0;
 
-      if (st.defId === 'laser_tower') {
+      if (st.defId === 'laser_tower' || st.defId === 'inferno_emitter') {
+        const isInferno = st.defId === 'inferno_emitter';
         if (st.laserLockTargetId === target.id) {
-          st.laserRampTime = Math.min(4, st.laserRampTime + 1 / st.fireRate);
+          st.laserRampTime = Math.min(4.5, st.laserRampTime + 1 / st.fireRate);
         } else {
           st.laserLockTargetId = target.id;
           st.laserRampTime = 0;
         }
-        const rampMult = 1 + st.laserRampTime * (st.specId === 'a' ? 0.52 : 0.3);
+        const rampRate = isInferno
+          ? st.specId === 'a'
+            ? 0.72
+            : 0.55
+          : st.specId === 'a'
+            ? 0.52
+            : 0.3;
+        const rampMult = 1 + st.laserRampTime * rampRate;
         const dmg = Math.round(st.damage * rampMult * critMult);
-        this.damageEnemy(target, dmg, isCrit, '#38BDF8');
+        this.damageEnemy(target, dmg, isCrit, isInferno ? '#FB923C' : '#38BDF8');
+        if (isInferno) {
+          target.burnTimer = Math.max(target.burnTimer, 2.2);
+        }
 
-        // Crisp multi-layer glowing laser beam
+        const beamThick = isInferno
+          ? Math.min(5.4, 2.4 + st.laserRampTime * 0.65)
+          : isCrit
+            ? 3.2
+            : 2.3;
         this.effects.push({
           kind: 'beam',
           x: mx,
           y: my,
           x2: target.x,
           y2: target.y,
-          radius: isCrit ? 3.2 : 2.3,
-          color: this.overdriveActiveTimer > 0 ? '#FACC15' : '#22D3EE',
-          coreColor: '#F0F9FF',
+          radius: beamThick,
+          color: isInferno
+            ? '#F97316'
+            : this.overdriveActiveTimer > 0
+              ? '#FACC15'
+              : '#22D3EE',
+          coreColor: isInferno ? '#FEF08A' : '#F0F9FF',
           timer: 0,
-          duration: 0.17,
+          duration: isInferno ? 0.16 : 0.17,
         });
 
         // Spec B prism beam chains to secondary enemy
-        if (st.specId === 'b') {
+        if (!isInferno && st.specId === 'b') {
           const second = this.enemies.find(
             (e) => e.id !== target.id && Math.hypot(e.x - target.x, e.y - target.y) <= 78
           );
@@ -1673,6 +2117,146 @@ export class BaseDefenseEngine {
             });
           }
         }
+      } else if (st.defId === 'rail_tower') {
+        const dx = target.x - mx;
+        const dy = target.y - my;
+        const dist = Math.hypot(dx, dy) || 1;
+        const ux = dx / dist;
+        const uy = dy / dist;
+        const lineLen = st.rangePx + 24;
+        const ex = mx + ux * lineLen;
+        const ey = my + uy * lineLen;
+
+        const maxPierce = st.specId === 'a' ? 5 : 3;
+        let pierced = 0;
+        const lineHits = [...this.enemies]
+          .filter((e) => {
+            const px = e.x - mx;
+            const py = e.y - my;
+            const proj = px * ux + py * uy;
+            if (proj < -12 || proj > lineLen) return false;
+            const perp = Math.abs(px * -uy + py * ux);
+            return perp <= e.radius + 14;
+          })
+          .sort(
+            (a, b) =>
+              Math.hypot(a.x - mx, a.y - my) - Math.hypot(b.x - mx, b.y - my)
+          );
+
+        for (const hit of lineHits) {
+          if (pierced >= maxPierce) break;
+          const bossOrShield = hit.isBoss || hit.kind === 'juggernaut' || hit.shield > 0;
+          const bonusMult = bossOrShield ? (st.specId === 'b' ? 1.55 : 1.35) : 1.0;
+          const dmg = Math.round(st.damage * critMult * bonusMult * (pierced === 0 ? 1 : 0.78));
+          this.damageEnemy(hit, dmg, isCrit || pierced === 0, '#60A5FA');
+          pierced += 1;
+        }
+
+        this.effects.push({
+          kind: 'beam',
+          x: mx,
+          y: my,
+          x2: ex,
+          y2: ey,
+          radius: isCrit ? 4.0 : 3.1,
+          color: '#3B82F6',
+          coreColor: '#EFF6FF',
+          timer: 0,
+          duration: 0.2,
+        });
+      } else if (st.defId === 'tesla_coil') {
+        const maxChain = st.specId === 'a' ? 6 : 4;
+        const visited = new Set<number>([target.id]);
+        const chainNodes: RuntimeEnemy[] = [target];
+        let curr = target;
+        while (chainNodes.length < maxChain) {
+          let nextNode: RuntimeEnemy | null = null;
+          let bestD = 76;
+          for (const e of this.enemies) {
+            if (visited.has(e.id)) continue;
+            const d = Math.hypot(e.x - curr.x, e.y - curr.y);
+            if (d <= bestD) {
+              bestD = d;
+              nextNode = e;
+            }
+          }
+          if (!nextNode) break;
+          visited.add(nextNode.id);
+          chainNodes.push(nextNode);
+          curr = nextNode;
+        }
+
+        let prevX = st.cx;
+        let prevY = st.cy;
+        chainNodes.forEach((node, idx) => {
+          const decay = Math.pow(0.84, idx);
+          const shieldBonus = node.shield > 0 ? 1.4 : 1.0;
+          const dmg = Math.round(st.damage * critMult * decay * shieldBonus);
+          this.damageEnemy(node, dmg, idx === 0 && isCrit, '#22D3EE');
+          this.effects.push({
+            kind: 'beam',
+            x: prevX,
+            y: prevY,
+            x2: node.x,
+            y2: node.y,
+            radius: Math.max(1.4, 2.6 - idx * 0.25),
+            color: '#22D3EE',
+            coreColor: '#ECFEFF',
+            timer: 0,
+            duration: 0.16,
+          });
+          prevX = node.x;
+          prevY = node.y;
+        });
+      } else if (st.defId === 'cryo_tower') {
+        const cryoR = st.rangePx;
+        const slowFactor = st.specId === 'b' ? 0.55 : 0.45;
+        for (const e of [...this.enemies]) {
+          if (Math.hypot(e.x - st.cx, e.y - st.cy) <= cryoR + e.radius) {
+            e.slowTimer = Math.max(e.slowTimer, 2.6);
+            e.slowFactor = Math.min(e.slowFactor ?? 1, slowFactor);
+            this.damageEnemy(e, Math.round(st.damage * critMult), false, '#7DD3FC');
+          }
+        }
+        this.effects.push({
+          kind: 'ring',
+          x: st.cx,
+          y: st.cy,
+          radius: cryoR,
+          color: '#38BDF8',
+          timer: 0,
+          duration: 0.36,
+        });
+      } else if (st.defId === 'flame_bunker') {
+        const coneRange = st.rangePx + 14;
+        const halfCone = 0.58; // ~66 degree cone
+        for (const e of [...this.enemies]) {
+          const ex = e.x - st.cx;
+          const ey = e.y - st.cy;
+          const dist = Math.hypot(ex, ey);
+          if (dist > coneRange + e.radius) continue;
+          const angDiff = Math.abs(Math.atan2(Math.sin(Math.atan2(ey, ex) - st.aimAngle), Math.cos(Math.atan2(ey, ex) - st.aimAngle)));
+          if (angDiff <= halfCone || dist <= 26) {
+            e.burnTimer = Math.max(e.burnTimer, st.specId === 'a' ? 3.5 : 2.5);
+            if (st.specId === 'b') {
+              e.slowTimer = Math.max(e.slowTimer, 1.5);
+              e.slowFactor = Math.min(e.slowFactor ?? 1, 0.72);
+            }
+            this.damageEnemy(e, Math.round(st.damage * critMult), false, '#FB923C');
+          }
+        }
+        this.effects.push({
+          kind: 'tracer',
+          x: mx,
+          y: my,
+          x2: mx + Math.cos(st.aimAngle) * Math.min(coneRange * 0.72, 54),
+          y2: my + Math.sin(st.aimAngle) * Math.min(coneRange * 0.72, 54),
+          radius: 5.5,
+          color: '#FB923C',
+          coreColor: '#FEF08A',
+          timer: 0,
+          duration: 0.14,
+        });
       } else {
         const isMortar = st.defId === 'mortar_battery';
         const speed = isMortar ? 185 : 320;
@@ -1802,6 +2386,562 @@ export class BaseDefenseEngine {
     }
   }
 
+  private damageDefenseHero(
+    hero: RuntimeDefenseHero,
+    amount: number,
+    attacker?: RuntimeEnemy
+  ) {
+    if (!hero.alive) return;
+    hero.hitFlash = 0.12;
+    let rem = amount;
+    if (hero.shieldHp > 0) {
+      const absorbed = Math.min(hero.shieldHp, rem);
+      hero.shieldHp -= absorbed;
+      rem -= absorbed;
+    }
+    hero.hp -= rem;
+    this.spawnSparks(hero.x, hero.y, hero.shieldHp > 0 ? '#38BDF8' : '#FB7185', 3, 48);
+
+    // Titan Lv.6 Perk: «Шипастый щит» — reflects 20% incoming damage back to melee attacker
+    if (hero.kind === 'titan' && hero.level >= 6 && attacker && attacker.hp > 0) {
+      const reflectDmg = Math.max(4, Math.round(amount * 0.2));
+      this.damageEnemy(attacker, reflectDmg, false, '#F59E0B', true);
+    }
+
+    if (hero.hp <= 0) {
+      hero.hp = 0;
+      hero.alive = false;
+      hero.respawnTimer = 15.0;
+      hero.hasMoveOrder = false;
+      hero.focusedEnemyId = null;
+      hero.skillTimer = 0;
+      if (this.selectedHeroUid === hero.uid) {
+        this.selectedHeroUid = null;
+      }
+      this.effects.push({
+        kind: 'ring',
+        x: hero.x,
+        y: hero.y,
+        radius: 26,
+        color: hero.accent,
+        timer: 0,
+        duration: 0.45,
+      });
+      this.notes.push({
+        x: hero.x,
+        y: hero.y - 14,
+        text: `${hero.name.toUpperCase()} ПОВЕРЖЕН (15с)`,
+        color: '#FDA4AF',
+        size: 10,
+        timer: 0,
+        duration: 1.2,
+      });
+    }
+  }
+
+  private getActiveHeroSynergies(): {
+    titanValkyrie: boolean;
+    titanNova: boolean;
+    valkyrieNova: boolean;
+    pairs: Array<{
+      id: 'titan_valkyrie' | 'titan_nova' | 'valkyrie_nova';
+      title: string;
+      effect: string;
+      accent: string;
+      a: RuntimeDefenseHero;
+      b: RuntimeDefenseHero;
+      colorA: string;
+      colorB: string;
+    }>;
+  } {
+    const SYN_R = 3.5 * BD_CELL; // 84px
+    const titan = this.defenseHeroes.find((h) => h.alive && h.kind === 'titan');
+    const valk = this.defenseHeroes.find((h) => h.alive && h.kind === 'valkyrie');
+    const nova = this.defenseHeroes.find((h) => h.alive && h.kind === 'nova');
+
+    const titanValkyrie = Boolean(
+      titan && valk && Math.hypot(titan.x - valk.x, titan.y - valk.y) <= SYN_R
+    );
+    const titanNova = Boolean(
+      titan && nova && Math.hypot(titan.x - nova.x, titan.y - nova.y) <= SYN_R
+    );
+    const valkyrieNova = Boolean(
+      valk && nova && Math.hypot(valk.x - nova.x, valk.y - nova.y) <= SYN_R
+    );
+
+    const pairs: Array<{
+      id: 'titan_valkyrie' | 'titan_nova' | 'valkyrie_nova';
+      title: string;
+      effect: string;
+      accent: string;
+      a: RuntimeDefenseHero;
+      b: RuntimeDefenseHero;
+      colorA: string;
+      colorB: string;
+    }> = [];
+    if (titanValkyrie && titan && valk) {
+      pairs.push({
+        id: 'titan_valkyrie',
+        title: 'Огневой рубеж',
+        effect: '+25% скоростр. Валькирии',
+        accent: '#F59E0B',
+        a: titan,
+        b: valk,
+        colorA: '#F59E0B',
+        colorB: '#E879F9',
+      });
+    }
+    if (titanNova && titan && nova) {
+      pairs.push({
+        id: 'titan_nova',
+        title: 'Несокрушимый барьер',
+        effect: '+3% щита/с Титану',
+        accent: '#34D399',
+        a: titan,
+        b: nova,
+        colorA: '#F59E0B',
+        colorB: '#34D399',
+      });
+    }
+    if (valkyrieNova && valk && nova) {
+      pairs.push({
+        id: 'valkyrie_nova',
+        title: 'Крио-наведение',
+        effect: '-30% скор. врагов',
+        accent: '#E879F9',
+        a: valk,
+        b: nova,
+        colorA: '#E879F9',
+        colorB: '#34D399',
+      });
+    }
+
+    return { titanValkyrie, titanNova, valkyrieNova, pairs };
+  }
+
+  private clampHeroPositionToBase(h: RuntimeDefenseHero) {
+    const bounds = getUnlockedBounds(this.expansionStage);
+    const minX = BD_OFFSET_X + bounds.min * BD_CELL + h.radius;
+    const maxX = BD_OFFSET_X + (bounds.max + 1) * BD_CELL - h.radius;
+    h.x = Math.max(minX, Math.min(maxX, h.x));
+    h.y = Math.max(minX, Math.min(maxX, h.y));
+  }
+
+  private updateDefenseHeroes(dt: number) {
+    const rateMult = this.overdriveActiveTimer > 0 ? 1.45 : 1.0;
+    const syn = this.getActiveHeroSynergies();
+    const cc = this.structures.find((s) => s.defId === 'command_center');
+
+    for (const h of this.defenseHeroes) {
+      if (h.hitFlash > 0) h.hitFlash = Math.max(0, h.hitFlash - dt);
+      if (h.muzzleFlash > 0) h.muzzleFlash = Math.max(0, h.muzzleFlash - dt);
+      if (h.moveMarkerTimer > 0) h.moveMarkerTimer = Math.max(0, h.moveMarkerTimer - dt);
+      if (h.skillCooldown > 0) h.skillCooldown = Math.max(0, h.skillCooldown - dt);
+
+      const mySyns: string[] = [];
+      if (h.kind === 'titan') {
+        if (syn.titanValkyrie) mySyns.push('Огневой рубеж');
+        if (syn.titanNova) mySyns.push('Несокрушимый барьер');
+      } else if (h.kind === 'valkyrie') {
+        if (syn.titanValkyrie) mySyns.push('Огневой рубеж');
+        if (syn.valkyrieNova) mySyns.push('Крио-наведение');
+      } else {
+        if (syn.titanNova) mySyns.push('Несокрушимый барьер');
+        if (syn.valkyrieNova) mySyns.push('Крио-наведение');
+      }
+      h.activeSynergies = mySyns;
+
+      if (!h.alive) {
+        h.respawnTimer -= dt;
+        if (h.respawnTimer <= 0) {
+          h.alive = true;
+          h.respawnTimer = 0;
+          h.hp = h.maxHp;
+          h.shieldHp = 0;
+          h.x = h.postX;
+          h.y = h.postY + 12;
+          h.targetX = h.x;
+          h.targetY = h.y;
+          h.hasMoveOrder = false;
+          h.focusedEnemyId = null;
+          this.effects.push({
+            kind: 'ring',
+            x: h.x,
+            y: h.y,
+            radius: 28,
+            color: '#FACC15',
+            timer: 0,
+            duration: 0.5,
+          });
+          this.spawnSparks(h.x, h.y, h.accent, 8, 70);
+          this.notes.push({
+            x: h.x,
+            y: h.y - 16,
+            text: `${h.name.toUpperCase()} В СТРОЮ!`,
+            color: '#FDE047',
+            size: 10,
+            timer: 0,
+            duration: 1.0,
+          });
+          soundEngine.uiClick();
+        }
+        continue;
+      }
+
+      if (h.focusedEnemyId !== null && !this.enemies.some((e) => e.id === h.focusedEnemyId)) {
+        h.focusedEnemyId = null;
+      }
+
+      // Synergy: Titan + Nova => Titan regens +3% maxHP/s energy shield
+      if (h.kind === 'titan' && syn.titanNova) {
+        const cap = Math.max(h.maxShieldHp, Math.round(h.maxHp * 0.55));
+        h.maxShieldHp = cap;
+        if (h.shieldHp < cap) {
+          h.shieldHp = Math.min(cap, h.shieldHp + h.maxHp * 0.03 * dt);
+        }
+      }
+
+      // Nova Lv.10 Perk: aura continuously restores +2% maxHP/s energy shield to allies in 3.0 cells
+      if (h.kind === 'nova' && h.level >= 10) {
+        for (const ally of this.defenseHeroes) {
+          if (!ally.alive || ally.uid === h.uid) continue;
+          if (Math.hypot(ally.x - h.x, ally.y - h.y) <= 72) {
+            const allyCap = Math.max(ally.maxShieldHp, Math.round(ally.maxHp * 0.45));
+            ally.maxShieldHp = allyCap;
+            if (ally.shieldHp < allyCap) {
+              ally.shieldHp = Math.min(allyCap, ally.shieldHp + ally.maxHp * 0.019 * dt);
+            }
+          }
+        }
+      }
+
+      // Nova healing aura (active skill + passive repair, boosted +25% at Lv.3; -5% balance pass)
+      if (h.kind === 'nova') {
+        const lv3Heal = h.level >= 3 ? 1.25 : 1.0;
+        const healMult = (h.specId === 'b' ? 1.45 : 1.0) * lv3Heal * 0.95;
+        if (h.skillTimer > 0) {
+          h.skillTimer = Math.max(0, h.skillTimer - dt);
+          h.novaTickCd -= dt;
+          if (h.novaTickCd <= 0) {
+            h.novaTickCd = 0.5;
+            for (const st of this.structures) {
+              if (!st.alive || st.isTrap || st.hp >= st.maxHp) continue;
+              if (Math.hypot(st.cx - h.x, st.cy - h.y) <= 72) {
+                const heal = (st.maxHp * 0.04 + 14 + h.level * 5) * healMult * 0.5;
+                st.hp = Math.min(st.maxHp, st.hp + heal);
+                this.spawnSparks(st.cx, st.cy, '#34D399', 2, 32);
+              }
+            }
+            for (const ally of this.defenseHeroes) {
+              if (!ally.alive || ally.hp >= ally.maxHp) continue;
+              if (Math.hypot(ally.x - h.x, ally.y - h.y) <= 72) {
+                const heal = (18 + h.level * 6) * healMult * 0.5;
+                ally.hp = Math.min(ally.maxHp, ally.hp + heal);
+                this.spawnSparks(ally.x, ally.y, '#6EE7B7', 2, 28);
+              }
+            }
+          }
+        } else {
+          h.novaTickCd -= dt;
+          if (h.novaTickCd <= 0) {
+            h.novaTickCd = 1.25;
+            let bestDamaged: RuntimeStructure | null = null;
+            let lowestRatio = 1;
+            for (const st of this.structures) {
+              if (!st.alive || st.isTrap || st.hp >= st.maxHp) continue;
+              if (Math.hypot(st.cx - h.x, st.cy - h.y) <= 72) {
+                const r = st.hp / st.maxHp;
+                if (r < lowestRatio) {
+                  lowestRatio = r;
+                  bestDamaged = st;
+                }
+              }
+            }
+            if (bestDamaged) {
+              const heal = (16 + h.level * 5) * healMult;
+              bestDamaged.hp = Math.min(bestDamaged.maxHp, bestDamaged.hp + heal);
+              this.spawnSparks(bestDamaged.cx, bestDamaged.cy, '#34D399', 3, 35);
+            }
+          }
+        }
+      }
+
+      // Movement logic: manual order > focused target pursuit > Smart Auto-AI
+      let moved = false;
+      if (h.hasMoveOrder) {
+        const dx = h.targetX - h.x;
+        const dy = h.targetY - h.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist <= 3) {
+          h.hasMoveOrder = false;
+        } else {
+          const step = Math.min(dist, h.moveSpeed * dt);
+          h.x += (dx / dist) * step;
+          h.y += (dy / dist) * step;
+          h.angle = lerpAngle(h.angle, Math.atan2(dy, dx), dt * 11);
+          moved = true;
+        }
+      } else if (h.focusedEnemyId !== null) {
+        const foc = this.enemies.find((e) => e.id === h.focusedEnemyId);
+        if (foc) {
+          const d = Math.hypot(foc.x - h.x, foc.y - h.y);
+          if (d > h.rangePx * 0.92) {
+            const step = Math.min(d - h.rangePx * 0.85, h.moveSpeed * dt);
+            h.x += ((foc.x - h.x) / d) * step;
+            h.y += ((foc.y - h.y) / d) * step;
+            h.angle = lerpAngle(h.angle, Math.atan2(foc.y - h.y, foc.x - h.x), dt * 11);
+            moved = true;
+          }
+        }
+      } else if (this.enemies.length > 0) {
+        // === SMART AUTO-AI (when no manual move or focus order is active) ===
+        if (h.kind === 'titan') {
+          // Titan: scan for heavy threats (Juggernaut, Boss, Sapper) or closest breach enemy and advance to intercept
+          let interceptTarget: RuntimeEnemy | null = null;
+          let bestScore = -Infinity;
+          for (const e of this.enemies) {
+            const d = Math.hypot(e.x - h.x, e.y - h.y);
+            if (d > 175) continue;
+            const heavyBonus = e.isBoss ? 140 : e.kind === 'juggernaut' ? 110 : e.kind === 'sapper' ? 85 : 0;
+            const sc = heavyBonus - d;
+            if (sc > bestScore) {
+              bestScore = sc;
+              interceptTarget = e;
+            }
+          }
+          if (interceptTarget) {
+            const d = Math.hypot(interceptTarget.x - h.x, interceptTarget.y - h.y);
+            const desiredDist = Math.max(18, h.rangePx * 0.78);
+            if (d > desiredDist) {
+              const step = Math.min(d - desiredDist, h.moveSpeed * 0.88 * dt);
+              h.x += ((interceptTarget.x - h.x) / d) * step;
+              h.y += ((interceptTarget.y - h.y) / d) * step;
+              h.angle = lerpAngle(
+                h.angle,
+                Math.atan2(interceptTarget.y - h.y, interceptTarget.x - h.x),
+                dt * 10
+              );
+              moved = true;
+            }
+          }
+        } else if (h.kind === 'valkyrie') {
+          // Valkyrie: kite backward if any enemy gets too close (< 2.3 cells = 55px)
+          let closestEnemy: RuntimeEnemy | null = null;
+          let closestDist = Infinity;
+          for (const e of this.enemies) {
+            const d = Math.hypot(e.x - h.x, e.y - h.y);
+            if (d < closestDist) {
+              closestDist = d;
+              closestEnemy = e;
+            }
+          }
+          if (closestEnemy && closestDist < 55) {
+            const awayX = h.x - closestEnemy.x;
+            const awayY = h.y - closestEnemy.y;
+            const ccPullX = cc ? (cc.cx - h.x) * 0.35 : 0;
+            const ccPullY = cc ? (cc.cy - h.y) * 0.35 : 0;
+            const kx = awayX + ccPullX;
+            const ky = awayY + ccPullY;
+            const kLen = Math.hypot(kx, ky) || 1;
+            const step = h.moveSpeed * 0.92 * dt;
+            h.x += (kx / kLen) * step;
+            h.y += (ky / kLen) * step;
+            moved = true;
+          }
+        } else {
+          // Nova: automatically fly toward the most damaged turret/building or injured Titan if out of 3.0-cell heal aura
+          let healAnchorX: number | null = null;
+          let healAnchorY: number | null = null;
+          let lowestRatio = 0.92;
+          for (const st of this.structures) {
+            if (!st.alive || st.isTrap || st.hp >= st.maxHp) continue;
+            const r = st.hp / st.maxHp;
+            if (r < lowestRatio) {
+              lowestRatio = r;
+              healAnchorX = st.cx;
+              healAnchorY = st.cy;
+            }
+          }
+          const injuredTitan = this.defenseHeroes.find(
+            (ally) => ally.alive && ally.kind === 'titan' && ally.hp / ally.maxHp < 0.85
+          );
+          if (injuredTitan && injuredTitan.hp / injuredTitan.maxHp < lowestRatio) {
+            healAnchorX = injuredTitan.x;
+            healAnchorY = injuredTitan.y;
+          }
+          if (healAnchorX !== null && healAnchorY !== null) {
+            const d = Math.hypot(healAnchorX - h.x, healAnchorY - h.y);
+            if (d > 60) {
+              const step = Math.min(d - 48, h.moveSpeed * 0.85 * dt);
+              h.x += ((healAnchorX - h.x) / d) * step;
+              h.y += ((healAnchorY - h.y) / d) * step;
+              h.angle = lerpAngle(h.angle, Math.atan2(healAnchorY - h.y, healAnchorX - h.x), dt * 9);
+              moved = true;
+            }
+          }
+        }
+      }
+
+      this.clampHeroPositionToBase(h);
+
+      // Target selection inside range
+      let target: RuntimeEnemy | null = null;
+      if (h.focusedEnemyId !== null) {
+        const foc = this.enemies.find((e) => e.id === h.focusedEnemyId);
+        if (foc && Math.hypot(foc.x - h.x, foc.y - h.y) <= h.rangePx + foc.radius + 4) {
+          target = foc;
+        }
+      }
+      if (!target) {
+        let bestScore = -Infinity;
+        for (const e of this.enemies) {
+          const d = Math.hypot(e.x - h.x, e.y - h.y);
+          if (d > h.rangePx + e.radius) continue;
+          let score = -d;
+          if (h.kind === 'valkyrie') {
+            const eliteBonus = e.isBoss
+              ? 5000
+              : e.kind === 'juggernaut'
+                ? 2500
+                : e.kind === 'sapper'
+                  ? 1600
+                  : e.kind === 'phase_jumper'
+                    ? 1200
+                    : 0;
+            score = eliteBonus + e.hp + e.shield - d * 0.15;
+          }
+          if (score > bestScore) {
+            bestScore = score;
+            target = e;
+          }
+        }
+      }
+
+      if (target && !moved) {
+        h.angle = lerpAngle(h.angle, Math.atan2(target.y - h.y, target.x - h.x), dt * 13);
+      }
+
+      // Synergy: Titan + Valkyrie => Valkyrie +25% fire rate
+      const synergyFireMult = h.kind === 'valkyrie' && syn.titanValkyrie ? 1.25 : 1.0;
+      h.fireCd -= dt * rateMult * synergyFireMult;
+      if (h.fireCd <= 0 && target) {
+        h.fireCd = 1 / h.fireRate;
+        h.muzzleFlash = 0.12;
+        const dx = target.x - h.x;
+        const dy = target.y - h.y;
+        const dist = Math.hypot(dx, dy) || 1;
+
+        if (h.kind === 'titan') {
+          const isCrit = Math.random() < 0.14;
+          const dmg = Math.round(h.damage * (isCrit ? 1.55 : 1));
+          this.effects.push({
+            kind: 'tracer',
+            x: h.x,
+            y: h.y,
+            x2: target.x,
+            y2: target.y,
+            radius: 2.3,
+            color: '#F59E0B',
+            coreColor: '#FEF3C7',
+            timer: 0,
+            duration: 0.11,
+          });
+          this.damageEnemy(target, dmg, isCrit, '#F59E0B');
+          if (h.level >= 10) {
+            target.slowTimer = Math.max(target.slowTimer, 1.5);
+            target.slowFactor = Math.min(target.slowFactor ?? 0.75, 0.75);
+          }
+          // Light cleave around Titan's strike
+          for (const e of [...this.enemies]) {
+            if (e.id !== target.id && Math.hypot(e.x - target.x, e.y - target.y) <= 22) {
+              this.damageEnemy(e, Math.round(dmg * 0.45), false, '#F59E0B');
+              if (h.level >= 10) {
+                e.slowTimer = Math.max(e.slowTimer, 1.5);
+                e.slowFactor = Math.min(e.slowFactor ?? 0.75, 0.75);
+              }
+            }
+          }
+        } else if (h.kind === 'valkyrie') {
+          const lv3Crit = h.level >= 3 ? 0.12 : 0;
+          const critChance = 0.24 + lv3Crit + (h.specId === 'b' ? 0.15 : 0);
+          const isCrit = Math.random() < critChance;
+          const bossSpecMult =
+            h.specId === 'a' && (target.isBoss || target.kind === 'juggernaut') ? 1.4 : 1.0;
+          const lv10BossMult =
+            h.level >= 10 && (target.isBoss || target.kind === 'juggernaut') ? 1.25 : 1.0;
+          const dmg = Math.round(h.damage * bossSpecMult * lv10BossMult * (isCrit ? 1.75 : 1.0));
+          this.effects.push({
+            kind: 'tracer',
+            x: h.x,
+            y: h.y,
+            x2: h.x + (dx / dist) * Math.min(dist, 64),
+            y2: h.y + (dy / dist) * Math.min(dist, 64),
+            radius: isCrit ? 2.4 : 1.8,
+            color: '#E879F9',
+            coreColor: '#FDF4FF',
+            timer: 0,
+            duration: 0.1,
+          });
+          this.projectiles.push({
+            x: h.x,
+            y: h.y,
+            prevX: h.x,
+            prevY: h.y,
+            vx: (dx / dist) * 440,
+            vy: (dy / dist) * 440,
+            damage: dmg,
+            color: '#E879F9',
+            coreColor: '#FAE8FF',
+            radius: isCrit ? 3.2 : 2.6,
+            splash: 0,
+            isCrit,
+            fromEnemy: false,
+            targetEnemyId: target.id,
+            life: 1.5,
+            pierceLeft: h.level >= 6 ? 2 : 0,
+            hitIds: new Set<number>(),
+            slowDurationOnHit: syn.valkyrieNova ? 1.8 : 0,
+            slowFactorOnHit: syn.valkyrieNova ? 0.7 : undefined,
+          });
+        } else {
+          // Nova: AoE Stasis Pulse that slows enemies (+30% radius at Lv.10)
+          const isCrit = Math.random() < 0.12;
+          const dmg = Math.round(h.damage * (isCrit ? 1.5 : 1.0));
+          const pulseRadius = h.level >= 10 ? 44 : 34;
+          const slowMult = h.specId === 'a' ? 0.35 : 0.5;
+          this.effects.push({
+            kind: 'ring',
+            x: target.x,
+            y: target.y,
+            radius: pulseRadius,
+            color: '#34D399',
+            timer: 0,
+            duration: 0.28,
+          });
+          this.effects.push({
+            kind: 'tracer',
+            x: h.x,
+            y: h.y,
+            x2: target.x,
+            y2: target.y,
+            radius: 1.8,
+            color: '#34D399',
+            coreColor: '#ECFDF5',
+            timer: 0,
+            duration: 0.11,
+          });
+          for (const e of [...this.enemies]) {
+            if (Math.hypot(e.x - target.x, e.y - target.y) <= pulseRadius + e.radius) {
+              e.slowTimer = Math.max(e.slowTimer, h.specId === 'a' ? 2.8 : 2.0);
+              e.slowFactor = Math.min(e.slowFactor ?? slowMult, slowMult);
+              this.damageEnemy(e, dmg, isCrit && e.id === target.id, '#34D399');
+            }
+          }
+        }
+      }
+    }
+  }
+
   private updateEnemies(dt: number) {
     const cc = this.structures.find((s) => s.defId === 'command_center');
     if (!cc) return;
@@ -1893,6 +3033,39 @@ export class BaseDefenseEngine {
         }
       }
 
+      // Check nearby alive Defense Hero to engage (prioritize Titan!)
+      let targetHero: RuntimeDefenseHero | null = null;
+      let bestHeroScore = Infinity;
+      let tauntingTitan: RuntimeDefenseHero | null = null;
+      let bestTitanDist = Infinity;
+
+      for (const h of this.defenseHeroes) {
+        if (!h.alive) continue;
+        const hd = Math.hypot(h.x - e.x, h.y - e.y);
+        if (h.kind === 'titan' && hd <= 74 && hd < bestTitanDist) {
+          bestTitanDist = hd;
+          tauntingTitan = h;
+        }
+        if (hd <= e.rangePx + e.radius + h.radius + 4) {
+          const priorityScore = h.kind === 'titan' ? hd - 50 : hd;
+          if (priorityScore < bestHeroScore) {
+            bestHeroScore = priorityScore;
+            targetHero = h;
+          }
+        }
+      }
+
+      if (targetHero) {
+        const aimToHero = Math.atan2(targetHero.y - e.y, targetHero.x - e.x);
+        e.headingAngle = lerpAngle(e.headingAngle, aimToHero, dt * 12);
+        e.attackCd -= dt;
+        if (e.attackCd <= 0) {
+          e.attackCd = 1 / e.attackRate;
+          this.damageDefenseHero(targetHero, e.damage, e);
+        }
+        continue;
+      }
+
       // Check adjacent structure in attack range
       let blockingTarget: RuntimeStructure | null = null;
       let bestBlockDist = Infinity;
@@ -1921,43 +3094,49 @@ export class BaseDefenseEngine {
         continue;
       }
 
-      // Follow flow field toward Command Center
-      const gx = Math.floor((e.x - BD_OFFSET_X) / BD_CELL);
-      const gy = Math.floor((e.y - BD_OFFSET_Y) / BD_CELL);
+      // Follow Titan taunt if within 74px, else flow field toward Command Center
       let moveAngle = Math.atan2(cc.cy - e.y, cc.cx - e.x);
-
-      if (gx >= 0 && gx < GRID_SIZE && gy >= 0 && gy < GRID_SIZE && this.flowField[gy]) {
-        let bestVal = this.flowField[gy][gx];
-        let bestNx = gx;
-        let bestNy = gy;
-        for (const [ox, oy] of [
-          [1, 0],
-          [-1, 0],
-          [0, 1],
-          [0, -1],
-          [1, 1],
-          [-1, 1],
-          [1, -1],
-          [-1, -1],
-        ]) {
-          const nx = gx + ox;
-          const ny = gy + oy;
-          if (nx < 0 || nx >= GRID_SIZE || ny < 0 || ny >= GRID_SIZE) continue;
-          const v = this.flowField[ny][nx];
-          if (v < bestVal) {
-            bestVal = v;
-            bestNx = nx;
-            bestNy = ny;
+      if (tauntingTitan) {
+        moveAngle = Math.atan2(tauntingTitan.y - e.y, tauntingTitan.x - e.x);
+      } else {
+        const gx = Math.floor((e.x - BD_OFFSET_X) / BD_CELL);
+        const gy = Math.floor((e.y - BD_OFFSET_Y) / BD_CELL);
+        if (gx >= 0 && gx < GRID_SIZE && gy >= 0 && gy < GRID_SIZE && this.flowField[gy]) {
+          let bestVal = this.flowField[gy][gx];
+          let bestNx = gx;
+          let bestNy = gy;
+          for (const [ox, oy] of [
+            [1, 0],
+            [-1, 0],
+            [0, 1],
+            [0, -1],
+            [1, 1],
+            [-1, 1],
+            [1, -1],
+            [-1, -1],
+          ]) {
+            const nx = gx + ox;
+            const ny = gy + oy;
+            if (nx < 0 || nx >= GRID_SIZE || ny < 0 || ny >= GRID_SIZE) continue;
+            const v = this.flowField[ny][nx];
+            if (v < bestVal) {
+              bestVal = v;
+              bestNx = nx;
+              bestNy = ny;
+            }
           }
-        }
-        if (bestNx !== gx || bestNy !== gy) {
-          const tx = BD_OFFSET_X + (bestNx + 0.5) * BD_CELL;
-          const ty = BD_OFFSET_Y + (bestNy + 0.5) * BD_CELL;
-          moveAngle = Math.atan2(ty - e.y, tx - e.x);
+          if (bestNx !== gx || bestNy !== gy) {
+            const tx = BD_OFFSET_X + (bestNx + 0.5) * BD_CELL;
+            const ty = BD_OFFSET_Y + (bestNy + 0.5) * BD_CELL;
+            moveAngle = Math.atan2(ty - e.y, tx - e.x);
+          }
         }
       }
 
-      const spd = e.speed * (e.slowTimer > 0 ? 0.5 : 1);
+      if (e.slowTimer <= 0) {
+        e.slowFactor = undefined;
+      }
+      const spd = e.speed * (e.slowTimer > 0 ? e.slowFactor ?? 0.5 : 1);
       e.vx = Math.cos(moveAngle) * spd;
       e.vy = Math.sin(moveAngle) * spd;
       e.x += e.vx * dt;
@@ -1983,12 +3162,23 @@ export class BaseDefenseEngine {
       if (!p.fromEnemy) {
         let hitEnemy: RuntimeEnemy | null = null;
         for (const e of this.enemies) {
+          if (p.hitIds && p.hitIds.has(e.id)) continue;
           if (Math.hypot(e.x - p.x, e.y - p.y) <= e.radius + p.radius + 3.5) {
             hitEnemy = e;
             break;
           }
         }
         if (hitEnemy) {
+          if (p.hitIds) p.hitIds.add(hitEnemy.id);
+          if (p.slowDurationOnHit && p.slowDurationOnHit > 0) {
+            hitEnemy.slowTimer = Math.max(hitEnemy.slowTimer, p.slowDurationOnHit);
+            if (p.slowFactorOnHit !== undefined) {
+              hitEnemy.slowFactor = Math.min(
+                hitEnemy.slowFactor ?? p.slowFactorOnHit,
+                p.slowFactorOnHit
+              );
+            }
+          }
           if (p.splash > 0) {
             this.effects.push({
               kind: 'ring',
@@ -2008,7 +3198,13 @@ export class BaseDefenseEngine {
           } else {
             this.damageEnemy(hitEnemy, p.damage, p.isCrit, p.color);
           }
-          this.projectiles.splice(i, 1);
+
+          if (p.pierceLeft && p.pierceLeft > 0) {
+            p.pierceLeft -= 1;
+            p.damage = Math.round(p.damage * 0.72);
+          } else {
+            this.projectiles.splice(i, 1);
+          }
         }
       }
     }
@@ -2162,15 +3358,16 @@ export class BaseDefenseEngine {
     const structuresAlive = nonTrap.filter((s) => s.alive).length;
 
     const radarLv = this.progress.base.buildings.radar_array || 0;
+    const earlyRadars = this.structures.filter((s) => s.defId === 'early_warning_radar').length;
     const lab = this.structures.find((s) => s.defId === 'synthesis_lab');
-    const techMult = (1 + radarLv * 0.1) * (lab?.specId === 'b' ? 1.2 : 1.0);
+    const techMult = (1 + radarLv * 0.1 + earlyRadars * 0.12) * (lab?.specId === 'b' ? 1.2 : 1.0);
 
     const lv = this.siegeLevel;
     const rewardRatio = victory ? 1 : 0.25;
-    const alloyEarned = Math.round((32 + lv * 12) * rewardRatio);
-    const techDataEarned = Math.round((16 + lv * 7) * techMult * rewardRatio);
-    const nanitesEarned = Math.round((10 + lv * 4) * rewardRatio);
-    const crystalsEarned = Math.round((20 + Math.min(60, lv * 5)) * rewardRatio);
+    const alloyEarned = Math.round((34 + lv * 13) * rewardRatio);
+    const techDataEarned = Math.round((18 + lv * 8) * techMult * rewardRatio);
+    const nanitesEarned = Math.round((12 + lv * 5) * rewardRatio);
+    const crystalsEarned = Math.round((22 + Math.min(75, lv * 5)) * rewardRatio);
     const swarmCoresEarned = victory && lv % 3 === 0 ? (lv >= 9 ? 2 : 1) : 0;
 
     if (victory) soundEngine.victory();
@@ -2231,6 +3428,32 @@ export class BaseDefenseEngine {
         maxCooldown: s.maxCooldown,
       })),
       pendingSkillId: this.pendingSkillId,
+      heroes: this.defenseHeroes.map((h) => ({
+        uid: h.uid,
+        kind: h.kind,
+        name: h.name,
+        roleTitle: h.roleTitle,
+        skillName: h.skillName,
+        accent: h.accent,
+        level: h.level,
+        hp: Math.max(0, Math.round(h.hp)),
+        maxHp: Math.max(1, Math.round(h.maxHp)),
+        shieldHp: Math.max(0, Math.round(h.shieldHp)),
+        alive: h.alive,
+        respawnRemaining: Math.max(0, h.respawnTimer),
+        skillCooldown: h.skillCooldown,
+        skillMaxCooldown: h.skillMaxCooldown,
+        skillActiveTimer: h.skillTimer,
+        selected: this.selectedHeroUid === h.uid,
+        synergies: h.activeSynergies,
+      })),
+      activeSynergies: this.getActiveHeroSynergies().pairs.map((p) => ({
+        id: p.id,
+        name: p.title,
+        effect: p.effect,
+        accent: p.accent,
+      })),
+      selectedHeroUid: this.selectedHeroUid,
       waveTelegraphSec: this.waveTelegraphActive ? Math.max(0, this.waveTelegraphTimer) : 0,
       breachDirections: this.breachPoints.map((b) => b.label),
       focusedEnemy: focused
@@ -2671,60 +3894,56 @@ export class BaseDefenseEngine {
     ctx.scale(this.camZoom, this.camZoom);
     ctx.translate(-this.camX, -this.camY);
 
-    // 1. Tactical Arena Floor (near-invisible grid lines during combat: opacity 0.08)
+    // 1. Tactical Outpost Terrain (basalt perimeter + concrete-metal floor + ultra-faint grid)
     const bounds = getUnlockedBounds(this.expansionStage);
-    const activeX = BD_OFFSET_X + bounds.min * BD_CELL;
-    const activeY = BD_OFFSET_Y + bounds.min * BD_CELL;
-    const activeSpan = bounds.size * BD_CELL;
+    ctx.save();
+    ctx.translate(BD_OFFSET_X, BD_OFFSET_Y);
+    drawBaseOutpostTerrain(ctx, {
+      gridSize: GRID_SIZE,
+      cellPx: BD_CELL,
+      bounds,
+      time: this.elapsedSec,
+      showSharpGrid: false,
+      isCombat: true,
+    });
+    ctx.restore();
 
-    // Outer perimeter zone
-    ctx.fillStyle = '#070C17';
-    ctx.fillRect(BD_OFFSET_X, BD_OFFSET_Y, GRID_SIZE * BD_CELL, GRID_SIZE * BD_CELL);
-
-    // Active unlocked base deck
-    ctx.fillStyle = '#0B1323';
-    ctx.fillRect(activeX, activeY, activeSpan, activeSpan);
-
-    // Ultra-subtle grid lines (opacity 0.08) on unlocked area only
-    ctx.strokeStyle = 'rgba(148, 163, 184, 0.08)';
-    ctx.lineWidth = 0.65;
-    ctx.beginPath();
-    for (let i = bounds.min; i <= bounds.max + 1; i++) {
-      const gxPx = BD_OFFSET_X + i * BD_CELL;
-      ctx.moveTo(gxPx, activeY);
-      ctx.lineTo(gxPx, activeY + activeSpan);
-      const gyPx = BD_OFFSET_Y + i * BD_CELL;
-      ctx.moveTo(activeX, gyPx);
-      ctx.lineTo(activeX + activeSpan, gyPx);
-    }
-    ctx.stroke();
-
-    // Subtle perimeter warning boundary
-    ctx.strokeStyle = 'rgba(244, 63, 94, 0.34)';
-    ctx.lineWidth = 1.4;
-    ctx.strokeRect(activeX, activeY, activeSpan, activeSpan);
-
-    // 2. Dome Shield Radius Rings (subtle)
+    // 2. Dome Shield & Overclock Tower Radius Rings (subtle)
     for (const dome of this.structures) {
-      if (!dome.alive || dome.defId !== 'dome_generator') continue;
-      const rPx = (dome.specId === 'b' ? 3.3 : 2.6) * BD_CELL;
-      ctx.beginPath();
-      ctx.arc(dome.cx, dome.cy, rPx, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(34, 211, 238, 0.04)';
-      ctx.fill();
-      ctx.strokeStyle = 'rgba(34, 211, 238, 0.22)';
-      ctx.lineWidth = 0.9;
-      ctx.stroke();
+      if (!dome.alive) continue;
+      if (dome.defId === 'dome_generator') {
+        const rPx = (dome.specId === 'b' ? 3.3 : 2.6) * BD_CELL;
+        ctx.beginPath();
+        ctx.arc(dome.cx, dome.cy, rPx, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(34, 211, 238, 0.04)';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(34, 211, 238, 0.22)';
+        ctx.lineWidth = 0.9;
+        ctx.stroke();
+      } else if (dome.defId === 'overclock_tower') {
+        const rPx = (dome.specId === 'a' ? 5.2 : 4.0) * BD_CELL;
+        ctx.beginPath();
+        ctx.arc(dome.cx, dome.cy, rPx, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(250, 204, 21, 0.035)';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(250, 204, 21, 0.24)';
+        ctx.lineWidth = 0.9;
+        ctx.setLineDash([4, 4]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
     }
 
-    // 3. Selected Turret Attack Range Highlight Ring (tap any turret!)
+    // 3. Selected Turret / Aura Tower Range Highlight Ring (tap any tower!)
     if (this.selectedStructureUid) {
       const sel = this.structures.find((s) => s.uid === this.selectedStructureUid && s.alive);
       if (sel) {
         const range =
           sel.defId === 'dome_generator'
             ? (sel.specId === 'b' ? 3.3 : 2.6) * BD_CELL
-            : sel.rangePx;
+            : sel.defId === 'overclock_tower'
+              ? (sel.specId === 'a' ? 5.2 : 4.0) * BD_CELL
+              : sel.rangePx;
         if (range > 0) {
           ctx.save();
           ctx.beginPath();
@@ -2744,11 +3963,10 @@ export class BaseDefenseEngine {
     // 4. Directional Breach Point Routes & Portals
     this.drawBreachTelegraphs(ctx);
 
-    // 5. Structures (walls first so turrets & CC render cleanly on top!)
+    // 5. Structures (traps -> walls -> infrastructure -> defense turrets/CC on top!)
     const orderedStructures = [...this.structures].sort((a, b) => {
-      if (a.isWall !== b.isWall) return a.isWall ? -1 : 1;
-      if (a.isDefense !== b.isDefense) return a.isDefense ? 1 : -1;
-      return 0;
+      const rank = (s: RuntimeStructure) => (s.isTrap ? 0 : s.isWall ? 1 : s.isDefense ? 3 : 2);
+      return rank(a) - rank(b);
     });
 
     for (const st of orderedStructures) {
@@ -2826,7 +4044,7 @@ export class BaseDefenseEngine {
       this.drawGeometricEnemy(ctx, e);
     }
 
-    // 7. Hero Sentinel Drone
+    // 7. Guardian Exo-Unit (Commander Patrol Unit)
     if (this.heroTapMarkerTimer > 0) {
       ctx.strokeStyle = 'rgba(45, 212, 191, 0.72)';
       ctx.lineWidth = 1.4;
@@ -2843,25 +4061,129 @@ export class BaseDefenseEngine {
     ctx.save();
     ctx.translate(this.heroX, this.heroY);
     ctx.rotate(this.heroAngle + Math.PI / 2);
-    ctx.fillStyle = '#0F172A';
-    ctx.strokeStyle = this.overdriveActiveTimer > 0 ? '#FACC15' : '#2DD4BF';
-    ctx.lineWidth = 1.9;
-    ctx.beginPath();
-    ctx.moveTo(0, -10.5);
-    ctx.lineTo(8.5, 6.5);
-    ctx.lineTo(0, 3);
-    ctx.lineTo(-8.5, 6.5);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = this.overdriveActiveTimer > 0 ? '#FEF08A' : '#99F6E4';
-    ctx.beginPath();
-    ctx.moveTo(0, -5);
-    ctx.lineTo(2.6, 1.5);
-    ctx.lineTo(-2.6, 1.5);
-    ctx.closePath();
-    ctx.fill();
+    drawGuardianHeroUnit(ctx, {
+      skin: getHeroSkinById(this.progress.selectedSkin),
+      weaponId: this.progress.selectedWeapon,
+      x: 0,
+      y: 0,
+      scale: 0.68,
+      time: this.elapsedSec,
+      barrelSpin: this.elapsedSec * 12,
+      overdrive: this.overdriveActiveTimer > 0,
+      thrusterPower: 0.55,
+      showShadow: true,
+    });
     ctx.restore();
+
+    // 7a. Hero Synergy Link Beams (<= 3.5 cells)
+    const synRender = this.getActiveHeroSynergies();
+    for (const pair of synRender.pairs) {
+      ctx.save();
+      const grad = ctx.createLinearGradient(pair.a.x, pair.a.y, pair.b.x, pair.b.y);
+      grad.addColorStop(0, pair.colorA);
+      grad.addColorStop(1, pair.colorB);
+      ctx.strokeStyle = grad;
+      ctx.globalAlpha = 0.58 + Math.sin(this.elapsedSec * 6) * 0.22;
+      ctx.lineWidth = 1.8;
+      ctx.setLineDash([5, 4]);
+      ctx.lineDashOffset = -this.elapsedSec * 24;
+      ctx.beginPath();
+      ctx.moveTo(pair.a.x, pair.a.y);
+      ctx.lineTo(pair.b.x, pair.b.y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
+
+    // 7b. Citadel Defense Heroes (Titan, Valkyrie, Nova) + move markers + HP bars
+    for (const h of this.defenseHeroes) {
+      if (!h.alive) {
+        // Respawn countdown ring on Hero Post
+        const pct = Math.max(0, Math.min(1, 1 - h.respawnTimer / 15));
+        ctx.save();
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.arc(h.postX, h.postY, 12, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.strokeStyle = h.accent;
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.arc(h.postX, h.postY, 12, -Math.PI / 2, -Math.PI / 2 + pct * Math.PI * 2);
+        ctx.stroke();
+
+        ctx.font = '800 8px "JetBrains Mono", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = '#F8FAFC';
+        ctx.fillText(`${Math.ceil(h.respawnTimer)}с`, h.postX, h.postY);
+        ctx.restore();
+        continue;
+      }
+
+      // Dashed green route line & target marker when Hero has a move order
+      if (h.hasMoveOrder || h.moveMarkerTimer > 0) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(52, 211, 153, 0.78)';
+        ctx.lineWidth = 1.6;
+        if (h.hasMoveOrder) {
+          ctx.setLineDash([4, 4]);
+          ctx.lineDashOffset = -this.elapsedSec * 22;
+          ctx.beginPath();
+          ctx.moveTo(h.x, h.y);
+          ctx.lineTo(h.targetX, h.targetY);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+        const markerR = 5.5 + Math.sin(this.elapsedSec * 9) * 1.2;
+        ctx.fillStyle = 'rgba(52, 211, 153, 0.18)';
+        ctx.beginPath();
+        ctx.arc(h.targetX, h.targetY, markerR, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Show hero attack range faintly when selected
+      if (this.selectedHeroUid === h.uid) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(250, 204, 21, 0.28)';
+        ctx.lineWidth = 1;
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.arc(h.x, h.y, h.rangePx, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      drawCitadelHeroUnit(ctx, {
+        kind: h.kind,
+        x: h.x,
+        y: h.y,
+        r: h.radius,
+        angle: h.angle,
+        time: this.elapsedSec,
+        hitFlash: h.hitFlash,
+        shieldHp: h.shieldHp,
+        selected: this.selectedHeroUid === h.uid,
+        novaAuraTimer: h.kind === 'nova' ? h.skillTimer : 0,
+        muzzleFlash: h.muzzleFlash,
+      });
+
+      // Hero HP & Shield Bar (always cleanly visible below hero sprite)
+      const bw = 24;
+      const bx = h.x - bw / 2;
+      const by = h.y + h.radius + 4;
+      ctx.fillStyle = 'rgba(2, 6, 23, 0.9)';
+      ctx.fillRect(bx - 0.5, by - 0.5, bw + 1, 3.8);
+      ctx.fillStyle = h.hp / h.maxHp < 0.35 ? '#FB7185' : '#34D399';
+      ctx.fillRect(bx, by, bw * Math.max(0, h.hp / h.maxHp), 2.8);
+      if (h.shieldHp > 0 && h.maxShieldHp > 0) {
+        ctx.fillStyle = '#38BDF8';
+        ctx.fillRect(bx, by - 2.2, bw * Math.min(1, h.shieldHp / h.maxShieldHp), 1.6);
+      }
+    }
 
     // 8. Glowing Projectiles with Motion Trails
     for (const p of this.projectiles) {

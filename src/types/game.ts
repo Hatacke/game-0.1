@@ -47,7 +47,18 @@ export type SectorId =
   | 45
   | 46
   | 47
-  | 48;
+  | 48
+  // Act IV (6.0 "Звёздная Бездна")
+  | 49
+  | 50
+  | 51
+  | 52
+  | 53
+  | 54
+  | 55
+  | 56
+  | 57
+  | 58;
 
 export type EnemyType =
   | 'scout'
@@ -136,7 +147,24 @@ export type EnemyType =
   | 'boss_eclipse_monarch'
   | 'boss_omega_prime'
   | 'boss_reality_eater'
-  | 'boss_beyond_absolute';
+  | 'boss_beyond_absolute'
+  // 5 new regular enemies (6.0 Act IV)
+  | 'astral_lancer'
+  | 'singularity_orb'
+  | 'entropy_sentinel'
+  | 'abyssal_leecher'
+  | 'cosmic_juggernaut'
+  // 10 new bosses (XLIX–LVIII, 6.0 Act IV)
+  | 'boss_abyss_warden'
+  | 'boss_astral_seraph'
+  | 'boss_gravity_archon'
+  | 'boss_dark_forge_titan'
+  | 'boss_prism_sovereign'
+  | 'boss_pulsar_leviathan'
+  | 'boss_chrono_nemesis'
+  | 'boss_crimson_behemoth'
+  | 'boss_supernova_avatar'
+  | 'boss_eternal_horizon';
 
 export type SkillBranch =
   | 'assault'
@@ -212,21 +240,58 @@ export type GridStructureId =
   | BuildingId
   | 'plasma_synthesizer'
   | 'nano_incubator'
+  | 'alloy_storage'
+  | 'plasma_storage'
+  | 'nanite_bunker'
   | 'expedition_hangar'
   | 'consumables_workshop'
   | 'laser_tower'
   | 'mortar_battery'
+  | 'rail_tower'
+  | 'flame_bunker'
+  | 'cryo_tower'
+  | 'tesla_coil'
+  | 'inferno_emitter'
+  | 'overclock_tower'
+  | 'early_warning_radar'
   | 'energy_wall'
   | 'emp_mine'
-  | 'cryo_trap';
+  | 'cryo_trap'
+  | 'hero_post_titan'
+  | 'hero_post_valkyrie'
+  | 'hero_post_nova';
 
-export type GridCategory = 'economy' | 'defense' | 'walls' | 'infrastructure';
+export type GridCategory = 'economy' | 'defense' | 'walls' | 'infrastructure' | 'heroes';
 
 export interface SpecializationOption {
   id: 'a' | 'b';
   name: string;
   effectSummary: string;
   coreCost: number;
+}
+
+export type SupportHeroKind = 'titan' | 'valkyrie' | 'nova';
+
+export interface HeroPerkDef {
+  level: 3 | 6 | 10;
+  name: string;
+  description: string;
+}
+
+export interface HeroPostInfo {
+  heroKind: SupportHeroKind;
+  heroName: string;
+  roleTitle: string;
+  skillName: string;
+  skillCooldown: number;
+  skillSummary: string;
+  campaignSupportSummary?: string;
+  perks?: HeroPerkDef[];
+  hpBase: number;
+  hpPerLevel: number;
+  attackRange: number;
+  attackDamage: number;
+  attackRate: number;
 }
 
 export interface GridStructureDef {
@@ -238,7 +303,7 @@ export interface GridStructureDef {
   description: string;
   bonusPerLevelLabel: string;
   accent: string;
-  size: 1 | 2; // 2 = 2x2 Command Center, 1 = 1x1
+  size: 1 | 2 | 3; // 3 = 3x3 Command Center, 2 = 2x2 major buildings & turrets, 1 = 1x1 walls/traps/radar
   maxLevel: number;
   baseAlloyCost: number;
   alloyCostStep: number;
@@ -253,6 +318,8 @@ export interface GridStructureDef {
   isWall?: boolean;
   isTrap?: boolean;
   isTurret?: boolean;
+  isHeroPost?: boolean;
+  heroInfo?: HeroPostInfo;
   attackRange?: number; // in grid cells
   attackDamage?: number;
   attackRate?: number;
@@ -260,18 +327,22 @@ export interface GridStructureDef {
   overclockPlasmaCost: number;
   specializations: [SpecializationOption, SpecializationOption];
   syncsBuildingId?: BuildingId;
+  unlockCcLevel?: number;
 }
+
+export type TurretFirePriority = 'nearest' | 'strongest' | 'fastest';
 
 export interface BaseGridItem {
   uid: string;
   defId: GridStructureId;
-  x: number; // 0..15
-  y: number; // 0..15
-  width: 1 | 2;
-  height: 1 | 2;
+  x: number; // 0..29
+  y: number; // 0..29
+  width: 1 | 2 | 3;
+  height: 1 | 2 | 3;
   level: number;
   specId?: 'a' | 'b';
   overclockUntil?: number;
+  priority?: TurretFirePriority;
 }
 
 export type ConsumableId =
@@ -367,6 +438,9 @@ export interface BaseState {
   expansionStage?: 0 | 1 | 2 | 3 | 4;
   onboardingClaimed?: string[];
   migratedTo16?: boolean;
+  migratedTo24?: boolean;
+  migratedTo30?: boolean;
+  migratedTurrets2x2?: boolean;
 }
 
 export interface SkillSynthesisReq {
@@ -426,7 +500,13 @@ export type WeaponId =
   | 'tachyon_lance'
   | 'astral_helix'
   | 'chrono_reaver'
-  | 'beyond_catalyst';
+  | 'beyond_catalyst'
+  // 5 Act IV boss weapons (6.0)
+  | 'abyss_disruptor'
+  | 'dark_star_cannon'
+  | 'pulsar_storm_gun'
+  | 'crimson_eclipse_blade'
+  | 'eternity_sovereign';
 
 export interface WeaponDef {
   id: WeaponId;
@@ -434,14 +514,13 @@ export interface WeaponDef {
   tagline: string;
   description: string;
   isExotic?: boolean;
-  unlockBossId: string | null; // null = starter or forge craftable
+  unlockSource: 'starter' | 'forge' | 'boss';
+  forgeUnlockLevel?: number; // 1..10 for Weapon Forge progression branch
+  unlockBossId: EnemyType | null; // null = starter or forge
+  unlockBossName?: string; // Boss display name for UI badges and Arsenal
+  unlockSectorId?: SectorId; // Campaign sector number for quick-jump
+  unlockMissionId?: string; // Exact Campaign boss mission ID (e.g. '3-4', '38-5')
   unlockLabel: string;
-  forgeReq?: {
-    forgeLevel: number;
-    alloyCost: number;
-    techDataCost: number;
-    swarmCoreCost?: number;
-  };
   damageMult: number;
   fireRateMult: number;
   armorPierce: number; // 0..1
@@ -615,7 +694,18 @@ export type LocationModifierType =
   | 'act3_eclipse_corona'
   | 'act3_omega_nexus'
   | 'act3_reality_fracture'
-  | 'act3_beyond_horizon';
+  | 'act3_beyond_horizon'
+  // Act IV modifiers (XLIX–LVIII, 6.0)
+  | 'act4_abyss_rift'
+  | 'act4_astral_storm'
+  | 'act4_collapse_field'
+  | 'act4_dark_forge'
+  | 'act4_prism_horizon'
+  | 'act4_pulsar_ring'
+  | 'act4_eternity_edge'
+  | 'act4_crimson_nebula'
+  | 'act4_supernova_throne'
+  | 'act4_eternal_nexus';
 
 export interface SectorPalette {
   bgTop: string;
@@ -644,12 +734,14 @@ export interface SectorConfig {
   palette: SectorPalette;
 }
 
+export type LaneIndex = 0 | 1 | 2 | 3;
+
 export interface WaveSpawnEntry {
   type: EnemyType;
   count: number;
   interval: number;
   delay?: number;
-  lanes?: (0 | 1 | 2)[];
+  lanes?: LaneIndex[];
   elite?: boolean;
 }
 
@@ -690,6 +782,7 @@ export interface MissionConfig {
   deepRaidMutators?: DeepRaidMutatorId[];
   deepRaidRewardMult?: number;
   deepRaidSectorName?: string;
+  laneCount?: 3 | 4;
 }
 
 export interface EnemyArchiveEntry {
@@ -863,6 +956,7 @@ export interface PlayerProgress {
   performanceMode: 'auto' | 'high_fps';
   musicTheme: MusicThemeId;
   deepRaid: DeepRaidProgress;
+  selectedSupportHero?: SupportHeroKind | null;
 }
 
 export interface HudSnapshot {
@@ -890,12 +984,14 @@ export interface HudSnapshot {
   objectiveTarget: number;
   objectiveText: string;
   timeRemaining: number | null;
-  activeLane: 0 | 1 | 2;
+  activeLane: LaneIndex;
+  laneCount: 3 | 4;
+  laneExpandProgress: number;
   modifierState: {
     type: LocationModifierType;
     active: boolean;
     countdown: number;
-    specialLane: 0 | 1 | 2 | null;
+    specialLane: LaneIndex | null;
   };
   equippedSkills: SkillId[];
   skills: Record<
@@ -936,18 +1032,49 @@ export interface HudSnapshot {
     name: string;
     hp: number;
     maxHp: number;
-    phase: 1 | 2;
-    telegraphLane: 0 | 1 | 2 | null;
+    phase: 1 | 2 | 3;
+    phaseTransition?: boolean;
+    telegraphLane: LaneIndex | null;
     telegraphProgress: number;
     castLabel: string | null;
     castProgress: number;
     castInterruptible?: boolean;
     castInterruptRatio?: number;
     invulnerable?: boolean;
-    vulnerableLane?: 0 | 1 | 2 | null;
+    vulnerableLane?: LaneIndex | null;
+    overheatTimer?: number;
+    warningText?: string | null;
+    warningColor?: string;
+    phaseBannerText?: string | null;
   } | null;
+  bossSlowFireTimer?: number;
+  heroDebuffs: HeroDebuffHudItem[];
+  laneSwitchDelay: number;
   equippedWeaponId: WeaponId;
   activeUpgrades: Record<string, number>;
+  supportHero?: {
+    kind: SupportHeroKind;
+    name: string;
+    accent: string;
+    cooldown: number;
+    maxCooldown: number;
+    activeTimer: number;
+    duration: number;
+    ready: boolean;
+    charges: number;
+    maxCharges: number;
+    used: boolean;
+  } | null;
+}
+
+export type HeroDebuffType = 'stun' | 'slow' | 'weaken' | 'skill_lock' | 'aim_glitch';
+
+export interface HeroDebuffHudItem {
+  type: HeroDebuffType;
+  label: string;
+  remaining: number;
+  duration: number;
+  color: string;
 }
 
 export interface MissionOutcome {

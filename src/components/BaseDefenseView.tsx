@@ -4,10 +4,12 @@ import {
   ArrowRight,
   Coins,
   Crosshair,
+  Crown,
   Database,
   FastForward,
   Flame,
   Gem,
+  HeartPulse,
   LogOut,
   Maximize2,
   Minus,
@@ -32,6 +34,7 @@ import {
   BaseDefenseOutcome,
 } from '../game/BaseDefenseEngine';
 import { PlayerProgress, SkillId } from '../types/game';
+import { DefenseHeroPortraitSvg } from './HeroPortraitSvg';
 import { SkillEmblem } from './SkillSelector';
 
 interface BaseDefenseViewProps {
@@ -98,6 +101,9 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
     damagedStructuresCount: 0,
     skills: [],
     pendingSkillId: null,
+    heroes: [],
+    activeSynergies: [],
+    selectedHeroUid: null,
     waveTelegraphSec: 0,
     breachDirections: [],
     focusedEnemy: null,
@@ -261,6 +267,9 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
   const overdriveActive = hud.overdriveActiveTimer > 0;
   const canRepair = hud.battleGold >= hud.repairCost && hud.damagedStructuresCount > 0;
   const pendingSkillDef = hud.pendingSkillId ? getSkillById(hud.pendingSkillId) : null;
+  const selectedHero = hud.selectedHeroUid
+    ? hud.heroes.find((h) => h.uid === hud.selectedHeroUid && h.alive) || null
+    : null;
 
   return (
     <div className="relative w-full h-full flex flex-col bg-[#060A14] select-none overflow-hidden">
@@ -424,6 +433,22 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
           </div>
         )}
 
+        {/* Selected Hero Tactical Banner */}
+        {!pendingSkillDef && selectedHero && (
+          <div className="absolute top-2.5 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-950/92 border border-amber-400/65 shadow-lg backdrop-blur-sm max-w-[92%]">
+            <Crown className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+            <div className="text-[11px] text-amber-100 font-semibold truncate">
+              <span className="font-extrabold text-white">{selectedHero.name}</span> · Тап по земле (движение) или по врагу (фокус)
+            </div>
+            <button
+              onClick={() => engineRef.current?.selectHero(null)}
+              className="ml-1 px-1.5 py-0.5 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-200 text-[10px] font-bold flex items-center gap-0.5 whitespace-nowrap"
+            >
+              <X className="w-3 h-3" />
+            </button>
+          </div>
+        )}
+
         {/* Contextual Focus Target or Selected Turret Info */}
         {!pendingSkillDef && (hud.focusedEnemy || hud.selectedTurret) && (
           <div className="absolute bottom-2.5 left-2.5 z-10 pointer-events-none">
@@ -453,6 +478,130 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
 
       {/* Live Interactive Bottom Control Panel */}
       <div className="px-3 pt-2 pb-3 bg-slate-950/95 border-t border-slate-800/90 space-y-2 z-20 shrink-0">
+        {/* Active Hero Synergies Strip */}
+        {hud.activeSynergies.length > 0 && (
+          <div className="flex items-center gap-2 overflow-x-auto rounded-lg border border-cyan-500/35 bg-cyan-950/25 px-2.5 py-1 text-[10px]">
+            <span className="shrink-0 font-bold text-cyan-300">Синергии:</span>
+            <div className="flex items-center gap-2 overflow-x-auto">
+              {hud.activeSynergies.map((syn) => (
+                <span
+                  key={syn.id}
+                  className="shrink-0 font-semibold whitespace-nowrap"
+                  style={{ color: syn.accent }}
+                  title={syn.effect}
+                >
+                  {syn.name} ({syn.effect})
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Citadel Defense Heroes Strip (Portrait + Active Skill) */}
+        {hud.heroes.length > 0 && (
+          <div className="flex items-stretch gap-1.5 overflow-x-auto pb-0.5">
+            {hud.heroes.map((hero) => {
+              const hpPct = Math.max(0, Math.min(100, (hero.hp / Math.max(1, hero.maxHp)) * 100));
+              const skillOnCd = hero.skillCooldown > 0.05;
+              const skillActive = hero.skillActiveTimer > 0.05;
+              const cdPct = skillOnCd
+                ? Math.min(100, (hero.skillCooldown / Math.max(1, hero.skillMaxCooldown)) * 100)
+                : 0;
+
+              return (
+                <div
+                  key={hero.uid}
+                  className={`flex items-stretch rounded-xl border overflow-hidden shrink-0 transition-all ${
+                    !hero.alive
+                      ? 'bg-slate-900/60 border-slate-800 opacity-75'
+                      : hero.selected
+                        ? 'bg-amber-500/15 border-amber-300 shadow-[0_0_12px_rgba(250,204,21,0.35)]'
+                        : 'bg-slate-900/90 border-slate-700/80'
+                  }`}
+                >
+                  {/* Hero Portrait / Select Button */}
+                  <button
+                    onClick={() => engineRef.current?.selectHero(hero.uid)}
+                    disabled={!hero.alive}
+                    className="relative px-2 py-1 flex items-center gap-1.5 text-left min-w-[96px] hover:bg-slate-800/60 transition-colors cursor-pointer disabled:cursor-default"
+                  >
+                    <div
+                      className="w-7 h-7 rounded-lg flex items-center justify-center shrink-0 overflow-hidden border"
+                      style={{
+                        borderColor: hero.alive ? `${hero.accent}88` : '#334155',
+                        backgroundColor: hero.alive ? `${hero.accent}18` : '#0f172a',
+                      }}
+                    >
+                      {hero.alive ? (
+                        <DefenseHeroPortraitSvg kind={hero.kind} size={28} />
+                      ) : (
+                        <span className="text-[10px] font-extrabold font-mono-num text-rose-300">
+                          {Math.ceil(hero.respawnRemaining)}с
+                        </span>
+                      )}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="text-[11px] font-extrabold text-slate-100 truncate leading-none">
+                          {hero.name}
+                        </span>
+                      </div>
+                      <div className="mt-1 h-1.5 w-full rounded-full bg-slate-950 overflow-hidden border border-slate-800">
+                        <div
+                          className={`h-full transition-all duration-150 ${
+                            !hero.alive
+                              ? 'bg-slate-700'
+                              : hpPct < 35
+                                ? 'bg-rose-400'
+                                : 'bg-emerald-400'
+                          }`}
+                          style={{ width: `${hero.alive ? hpPct : 0}%` }}
+                        />
+                      </div>
+                      <div className="mt-0.5 text-[9px] font-mono-num text-slate-400 leading-none">
+                        {hero.alive ? `${hero.hp}/${hero.maxHp}` : 'Возрождение'}
+                      </div>
+                    </div>
+                  </button>
+
+                  {/* Active Hero Skill Button */}
+                  <button
+                    onClick={() => engineRef.current?.activateHeroSkill(hero.uid)}
+                    disabled={!hero.alive || skillOnCd}
+                    title={hero.skillName}
+                    className={`relative px-2 py-1 border-l flex flex-col items-center justify-center min-w-[54px] transition-all ${
+                      !hero.alive || skillOnCd
+                        ? 'border-slate-800 bg-slate-950/60 text-slate-500 cursor-not-allowed'
+                        : skillActive
+                          ? 'border-emerald-400/60 bg-emerald-500/25 text-emerald-200'
+                          : 'border-slate-700/80 bg-slate-800/80 hover:bg-slate-700/80 text-amber-200 active:scale-95 cursor-pointer'
+                    }`}
+                  >
+                    {skillOnCd && hero.alive && (
+                      <div
+                        className="absolute inset-x-0 bottom-0 bg-slate-950/75 pointer-events-none"
+                        style={{ height: `${cdPct}%` }}
+                      />
+                    )}
+                    <Zap
+                      className="relative z-10 w-3.5 h-3.5"
+                      style={{ color: hero.alive && !skillOnCd ? hero.accent : undefined }}
+                    />
+                    <span className="relative z-10 text-[9px] font-extrabold font-mono-num leading-tight mt-0.5">
+                      {!hero.alive
+                        ? '—'
+                        : skillActive
+                          ? `${hero.skillActiveTimer.toFixed(1)}с`
+                          : skillOnCd
+                            ? `${Math.ceil(hero.skillCooldown)}с`
+                            : 'Навык'}
+                    </span>
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        )}
         {/* Citadel Overdrive Bar (+60% fire rate for 6s) + Auto toggle */}
         <div className="flex items-center gap-1.5">
           <button
@@ -567,7 +716,7 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
             );
           })}
 
-          {/* 4th Button: Emergency Repair (+20% HP to all damaged structures for Battle Gold) */}
+          {/* 4th Button: Emergency Repair (+15% HP to all damaged structures for Battle Gold) */}
           <button
             onClick={() => engineRef.current?.triggerEmergencyRepair()}
             disabled={!canRepair}
@@ -580,7 +729,7 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
             <div className="flex items-center gap-1">
               <Wrench className={`w-4 h-4 ${canRepair ? 'text-emerald-300' : 'text-slate-500'}`} />
               <span className="text-[10px] font-extrabold font-mono-num text-emerald-300">
-                +20%
+                +15%
               </span>
             </div>
             <span className="text-[10px] font-bold leading-tight whitespace-nowrap">
@@ -604,7 +753,7 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
           <div className="w-full max-w-xs rounded-2xl bg-slate-900 border border-slate-800 p-4 space-y-3 text-center">
             <h3 className="text-base font-extrabold text-white">Оборона на паузе</h3>
             <p className="text-xs text-slate-400">
-              Тап по врагу задаёт «Фокус огня», тап по турели показывает радиус, а перетаскивание двигает камеру.
+              Тап по герою выбирает его для перемещения или фокуса атаки, тап по врагу задаёт «Фокус огня», а тап по турели показывает радиус.
             </p>
             <div className="flex flex-col gap-2">
               <button

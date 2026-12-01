@@ -26,9 +26,11 @@ import {
   PlayerProgress,
   SectorId,
   SkillId,
+  SupportHeroKind,
   WaveConfig,
   WeaponId,
 } from '../types/game';
+import { SupportHeroSelector } from './HeroPortraitSvg';
 import { SkillSelector } from './SkillSelector';
 import { WeaponSelector } from './WeaponSelector';
 
@@ -118,6 +120,11 @@ const RAID_BOSS_POOL: Array<{ type: EnemyType; name: string }> = [
   { type: 'boss_primal_source', name: 'Первоисток Роя' },
   { type: 'boss_triple_singularity', name: 'Тройная Сингулярность' },
   { type: 'boss_beyond_absolute', name: 'Абсолют За Пределом' },
+  { type: 'boss_abyss_warden', name: 'Страж Бездны' },
+  { type: 'boss_astral_seraph', name: 'Астральный Серафим' },
+  { type: 'boss_pulsar_leviathan', name: 'Пульсарный Левиафан' },
+  { type: 'boss_crimson_behemoth', name: 'Багровый Бегемот' },
+  { type: 'boss_eternal_horizon', name: 'Вечный Горизонт' },
 ];
 
 const RAID_ENEMY_POOLS: EnemyType[][] = [
@@ -126,6 +133,8 @@ const RAID_ENEMY_POOLS: EnemyType[][] = [
   ['rammer', 'reflector', 'nexus_guard', 'volatile'],
   ['quantum_wraith', 'void_weaver', 'null_paladin', 'rift_colossus'],
   ['chrono_archon', 'cryo_drone', 'linker', 'nexus_guard'],
+  ['astral_lancer', 'singularity_orb', 'entropy_sentinel', 'cosmic_juggernaut'],
+  ['astral_lancer', 'abyssal_leecher', 'entropy_sentinel', 'rift_colossus'],
 ];
 
 export function getHourlyDeepRaidRotation(nowMs = Date.now()): HourlyRotation {
@@ -235,7 +244,7 @@ export function createDeepRaidMissionConfig(
     techDataReward: Math.round((28 + clampedDepth * 9) * rewardMult),
     briefing: `Секторальный рейд в аномалии «${rot.sectorName}». Множитель наград ×${rewardMult.toFixed(2)}.`,
     bossIntroLine: `Внимание! ${rot.bossName} перехватывает наш рейд на Глубине ${clampedDepth}!`,
-    bossPhaseTwoLine: `${rot.bossName} в критической фазе — удерживайте все 3 линии!`,
+    bossPhaseTwoLine: `${rot.bossName} в критической фазе — удерживайте все линии!`,
     waves,
     isDeepRaid: true,
     deepRaidDepth: clampedDepth,
@@ -274,6 +283,7 @@ interface DeepRaidViewProps {
   progress: PlayerProgress;
   onSelectWeapon: (weaponId: WeaponId) => void;
   onEquipSkill: (skillId: SkillId, targetSlotIndex?: number) => void;
+  onSelectSupportHero?: (kind: SupportHeroKind | null) => void;
   onStartDeepRaid: (depth: number, mutators: DeepRaidMutatorId[]) => void;
   onClaimRatingMilestone: (rating: number) => void;
 }
@@ -282,6 +292,7 @@ export const DeepRaidView: React.FC<DeepRaidViewProps> = ({
   progress,
   onSelectWeapon,
   onEquipSkill,
+  onSelectSupportHero,
   onStartDeepRaid,
   onClaimRatingMilestone,
 }) => {
@@ -514,6 +525,10 @@ export const DeepRaidView: React.FC<DeepRaidViewProps> = ({
             progress={progress}
             onEquipSkill={onEquipSkill}
             mode="compact"
+          />
+          <SupportHeroSelector
+            progress={progress}
+            onSelectSupportHero={onSelectSupportHero}
           />
 
           {/* Expected Rewards & Launch Button */}

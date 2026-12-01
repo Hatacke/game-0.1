@@ -1,9 +1,11 @@
 import React from 'react';
-import { Database, Gem, Play, Star, Wrench, X } from 'lucide-react';
-import { getSectorById } from '../data/campaign';
-import { MissionConfig, PlayerProgress, SkillId, WeaponId } from '../types/game';
+import { Crosshair, Database, Gem, Play, Sparkles, Star, Wrench, X } from 'lucide-react';
+import { getSectorById, getWeaponForMission } from '../data/campaign';
+import { MissionConfig, PlayerProgress, SkillId, SupportHeroKind, WeaponId } from '../types/game';
+import { SupportHeroSelector } from './HeroPortraitSvg';
 import { IskraAvatar } from './IskraAvatar';
 import { SkillSelector } from './SkillSelector';
+import { WeaponArtwork } from './WeaponArtwork';
 import { WeaponSelector } from './WeaponSelector';
 
 interface BriefingModalProps {
@@ -12,6 +14,7 @@ interface BriefingModalProps {
   progress: PlayerProgress;
   onSelectWeapon: (weaponId: WeaponId) => void;
   onEquipSkill: (skillId: SkillId, targetSlotIndex?: number) => void;
+  onSelectSupportHero?: (kind: SupportHeroKind | null) => void;
   onStart: () => void;
   onClose: () => void;
 }
@@ -22,10 +25,15 @@ export const BriefingModal: React.FC<BriefingModalProps> = ({
   progress,
   onSelectWeapon,
   onEquipSkill,
+  onSelectSupportHero,
   onStart,
   onClose,
 }) => {
   const sector = getSectorById(mission.sectorId);
+  const bossTrophyWeapon = getWeaponForMission(mission);
+  const hasUncollectedTrophy = Boolean(
+    bossTrophyWeapon && !progress.unlockedWeapons.includes(bossTrophyWeapon.id)
+  );
 
   return (
     <div className="absolute inset-0 z-40 flex items-center justify-center bg-slate-950/82 p-4 backdrop-blur-xs">
@@ -117,6 +125,43 @@ export const BriefingModal: React.FC<BriefingModalProps> = ({
           </div>
         </div>
 
+        {/* Uncollected Boss Weapon Trophy Banner */}
+        {hasUncollectedTrophy && bossTrophyWeapon && (
+          <div
+            className="mt-3 flex items-center gap-2.5 rounded-xl border bg-[#141022]/90 px-3 py-2"
+            style={{
+              borderColor: `${bossTrophyWeapon.projectileColor}66`,
+              boxShadow: `0 0 18px -8px ${bossTrophyWeapon.projectileColor}66`,
+            }}
+          >
+            <div className="h-[40px] w-[92px] shrink-0 overflow-hidden rounded-lg border border-slate-800 bg-[#060B16] p-0.5">
+              <WeaponArtwork
+                weaponId={bossTrophyWeapon.id}
+                accentColor={bossTrophyWeapon.projectileColor}
+                showBackdrop={false}
+                className="h-full w-full"
+              />
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-wide text-amber-300">
+                <Crosshair className="h-3 w-3 shrink-0" />
+                <span>Трофей за победу</span>
+                {bossTrophyWeapon.isExotic && (
+                  <span className="inline-flex items-center gap-0.5 text-fuchsia-300">
+                    · <Sparkles className="h-2.5 w-2.5" /> Экзотика
+                  </span>
+                )}
+              </div>
+              <div className="truncate text-xs font-bold text-slate-100">
+                Трофей: {bossTrophyWeapon.name}
+              </div>
+              <div className="truncate text-[10px] text-slate-400">
+                {bossTrophyWeapon.tagline}
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* Pre-mission Weapon & Skill Loadout */}
         <div className="mt-3.5 space-y-2.5">
           <WeaponSelector
@@ -129,6 +174,10 @@ export const BriefingModal: React.FC<BriefingModalProps> = ({
             mode="compact"
             progress={progress}
             onEquipSkill={onEquipSkill}
+          />
+          <SupportHeroSelector
+            progress={progress}
+            onSelectSupportHero={onSelectSupportHero}
           />
         </div>
 

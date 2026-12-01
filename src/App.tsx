@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import {
+  Activity,
+  AlertTriangle,
   Building2,
+  CheckCircle2,
   Database,
   Gem,
   Map as MapIcon,
@@ -11,7 +14,12 @@ import {
   VolumeX,
   Wrench,
   X,
+  XCircle,
 } from 'lucide-react';
+import {
+  DiagnosticCheckResult,
+  runBalanceDiagnostics,
+} from './data/balanceDiagnostics';
 import { musicEngine } from './audio/musicEngine';
 import { soundEngine } from './audio/soundEngine';
 import { AudioSettingsPanel } from './components/AudioSettingsPanel';
@@ -28,6 +36,7 @@ import {
 import { EndlessView } from './components/EndlessView';
 import { HeroUpgrades } from './components/HeroUpgrades';
 import { QuestsView } from './components/QuestsView';
+import { WeaponUnlockModal } from './components/WeaponUnlockModal';
 import {
   ACHIEVEMENTS_100,
   getUnclaimedAchievements100Count,
@@ -49,17 +58,17 @@ import {
   isAreaFree,
   isItemOverclocked,
   resetBaseGridWithRefund,
+  resolveSelectedSupportHero,
   syncBuildingsSummary,
 } from './data/baseGridConfig';
 import {
-  canForgeWeapon,
   getMetaUpgradeCost,
   getSkillById,
   getSkillSynthesisStatus,
   getSkillUpgradeAlloyCost,
   getSkillUpgradeCost,
-  getWeaponById,
-  getWeaponForBoss,
+  getWeaponForMission,
+  getWeaponsUnlockedByForgeLevel,
   META_UPGRADES,
   MISSIONS,
 } from './data/campaign';
@@ -81,6 +90,7 @@ import {
 } from './state/endlessPersistence';
 import {
   collectAllBaseResources,
+  collectSingleBaseResource,
   exportProgressJson,
   importProgressJson,
   loadProgress,
@@ -107,7 +117,10 @@ import {
   MissionOutcome,
   PlayerProgress,
   PlayerStats,
+  SectorId,
   SkillId,
+  SupportHeroKind,
+  TurretFirePriority,
   WeaponId,
 } from './types/game';
 
@@ -212,7 +225,14 @@ export default function App() {
   const [activeBaseDefense, setActiveBaseDefense] = useState(false);
   const [baseDefenseRunKey, setBaseDefenseRunKey] = useState(0);
   const [showSettings, setShowSettings] = useState(false);
+  const [showDiagnostics, setShowDiagnostics] = useState(false);
+  const [diagnosticResults, setDiagnosticResults] = useState<DiagnosticCheckResult[] | null>(null);
   const [focusMissionId, setFocusMissionId] = useState<string | null>(null);
+  const [baseFocusStructure, setBaseFocusStructure] = useState<GridStructureId | null>(null);
+  const [weaponUnlockPopup, setWeaponUnlockPopup] = useState<{
+    weaponId: WeaponId;
+    sourceSubtitle?: string;
+  } | null>(null);
   const mapScrollTopRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -252,17 +272,10 @@ export default function App() {
   };
 
   const handleToggleHaptics = () => {
-    setProgress((prev) => {
-      const next = !prev.hapticsEnabled;
-      if (next && typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
-        try {
-          navigator.vibrate(15);
-        } catch {
-          // ignore
-        }
-      }
-      return { ...prev, hapticsEnabled: next };
-    });
+    setProgress((prev) => ({
+      ...prev,
+      hapticsEnabled: !prev.hapticsEnabled,
+    }));
   };
 
   const handleTogglePerformanceMode = () => {
@@ -284,6 +297,13 @@ export default function App() {
       if (!prev.unlockedSkins.includes(skinId)) return prev;
       return { ...prev, selectedSkin: skinId };
     });
+  };
+
+  const handleSelectSupportHero = (kind: SupportHeroKind | null) => {
+    setProgress((prev) => ({
+      ...prev,
+      selectedSupportHero: kind,
+    }));
   };
 
   const handleExportSave = (): string => exportProgressJson(progress);
@@ -327,25 +347,22 @@ export default function App() {
     });
   };
 
-  const handleForgeWeapon = (weaponId: WeaponId) => {
-    const def = getWeaponById(weaponId);
-    if (!def.forgeReq) return;
-    setProgress((prev) => {
-      if (!canForgeWeapon(prev, def) || !def.forgeReq) return prev;
-      soundEngine.upgradePick();
-      const next: PlayerProgress = {
-        ...prev,
-        alloy: prev.alloy - def.forgeReq.alloyCost,
-        techData: prev.techData - def.forgeReq.techDataCost,
-        swarmCores: Math.max(0, (prev.swarmCores || 0) - (def.forgeReq.swarmCoreCost || 0)),
-        unlockedWeapons: [...prev.unlockedWeapons, weaponId],
-        selectedWeapon: weaponId,
-      };
-      return {
-        ...next,
-        unlockedSkins: evaluateUnlockedSkins(next),
-      };
-    });
+  const handleGoToForge = () => {
+    setBaseFocusStructure('weapon_forge');
+    setActiveTab('base');
+  };
+
+  const handleGoToBossSector = (sectorId: SectorId, missionId?: string) => {
+    const target =
+      (missionId ? MISSIONS.find((m) => m.id === missionId) : undefined) ||
+      MISSIONS.find((m) => m.sectorId === sectorId && m.objectiveType === 'defeat_boss') ||
+      MISSIONS.find((m) => m.sectorId === sectorId);
+    mapScrollTopRef.current = null;
+    if (target) {
+      setFocusMissionId(target.id);
+    }
+    setMapSubMode('campaign');
+    setActiveTab('map');
   };
 
   const handleEquipSkill = (skillId: SkillId, targetSlotIndex?: number) => {
@@ -445,6 +462,21 @@ export default function App() {
       return false;
     }
 
+    if (defId === 'weapon_forge') {
+      const nextForgeLv = Math.max(progress.base.buildings.weapon_forge || 0, 1);
+      const newlyUnlocked = getWeaponsUnlockedByForgeLevel(nextForgeLv).filter(
+        (w) => !progress.unlockedWeapons.includes(w.id)
+      );
+      if (newlyUnlocked.length > 0) {
+        const featured = newlyUnlocked[newlyUnlocked.length - 1];
+        soundEngine.victory();
+        setWeaponUnlockPopup({
+          weaponId: featured.id,
+          sourceSubtitle: `Оружейная Кузница • Ур. ${featured.forgeUnlockLevel ?? nextForgeLv}`,
+        });
+      }
+    }
+
     setProgress((prev) => {
       const prevCcLv = prev.base.buildings.command_center || 1;
       const prevExpStage = prev.base.expansionStage ?? 0;
@@ -468,15 +500,39 @@ export default function App() {
         level: 1,
       };
       const nextItems = [...prev.base.gridItems, newItem];
-      return {
+      const nextBuildings = syncBuildingsSummary(nextItems, prev.base.buildings);
+      const placedHeroKind = def.heroInfo?.heroKind;
+
+      let nextUnlockedWeapons = prev.unlockedWeapons;
+      if (defId === 'weapon_forge') {
+        const forgeLv = nextBuildings.weapon_forge || 1;
+        const newlyUnlocked = getWeaponsUnlockedByForgeLevel(forgeLv).filter(
+          (w) => !prev.unlockedWeapons.includes(w.id)
+        );
+        if (newlyUnlocked.length > 0) {
+          nextUnlockedWeapons = [
+            ...prev.unlockedWeapons,
+            ...newlyUnlocked.map((w) => w.id),
+          ];
+        }
+      }
+
+      const nextDraft: PlayerProgress = {
         ...prev,
         alloy: prev.alloy - def.baseAlloyCost,
         crystals: prev.crystals - def.baseCrystalCost,
+        unlockedWeapons: nextUnlockedWeapons,
+        selectedSupportHero:
+          prev.selectedSupportHero ?? (placedHeroKind || prev.selectedSupportHero),
         base: {
           ...prev.base,
           gridItems: nextItems,
-          buildings: syncBuildingsSummary(nextItems, prev.base.buildings),
+          buildings: nextBuildings,
         },
+      };
+      return {
+        ...nextDraft,
+        unlockedSkins: evaluateUnlockedSkins(nextDraft),
       };
     });
     return true;
@@ -510,6 +566,35 @@ export default function App() {
   };
 
   const handleUpgradeStructure = (uid: string) => {
+    const curItem = progress.base.gridItems.find((i) => i.uid === uid);
+    if (curItem && curItem.defId === 'weapon_forge') {
+      const curDef = getGridStructureById(curItem.defId);
+      const curCcLv = progress.base.gridItems.find((i) => i.defId === 'command_center')?.level || 1;
+      const curCost = getGridUpgradeCost(curDef, curItem.level);
+      const canUp =
+        curItem.level < curDef.maxLevel &&
+        curItem.level < curCcLv &&
+        (curDef.energyPerLevel <= 0 ||
+          getGridEnergyStats(progress.base.gridItems).free >= curDef.energyPerLevel) &&
+        progress.alloy >= curCost.alloy &&
+        progress.crystals >= curCost.crystals &&
+        (progress.plasma || 0) >= curCost.plasma;
+      if (canUp) {
+        const nextForgeLv = curItem.level + 1;
+        const newlyUnlocked = getWeaponsUnlockedByForgeLevel(nextForgeLv).filter(
+          (w) => !progress.unlockedWeapons.includes(w.id)
+        );
+        if (newlyUnlocked.length > 0) {
+          const featured = newlyUnlocked[newlyUnlocked.length - 1];
+          soundEngine.victory();
+          setWeaponUnlockPopup({
+            weaponId: featured.id,
+            sourceSubtitle: `Оружейная Кузница • Ур. ${featured.forgeUnlockLevel ?? nextForgeLv}`,
+          });
+        }
+      }
+    }
+
     setProgress((prev) => {
       const item = prev.base.gridItems.find((i) => i.uid === uid);
       if (!item) return prev;
@@ -536,16 +621,37 @@ export default function App() {
       const nextItems = prev.base.gridItems.map((i) =>
         i.uid === uid ? { ...i, level: i.level + 1 } : i
       );
-      return {
+      const nextBuildings = syncBuildingsSummary(nextItems, prev.base.buildings);
+
+      let nextUnlockedWeapons = prev.unlockedWeapons;
+      if (item.defId === 'weapon_forge') {
+        const newForgeLv = nextBuildings.weapon_forge || item.level + 1;
+        const newlyUnlocked = getWeaponsUnlockedByForgeLevel(newForgeLv).filter(
+          (w) => !prev.unlockedWeapons.includes(w.id)
+        );
+        if (newlyUnlocked.length > 0) {
+          nextUnlockedWeapons = [
+            ...prev.unlockedWeapons,
+            ...newlyUnlocked.map((w) => w.id),
+          ];
+        }
+      }
+
+      const nextDraft: PlayerProgress = {
         ...prev,
         alloy: prev.alloy - cost.alloy,
         crystals: prev.crystals - cost.crystals,
         plasma: (prev.plasma || 0) - cost.plasma,
+        unlockedWeapons: nextUnlockedWeapons,
         base: {
           ...prev.base,
           gridItems: nextItems,
-          buildings: syncBuildingsSummary(nextItems, prev.base.buildings),
+          buildings: nextBuildings,
         },
+      };
+      return {
+        ...nextDraft,
+        unlockedSkins: evaluateUnlockedSkins(nextDraft),
       };
     });
   };
@@ -557,14 +663,19 @@ export default function App() {
       const def = getGridStructureById(target.defId);
       const refund = Math.floor(def.baseAlloyCost * 0.5);
       const nextItems = prev.base.gridItems.filter((i) => i.uid !== uid);
-      return {
+      const nextBase = {
+        ...prev.base,
+        gridItems: nextItems,
+        buildings: syncBuildingsSummary(nextItems, prev.base.buildings),
+      };
+      const nextDraft: PlayerProgress = {
         ...prev,
         alloy: prev.alloy + refund,
-        base: {
-          ...prev.base,
-          gridItems: nextItems,
-          buildings: syncBuildingsSummary(nextItems, prev.base.buildings),
-        },
+        base: nextBase,
+      };
+      return {
+        ...nextDraft,
+        selectedSupportHero: resolveSelectedSupportHero(nextDraft)?.kind ?? null,
       };
     });
   };
@@ -618,6 +729,34 @@ export default function App() {
       const { nextProgress, alloyGain, plasmaGain, nanitesGain } = collectAllBaseResources(prev);
       if (alloyGain <= 0 && plasmaGain <= 0 && nanitesGain <= 0) return prev;
       return nextProgress;
+    });
+  };
+
+  const handleCollectResource = (kind: 'alloy' | 'plasma' | 'nanites') => {
+    setProgress((prev) => {
+      const { nextProgress, collected } = collectSingleBaseResource(prev, kind);
+      if (collected <= 0) return prev;
+      return nextProgress;
+    });
+  };
+
+  const handleCycleTurretPriority = (uid: string) => {
+    const order: TurretFirePriority[] = ['nearest', 'strongest', 'fastest'];
+    setProgress((prev) => {
+      const target = prev.base.gridItems.find((i) => i.uid === uid);
+      if (!target) return prev;
+      const cur = target.priority || 'nearest';
+      const nextPriority = order[(order.indexOf(cur) + 1) % order.length];
+      const nextItems = prev.base.gridItems.map((i) =>
+        i.uid === uid ? { ...i, priority: nextPriority } : i
+      );
+      return {
+        ...prev,
+        base: {
+          ...prev.base,
+          gridItems: nextItems,
+        },
+      };
     });
   };
 
@@ -988,7 +1127,7 @@ export default function App() {
           ? Array.from(new Set([...prev.clearedSectors, mission.sectorId]))
           : prev.clearedSectors;
 
-      const bossWeapon = outcome.victory ? getWeaponForBoss(mission.bossType) : undefined;
+      const bossWeapon = outcome.victory ? getWeaponForMission(mission) : undefined;
       const unlockedWeapons =
         bossWeapon && !prev.unlockedWeapons.includes(bossWeapon.id)
           ? [...prev.unlockedWeapons, bossWeapon.id]
@@ -1244,6 +1383,7 @@ export default function App() {
             onTogglePerformanceMode={handleTogglePerformanceMode}
             onMarkIntelSeen={handleMarkIntelSeen}
             onMissionComplete={handleMissionComplete}
+            onEquipWeapon={handleSelectWeapon}
             onExitToMap={() => setActiveMission(null)}
             onLaunchMission={(next) => {
               if (next.isBaseSiege) {
@@ -1321,7 +1461,7 @@ export default function App() {
                         : 'text-slate-400 hover:text-slate-200'
                     }`}
                   >
-                    Кампания (48)
+                    Кампания (58)
                   </button>
                   <button
                     type="button"
@@ -1387,6 +1527,7 @@ export default function App() {
                 progress={progress}
                 onSelectWeapon={handleSelectWeapon}
                 onEquipSkill={handleEquipSkill}
+                onSelectSupportHero={handleSelectSupportHero}
                 onStartEndless={handleStartEndless}
                 onClaimMilestone={handleClaimEndlessMilestone}
                 onResetEndless={handleResetEndlessProgress}
@@ -1397,6 +1538,7 @@ export default function App() {
                 progress={progress}
                 onSelectWeapon={handleSelectWeapon}
                 onEquipSkill={handleEquipSkill}
+                onSelectSupportHero={handleSelectSupportHero}
                 onStartDeepRaid={handleStartDeepRaid}
                 onClaimRatingMilestone={handleClaimDeepRaidMilestone}
               />
@@ -1404,12 +1546,16 @@ export default function App() {
             {activeTab === 'base' && (
               <BaseView
                 progress={progress}
+                focusStructureDefId={baseFocusStructure}
+                onConsumeFocusStructure={() => setBaseFocusStructure(null)}
                 onPlaceStructure={handlePlaceStructure}
                 onMoveStructure={handleMoveStructure}
                 onUpgradeStructure={handleUpgradeStructure}
                 onRemoveStructure={handleRemoveStructure}
                 onOverclockStructure={handleOverclockStructure}
                 onSpecializeStructure={handleSpecializeStructure}
+                onCycleTurretPriority={handleCycleTurretPriority}
+                onCollectResource={handleCollectResource}
                 onCollectAllResources={handleCollectAllResources}
                 onConvertAlloyToPlasma={handleConvertAlloyToPlasma}
                 onExpandPerimeter={handleExpandPerimeter}
@@ -1421,6 +1567,7 @@ export default function App() {
                 onSynthesizeSkill={handleSynthesizeSkill}
                 onUpgradeSkill={handleUpgradeSkill}
                 onEquipSkill={handleEquipSkill}
+                onSelectSupportHero={handleSelectSupportHero}
                 onStartBaseSiege={handleStartBaseSiege}
               />
             )}
@@ -1430,12 +1577,14 @@ export default function App() {
                 endlessBestWave={endlessProgress.bestWave}
                 onBuyUpgrade={handleBuyMetaUpgrade}
                 onSelectWeapon={handleSelectWeapon}
-                onForgeWeapon={handleForgeWeapon}
+                onGoToForge={handleGoToForge}
+                onGoToBossSector={handleGoToBossSector}
                 onEquipSkill={handleEquipSkill}
                 onUpgradeSkill={handleUpgradeSkill}
                 onSynthesizeSkill={handleSynthesizeSkill}
                 onChangeCommanderName={handleChangeCommanderName}
                 onSelectSkin={handleSelectSkin}
+                onSelectSupportHero={handleSelectSupportHero}
                 onExportSave={handleExportSave}
                 onImportSave={handleImportSave}
                 onResetProgress={handleResetProgress}
@@ -1562,6 +1711,7 @@ export default function App() {
                 progress={progress}
                 onSelectWeapon={handleSelectWeapon}
                 onEquipSkill={handleEquipSkill}
+                onSelectSupportHero={handleSelectSupportHero}
                 onClose={() => {
                   soundEngine.uiClick();
                   setBriefingMission(null);
@@ -1574,6 +1724,18 @@ export default function App() {
                   setBriefingMission(null);
                   setActiveMission(target);
                 }}
+              />
+            )}
+
+            {/* Newly Unlocked Weapon Reward Modal (Weapon Forge Lv. 1–10) */}
+            {weaponUnlockPopup && (
+              <WeaponUnlockModal
+                weaponId={weaponUnlockPopup.weaponId}
+                sourceSubtitle={weaponUnlockPopup.sourceSubtitle}
+                isEquipped={progress.selectedWeapon === weaponUnlockPopup.weaponId}
+                baseAttackDamage={Math.round(18 * (1 + progress.metaUpgrades.attack * 0.14))}
+                onEquipNow={handleSelectWeapon}
+                onClose={() => setWeaponUnlockPopup(null)}
               />
             )}
 
@@ -1625,16 +1787,139 @@ export default function App() {
                     onTogglePerformanceMode={handleTogglePerformanceMode}
                   />
 
-                  <button
-                    type="button"
-                    onClick={() => {
-                      soundEngine.uiClick();
-                      setShowSettings(false);
-                    }}
-                    className="mt-4 w-full rounded-xl bg-teal-400 py-2.5 text-sm font-semibold text-slate-950 transition-transform active:scale-[0.98]"
-                  >
-                    Готово
-                  </button>
+                  <div className="mt-4 flex flex-col gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        soundEngine.uiClick();
+                        setDiagnosticResults(runBalanceDiagnostics());
+                        setShowDiagnostics(true);
+                      }}
+                      className="flex w-full items-center justify-center gap-2 rounded-xl border border-slate-700/80 bg-slate-900/90 py-2 text-xs font-semibold text-slate-200 transition-colors hover:border-teal-400/50 hover:text-teal-300 active:scale-[0.98]"
+                    >
+                      <Activity className="h-3.5 w-3.5 text-teal-400" />
+                      Диагностика баланса
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        soundEngine.uiClick();
+                        setShowSettings(false);
+                      }}
+                      className="w-full rounded-xl bg-teal-400 py-2.5 text-sm font-semibold text-slate-950 transition-transform active:scale-[0.98]"
+                    >
+                      Готово
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Balance Diagnostics Modal */}
+            {showDiagnostics && (
+              <div
+                className="absolute inset-0 z-50 flex items-center justify-center bg-slate-950/85 p-3 backdrop-blur-xs"
+                onClick={() => {
+                  soundEngine.uiClick();
+                  setShowDiagnostics(false);
+                }}
+              >
+                <div
+                  className="flex max-h-[86vh] w-full max-w-[380px] flex-col rounded-2xl border border-slate-700/80 bg-[#0C1322] p-4 shadow-2xl"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <div className="mb-3 flex items-center justify-between gap-2">
+                    <div>
+                      <h3 className="flex items-center gap-1.5 font-display text-sm font-semibold text-slate-100">
+                        <Activity className="h-4 w-4 text-teal-400" />
+                        Диагностика баланса
+                      </h3>
+                      <p className="mt-0.5 text-[11px] text-slate-400">
+                        Математическая проверка кривых ДПС, КД, кампании, МВт и осады
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        soundEngine.uiClick();
+                        setShowDiagnostics(false);
+                      }}
+                      aria-label="Закрыть диагностику"
+                      className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-slate-800 bg-slate-900 text-slate-400 hover:text-slate-100"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
+
+                  <div className="flex-1 space-y-2.5 overflow-y-auto pr-0.5">
+                    {(diagnosticResults ?? runBalanceDiagnostics()).map((item) => {
+                      const isOk = item.status === 'ok';
+                      const isWarn = item.status === 'warn';
+                      const badgeCls = isOk
+                        ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-300'
+                        : isWarn
+                          ? 'border-amber-500/35 bg-amber-500/10 text-amber-300'
+                          : 'border-rose-500/35 bg-rose-500/10 text-rose-300';
+                      const StatusIcon = isOk ? CheckCircle2 : isWarn ? AlertTriangle : XCircle;
+                      const statusText = isOk ? 'НОРМА' : isWarn ? 'ВНИМАНИЕ' : 'СБОЙ';
+
+                      return (
+                        <div
+                          key={item.id}
+                          className="rounded-xl border border-slate-800/90 bg-slate-900/70 p-2.5"
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <span className="text-xs font-semibold text-slate-100">
+                              {item.title}
+                            </span>
+                            <span
+                              className={`inline-flex shrink-0 items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10px] font-bold tracking-wide ${badgeCls}`}
+                            >
+                              <StatusIcon className="h-3 w-3" />
+                              {statusText}
+                            </span>
+                          </div>
+                          <p className="mt-1 text-[11px] leading-snug text-slate-300">
+                            {item.summary}
+                          </p>
+                          <ul className="mt-1.5 space-y-0.5 border-t border-slate-800/80 pt-1.5">
+                            {item.metrics.map((m, idx) => (
+                              <li
+                                key={idx}
+                                className="text-[10.5px] leading-tight text-slate-400"
+                              >
+                                • {m}
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  <div className="mt-3 flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        soundEngine.uiClick();
+                        setDiagnosticResults(runBalanceDiagnostics());
+                      }}
+                      className="flex-1 rounded-xl border border-slate-700 bg-slate-900 py-2 text-xs font-semibold text-slate-200 transition-colors hover:border-teal-400/50 active:scale-[0.98]"
+                    >
+                      Обновить
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        soundEngine.uiClick();
+                        setShowDiagnostics(false);
+                      }}
+                      className="flex-1 rounded-xl bg-teal-400 py-2 text-xs font-semibold text-slate-950 transition-transform active:scale-[0.98]"
+                    >
+                      Закрыть
+                    </button>
+                  </div>
                 </div>
               </div>
             )}

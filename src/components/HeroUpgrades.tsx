@@ -1,28 +1,52 @@
 import React, { useState } from 'react';
 import {
+  BookOpen,
+  CheckCircle2,
   Coins,
   Crosshair,
   Database,
   Gem,
   Hexagon,
+  Lock,
   RotateCcw,
   Shield,
   Sparkles,
   User,
+  Users,
   Wrench,
   Zap,
 } from 'lucide-react';
+import { soundEngine } from '../audio/soundEngine';
+import {
+  HERO_POST_DEF_IDS,
+  HERO_SYNERGIES,
+  getBuiltHeroPosts,
+  getGridStructureById,
+  resolveSelectedSupportHero,
+} from '../data/baseGridConfig';
 import {
   getMetaUpgradeCost,
   getWeaponById,
+  getWeaponPowerStats,
   META_UPGRADES,
   SKILLS_CATALOG,
   WEAPONS,
 } from '../data/campaign';
 import { getHeroSkinById } from '../data/exoticWeaponsAndSkins';
-import { HeroSkinId, MetaUpgradeKey, PlayerProgress, SkillId, WeaponId } from '../types/game';
-import { CommanderProfileView, HeroSkinPreviewSvg } from './CommanderProfileView';
+import {
+  HeroSkinId,
+  MetaUpgradeKey,
+  PlayerProgress,
+  SectorId,
+  SkillId,
+  SupportHeroKind,
+  WeaponId,
+} from '../types/game';
+import { CommanderProfileView } from './CommanderProfileView';
+import { DefenseHeroCanvasPreview, GuardianCanvasPreview } from './HeroPortraitSvg';
 import { SkillSelector } from './SkillSelector';
+import { TacticalCodexView } from './TacticalCodexView';
+import { WeaponArtwork } from './WeaponArtwork';
 import { WeaponSelector } from './WeaponSelector';
 
 interface HeroUpgradesProps {
@@ -30,12 +54,14 @@ interface HeroUpgradesProps {
   endlessBestWave: number;
   onBuyUpgrade: (key: MetaUpgradeKey) => void;
   onSelectWeapon: (weaponId: WeaponId) => void;
-  onForgeWeapon: (weaponId: WeaponId) => void;
+  onGoToForge: () => void;
+  onGoToBossSector: (sectorId: SectorId, missionId?: string) => void;
   onEquipSkill: (skillId: SkillId, targetSlotIndex?: number) => void;
   onUpgradeSkill: (skillId: SkillId) => void;
   onSynthesizeSkill: (skillId: SkillId) => void;
   onChangeCommanderName: (name: string) => void;
   onSelectSkin: (skinId: HeroSkinId) => void;
+  onSelectSupportHero: (kind: SupportHeroKind | null) => void;
   onExportSave: () => string;
   onImportSave: (rawJson: string) => boolean;
   onResetProgress: () => void;
@@ -53,20 +79,26 @@ export const HeroUpgrades: React.FC<HeroUpgradesProps> = ({
   endlessBestWave,
   onBuyUpgrade,
   onSelectWeapon,
-  onForgeWeapon,
+  onGoToForge,
+  onGoToBossSector,
   onEquipSkill,
   onUpgradeSkill,
   onSynthesizeSkill,
   onChangeCommanderName,
   onSelectSkin,
+  onSelectSupportHero,
   onExportSave,
   onImportSave,
   onResetProgress,
 }) => {
   const [confirmReset, setConfirmReset] = useState(false);
-  const [subTab, setSubTab] = useState<'arsenal' | 'skills' | 'modules' | 'profile'>('arsenal');
+  const [subTab, setSubTab] = useState<'arsenal' | 'skills' | 'squad' | 'modules' | 'codex' | 'profile'>('arsenal');
+
+  const builtHeroPosts = getBuiltHeroPosts(progress.base);
+  const activeSupportKind = resolveSelectedSupportHero(progress)?.kind ?? null;
 
   const activeWeapon = getWeaponById(progress.selectedWeapon);
+  const activeWeaponPower = getWeaponPowerStats(activeWeapon);
   const activeSkin = getHeroSkinById(progress.selectedSkin);
   const baseAttackDmg = Math.round(18 * (1 + progress.metaUpgrades.attack * 0.14));
   const weaponShotDmg = Math.round(baseAttackDmg * activeWeapon.damageMult);
@@ -109,10 +141,10 @@ export const HeroUpgrades: React.FC<HeroUpgradesProps> = ({
         </div>
       </div>
 
-      {/* Geometric Bastion & Hero Schematic Card */}
+      {/* Live 2.5D Guardian Exo-Armor & Bastion Card */}
       <div className="mb-4 rounded-xl border border-slate-800 bg-slate-900/60 p-4">
         <div className="flex items-center gap-4">
-          <HeroSkinPreviewSvg skin={activeSkin} size={74} />
+          <GuardianCanvasPreview skin={activeSkin} weaponId={progress.selectedWeapon} size={82} />
           <div className="grid flex-1 grid-cols-2 gap-x-3 gap-y-2 text-xs">
             <div>
               <div className="text-slate-400">Урон · Темп</div>
@@ -134,20 +166,34 @@ export const HeroUpgrades: React.FC<HeroUpgradesProps> = ({
             </div>
           </div>
         </div>
-        <div className="mt-3 flex items-center justify-between border-t border-slate-800/80 pt-2 text-[11px]">
-          <span className="text-slate-400">Текущее орудие:</span>
-          <span className="font-semibold" style={{ color: activeWeapon.projectileColor }}>
-            {activeWeapon.name}
-          </span>
+        <div className="mt-3 flex items-center justify-between gap-3 border-t border-slate-800/80 pt-2.5 text-[11px]">
+          <div className="min-w-0 flex-1">
+            <div className="text-[10px] text-slate-400">Текущее орудие</div>
+            <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+              <span className="font-semibold" style={{ color: activeWeapon.projectileColor }}>
+                {activeWeapon.name}
+              </span>
+              <span className="font-mono-num text-[10.5px] font-semibold text-teal-300">
+                Мощь {activeWeaponPower.powerPct}%
+              </span>
+            </div>
+          </div>
+          <div className="h-[44px] w-[108px] shrink-0">
+            <WeaponArtwork
+              weaponId={activeWeapon.id}
+              accentColor={activeWeapon.projectileColor}
+              className="h-full w-full"
+            />
+          </div>
         </div>
       </div>
 
-      {/* Sub-tab Switcher: Арсенал / Навыки / Модули / Профиль */}
-      <div className="mb-4 grid grid-cols-4 gap-1 rounded-xl border border-slate-800 bg-slate-950/75 p-1">
+      {/* Sub-tab Switcher: Оружие / Навыки / Отряд / Модули / Кодекс / Профиль */}
+      <div className="mb-4 grid grid-cols-6 gap-1 rounded-xl border border-slate-800 bg-slate-950/75 p-1">
         <button
           type="button"
           onClick={() => setSubTab('arsenal')}
-          className={`flex items-center justify-center gap-1 rounded-lg py-2 text-[11px] font-semibold transition-colors whitespace-nowrap ${
+          className={`flex flex-col items-center justify-center gap-0.5 rounded-lg px-0.5 py-1.5 text-[9.5px] font-semibold transition-colors whitespace-nowrap sm:flex-row sm:gap-1 sm:py-2 sm:text-[10.5px] ${
             subTab === 'arsenal'
               ? 'bg-slate-800 text-teal-300'
               : 'text-slate-400 hover:text-slate-200'
@@ -159,7 +205,7 @@ export const HeroUpgrades: React.FC<HeroUpgradesProps> = ({
         <button
           type="button"
           onClick={() => setSubTab('skills')}
-          className={`flex items-center justify-center gap-1 rounded-lg py-2 text-[11px] font-semibold transition-colors whitespace-nowrap ${
+          className={`flex flex-col items-center justify-center gap-0.5 rounded-lg px-0.5 py-1.5 text-[9.5px] font-semibold transition-colors whitespace-nowrap sm:flex-row sm:gap-1 sm:py-2 sm:text-[10.5px] ${
             subTab === 'skills'
               ? 'bg-slate-800 text-teal-300'
               : 'text-slate-400 hover:text-slate-200'
@@ -170,8 +216,20 @@ export const HeroUpgrades: React.FC<HeroUpgradesProps> = ({
         </button>
         <button
           type="button"
+          onClick={() => setSubTab('squad')}
+          className={`flex flex-col items-center justify-center gap-0.5 rounded-lg px-0.5 py-1.5 text-[9.5px] font-semibold transition-colors whitespace-nowrap sm:flex-row sm:gap-1 sm:py-2 sm:text-[10.5px] ${
+            subTab === 'squad'
+              ? 'bg-slate-800 text-emerald-300'
+              : 'text-slate-400 hover:text-slate-200'
+          }`}
+        >
+          <Users className="h-3.5 w-3.5 shrink-0" />
+          <span>Отряд</span>
+        </button>
+        <button
+          type="button"
           onClick={() => setSubTab('modules')}
-          className={`flex items-center justify-center gap-1 rounded-lg py-2 text-[11px] font-semibold transition-colors whitespace-nowrap ${
+          className={`flex flex-col items-center justify-center gap-0.5 rounded-lg px-0.5 py-1.5 text-[9.5px] font-semibold transition-colors whitespace-nowrap sm:flex-row sm:gap-1 sm:py-2 sm:text-[10.5px] ${
             subTab === 'modules'
               ? 'bg-slate-800 text-teal-300'
               : 'text-slate-400 hover:text-slate-200'
@@ -182,8 +240,21 @@ export const HeroUpgrades: React.FC<HeroUpgradesProps> = ({
         </button>
         <button
           type="button"
+          onClick={() => setSubTab('codex')}
+          title="Тактический справочник"
+          className={`flex flex-col items-center justify-center gap-0.5 rounded-lg px-0.5 py-1.5 text-[9.5px] font-semibold transition-colors whitespace-nowrap sm:flex-row sm:gap-1 sm:py-2 sm:text-[10.5px] ${
+            subTab === 'codex'
+              ? 'bg-slate-800 text-amber-300'
+              : 'text-slate-400 hover:text-slate-200'
+          }`}
+        >
+          <BookOpen className="h-3.5 w-3.5 shrink-0" />
+          <span>Кодекс</span>
+        </button>
+        <button
+          type="button"
           onClick={() => setSubTab('profile')}
-          className={`flex items-center justify-center gap-1 rounded-lg py-2 text-[11px] font-semibold transition-colors whitespace-nowrap ${
+          className={`flex flex-col items-center justify-center gap-0.5 rounded-lg px-0.5 py-1.5 text-[9.5px] font-semibold transition-colors whitespace-nowrap sm:flex-row sm:gap-1 sm:py-2 sm:text-[10.5px] ${
             subTab === 'profile'
               ? 'bg-slate-800 text-fuchsia-300'
               : 'text-slate-400 hover:text-slate-200'
@@ -199,7 +270,8 @@ export const HeroUpgrades: React.FC<HeroUpgradesProps> = ({
           selectedWeapon={progress.selectedWeapon}
           unlockedWeapons={progress.unlockedWeapons}
           onSelectWeapon={onSelectWeapon}
-          onForgeWeapon={onForgeWeapon}
+          onGoToForge={onGoToForge}
+          onGoToBossSector={onGoToBossSector}
           progress={progress}
           baseAttackDamage={baseAttackDmg}
           mode="full"
@@ -212,6 +284,148 @@ export const HeroUpgrades: React.FC<HeroUpgradesProps> = ({
           onSynthesizeSkill={onSynthesizeSkill}
           mode="full"
         />
+      ) : subTab === 'squad' ? (
+        <div className="space-y-3">
+          {/* Squad Synergies Card */}
+          <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-3.5">
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <span className="flex items-center gap-1.5 text-xs font-semibold text-slate-100">
+                <Sparkles className="h-3.5 w-3.5 text-cyan-300" />
+                Синергии отряда в Обороне (до 3.5 кл.)
+              </span>
+              <span className="font-mono-num text-[10.5px] text-slate-400">
+                Постов: {builtHeroPosts.length}/3
+              </span>
+            </div>
+            <div className="space-y-1.5">
+              {HERO_SYNERGIES.map((syn) => {
+                const hasA = builtHeroPosts.some((p) => p.kind === syn.a);
+                const hasB = builtHeroPosts.some((p) => p.kind === syn.b);
+                const unlocked = hasA && hasB;
+                return (
+                  <div
+                    key={syn.id}
+                    className={`rounded-lg border px-2.5 py-2 text-[11px] ${
+                      unlocked
+                        ? 'border-cyan-500/40 bg-cyan-950/20 text-slate-200'
+                        : 'border-slate-800/80 bg-slate-950/60 text-slate-500'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold" style={{ color: unlocked ? syn.colorA : undefined }}>
+                        {syn.title}
+                      </span>
+                      <span className="font-mono-num text-[10px]">
+                        {unlocked ? 'Доступна в Обороне' : 'Нужны оба поста'}
+                      </span>
+                    </div>
+                    <p className="mt-0.5 text-[10.5px] leading-snug text-slate-400">{syn.effectText}</p>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* 3 Defense & Campaign Companion Heroes */}
+          {(['titan', 'valkyrie', 'nova'] as const).map((kind) => {
+            const def = getGridStructureById(HERO_POST_DEF_IDS[kind]);
+            const info = def.heroInfo!;
+            const built = builtHeroPosts.find((p) => p.kind === kind);
+            const isSelected = activeSupportKind === kind;
+            const lv = built?.item.level || 0;
+
+            return (
+              <div
+                key={kind}
+                className="rounded-xl border bg-slate-900/65 p-3.5"
+                style={{
+                  borderColor: isSelected ? `${def.accent}AA` : '#1E293B',
+                }}
+              >
+                <div className="flex items-start gap-3">
+                  <DefenseHeroCanvasPreview kind={kind} size={68} />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="font-display text-sm font-bold" style={{ color: def.accent }}>
+                        {info.heroName}
+                      </h3>
+                      <span className="font-mono-num text-[11px] font-semibold text-slate-300">
+                        {built ? `Пост ур. ${lv}` : 'Не построен'}
+                      </span>
+                    </div>
+                    <div className="text-[11px] font-medium text-slate-300">
+                      {info.roleTitle} · {def.name}
+                    </div>
+                    <p className="mt-1 text-[11px] leading-snug text-slate-400">
+                      <span className="font-semibold text-teal-300">Поддержка (1/1 · 7с):</span>{' '}
+                      {info.campaignSupportSummary}
+                    </p>
+                  </div>
+                </div>
+
+                {/* Lv 3 / 6 / 10 Perks */}
+                {info.perks && info.perks.length > 0 && (
+                  <div className="mt-3 space-y-1 border-t border-slate-800/80 pt-2.5">
+                    {info.perks.map((perk) => {
+                      const unlocked = lv >= perk.level;
+                      return (
+                        <div
+                          key={perk.level}
+                          className={`flex items-start gap-2 rounded-lg px-2 py-1 text-[11px] ${
+                            unlocked ? 'bg-slate-950/75 text-slate-200' : 'bg-slate-950/35 text-slate-500'
+                          }`}
+                        >
+                          {unlocked ? (
+                            <CheckCircle2
+                              className="mt-0.5 h-3.5 w-3.5 shrink-0"
+                              style={{ color: def.accent }}
+                            />
+                          ) : (
+                            <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-600" />
+                          )}
+                          <div className="min-w-0 flex-1">
+                            <span className="font-mono-num font-bold">Ур.{perk.level}</span>{' '}
+                            <span className="font-semibold">{perk.name}:</span>{' '}
+                            <span className={unlocked ? 'text-slate-300' : 'text-slate-500'}>
+                              {perk.description}
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                <div className="mt-3 flex items-center justify-between gap-2">
+                  <span className="text-[10.5px] text-slate-400">
+                    {built
+                      ? 'В бою вызывается кнопкой на панели'
+                      : 'Постройте пост в разделе «База → Герои»'}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={!built}
+                    onClick={() => {
+                      soundEngine.uiClick();
+                      onSelectSupportHero(kind);
+                    }}
+                    className={`shrink-0 rounded-lg px-3 py-1.5 text-xs font-bold whitespace-nowrap transition-all ${
+                      !built
+                        ? 'bg-slate-800/70 text-slate-500 cursor-not-allowed'
+                        : isSelected
+                          ? 'bg-emerald-500/20 border border-emerald-400/60 text-emerald-200 cursor-default'
+                          : 'bg-teal-400 text-slate-950 hover:bg-teal-300 active:scale-95'
+                    }`}
+                  >
+                    {!built ? 'Закрыто' : isSelected ? 'Выбран напарником' : 'Выбрать напарником'}
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      ) : subTab === 'codex' ? (
+        <TacticalCodexView progress={progress} />
       ) : subTab === 'profile' ? (
         <CommanderProfileView
           progress={progress}

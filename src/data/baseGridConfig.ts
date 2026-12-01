@@ -9,42 +9,59 @@ import {
   GridCategory,
   GridStructureDef,
   GridStructureId,
+  HeroPerkDef,
+  HeroPostInfo,
+  PlayerProgress,
+  SupportHeroKind,
 } from '../types/game';
 
-export const GRID_SIZE = 16;
+import {
+  BUILD_CATALOG_TABS,
+  BuildCatalogTabDef,
+  BuildCatalogTabId,
+  EXPANSION_STAGES,
+  ExpansionStageDef,
+  GRID_SIZE,
+  HqLimitDeltaItem,
+  HqUpgradePreview,
+  ResourceStorageCaps,
+  getCatalogTabForCategory,
+  getHqUpgradePreview,
+  getMaxCountForHQ,
+  getResourceStorageCaps,
+  getStructureMaxCount,
+  getStructureUnlockHint,
+  getUnlockCcLevel,
+  getUnlockedBounds,
+  isCellUnlocked,
+} from './baseHqProgression';
+
+export {
+  BUILD_CATALOG_TABS,
+  EXPANSION_STAGES,
+  GRID_SIZE,
+  getCatalogTabForCategory,
+  getHqUpgradePreview,
+  getMaxCountForHQ,
+  getResourceStorageCaps,
+  getStructureMaxCount,
+  getStructureUnlockHint,
+  getUnlockCcLevel,
+  getUnlockedBounds,
+  isCellUnlocked,
+};
+export type {
+  BuildCatalogTabDef,
+  BuildCatalogTabId,
+  ExpansionStageDef,
+  HqLimitDeltaItem,
+  HqUpgradePreview,
+  ResourceStorageCaps,
+};
+
 export const OVERCLOCK_DURATION_MS = 60 * 60 * 1000; // 1 hour real-time overclock
 export const ALLOY_TO_PLASMA_COST = 35;
 export const ALLOY_TO_PLASMA_YIELD = 10;
-
-export interface ExpansionStageDef {
-  stage: 0 | 1 | 2 | 3 | 4;
-  size: number;
-  min: number;
-  max: number;
-  ccLevelReq: number;
-  alloyCost: number;
-  plasmaCost: number;
-  label: string;
-}
-
-export const EXPANSION_STAGES: ExpansionStageDef[] = [
-  { stage: 0, size: 8, min: 4, max: 11, ccLevelReq: 1, alloyCost: 0, plasmaCost: 0, label: '8×8' },
-  { stage: 1, size: 10, min: 3, max: 12, ccLevelReq: 3, alloyCost: 45, plasmaCost: 8, label: '10×10' },
-  { stage: 2, size: 12, min: 2, max: 13, ccLevelReq: 5, alloyCost: 90, plasmaCost: 18, label: '12×12' },
-  { stage: 3, size: 14, min: 1, max: 14, ccLevelReq: 7, alloyCost: 150, plasmaCost: 34, label: '14×14' },
-  { stage: 4, size: 16, min: 0, max: 15, ccLevelReq: 9, alloyCost: 230, plasmaCost: 58, label: '16×16' },
-];
-
-export function getUnlockedBounds(expansionStage = 0): { min: number; max: number; size: number } {
-  const clamped = Math.max(0, Math.min(4, Math.floor(expansionStage))) as 0 | 1 | 2 | 3 | 4;
-  const def = EXPANSION_STAGES[clamped] || EXPANSION_STAGES[0];
-  return { min: def.min, max: def.max, size: def.size };
-}
-
-export function isCellUnlocked(cx: number, cy: number, expansionStage = 4): boolean {
-  const { min, max } = getUnlockedBounds(expansionStage);
-  return cx >= min && cx <= max && cy >= min && cy <= max;
-}
 
 export interface OnboardingTaskDef {
   id: string;
@@ -100,10 +117,19 @@ export const GRID_CATEGORIES: Array<{ id: GridCategory; label: string }> = [
   { id: 'defense', label: 'Оборона' },
   { id: 'walls', label: 'Стены и ловушки' },
   { id: 'infrastructure', label: 'Инфраструктура' },
+  { id: 'heroes', label: 'Герои' },
 ];
 
+export type BaseHeaderResourceId =
+  | 'alloy'
+  | 'techData'
+  | 'plasma'
+  | 'nanites'
+  | 'swarmCores'
+  | 'energy';
+
 export const RESOURCE_HINTS: Array<{
-  id: 'alloy' | 'techData' | 'plasma' | 'nanites' | 'swarmCores';
+  id: BaseHeaderResourceId;
   name: string;
   source: string;
   usage: string;
@@ -112,7 +138,7 @@ export const RESOURCE_HINTS: Array<{
   {
     id: 'alloy',
     name: 'Сплав',
-    source: 'Заводы Сплавов (офлайн), миссии, экспедиции и Оборона Базы.',
+    source: 'Заводы Сплавов (пассивно и офлайн), миссии, экспедиции и Оборона Базы.',
     usage: 'Постройка и улучшение всех зданий, стен и турелей.',
     accent: '#F59E0B',
   },
@@ -120,21 +146,21 @@ export const RESOURCE_HINTS: Array<{
     id: 'techData',
     name: 'Техноданные',
     source: 'Оборона Базы, экспедиции дронов и капсулы данных.',
-    usage: 'Синтез 33 активных навыков в Лаборатории и ковка орудий.',
+    usage: 'Синтез активных навыков в Лаборатории и ковка орудий.',
     accent: '#A78BFA',
   },
   {
     id: 'plasma',
     name: 'Квантовая плазма',
     source: 'Синтезатор Плазмы, переработка Сплава и экспедиции.',
-    usage: 'Разгон зданий (Overclock), крафт расходников и высокие уровни.',
+    usage: 'Разгон зданий (+50% добычи), крафт расходников и высокие уровни.',
     accent: '#38BDF8',
   },
   {
     id: 'nanites',
     name: 'Наниты',
-    source: 'Нано-инкубатор, Оборона Базы и экспедиции.',
-    usage: 'Крафт боевых расходников в Цехе и усиление ремонта.',
+    source: 'Нано-инкубатор, Оборона Базы и экспедиции дронов.',
+    usage: 'Крафт тактических расходников в Цехе и ремонт укреплений.',
     accent: '#34D399',
   },
   {
@@ -143,6 +169,13 @@ export const RESOURCE_HINTS: Array<{
     source: 'Боссы каждых 3-х уровней Обороны Базы и глубокие экспедиции.',
     usage: 'Выбор уникальной Специализации зданий на 5-м уровне.',
     accent: '#F43F5E',
+  },
+  {
+    id: 'energy',
+    name: 'Энергия (МВт)',
+    source: 'Базовая сеть (16 МВт), Штаб (+10 МВт/ур.) и Энергореакторы (+25 МВт/ур.).',
+    usage: 'Питание заводов, складов, лабораторий и оборонительных башен.',
+    accent: '#22D3EE',
   },
 ];
 
@@ -153,13 +186,13 @@ export const GRID_STRUCTURES: GridStructureDef[] = [
     category: 'economy',
     name: 'Командный Центр',
     shortName: 'Штаб',
-    role: 'Главное ядро Цитадели (2×2)',
+    role: 'Главное ядро Цитадели (3×3)',
     description:
-      'Определяет лимит зданий, стен и их макс. уровень. Даёт +5% ОЗ «Бастиону» за уровень. Если разрушен в Обороне Базы — поражение.',
-    bonusPerLevelLabel: '+5% ОЗ Бастиона · лимит базы',
+      'Определяет лимит зданий, стен и их макс. уровень (до 15). Даёт +5% ОЗ «Бастиону» и +10 МВт энергии за уровень. Если разрушен в Обороне Базы — поражение.',
+    bonusPerLevelLabel: '+5% ОЗ Бастиона · +10 МВт/ур.',
     accent: '#2DD4BF',
-    size: 2,
-    maxLevel: 10,
+    size: 3,
+    maxLevel: 15,
     baseAlloyCost: 30,
     alloyCostStep: 25,
     baseCrystalCost: 18,
@@ -167,7 +200,7 @@ export const GRID_STRUCTURES: GridStructureDef[] = [
     plasmaCostFromLevel: 5,
     basePlasmaCost: 8,
     plasmaCostStep: 6,
-    energyPerLevel: 0,
+    energyPerLevel: -10,
     hpBase: 520,
     hpPerLevel: 130,
     overclockPlasmaCost: 12,
@@ -194,11 +227,11 @@ export const GRID_STRUCTURES: GridStructureDef[] = [
     shortName: 'Завод',
     role: 'Пассивная добыча Сплава',
     description:
-      'Переплавляет обломки Роя в Сплав в реальном времени (включая офлайн). Можно построить до 2 заводов.',
-    bonusPerLevelLabel: '+8 Сплава/ч · +25 склад',
+      'Переплавляет обломки Роя в Сплав в реальном времени (включая офлайн). Лимит растёт со Штабом до 5 заводов.',
+    bonusPerLevelLabel: '+8 Сплава/ч · +48 буфер (6ч)',
     accent: '#F59E0B',
-    size: 1,
-    maxLevel: 10,
+    size: 2,
+    maxLevel: 15,
     baseAlloyCost: 18,
     alloyCostStep: 14,
     baseCrystalCost: 10,
@@ -221,7 +254,7 @@ export const GRID_STRUCTURES: GridStructureDef[] = [
       {
         id: 'b',
         name: 'Титановый бункер',
-        effectSummary: '+75% к ёмкости склада и +45% к ОЗ завода',
+        effectSummary: '+75% к ёмкости буфера и +45% к ОЗ завода',
         coreCost: 1,
       },
     ],
@@ -233,11 +266,11 @@ export const GRID_STRUCTURES: GridStructureDef[] = [
     shortName: 'Реактор',
     role: 'Питание МВт и Овердрайв',
     description:
-      'Обеспечивает базу энергией (МВт) для всех турелей и цехов, а также ускоряет заряд Овердрайва в бою. До 2 шт.',
-    bonusPerLevelLabel: '+7 МВт · +3% заряд Овердрайва',
+      'Обеспечивает базу энергией (+25 МВт/ур.) для всех турелей и цехов, ускоряет заряд Овердрайва в бою. До 6 шт. на 15 ур. Штаба.',
+    bonusPerLevelLabel: '+25 МВт · +3% заряд Овердрайва',
     accent: '#38BDF8',
-    size: 1,
-    maxLevel: 10,
+    size: 2,
+    maxLevel: 15,
     baseAlloyCost: 20,
     alloyCostStep: 15,
     baseCrystalCost: 12,
@@ -245,7 +278,7 @@ export const GRID_STRUCTURES: GridStructureDef[] = [
     plasmaCostFromLevel: 6,
     basePlasmaCost: 6,
     plasmaCostStep: 4,
-    energyPerLevel: -7,
+    energyPerLevel: -25,
     hpBase: 200,
     hpPerLevel: 45,
     overclockPlasmaCost: 9,
@@ -254,7 +287,7 @@ export const GRID_STRUCTURES: GridStructureDef[] = [
       {
         id: 'a',
         name: 'Магнитный контур',
-        effectSummary: '+10 дополнительных МВт энергии базы',
+        effectSummary: '+20 дополнительных МВт энергии базы',
         coreCost: 1,
       },
       {
@@ -272,11 +305,11 @@ export const GRID_STRUCTURES: GridStructureDef[] = [
     shortName: 'Плазма',
     role: 'Добыча Квантовой плазмы',
     description:
-      'Пассивно генерирует Квантовую плазму и позволяет вручную перерабатывать излишки Сплава в Плазму.',
-    bonusPerLevelLabel: '+4 Плазмы/ч · переработка Сплава',
+      'Пассивно генерирует Квантовую плазму и позволяет вручную перерабатывать излишки Сплава в Плазму. До 4 шт.',
+    bonusPerLevelLabel: '+3 Плазмы/ч · +18 буфер (6ч)',
     accent: '#0EA5E9',
-    size: 1,
-    maxLevel: 10,
+    size: 2,
+    maxLevel: 15,
     baseAlloyCost: 26,
     alloyCostStep: 18,
     baseCrystalCost: 14,
@@ -310,11 +343,11 @@ export const GRID_STRUCTURES: GridStructureDef[] = [
     shortName: 'Наниты',
     role: 'Добыча Нанитов и регенерация',
     description:
-      'Выращивает Наниты (офлайн) и во время Обороны Базы периодически чинит все постройки и стены Цитадели.',
-    bonusPerLevelLabel: '+6 Нанитов/ч · авторемонт базы',
+      'Выращивает Наниты (офлайн) и во время Обороны Базы периодически чинит постройки и стены Цитадели. До 3 шт.',
+    bonusPerLevelLabel: '+4 Нанитов/ч · +24 буфер (6ч)',
     accent: '#10B981',
-    size: 1,
-    maxLevel: 10,
+    size: 2,
+    maxLevel: 15,
     baseAlloyCost: 24,
     alloyCostStep: 17,
     baseCrystalCost: 14,
@@ -341,6 +374,120 @@ export const GRID_STRUCTURES: GridStructureDef[] = [
       },
     ],
   },
+  {
+    id: 'alloy_storage',
+    category: 'economy',
+    name: 'Склад Сплавов',
+    shortName: 'Склад Спл.',
+    role: 'Расширение хранилища и буфера Сплава',
+    description:
+      'Бронированный грузовой терминал: увеличивает макс. запас Сплава (+650/+380 за ур.) и офлайн-буфер заводов.',
+    bonusPerLevelLabel: '+650 склад · +80 офлайн-буфер/ур.',
+    accent: '#FBBF24',
+    size: 2,
+    maxLevel: 15,
+    baseAlloyCost: 20,
+    alloyCostStep: 14,
+    baseCrystalCost: 10,
+    crystalCostStep: 8,
+    plasmaCostFromLevel: 7,
+    basePlasmaCost: 4,
+    plasmaCostStep: 3,
+    energyPerLevel: 1,
+    hpBase: 250,
+    hpPerLevel: 55,
+    overclockPlasmaCost: 6,
+    specializations: [
+      {
+        id: 'a',
+        name: 'Авто-сортировщик',
+        effectSummary: '+10% к общей добыче Сплава на базе',
+        coreCost: 1,
+      },
+      {
+        id: 'b',
+        name: 'Усиленный отсек',
+        effectSummary: '+40% к вместимости склада и +35% к ОЗ',
+        coreCost: 1,
+      },
+    ],
+  },
+  {
+    id: 'plasma_storage',
+    category: 'economy',
+    name: 'Хранилище Плазмы',
+    shortName: 'Бак Плазмы',
+    role: 'Магнитные резервуары Квантовой плазмы',
+    description:
+      'Крио-цистерны с магнитным полем: расширяют лимит Квантовой плазмы (+200/+125 за ур.) и офлайн-буфер синтезаторов.',
+    bonusPerLevelLabel: '+200 склад · +30 офлайн-буфер/ур.',
+    accent: '#38BDF8',
+    size: 2,
+    maxLevel: 15,
+    baseAlloyCost: 22,
+    alloyCostStep: 15,
+    baseCrystalCost: 12,
+    crystalCostStep: 9,
+    plasmaCostFromLevel: 7,
+    basePlasmaCost: 5,
+    plasmaCostStep: 3,
+    energyPerLevel: 1,
+    hpBase: 220,
+    hpPerLevel: 48,
+    overclockPlasmaCost: 6,
+    specializations: [
+      {
+        id: 'a',
+        name: 'Крио-конденсат',
+        effectSummary: '+10% к выработке Квантовой плазмы',
+        coreCost: 1,
+      },
+      {
+        id: 'b',
+        name: 'Сверхсжатие',
+        effectSummary: '+40% к объёму хранилища Плазмы',
+        coreCost: 1,
+      },
+    ],
+  },
+  {
+    id: 'nanite_bunker',
+    category: 'economy',
+    name: 'Бункер Нанитов',
+    shortName: 'Бункер Нан.',
+    role: 'Герметичное хранилище Нанитов',
+    description:
+      'Стерильный крио-бункер: повышает максимальный запас Нанитов (+240/+145 за ур.) и офлайн-буфер инкубаторов.',
+    bonusPerLevelLabel: '+240 склад · +40 офлайн-буфер/ур.',
+    accent: '#34D399',
+    size: 2,
+    maxLevel: 15,
+    baseAlloyCost: 22,
+    alloyCostStep: 15,
+    baseCrystalCost: 12,
+    crystalCostStep: 9,
+    plasmaCostFromLevel: 7,
+    basePlasmaCost: 5,
+    plasmaCostStep: 3,
+    energyPerLevel: 1,
+    hpBase: 235,
+    hpPerLevel: 52,
+    overclockPlasmaCost: 6,
+    specializations: [
+      {
+        id: 'a',
+        name: 'Активная матрица',
+        effectSummary: '+10% к выработке Нанитов на базе',
+        coreCost: 1,
+      },
+      {
+        id: 'b',
+        name: 'Глубокий стазис',
+        effectSummary: '+40% к вместимости бункера Нанитов',
+        coreCost: 1,
+      },
+    ],
+  },
 
   // ==================== Б. ИНФРАСТРУКТУРА ====================
   {
@@ -353,8 +500,8 @@ export const GRID_STRUCTURES: GridStructureDef[] = [
       'Открывает тиры способностей (Тир 1–5) для синтеза за Техноданные и Сплав.',
     bonusPerLevelLabel: 'Тиры навыков (1–5)',
     accent: '#A78BFA',
-    size: 1,
-    maxLevel: 10,
+    size: 2,
+    maxLevel: 15,
     baseAlloyCost: 22,
     alloyCostStep: 18,
     baseCrystalCost: 15,
@@ -392,8 +539,8 @@ export const GRID_STRUCTURES: GridStructureDef[] = [
       'Открывает отправку дронов на разведку за Сплавом, Плазмой, Нанитами и Ядрами Роя. До 3 слотов (ур. 1 / 4 / 8).',
     bonusPerLevelLabel: 'До 3 слотов · богатая добыча',
     accent: '#34D399',
-    size: 1,
-    maxLevel: 10,
+    size: 2,
+    maxLevel: 15,
     baseAlloyCost: 24,
     alloyCostStep: 18,
     baseCrystalCost: 14,
@@ -430,8 +577,8 @@ export const GRID_STRUCTURES: GridStructureDef[] = [
       'Позволяет собирать одноразовые боевые предметы за Наниты и Плазму для применения в Обороне Базы.',
     bonusPerLevelLabel: '4 типа расходников · скидка крафта',
     accent: '#FBBF24',
-    size: 1,
-    maxLevel: 10,
+    size: 2,
+    maxLevel: 15,
     baseAlloyCost: 22,
     alloyCostStep: 16,
     baseCrystalCost: 14,
@@ -463,13 +610,13 @@ export const GRID_STRUCTURES: GridStructureDef[] = [
     category: 'infrastructure',
     name: 'Оружейная Кузница',
     shortName: 'Кузница',
-    role: 'Синтез орудий и крит-калибровка',
+    role: 'Чертежи орудий (Ур. 1–10) и крит-калибровка',
     description:
-      'Открывает ковку орудий Арсенала и повышает базовый шанс критического удара Героя (+2% за уровень).',
-    bonusPerLevelLabel: '+2% крит-шанса · ковка орудий',
+      'Каждый уровень Кузницы (с 1-го по 10-й) автоматически открывает новое оружие в Арсенале и повышает базовый шанс крита Героя (+2% за уровень).',
+    bonusPerLevelLabel: '+2% крит-шанса · 1 пушка за уровень',
     accent: '#FB923C',
-    size: 1,
-    maxLevel: 10,
+    size: 2,
+    maxLevel: 15,
     baseAlloyCost: 26,
     alloyCostStep: 18,
     baseCrystalCost: 16,
@@ -508,7 +655,7 @@ export const GRID_STRUCTURES: GridStructureDef[] = [
     bonusPerLevelLabel: '+4% объектов · +10% Техноданных',
     accent: '#14B8A6',
     size: 1,
-    maxLevel: 10,
+    maxLevel: 15,
     baseAlloyCost: 20,
     alloyCostStep: 15,
     baseCrystalCost: 12,
@@ -543,13 +690,13 @@ export const GRID_STRUCTURES: GridStructureDef[] = [
     category: 'defense',
     name: 'Турельный Периметр',
     shortName: 'Турель',
-    role: 'Скорострельная башня (до 4 шт.)',
+    role: 'Скорострельная башня сдвоенного калибра',
     description:
-      'Ведёт плотный автоматический огонь по наступающему Рою в заданном радиусе сетки. Укрепляет турели в кампании.',
-    bonusPerLevelLabel: 'Дальность 3.8 кл. · высокий темп',
+      'Ведёт плотный автоматический огонь по наступающему Рою в среднем радиусе. Укрепляет турели в кампании. До 6 шт.',
+    bonusPerLevelLabel: 'Дальность 4.0 кл. · высокий темп',
     accent: '#FB7185',
-    size: 1,
-    maxLevel: 10,
+    size: 2,
+    maxLevel: 15,
     baseAlloyCost: 22,
     alloyCostStep: 16,
     baseCrystalCost: 12,
@@ -558,12 +705,12 @@ export const GRID_STRUCTURES: GridStructureDef[] = [
     basePlasmaCost: 6,
     plasmaCostStep: 4,
     energyPerLevel: 2,
-    hpBase: 240,
-    hpPerLevel: 55,
+    hpBase: 265,
+    hpPerLevel: 60,
     isTurret: true,
-    attackRange: 3.8,
-    attackDamage: 16,
-    attackRate: 2.3,
+    attackRange: 4.0,
+    attackDamage: 18,
+    attackRate: 2.35,
     overclockPlasmaCost: 9,
     syncsBuildingId: 'turret_perimeter',
     specializations: [
@@ -582,74 +729,32 @@ export const GRID_STRUCTURES: GridStructureDef[] = [
     ],
   },
   {
-    id: 'laser_tower',
-    category: 'defense',
-    name: 'Лучевая Башня',
-    shortName: 'Лазер',
-    role: 'Прицельный пробивной луч (до 3 шт.)',
-    description:
-      'Сфокусированный энергетический эмиттер с огромной дальностью. Эффективен против Щитоносцев, Джаггернаутов и Боссов.',
-    bonusPerLevelLabel: 'Дальность 4.8 кл. · мощный луч',
-    accent: '#E879F9',
-    size: 1,
-    maxLevel: 10,
-    baseAlloyCost: 28,
-    alloyCostStep: 20,
-    baseCrystalCost: 16,
-    crystalCostStep: 12,
-    plasmaCostFromLevel: 4,
-    basePlasmaCost: 6,
-    plasmaCostStep: 5,
-    energyPerLevel: 3,
-    hpBase: 230,
-    hpPerLevel: 52,
-    isTurret: true,
-    attackRange: 4.8,
-    attackDamage: 38,
-    attackRate: 0.95,
-    overclockPlasmaCost: 10,
-    specializations: [
-      {
-        id: 'a',
-        name: 'Призменный сплит',
-        effectSummary: 'Луч поражает дополнительно до 2 целей рядом',
-        coreCost: 2,
-      },
-      {
-        id: 'b',
-        name: 'Испепелитель',
-        effectSummary: '+60% урона по Элите и Боссам',
-        coreCost: 2,
-      },
-    ],
-  },
-  {
     id: 'mortar_battery',
     category: 'defense',
     name: 'Осадная Мортира',
     shortName: 'Мортира',
-    role: 'Тяжёлый AoE-обстрел (до 2 шт.)',
+    role: 'Тяжёлый AoE-обстрел плотных групп',
     description:
-      'Выпускает плазменные снаряды по дуге, накрывающие плотные группы врагов взрывной волной на сетке.',
-    bonusPerLevelLabel: 'Дальность 5.6 кл. · взрыв по площади',
+      'Выпускает плазменные снаряды по навесной дуге, накрывающие скопления Роя мощной взрывной волной. До 3 шт.',
+    bonusPerLevelLabel: 'Дальность 5.8 кл. · взрыв по площади',
     accent: '#F97316',
-    size: 1,
-    maxLevel: 10,
-    baseAlloyCost: 30,
-    alloyCostStep: 22,
-    baseCrystalCost: 18,
-    crystalCostStep: 13,
+    size: 2,
+    maxLevel: 15,
+    baseAlloyCost: 28,
+    alloyCostStep: 21,
+    baseCrystalCost: 16,
+    crystalCostStep: 12,
     plasmaCostFromLevel: 4,
     basePlasmaCost: 7,
     plasmaCostStep: 5,
-    energyPerLevel: 3,
-    hpBase: 245,
-    hpPerLevel: 56,
+    energyPerLevel: 2,
+    hpBase: 270,
+    hpPerLevel: 62,
     isTurret: true,
-    attackRange: 5.6,
-    attackDamage: 54,
-    attackRate: 0.52,
-    splashRadius: 1.45,
+    attackRange: 5.8,
+    attackDamage: 56,
+    attackRate: 0.56,
+    splashRadius: 1.55,
     overclockPlasmaCost: 11,
     specializations: [
       {
@@ -667,6 +772,343 @@ export const GRID_STRUCTURES: GridStructureDef[] = [
     ],
   },
   {
+    id: 'laser_tower',
+    category: 'defense',
+    name: 'Лучевая Башня',
+    shortName: 'Лазер',
+    role: 'Прицельный пробивной луч с разгоном',
+    description:
+      'Сфокусированный эмиттер с высокой дальностью и нарастающим уроном по одиночной бронированной цели. До 3 шт.',
+    bonusPerLevelLabel: 'Дальность 5.0 кл. · мощный луч',
+    accent: '#E879F9',
+    size: 2,
+    maxLevel: 15,
+    unlockCcLevel: 2,
+    baseAlloyCost: 28,
+    alloyCostStep: 20,
+    baseCrystalCost: 16,
+    crystalCostStep: 12,
+    plasmaCostFromLevel: 4,
+    basePlasmaCost: 6,
+    plasmaCostStep: 5,
+    energyPerLevel: 3,
+    hpBase: 255,
+    hpPerLevel: 58,
+    isTurret: true,
+    attackRange: 5.0,
+    attackDamage: 40,
+    attackRate: 0.98,
+    overclockPlasmaCost: 10,
+    specializations: [
+      {
+        id: 'a',
+        name: 'Призменный сплит',
+        effectSummary: 'Луч поражает дополнительно до 2 целей рядом',
+        coreCost: 2,
+      },
+      {
+        id: 'b',
+        name: 'Испепелитель',
+        effectSummary: '+60% урона по Элите и Боссам',
+        coreCost: 2,
+      },
+    ],
+  },
+  {
+    id: 'cryo_tower',
+    category: 'defense',
+    name: 'Крио-башня',
+    shortName: 'Крио',
+    role: 'Массовое замораживание и контроль волн',
+    description:
+      'Излучает импульс абсолютного холода, замедляя все отряды Роя в радиусе 4.0 кл. на 48%. Открывается на Штабе Ур. 3.',
+    bonusPerLevelLabel: 'Дальность 4.0 кл. · замедление -48%',
+    accent: '#38BDF8',
+    size: 2,
+    maxLevel: 15,
+    unlockCcLevel: 3,
+    baseAlloyCost: 30,
+    alloyCostStep: 20,
+    baseCrystalCost: 18,
+    crystalCostStep: 12,
+    plasmaCostFromLevel: 4,
+    basePlasmaCost: 6,
+    plasmaCostStep: 5,
+    energyPerLevel: 2,
+    hpBase: 265,
+    hpPerLevel: 60,
+    isTurret: true,
+    attackRange: 4.0,
+    attackDamage: 24,
+    attackRate: 0.9,
+    splashRadius: 1.65,
+    overclockPlasmaCost: 10,
+    specializations: [
+      {
+        id: 'a',
+        name: 'Вечная мерзлота',
+        effectSummary: 'Замедляет врагов до 65% на 4.5 сек.',
+        coreCost: 2,
+      },
+      {
+        id: 'b',
+        name: 'Ледяной хруст',
+        effectSummary: 'Замороженные враги получают +20% входящего урона',
+        coreCost: 2,
+      },
+    ],
+  },
+  {
+    id: 'flame_bunker',
+    category: 'defense',
+    name: 'Огнемётный ДОТ',
+    shortName: 'Огнемёт',
+    role: 'Конусное пламя против роев (ближний бой)',
+    description:
+      'Тяжёлый дот с топливными баками: сжигает все цели в широком конусе 2.9 кл. и накладывает ожог. Штаб Ур. 4.',
+    bonusPerLevelLabel: 'Дальность 2.9 кл. · конус пламени + ожог',
+    accent: '#FB923C',
+    size: 2,
+    maxLevel: 15,
+    unlockCcLevel: 4,
+    baseAlloyCost: 32,
+    alloyCostStep: 22,
+    baseCrystalCost: 18,
+    crystalCostStep: 13,
+    plasmaCostFromLevel: 4,
+    basePlasmaCost: 7,
+    plasmaCostStep: 5,
+    energyPerLevel: 2,
+    hpBase: 340,
+    hpPerLevel: 76,
+    isTurret: true,
+    attackRange: 2.9,
+    attackDamage: 22,
+    attackRate: 2.8,
+    overclockPlasmaCost: 10,
+    specializations: [
+      {
+        id: 'a',
+        name: 'Напалмовая струя',
+        effectSummary: '+30% дальности конуса и усиленный ожог',
+        coreCost: 2,
+      },
+      {
+        id: 'b',
+        name: 'Броневой купол',
+        effectSummary: '+50% ОЗ ДОТа и замедление в огне',
+        coreCost: 2,
+      },
+    ],
+  },
+  {
+    id: 'rail_tower',
+    category: 'defense',
+    name: 'Рельсовая башня',
+    shortName: 'Рельсотрон',
+    role: 'Сверхдальний снайпер-пробойник по Боссам',
+    description:
+      'Двухрельсовая электромагнитная пушка: бьёт на 7.2 кл., пронзает до 3 врагов и наносит +35% урона по щитам и Боссам. Штаб Ур. 5.',
+    bonusPerLevelLabel: 'Дальность 7.2 кл. · пробив щитов и Боссов',
+    accent: '#60A5FA',
+    size: 2,
+    maxLevel: 15,
+    unlockCcLevel: 5,
+    baseAlloyCost: 42,
+    alloyCostStep: 26,
+    baseCrystalCost: 22,
+    crystalCostStep: 15,
+    plasmaCostFromLevel: 5,
+    basePlasmaCost: 8,
+    plasmaCostStep: 6,
+    energyPerLevel: 3,
+    hpBase: 260,
+    hpPerLevel: 58,
+    isTurret: true,
+    attackRange: 7.2,
+    attackDamage: 92,
+    attackRate: 0.52,
+    overclockPlasmaCost: 11,
+    specializations: [
+      {
+        id: 'a',
+        name: 'Магнитный гиперразгон',
+        effectSummary: '+25% скорострельности и пробив до 5 целей',
+        coreCost: 2,
+      },
+      {
+        id: 'b',
+        name: 'Титан-киллер',
+        effectSummary: '+55% урона по Джаггернаутам и Боссам',
+        coreCost: 2,
+      },
+    ],
+  },
+  {
+    id: 'tesla_coil',
+    category: 'defense',
+    name: 'Тесла-катушка',
+    shortName: 'Тесла',
+    role: 'Цепная молния по нескольким врагам',
+    description:
+      'Высоковольтная башня с медными обмотками: бьёт разрядом, перескакивающим по цепочке до 4 врагов, сбивая щиты. Штаб Ур. 5.',
+    bonusPerLevelLabel: 'Дальность 4.2 кл. · цепь до 4 целей',
+    accent: '#22D3EE',
+    size: 2,
+    maxLevel: 15,
+    unlockCcLevel: 5,
+    baseAlloyCost: 38,
+    alloyCostStep: 24,
+    baseCrystalCost: 20,
+    crystalCostStep: 14,
+    plasmaCostFromLevel: 5,
+    basePlasmaCost: 8,
+    plasmaCostStep: 5,
+    energyPerLevel: 3,
+    hpBase: 265,
+    hpPerLevel: 60,
+    isTurret: true,
+    attackRange: 4.2,
+    attackDamage: 38,
+    attackRate: 1.15,
+    overclockPlasmaCost: 11,
+    specializations: [
+      {
+        id: 'a',
+        name: 'Дуговой каскад',
+        effectSummary: 'Молния поражает до 6 целей с меньшим падением урона',
+        coreCost: 2,
+      },
+      {
+        id: 'b',
+        name: 'Шоковый разряд',
+        effectSummary: 'Оглушает каждую 3-ю поражённую цель на 0.7с',
+        coreCost: 2,
+      },
+    ],
+  },
+  {
+    id: 'early_warning_radar',
+    category: 'defense',
+    name: 'Радар Раннего Оповещения',
+    shortName: 'Такт. радар',
+    role: '+10% дальности всех башен и ранний прорыв',
+    description:
+      'Тактическая РЛС: увеличивает дальность всех турелей базы на +10% и заранее подсвечивает точки прорыва Роя. Штаб Ур. 6.',
+    bonusPerLevelLabel: '+10% дальности турелей · +1.2с телеграф',
+    accent: '#2DD4BF',
+    size: 2,
+    maxLevel: 15,
+    unlockCcLevel: 6,
+    baseAlloyCost: 36,
+    alloyCostStep: 22,
+    baseCrystalCost: 18,
+    crystalCostStep: 12,
+    plasmaCostFromLevel: 6,
+    basePlasmaCost: 7,
+    plasmaCostStep: 5,
+    energyPerLevel: 2,
+    hpBase: 250,
+    hpPerLevel: 56,
+    overclockPlasmaCost: 9,
+    specializations: [
+      {
+        id: 'a',
+        name: 'Спутниковый захват',
+        effectSummary: 'Удваивает бонус дальности турелей (+20%)',
+        coreCost: 2,
+      },
+      {
+        id: 'b',
+        name: 'Анализатор уязвимостей',
+        effectSummary: '+12% к шансу крита всех башен на сетке',
+        coreCost: 2,
+      },
+    ],
+  },
+  {
+    id: 'overclock_tower',
+    category: 'defense',
+    name: 'Генератор Разгона',
+    shortName: 'Разгон',
+    role: '+15% темпа стрельбы башням в радиусе 4 кл.',
+    description:
+      'Тактический резонатор: ускоряет перезарядку всех турелей в радиусе 4 клеток на +15% (+1.5% за уровень). Штаб Ур. 7.',
+    bonusPerLevelLabel: 'Аура 4.0 кл. · +15% темп огня',
+    accent: '#FACC15',
+    size: 2,
+    maxLevel: 15,
+    unlockCcLevel: 7,
+    baseAlloyCost: 44,
+    alloyCostStep: 25,
+    baseCrystalCost: 22,
+    crystalCostStep: 14,
+    plasmaCostFromLevel: 7,
+    basePlasmaCost: 9,
+    plasmaCostStep: 6,
+    energyPerLevel: 2,
+    hpBase: 260,
+    hpPerLevel: 58,
+    overclockPlasmaCost: 10,
+    specializations: [
+      {
+        id: 'a',
+        name: 'Широкий импульс',
+        effectSummary: 'Радиус ауры увеличен до 5.2 клеток',
+        coreCost: 2,
+      },
+      {
+        id: 'b',
+        name: 'Форсажный контур',
+        effectSummary: 'Бонус темпа стрельбы увеличен до +28%',
+        coreCost: 2,
+      },
+    ],
+  },
+  {
+    id: 'inferno_emitter',
+    category: 'defense',
+    name: 'Излучатель «Инферно»',
+    shortName: 'Инферно',
+    role: 'Непрерывный луч с ростом урона до 340%',
+    description:
+      'Эндгейм-башня с фокусирующей линзой: удерживает тепловой луч на одной цели, каждую секунду многократно усиливая ДПС. Штаб Ур. 9.',
+    bonusPerLevelLabel: 'Дальность 5.2 кл. · разгон луча до ×3.4',
+    accent: '#EF4444',
+    size: 2,
+    maxLevel: 15,
+    unlockCcLevel: 9,
+    baseAlloyCost: 58,
+    alloyCostStep: 32,
+    baseCrystalCost: 28,
+    crystalCostStep: 18,
+    plasmaCostFromLevel: 9,
+    basePlasmaCost: 12,
+    plasmaCostStep: 7,
+    energyPerLevel: 3,
+    hpBase: 310,
+    hpPerLevel: 68,
+    isTurret: true,
+    attackRange: 5.2,
+    attackDamage: 34,
+    attackRate: 3.2,
+    overclockPlasmaCost: 13,
+    specializations: [
+      {
+        id: 'a',
+        name: 'Гиперлинза',
+        effectSummary: 'Максимальный разгон луча повышен до ×4.8',
+        coreCost: 2,
+      },
+      {
+        id: 'b',
+        name: 'Термический взрыв',
+        effectSummary: 'При гибели разогретой цели происходит взрыв по площади',
+        coreCost: 2,
+      },
+    ],
+  },
+  {
     id: 'dome_generator',
     category: 'defense',
     name: 'Генератор Купола',
@@ -676,8 +1118,8 @@ export const GRID_STRUCTURES: GridStructureDef[] = [
       'Накладывает защитное поле в радиусе 2.6 клеток на сетке, дающее постройкам поглощающий щит. Усиливает «Барьер» в кампании.',
     bonusPerLevelLabel: 'Щит построек (2.6 кл.) · +8% Барьера',
     accent: '#22D3EE',
-    size: 1,
-    maxLevel: 10,
+    size: 2,
+    maxLevel: 15,
     baseAlloyCost: 24,
     alloyCostStep: 16,
     baseCrystalCost: 14,
@@ -718,7 +1160,7 @@ export const GRID_STRUCTURES: GridStructureDef[] = [
     bonusPerLevelLabel: '+95 ОЗ стены за уровень',
     accent: '#06B6D4',
     size: 1,
-    maxLevel: 10,
+    maxLevel: 15,
     baseAlloyCost: 6,
     alloyCostStep: 5,
     baseCrystalCost: 2,
@@ -757,7 +1199,7 @@ export const GRID_STRUCTURES: GridStructureDef[] = [
     bonusPerLevelLabel: 'Оглушение 2.4с · перезарядка по волнам',
     accent: '#F59E0B',
     size: 1,
-    maxLevel: 10,
+    maxLevel: 15,
     baseAlloyCost: 12,
     alloyCostStep: 9,
     baseCrystalCost: 6,
@@ -795,7 +1237,7 @@ export const GRID_STRUCTURES: GridStructureDef[] = [
     bonusPerLevelLabel: 'Замедление 45% · контроль проходов',
     accent: '#60A5FA',
     size: 1,
-    maxLevel: 10,
+    maxLevel: 15,
     baseAlloyCost: 12,
     alloyCostStep: 9,
     baseCrystalCost: 6,
@@ -822,6 +1264,221 @@ export const GRID_STRUCTURES: GridStructureDef[] = [
       },
     ],
   },
+
+  // ==================== Д. ПОСТЫ ГЕРОЕВ (2×2) ====================
+  {
+    id: 'hero_post_titan',
+    category: 'heroes',
+    name: 'Пост Авангарда',
+    shortName: 'Титан',
+    role: 'Герой «Титан» · Танк (2×2)',
+    description:
+      'Развёртывает на базе героя «Титан» — тяжелого танка, который перетягивает агро ближайших врагов на себя и бьёт мощным плазменным разрядом.',
+    bonusPerLevelLabel: 'ОЗ и урон Титана · навык (18с)',
+    accent: '#F59E0B',
+    size: 2,
+    maxLevel: 15,
+    baseAlloyCost: 42,
+    alloyCostStep: 24,
+    baseCrystalCost: 12,
+    crystalCostStep: 9,
+    plasmaCostFromLevel: 2,
+    basePlasmaCost: 4,
+    plasmaCostStep: 3,
+    energyPerLevel: 1,
+    hpBase: 270,
+    hpPerLevel: 58,
+    isHeroPost: true,
+    heroInfo: {
+      heroKind: 'titan',
+      heroName: 'Титан',
+      roleTitle: 'Танк-авангард',
+      skillName: 'Энергощит и Ударная волна',
+      skillCooldown: 18,
+      skillSummary: 'Накладывает прочный энергощит и оглушает врагов рядом на 2.2с.',
+      campaignSupportSummary:
+        'Выходит перед Стражем на 7с (1/1 за бой), блокирует вражеские снаряды щитом и бьёт ударной волной.',
+      perks: [
+        {
+          level: 3,
+          name: 'Титановая броня',
+          description: '+15% к макс. ОЗ и прочности энергощита.',
+        },
+        {
+          level: 6,
+          name: 'Шипастый щит',
+          description: 'Отражает 20% полученного урона атакующим врагам.',
+        },
+        {
+          level: 10,
+          name: 'Громовой натиск',
+          description: 'КД «Ударной волны» -20%, атаки замедляют врагов на 25% на 1.5с.',
+        },
+      ],
+      hpBase: 560,
+      hpPerLevel: 140,
+      attackRange: 2.3,
+      attackDamage: 34,
+      attackRate: 1.25,
+    },
+    overclockPlasmaCost: 10,
+    specializations: [
+      {
+        id: 'a',
+        name: 'Бастион Авангарда',
+        effectSummary: '+45% ОЗ и энергощита Титана',
+        coreCost: 1,
+      },
+      {
+        id: 'b',
+        name: 'Сейсмо-молот',
+        effectSummary: '+35% урона и радиуса Ударной волны',
+        coreCost: 1,
+      },
+    ],
+  },
+  {
+    id: 'hero_post_valkyrie',
+    category: 'heroes',
+    name: 'Штаб Снайпера',
+    shortName: 'Валькирия',
+    role: 'Герой «Валькирия» · Стрелок (2×2)',
+    description:
+      'Выпускает героя «Валькирия» с дальнобойной рельсовой пушкой. Приоритетно поражает Боссов и Джаггернаутов с высоким шансом крита.',
+    bonusPerLevelLabel: 'Дальность и крит Валькирии · навык (20с)',
+    accent: '#E879F9',
+    size: 2,
+    maxLevel: 15,
+    baseAlloyCost: 48,
+    alloyCostStep: 26,
+    baseCrystalCost: 14,
+    crystalCostStep: 10,
+    plasmaCostFromLevel: 2,
+    basePlasmaCost: 5,
+    plasmaCostStep: 3,
+    energyPerLevel: 2,
+    hpBase: 235,
+    hpPerLevel: 50,
+    isHeroPost: true,
+    heroInfo: {
+      heroKind: 'valkyrie',
+      heroName: 'Валькирия',
+      roleTitle: 'Элитный снайпер',
+      skillName: 'Прицельный залп',
+      skillCooldown: 20,
+      skillSummary: '3 сверхмощных пробивных выстрела с гарантированным критом по опасной цели.',
+      campaignSupportSummary:
+        'Прикрывает с воздуха 7с (1/1 за бой): делает 4 гарантированных крит-выстрела по Боссу или сильнейшим врагам.',
+      perks: [
+        {
+          level: 3,
+          name: 'Калибровка оптики',
+          description: '+12% к шансу крит-удара и +1 кл. к дальности стрельбы.',
+        },
+        {
+          level: 6,
+          name: 'Рельсовый пробив',
+          description: 'Снаряды пробивают цель насквозь, поражая врагов на линии полёта.',
+        },
+        {
+          level: 10,
+          name: 'Приговор снайпера',
+          description: '+25% урона по Боссам и Элите, КД «Прицельного залпа» -20%.',
+        },
+      ],
+      hpBase: 340,
+      hpPerLevel: 80,
+      attackRange: 7.2,
+      attackDamage: 58,
+      attackRate: 0.94,
+    },
+    overclockPlasmaCost: 10,
+    specializations: [
+      {
+        id: 'a',
+        name: 'Бронебойный калибр',
+        effectSummary: '+40% урона по Боссам и Джаггернаутам',
+        coreCost: 1,
+      },
+      {
+        id: 'b',
+        name: 'Оптический ускоритель',
+        effectSummary: '+20% скорострельности и +15% крит-шанса',
+        coreCost: 1,
+      },
+    ],
+  },
+  {
+    id: 'hero_post_nova',
+    category: 'heroes',
+    name: 'Док Техноманта',
+    shortName: 'Нова',
+    role: 'Герой «Нова» · Поддержка (2×2)',
+    description:
+      'Призывает героя «Нова»: бьёт замедляющими стазис-импульсами по площади и пассивно ремонтирует повреждённые турели, стены и героев.',
+    bonusPerLevelLabel: 'Ремонт базы и замедление · навык (22с)',
+    accent: '#34D399',
+    size: 2,
+    maxLevel: 15,
+    baseAlloyCost: 45,
+    alloyCostStep: 25,
+    baseCrystalCost: 14,
+    crystalCostStep: 10,
+    plasmaCostFromLevel: 2,
+    basePlasmaCost: 5,
+    plasmaCostStep: 3,
+    energyPerLevel: 2,
+    hpBase: 250,
+    hpPerLevel: 54,
+    isHeroPost: true,
+    heroInfo: {
+      heroKind: 'nova',
+      heroName: 'Нова',
+      roleTitle: 'Техномант поддержки',
+      skillName: 'Поле восстановления',
+      skillCooldown: 22,
+      skillSummary: 'На 4с лечит здания и героев в радиусе 3 кл. и ускоряет турели на +30%.',
+      campaignSupportSummary:
+        'Мгновенно чинит Бастион (+7% макс. ОЗ), снимает все дебаффы и замедляет всех врагов на 40% (7с, 1/1 за бой).',
+      perks: [
+        {
+          level: 3,
+          name: 'Нано-катализатор',
+          description: '+25% к эффективности пассивного и активного ремонта.',
+        },
+        {
+          level: 6,
+          name: 'Ускоряющее поле',
+          description: 'Турели в радиусе 3 кл. постоянно стреляют на +18% быстрее.',
+        },
+        {
+          level: 10,
+          name: 'Стазис-резонатор',
+          description: 'Радиус стазис-импульса +30%, аура восстанавливает энергощит союзных героев.',
+        },
+      ],
+      hpBase: 400,
+      hpPerLevel: 92,
+      attackRange: 4.5,
+      attackDamage: 26,
+      attackRate: 1.12,
+    },
+    overclockPlasmaCost: 10,
+    specializations: [
+      {
+        id: 'a',
+        name: 'Крио-матрица',
+        effectSummary: 'Стазис-импульс сильнее замедляет врагов (65%)',
+        coreCost: 1,
+      },
+      {
+        id: 'b',
+        name: 'Нано-резонатор',
+        effectSummary: '+45% к пассивному и активному лечению построек',
+        coreCost: 1,
+      },
+    ],
+  },
 ];
 
 export const CONSUMABLES: ConsumableDef[] = [
@@ -829,7 +1486,7 @@ export const CONSUMABLES: ConsumableDef[] = [
     id: 'nano_repair',
     name: 'Нано-ремкомплект',
     shortName: 'Нано-рем',
-    description: 'Мгновенно восстанавливает 35% ОЗ Командному Центру, постройкам и стенам в Обороне.',
+    description: 'Мгновенно восстанавливает 30% ОЗ Командному Центру, постройкам и стенам в Обороне.',
     accent: '#34D399',
     naniteCost: 12,
     plasmaCost: 4,
@@ -929,42 +1586,7 @@ export function getExpeditionSlots(hangarLevel: number): number {
   return 1;
 }
 
-export function getStructureMaxCount(
-  defId: GridStructureId,
-  ccLevel: number,
-  expansionStage = 4
-): number {
-  const cc = Math.max(1, ccLevel);
-  const expBonus = Math.max(0, Math.min(4, expansionStage));
-  switch (defId) {
-    case 'command_center':
-      return 1;
-    case 'alloy_factory':
-    case 'energy_reactor':
-      return cc >= 6 || expBonus >= 3 ? 3 : cc >= 3 ? 2 : 1;
-    case 'turret_perimeter':
-      return Math.min(6, 1 + Math.floor(cc / 2) + (expBonus >= 2 ? 1 : 0));
-    case 'laser_tower':
-      return cc < 2 ? 0 : Math.min(4, Math.floor((cc + 1) / 3) + (expBonus >= 3 ? 1 : 0));
-    case 'mortar_battery':
-      return cc < 4 ? 0 : Math.min(3, Math.floor(cc / 4) + (expBonus >= 4 ? 1 : 0));
-    case 'dome_generator':
-      return cc >= 5 ? 2 : 1;
-    case 'energy_wall':
-      return 14 + cc * 6 + expBonus * 6;
-    case 'emp_mine':
-    case 'cryo_trap':
-      return 2 + cc + expBonus;
-    default:
-      return 1;
-  }
-}
-
-export function getStructureUnlockHint(defId: GridStructureId): string | null {
-  if (defId === 'laser_tower') return 'Откроется на Штабе ур. 2';
-  if (defId === 'mortar_battery') return 'Откроется на Штабе ур. 4';
-  return null;
-}
+// HQ limits & unlock hints are re-exported from ./baseHqProgression
 
 export function getGridUpgradeCost(
   def: GridStructureDef,
@@ -989,10 +1611,10 @@ export function isAreaFree(
   gridItems: BaseGridItem[],
   x: number,
   y: number,
-  width: 1 | 2,
-  height: 1 | 2,
+  width: 1 | 2 | 3,
+  height: 1 | 2 | 3,
   ignoreUid?: string,
-  expansionStage = 4
+  expansionStage = 3
 ): boolean {
   const bounds = getUnlockedBounds(expansionStage);
   if (
@@ -1012,6 +1634,48 @@ export function isAreaFree(
   return true;
 }
 
+export function findFreeSpotAroundCenter(
+  gridItems: BaseGridItem[],
+  width: 1 | 2 | 3,
+  height: 1 | 2 | 3,
+  preferredX: number,
+  preferredY: number,
+  expansionStage = 4,
+  ignoreUid?: string
+): { x: number; y: number } | null {
+  const bounds = getUnlockedBounds(expansionStage);
+  const clampedPrefX = Math.max(bounds.min, Math.min(bounds.max - width + 1, preferredX));
+  const clampedPrefY = Math.max(bounds.min, Math.min(bounds.max - height + 1, preferredY));
+  if (isAreaFree(gridItems, clampedPrefX, clampedPrefY, width, height, ignoreUid, expansionStage)) {
+    return { x: clampedPrefX, y: clampedPrefY };
+  }
+
+  // Deterministic outward spiral search around preferred spot (and base center)
+  const candidates: Array<{ x: number; y: number; dist: number }> = [];
+  for (let gy = bounds.min; gy <= bounds.max - height + 1; gy++) {
+    for (let gx = bounds.min; gx <= bounds.max - width + 1; gx++) {
+      if (isAreaFree(gridItems, gx, gy, width, height, ignoreUid, expansionStage)) {
+        const dist = Math.hypot(gx - clampedPrefX, gy - clampedPrefY);
+        candidates.push({ x: gx, y: gy, dist });
+      }
+    }
+  }
+  if (candidates.length > 0) {
+    candidates.sort((a, b) => a.dist - b.dist);
+    return { x: candidates[0].x, y: candidates[0].y };
+  }
+
+  // Fallback to full 30x30 grid if unlocked area is crowded
+  for (let gy = 0; gy <= GRID_SIZE - height; gy++) {
+    for (let gx = 0; gx <= GRID_SIZE - width; gx++) {
+      if (isAreaFree(gridItems, gx, gy, width, height, ignoreUid, 4)) {
+        return { x: gx, y: gy };
+      }
+    }
+  }
+  return null;
+}
+
 export function getItemAtCell(gridItems: BaseGridItem[], cx: number, cy: number): BaseGridItem | undefined {
   return gridItems.find(
     (item) => cx >= item.x && cx < item.x + item.width && cy >= item.y && cy < item.y + item.height
@@ -1023,14 +1687,14 @@ export function getGridEnergyStats(gridItems: BaseGridItem[]): {
   used: number;
   free: number;
 } {
-  let produced = 8;
+  let produced = 16;
   let used = 0;
   for (const item of gridItems) {
     const def = getGridStructureById(item.defId);
     if (def.energyPerLevel < 0) {
       produced += item.level * Math.abs(def.energyPerLevel);
       if (item.defId === 'energy_reactor' && item.specId === 'a') {
-        produced += 10;
+        produced += 20;
       }
     } else if (def.energyPerLevel > 0) {
       used += item.level * def.energyPerLevel;
@@ -1054,6 +1718,26 @@ export function computeGridResourceYields(
   const cc = base.gridItems.find((i) => i.defId === 'command_center');
   const ccLogisticsMult = cc?.specId === 'b' ? 1.15 : 1.0;
 
+  let alloyBonusMult = 1.0;
+  let plasmaBonusMult = 1.0;
+  let nanitesBonusMult = 1.0;
+  let alloyStorageBuffer = 0;
+  let plasmaStorageBuffer = 0;
+  let naniteStorageBuffer = 0;
+
+  for (const item of base.gridItems) {
+    if (item.defId === 'alloy_storage') {
+      if (item.specId === 'a') alloyBonusMult += 0.1;
+      alloyStorageBuffer += Math.round(80 * item.level * (item.specId === 'b' ? 1.4 : 1.0));
+    } else if (item.defId === 'plasma_storage') {
+      if (item.specId === 'a') plasmaBonusMult += 0.1;
+      plasmaStorageBuffer += Math.round(30 * item.level * (item.specId === 'b' ? 1.4 : 1.0));
+    } else if (item.defId === 'nanite_bunker') {
+      if (item.specId === 'a') nanitesBonusMult += 0.1;
+      naniteStorageBuffer += Math.round(40 * item.level * (item.specId === 'b' ? 1.4 : 1.0));
+    }
+  }
+
   let alloyPerHour = 0;
   let alloyCap = 0;
   let plasmaPerHour = 0;
@@ -1066,20 +1750,28 @@ export function computeGridResourceYields(
     if (item.defId === 'alloy_factory') {
       const specYield = item.specId === 'a' ? 1.4 : 1.0;
       const specCap = item.specId === 'b' ? 1.75 : 1.0;
-      alloyPerHour += Math.round((14 + item.level * 8) * specYield * ocMult * ccLogisticsMult);
-      alloyCap += Math.round((50 + item.level * 25) * specCap);
+      alloyPerHour += Math.round(
+        (14 + item.level * 8) * specYield * ocMult * ccLogisticsMult * alloyBonusMult
+      );
+      alloyCap += Math.round((80 + item.level * 48) * specCap);
     } else if (item.defId === 'plasma_synthesizer') {
       const specYield = item.specId === 'a' ? 1.45 : 1.0;
-      plasmaPerHour += Math.round((4 + item.level * 3) * specYield * ocMult * ccLogisticsMult);
-      plasmaCap += 16 + item.level * 8;
+      plasmaPerHour += Math.round(
+        (4 + item.level * 3) * specYield * ocMult * ccLogisticsMult * plasmaBonusMult
+      );
+      plasmaCap += 22 + item.level * 18;
     } else if (item.defId === 'nano_incubator') {
       const specYield = item.specId === 'a' ? 1.45 : 1.0;
-      nanitesPerHour += Math.round((6 + item.level * 4) * specYield * ocMult * ccLogisticsMult);
-      nanitesCap += 24 + item.level * 12;
+      nanitesPerHour += Math.round(
+        (6 + item.level * 4) * specYield * ocMult * ccLogisticsMult * nanitesBonusMult
+      );
+      nanitesCap += 32 + item.level * 24;
     }
   }
 
-  if (alloyCap <= 0) alloyCap = 30;
+  alloyCap = Math.max(30, alloyCap) + alloyStorageBuffer;
+  if (plasmaPerHour > 0) plasmaCap += plasmaStorageBuffer;
+  if (nanitesPerHour > 0) nanitesCap += naniteStorageBuffer;
 
   const alloyHours = Math.max(0, (now - (base.lastAlloyCollectAt || now)) / 3600000);
   const plasmaHours = Math.max(0, (now - (base.lastPlasmaCollectAt || now)) / 3600000);
@@ -1143,13 +1835,13 @@ export function syncBuildingsSummary(
 }
 
 const MIGRATION_SLOTS: Array<{ id: BuildingId; x: number; y: number }> = [
-  { id: 'alloy_factory', x: 5, y: 7 },
-  { id: 'energy_reactor', x: 10, y: 7 },
-  { id: 'synthesis_lab', x: 7, y: 5 },
-  { id: 'turret_perimeter', x: 5, y: 5 },
-  { id: 'dome_generator', x: 10, y: 5 },
-  { id: 'weapon_forge', x: 5, y: 10 },
-  { id: 'radar_array', x: 10, y: 10 },
+  { id: 'alloy_factory', x: 10, y: 13 },
+  { id: 'energy_reactor', x: 17, y: 13 },
+  { id: 'synthesis_lab', x: 13, y: 10 },
+  { id: 'turret_perimeter', x: 11, y: 11 },
+  { id: 'dome_generator', x: 17, y: 16 },
+  { id: 'weapon_forge', x: 10, y: 16 },
+  { id: 'radar_array', x: 17, y: 11 },
 ];
 
 export function migrateBuildingsToGrid(buildings: Record<BuildingId, number>): BaseGridItem[] {
@@ -1157,10 +1849,10 @@ export function migrateBuildingsToGrid(buildings: Record<BuildingId, number>): B
     {
       uid: 'cc_main',
       defId: 'command_center',
-      x: 7,
-      y: 7,
-      width: 2,
-      height: 2,
+      x: 13,
+      y: 13,
+      width: 3,
+      height: 3,
       level: Math.max(1, buildings.command_center || 1),
     },
   ];
@@ -1168,27 +1860,32 @@ export function migrateBuildingsToGrid(buildings: Record<BuildingId, number>): B
   for (const slot of MIGRATION_SLOTS) {
     const lv = buildings[slot.id] || 0;
     if (lv > 0) {
-      items.push({
-        uid: `${slot.id}_1`,
-        defId: slot.id,
-        x: slot.x,
-        y: slot.y,
-        width: 1,
-        height: 1,
-        level: lv,
-      });
+      const def = getGridStructureById(slot.id);
+      const spot = findFreeSpotAroundCenter(items, def.size, def.size, slot.x, slot.y, 0);
+      if (spot) {
+        items.push({
+          uid: `${slot.id}_1`,
+          defId: slot.id,
+          x: spot.x,
+          y: spot.y,
+          width: def.size,
+          height: def.size,
+          level: lv,
+        });
+      }
     }
   }
 
   // Ensure at least 1 Alloy Factory exists on fresh or migrated grids
   if (!items.some((i) => i.defId === 'alloy_factory')) {
+    const spot = findFreeSpotAroundCenter(items, 2, 2, 10, 13, 0) || { x: 10, y: 13 };
     items.push({
       uid: 'alloy_factory_1',
       defId: 'alloy_factory',
-      x: 5,
-      y: 7,
-      width: 1,
-      height: 1,
+      x: spot.x,
+      y: spot.y,
+      width: 2,
+      height: 2,
       level: 1,
     });
   }
@@ -1201,19 +1898,19 @@ export function createDefaultGridItems(buildings: Record<BuildingId, number>): B
     {
       uid: 'cc_main',
       defId: 'command_center',
-      x: 7,
-      y: 7,
-      width: 2,
-      height: 2,
+      x: 13,
+      y: 13,
+      width: 3,
+      height: 3,
       level: Math.max(1, buildings.command_center || 1),
     },
     {
       uid: 'alloy_factory_1',
       defId: 'alloy_factory',
-      x: 5,
-      y: 7,
-      width: 1,
-      height: 1,
+      x: 10,
+      y: 13,
+      width: 2,
+      height: 2,
       level: Math.max(1, buildings.alloy_factory || 1),
     },
   ];
@@ -1259,20 +1956,20 @@ export function resetBaseGridWithRefund(gridItems: BaseGridItem[]): {
     {
       uid: ccOld?.uid || 'cc_main',
       defId: 'command_center',
-      x: 7,
-      y: 7,
-      width: 2,
-      height: 2,
+      x: 13,
+      y: 13,
+      width: 3,
+      height: 3,
       level: ccOld?.level || 1,
       specId: ccOld?.specId,
     },
     {
       uid: starterFactoryOld?.uid || 'alloy_factory_1',
       defId: 'alloy_factory',
-      x: 5,
-      y: 7,
-      width: 1,
-      height: 1,
+      x: 10,
+      y: 13,
+      width: 2,
+      height: 2,
       level: 1,
     },
   ];
@@ -1295,3 +1992,94 @@ export function formatDurationShort(sec: number): string {
   if (m > 0) return `${m}м ${rem.toString().padStart(2, '0')}с`;
   return `${rem}с`;
 }
+
+export interface HeroSynergyDef {
+  id: 'titan_valkyrie' | 'titan_nova' | 'valkyrie_nova';
+  a: SupportHeroKind;
+  b: SupportHeroKind;
+  title: string;
+  effectText: string;
+  radiusCells: number;
+  colorA: string;
+  colorB: string;
+}
+
+export const HERO_SYNERGIES: HeroSynergyDef[] = [
+  {
+    id: 'titan_valkyrie',
+    a: 'titan',
+    b: 'valkyrie',
+    title: 'Огневой рубеж',
+    effectText: 'Валькирия получает +25% к скорости стрельбы рядом с Титаном (3.5 кл.).',
+    radiusCells: 3.5,
+    colorA: '#F59E0B',
+    colorB: '#E879F9',
+  },
+  {
+    id: 'titan_nova',
+    a: 'titan',
+    b: 'nova',
+    title: 'Несокрушимый барьер',
+    effectText: 'Энергощит Титана восстанавливается на +3% от макс. ОЗ/с рядом с Новой (3.5 кл.).',
+    radiusCells: 3.5,
+    colorA: '#F59E0B',
+    colorB: '#34D399',
+  },
+  {
+    id: 'valkyrie_nova',
+    a: 'valkyrie',
+    b: 'nova',
+    title: 'Крио-наведение',
+    effectText: 'Выстрелы Валькирии дополнительно замедляют врагов на 30% рядом с Новой (3.5 кл.).',
+    radiusCells: 3.5,
+    colorA: '#E879F9',
+    colorB: '#34D399',
+  },
+];
+
+export const HERO_POST_DEF_IDS: Record<SupportHeroKind, GridStructureId> = {
+  titan: 'hero_post_titan',
+  valkyrie: 'hero_post_valkyrie',
+  nova: 'hero_post_nova',
+};
+
+export interface BuiltHeroPostInfo {
+  kind: SupportHeroKind;
+  def: GridStructureDef;
+  heroInfo: HeroPostInfo;
+  item: BaseGridItem;
+  perks: HeroPerkDef[];
+}
+
+export function getBuiltHeroPosts(base: BaseState | undefined): BuiltHeroPostInfo[] {
+  const items = base?.gridItems || [];
+  const order: SupportHeroKind[] = ['titan', 'valkyrie', 'nova'];
+  const result: BuiltHeroPostInfo[] = [];
+  for (const kind of order) {
+    const defId = HERO_POST_DEF_IDS[kind];
+    const item = items.find((i) => i.defId === defId);
+    if (!item) continue;
+    const def = getGridStructureById(defId);
+    if (!def.heroInfo) continue;
+    result.push({
+      kind,
+      def,
+      heroInfo: def.heroInfo,
+      item,
+      perks: def.heroInfo.perks || [],
+    });
+  }
+  return result;
+}
+
+export function resolveSelectedSupportHero(progress: PlayerProgress): BuiltHeroPostInfo | null {
+  const built = getBuiltHeroPosts(progress.base);
+  if (built.length === 0) return null;
+  if (progress.selectedSupportHero === null) return null;
+  if (progress.selectedSupportHero) {
+    const found = built.find((b) => b.kind === progress.selectedSupportHero);
+    if (found) return found;
+  }
+  return built[0];
+}
+

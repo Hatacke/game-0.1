@@ -122,12 +122,19 @@ class SoundEngine {
 
   shot(isCrit = false, weaponId?: WeaponId) {
     const now = performance.now();
-    const minGap = weaponId === 'arc_projector' ? 40 : 55;
+    const minGap =
+      weaponId === 'arc_projector' || weaponId === 'pulsar_storm_gun' ? 40 : 55;
     if (now - this.lastShotTime < minGap) return;
     this.lastShotTime = now;
 
-    if (weaponId === 'rail_lance') {
-      this.playTone(1180, 190, 0.14, 'sawtooth', isCrit ? 0.075 : 0.062);
+    if (weaponId === 'rail_lance' || weaponId === 'abyss_disruptor') {
+      this.playTone(
+        weaponId === 'abyss_disruptor' ? 1320 : 1180,
+        weaponId === 'abyss_disruptor' ? 240 : 190,
+        0.14,
+        'sawtooth',
+        isCrit ? 0.075 : 0.062
+      );
       this.playNoise(0.06, 0.045, 2200);
       return;
     }
@@ -136,13 +143,36 @@ class SoundEngine {
       this.playNoise(0.05, 0.04, 1100);
       return;
     }
-    if (weaponId === 'arc_projector') {
-      this.playTone(980, 520, 0.055, 'square', isCrit ? 0.045 : 0.032);
+    if (weaponId === 'dark_star_cannon') {
+      this.playTone(260, 72, 0.16, 'sawtooth', isCrit ? 0.08 : 0.068);
+      this.playTone(510, 150, 0.11, 'sine', 0.045);
+      this.playNoise(0.08, 0.055, 800);
       return;
     }
-    if (weaponId === 'void_resonator') {
-      this.playTone(480, 290, 0.09, 'sawtooth', isCrit ? 0.058 : 0.045);
-      this.playTone(720, 440, 0.07, 'sine', 0.032);
+    if (weaponId === 'arc_projector' || weaponId === 'pulsar_storm_gun') {
+      this.playTone(
+        weaponId === 'pulsar_storm_gun' ? 1080 : 980,
+        520,
+        0.055,
+        weaponId === 'pulsar_storm_gun' ? 'triangle' : 'square',
+        isCrit ? 0.045 : 0.032
+      );
+      return;
+    }
+    if (weaponId === 'void_resonator' || weaponId === 'crimson_eclipse_blade') {
+      this.playTone(
+        weaponId === 'crimson_eclipse_blade' ? 640 : 480,
+        290,
+        0.09,
+        'sawtooth',
+        isCrit ? 0.058 : 0.045
+      );
+      this.playTone(860, 440, 0.07, 'sine', 0.032);
+      return;
+    }
+    if (weaponId === 'eternity_sovereign') {
+      this.playTone(960, 320, 0.12, 'triangle', isCrit ? 0.072 : 0.056);
+      this.playTone(1440, 720, 0.08, 'sine', 0.038);
       return;
     }
 
@@ -241,6 +271,53 @@ class SoundEngine {
   bossWarning() {
     this.playTone(220, 185, 0.2, 'sawtooth', 0.08, 0);
     this.playTone(220, 185, 0.24, 'sawtooth', 0.08, 0.24);
+  }
+
+  bossFastTelegraph(debuff: 'stun' | 'slow' | 'weaken' | 'skill_lock' | 'aim_glitch') {
+    const freqMap: Record<typeof debuff, [number, number]> = {
+      stun: [920, 1480],
+      slow: [760, 520],
+      weaken: [540, 360],
+      skill_lock: [680, 320],
+      aim_glitch: [1040, 620],
+    };
+    const [f1, f2] = freqMap[debuff];
+    this.playTone(f1, f2, 0.09, 'triangle', 0.085, 0);
+    this.playTone(f2 * 1.15, f2 * 1.35, 0.09, 'sine', 0.07, 0.08);
+  }
+
+  debuffApply(debuff: 'stun' | 'slow' | 'weaken' | 'skill_lock' | 'aim_glitch') {
+    if (debuff === 'stun') {
+      this.playNoise(0.14, 0.1, 1400);
+      this.playTone(620, 160, 0.16, 'sawtooth', 0.09, 0);
+    } else if (debuff === 'slow') {
+      this.playTone(880, 260, 0.18, 'sine', 0.08, 0);
+      this.playNoise(0.1, 0.05, 2200);
+    } else if (debuff === 'weaken') {
+      this.playTone(340, 110, 0.2, 'sawtooth', 0.085, 0);
+    } else if (debuff === 'skill_lock') {
+      this.playTone(480, 220, 0.11, 'square', 0.07, 0);
+      this.playTone(320, 140, 0.14, 'square', 0.07, 0.08);
+    } else {
+      this.playTone(960, 410, 0.08, 'sawtooth', 0.075, 0);
+      this.playTone(510, 990, 0.09, 'triangle', 0.065, 0.06);
+    }
+  }
+
+  cleanse() {
+    this.playTone(587.33, 880, 0.14, 'sine', 0.08, 0);
+    this.playTone(880, 1174.66, 0.18, 'triangle', 0.075, 0.05);
+    this.playTone(1174.66, 1567.98, 0.2, 'sine', 0.06, 0.1);
+  }
+
+  bossBeam() {
+    this.playNoise(0.26, 0.11, 900);
+    this.playTone(420, 110, 0.32, 'sawtooth', 0.095, 0);
+  }
+
+  dodge() {
+    this.playTone(580, 960, 0.11, 'triangle', 0.075, 0);
+    this.playTone(960, 1320, 0.12, 'sine', 0.065, 0.04);
   }
 
   interceptShot() {

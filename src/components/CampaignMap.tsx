@@ -1,6 +1,7 @@
-import React, { useLayoutEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   ChevronRight,
+  Crosshair,
   Crown,
   Database,
   Gem,
@@ -13,7 +14,7 @@ import {
   Wrench,
 } from 'lucide-react';
 import { soundEngine } from '../audio/soundEngine';
-import { MISSIONS, SECTORS } from '../data/campaign';
+import { getWeaponForMission, MISSIONS, SECTORS } from '../data/campaign';
 import { MissionConfig, PlayerProgress, SectorId } from '../types/game';
 
 interface CampaignMapProps {
@@ -45,11 +46,29 @@ export const CampaignMap: React.FC<CampaignMapProps> = ({
     progress.unlockedMissionIndex >= 82 || progress.clearedSectors.includes(18);
   const act3Unlocked =
     progress.unlockedMissionIndex >= 182 || progress.clearedSectors.includes(38);
-  const [actTab, setActTab] = useState<1 | 2 | 3>(() =>
-    resolvedFocusSector > 38 ? 3 : resolvedFocusSector > 18 ? 2 : 1
+  const act4Unlocked =
+    progress.unlockedMissionIndex >= 232 || progress.clearedSectors.includes(48);
+  const [actTab, setActTab] = useState<1 | 2 | 3 | 4>(() =>
+    resolvedFocusSector > 48 ? 4 : resolvedFocusSector > 38 ? 3 : resolvedFocusSector > 18 ? 2 : 1
   );
+
+  useEffect(() => {
+    if (!focusMissionId) return;
+    const targetSector = MISSIONS.find((m) => m.id === focusMissionId)?.sectorId;
+    if (!targetSector) return;
+    const desiredAct: 1 | 2 | 3 | 4 =
+      targetSector > 48 ? 4 : targetSector > 38 ? 3 : targetSector > 18 ? 2 : 1;
+    setActTab(desiredAct);
+  }, [focusMissionId]);
+
   const visibleSectors = SECTORS.filter((s) =>
-    actTab === 1 ? s.id <= 18 : actTab === 2 ? s.id >= 19 && s.id <= 38 : s.id >= 39
+    actTab === 1
+      ? s.id <= 18
+      : actTab === 2
+        ? s.id >= 19 && s.id <= 38
+        : actTab === 3
+          ? s.id >= 39 && s.id <= 48
+          : s.id >= 49
   );
 
   useLayoutEffect(() => {
@@ -84,7 +103,7 @@ export const CampaignMap: React.FC<CampaignMapProps> = ({
     el.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
-  const handleSelectAct = (nextAct: 1 | 2 | 3) => {
+  const handleSelectAct = (nextAct: 1 | 2 | 3 | 4) => {
     if (actTab === nextAct) return;
     soundEngine.uiClick();
     setActTab(nextAct);
@@ -117,8 +136,8 @@ export const CampaignMap: React.FC<CampaignMapProps> = ({
         </div>
       </div>
 
-      {/* Act I / Act II / Act III Segmented Switcher */}
-      <div className="mb-3 grid grid-cols-3 gap-1 rounded-xl border border-slate-800 bg-slate-950/80 p-1">
+      {/* Act I / Act II / Act III / Act IV Segmented Switcher */}
+      <div className="mb-3 grid grid-cols-2 sm:grid-cols-4 gap-1 rounded-xl border border-slate-800 bg-slate-950/80 p-1">
         <button
           type="button"
           onClick={() => handleSelectAct(1)}
@@ -154,6 +173,18 @@ export const CampaignMap: React.FC<CampaignMapProps> = ({
           {!act3Unlocked && <Lock className="h-2.5 w-2.5 shrink-0 text-slate-500" />}
           <span>Акт III (XXXIX–XLVIII)</span>
         </button>
+        <button
+          type="button"
+          onClick={() => handleSelectAct(4)}
+          className={`flex items-center justify-center gap-1 rounded-lg px-1.5 py-1.5 text-[10.5px] font-semibold whitespace-nowrap transition-colors ${
+            actTab === 4
+              ? 'bg-slate-800 text-sky-300'
+              : 'text-slate-400 hover:text-slate-200'
+          }`}
+        >
+          {!act4Unlocked && <Lock className="h-2.5 w-2.5 shrink-0 text-slate-500" />}
+          <span>Акт IV (XLIX–LVIII)</span>
+        </button>
       </div>
 
       {actTab === 2 && !act2Unlocked && (
@@ -169,7 +200,16 @@ export const CampaignMap: React.FC<CampaignMapProps> = ({
         <div className="mb-3 flex items-start gap-2 rounded-xl border border-fuchsia-500/35 bg-fuchsia-950/25 px-3 py-2 text-[11px] leading-snug text-fuchsia-200/90">
           <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-fuchsia-300" />
           <span>
-            Акт III «За Пределом» откроется после победы над Первоистоком Роя (38.5). Доступен обзор финальных секторов XXXIX–XLVIII.
+            Акт III «За Пределом» откроется после победы над Первоистоком Роя (38.5). Доступен обзор секторов XXXIX–XLVIII.
+          </span>
+        </div>
+      )}
+
+      {actTab === 4 && !act4Unlocked && (
+        <div className="mb-3 flex items-start gap-2 rounded-xl border border-sky-500/35 bg-sky-950/25 px-3 py-2 text-[11px] leading-snug text-sky-200/90">
+          <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-sky-300" />
+          <span>
+            Акт IV «Звёздная Бездна» откроется после победы над Абсолютом За Пределом (48.5). Доступен обзор секторов XLIX–LVIII.
           </span>
         </div>
       )}
@@ -257,6 +297,10 @@ export const CampaignMap: React.FC<CampaignMapProps> = ({
                     (mission.index === progress.unlockedMissionIndex && stars === 0) ||
                     mission.id === resolvedFocusId;
                   const isBoss = mission.objectiveType === 'defeat_boss';
+                  const trophyWeapon = isBoss ? getWeaponForMission(mission) : undefined;
+                  const showTrophyBadge = Boolean(
+                    trophyWeapon && !progress.unlockedWeapons.includes(trophyWeapon.id)
+                  );
 
                   return (
                     <button
@@ -325,7 +369,15 @@ export const CampaignMap: React.FC<CampaignMapProps> = ({
                                 · Финал Акта III
                               </span>
                             )}
-                            {mission.bossIsOmega && mission.id !== '38-5' && mission.id !== '48-5' && (
+                            {mission.id === '58-5' && (
+                              <span className="ml-1.5 text-[10px] font-semibold text-sky-300">
+                                · Финал Акта IV
+                              </span>
+                            )}
+                            {mission.bossIsOmega &&
+                              mission.id !== '38-5' &&
+                              mission.id !== '48-5' &&
+                              mission.id !== '58-5' && (
                               <span className="ml-1.5 text-[10px] font-semibold text-amber-300">
                                 · Омега
                               </span>
@@ -368,6 +420,22 @@ export const CampaignMap: React.FC<CampaignMapProps> = ({
                             </span>
                           )}
                         </div>
+                        {showTrophyBadge && trophyWeapon && (
+                          <div
+                            className="mt-1.5 inline-flex max-w-full items-center gap-1.5 rounded-md border px-2 py-0.5 text-[10.5px] font-semibold"
+                            style={{
+                              borderColor: `${trophyWeapon.projectileColor}66`,
+                              backgroundColor: `${trophyWeapon.projectileColor}18`,
+                              color: trophyWeapon.isExotic ? '#FDE047' : '#FCD34D',
+                            }}
+                          >
+                            <Crosshair className="h-3 w-3 shrink-0" style={{ color: trophyWeapon.projectileColor }} />
+                            <span className="truncate">
+                              Трофей: {trophyWeapon.name}
+                              {trophyWeapon.isExotic ? ' ★' : ''}
+                            </span>
+                          </div>
+                        )}
                       </div>
 
                       {unlocked && (

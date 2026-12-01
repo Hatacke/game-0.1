@@ -6,6 +6,13 @@ import {
   ACT3_MISSIONS,
   ACT3_SECTORS,
 } from './act3Campaign50';
+import {
+  ACT4_ENEMY_ARCHIVE,
+  ACT4_EPILOGUE_STORY,
+  ACT4_MISSIONS,
+  ACT4_SECTORS,
+  ACT4_WEAPONS,
+} from './act4Campaign50';
 import { EXPANSION_ENEMY_ARCHIVE, EXPANSION_FIELD_OBJECT_ARCHIVE } from './enemiesExpansion';
 import { EXOTIC_WEAPONS } from './exoticWeaponsAndSkins';
 import { QUANTUM_SKILLS } from './quantumSkills';
@@ -236,6 +243,7 @@ export const SECTORS: SectorConfig[] = [
   ...EXPANSION_SECTORS,
   ...ACT2_SECTORS,
   ...ACT3_SECTORS,
+  ...ACT4_SECTORS,
 ];
 
 const RAW_MISSIONS: MissionConfig[] = [
@@ -2337,6 +2345,7 @@ export const MISSIONS: MissionConfig[] = [
   ...EXPANSION_MISSIONS,
   ...ACT2_MISSIONS,
   ...ACT3_MISSIONS,
+  ...ACT4_MISSIONS,
 ];
 
 export const SKILLS_CATALOG: SkillDef[] = [
@@ -2383,12 +2392,12 @@ export const SKILLS_CATALOG: SkillDef[] = [
     description: 'Замедляет врагов и их атаки на всём поле, нанося периодический урон.',
     accent: '#A78BFA',
     baseCooldown: 34,
-    cooldownStep: 2.0,
+    cooldownStep: 1.5,
     maxLevel: 7,
     upgradeBaseCost: 45,
     upgradeCostStep: 35,
     upgradeAlloyCost: 12,
-    upgradeBonusLabel: '+0.8с длит., -2с КД',
+    upgradeBonusLabel: '+0.4с длит., -1.5с КД',
     synthesis: null,
   },
   {
@@ -2486,7 +2495,7 @@ export function getSkillById(id: SkillId): SkillDef {
 
 export function getSkillCooldownForLevel(def: SkillDef, level: number): number {
   const clamped = Math.max(1, Math.min(def.maxLevel, level));
-  return Math.max(4, Number((def.baseCooldown - (clamped - 1) * def.cooldownStep).toFixed(1)));
+  return Math.max(10, Number((def.baseCooldown - (clamped - 1) * def.cooldownStep).toFixed(1)));
 }
 
 export function getSkillUpgradeCost(def: SkillDef, currentLevel: number): number {
@@ -2683,6 +2692,7 @@ export const WEAPONS: WeaponDef[] = [
     name: 'Импульсная винтовка',
     tagline: 'Сбалансированное орудие',
     description: 'Стабильный урон и темп стрельбы. Универсальный выбор для любых секторов.',
+    unlockSource: 'starter',
     unlockBossId: null,
     unlockLabel: 'Доступно со старта',
     damageMult: 1.0,
@@ -2700,15 +2710,17 @@ export const WEAPONS: WeaponDef[] = [
     id: 'plasma_scatter',
     name: 'Плазменный дробовик',
     tagline: 'Урон по области',
-    description: 'Снаряд взрывается при попадании, нанося 65% урона соседним врагам на линии.',
-    unlockBossId: 'boss_perimeter',
-    unlockLabel: 'Победить Стража Периметра (Сектор I)',
-    damageMult: 0.72,
-    fireRateMult: 0.85,
+    description: 'Снаряд взрывается при попадании, нанося 42% урона соседним врагам на линии.',
+    unlockSource: 'forge',
+    forgeUnlockLevel: 1,
+    unlockBossId: null,
+    unlockLabel: 'Оружейная Кузница • Ур. 1',
+    damageMult: 0.94,
+    fireRateMult: 0.90,
     armorPierce: 0,
     pierceCount: 1,
     splashRadius: 58,
-    splashMult: 0.65,
+    splashMult: 0.42,
     chainEveryNShots: 0,
     rampPerHit: 0,
     rampMaxBonus: 0,
@@ -2719,10 +2731,12 @@ export const WEAPONS: WeaponDef[] = [
     name: 'Рельсотрон «Копьё»',
     tagline: 'Пробитие и анти-броня',
     description: 'Медленный мощный луч. Пробивает до 3 целей на линии и игнорирует 50% брони щитов.',
-    unlockBossId: 'boss_engineer',
-    unlockLabel: 'Победить Инженера Роя (Сектор II)',
-    damageMult: 2.05,
-    fireRateMult: 0.46,
+    unlockSource: 'forge',
+    forgeUnlockLevel: 2,
+    unlockBossId: null,
+    unlockLabel: 'Оружейная Кузница • Ур. 2',
+    damageMult: 1.94,
+    fireRateMult: 0.45,
     armorPierce: 0.5,
     pierceCount: 3,
     splashRadius: 0,
@@ -2737,10 +2751,14 @@ export const WEAPONS: WeaponDef[] = [
     name: 'Тесла-проектор',
     tagline: 'Высокий темп и дуга',
     description: 'Быстрые разряды. Каждый 3-й выстрел бьёт молнией по врагу на соседней линии (40% урона) и слегка замедляет.',
+    unlockSource: 'boss',
     unlockBossId: 'boss_core',
-    unlockLabel: 'Победить Стража Ядра (Сектор III)',
-    damageMult: 0.56,
-    fireRateMult: 1.65,
+    unlockBossName: 'Страж Ядра',
+    unlockSectorId: 3,
+    unlockMissionId: '3-4',
+    unlockLabel: 'Босс: Страж Ядра (Сектор 3)',
+    damageMult: 0.65,
+    fireRateMult: 1.70,
     armorPierce: 0.15,
     pierceCount: 1,
     splashRadius: 0,
@@ -2754,43 +2772,133 @@ export const WEAPONS: WeaponDef[] = [
     id: 'void_resonator',
     name: 'Резонатор Пустоты',
     tagline: 'Фокус и разгон по боссам',
-    description: 'Каждый последовательный выстрел по одной цели усиливает урон на +8% (до +48%). Сбрасывается при смене цели.',
-    unlockBossId: 'boss_cryo',
-    unlockLabel: 'Победить Крио-Монолит (Сектор IV)',
-    damageMult: 0.85,
+    description: 'Каждый последовательный выстрел по одной цели усиливает урон на +5% (до +25%). Сбрасывается при смене цели.',
+    unlockSource: 'boss',
+    unlockBossId: 'boss_vulcan',
+    unlockBossName: 'Вулкан-Титан',
+    unlockSectorId: 9,
+    unlockMissionId: '9-5',
+    unlockLabel: 'Босс: Вулкан-Титан (Сектор 9)',
+    damageMult: 0.99,
     fireRateMult: 1.0,
     armorPierce: 0.25,
     pierceCount: 1,
     splashRadius: 0,
     splashMult: 0,
     chainEveryNShots: 0,
-    rampPerHit: 0.08,
-    rampMaxBonus: 0.48,
+    rampPerHit: 0.05,
+    rampMaxBonus: 0.25,
     projectileColor: '#F43F5E',
   },
   ...EXPANSION_WEAPONS,
   ...EXOTIC_WEAPONS,
+  ...ACT4_WEAPONS,
 ];
+
+export interface WeaponPowerStats {
+  tier: number;
+  totalTiers: number;
+  singleTargetPct: number;
+  groupTargetPct: number;
+  powerPct: number;
+}
+
+function computeRawWeaponPower(w: WeaponDef) {
+  const baseCrit = 1 - 0.08 + 0.08 * 2.0; // 1.08
+  const salvo = w.homingSalvoCount || 1;
+  const critChance = Math.min(0.85, 0.08 + (w.baseCritBonus || 0));
+  const critMult = w.critDamageMult || 2.0;
+  const relCrit = (1 - critChance + critChance * critMult) / baseCrit;
+  const base1T = w.damageMult * w.fireRateMult * salvo * relCrit;
+
+  const sustainMult =
+    (1 + (w.rampMaxBonus || 0) * 0.85) *
+    (1 + (w.gatlingMaxBonus || 0) * 0.85) *
+    (1 + (w.cryoBonusVsSlowed || 0) * 0.9) *
+    (1 + (w.vulnerabilizeOnHit || 0) * 0.9) *
+    (w.acidPoolDuration ? 1.15 : 1.0);
+  const eff1T = base1T * sustainMult;
+
+  let groupMult = 1.0;
+  if (w.splashMult > 0) {
+    groupMult += (w.id === 'beyond_catalyst' || w.id === 'eternity_sovereign' ? 0.8 : 1.65) * w.splashMult;
+  }
+  if (w.pierceCount > 1) {
+    groupMult += Math.min(2, w.pierceCount - 1) * 0.3;
+  }
+  if (w.chainEveryNShots > 0) {
+    groupMult += (0.4 / w.chainEveryNShots) / salvo;
+  }
+  if (w.guaranteedRicochetMult) {
+    groupMult += w.guaranteedRicochetMult * 0.85;
+  }
+  if (w.acidPoolDuration) {
+    groupMult += 0.38;
+  }
+  if (w.novaEveryNShots) {
+    groupMult += (w.id === 'beyond_catalyst' || w.id === 'eternity_sovereign' ? 1.35 : 1.15) / w.novaEveryNShots;
+  }
+  if (w.splitOnKillCount) {
+    groupMult += w.splitOnKillCount * 0.55 * 0.2;
+  }
+  const eff3T = eff1T * groupMult * (w.executeThreshold ? 1.12 : 1.0);
+
+  const utilBonus =
+    1 +
+    (w.armorPierce || 0) * 0.1 +
+    (w.cryoSlowDuration ? 0.08 : 0) +
+    (w.knockbackPower ? 0.04 : 0) +
+    (w.singularityPull ? 0.06 : 0) +
+    (w.cooldownRefundOnKill ? 0.05 : 0);
+
+  const rawPower = (eff1T * 0.65 + eff3T * 0.35) * utilBonus;
+  return { eff1T, eff3T, rawPower };
+}
+
+export function getWeaponPowerStats(weapon: WeaponDef): WeaponPowerStats {
+  const base = computeRawWeaponPower(WEAPONS[0]);
+  const cur = computeRawWeaponPower(weapon);
+  const idx = WEAPONS.findIndex((w) => w.id === weapon.id);
+  return {
+    tier: idx >= 0 ? idx + 1 : 1,
+    totalTiers: WEAPONS.length,
+    singleTargetPct: Math.round((cur.eff1T / base.eff1T) * 100),
+    groupTargetPct: Math.round((cur.eff3T / base.eff3T) * 100),
+    powerPct: Math.round((cur.rawPower / base.rawPower) * 100),
+  };
+}
 
 export function getWeaponById(id?: WeaponId): WeaponDef {
   return WEAPONS.find((w) => w.id === id) || WEAPONS[0];
 }
 
-export function getWeaponForBoss(bossType?: string): WeaponDef | undefined {
-  if (!bossType) return undefined;
-  return WEAPONS.find((w) => w.unlockBossId === bossType);
+export function getForgeWeapons(): WeaponDef[] {
+  return WEAPONS.filter((w) => w.unlockSource === 'forge' && typeof w.forgeUnlockLevel === 'number').sort(
+    (a, b) => (a.forgeUnlockLevel || 0) - (b.forgeUnlockLevel || 0)
+  );
 }
 
-export function canForgeWeapon(progress: PlayerProgress, weapon: WeaponDef): boolean {
-  if (!weapon.forgeReq || progress.unlockedWeapons.includes(weapon.id)) return false;
-  const forgeLv = progress.base?.buildings.weapon_forge || 0;
-  const coresNeeded = weapon.forgeReq.swarmCoreCost || 0;
-  return (
-    forgeLv >= weapon.forgeReq.forgeLevel &&
-    (progress.alloy || 0) >= weapon.forgeReq.alloyCost &&
-    (progress.techData || 0) >= weapon.forgeReq.techDataCost &&
-    (progress.swarmCores || 0) >= coresNeeded
-  );
+export function getWeaponForForgeLevel(level: number): WeaponDef | undefined {
+  return WEAPONS.find((w) => w.unlockSource === 'forge' && w.forgeUnlockLevel === level);
+}
+
+export function getWeaponsUnlockedByForgeLevel(level: number): WeaponDef[] {
+  if (level <= 0) return [];
+  return getForgeWeapons().filter((w) => (w.forgeUnlockLevel || 99) <= level);
+}
+
+export function getBossWeapons(): WeaponDef[] {
+  return WEAPONS.filter((w) => w.unlockSource === 'boss');
+}
+
+export function getWeaponForMission(mission?: MissionConfig | null): WeaponDef | undefined {
+  if (!mission || mission.isEndless || mission.isBaseSiege || mission.isDeepRaid) return undefined;
+  return WEAPONS.find((w) => w.unlockSource === 'boss' && w.unlockMissionId === mission.id);
+}
+
+export function getWeaponForBoss(bossType?: string): WeaponDef | undefined {
+  if (!bossType) return undefined;
+  return WEAPONS.find((w) => w.unlockSource === 'boss' && w.unlockBossId === bossType);
 }
 
 export const ENEMY_ARCHIVE: EnemyArchiveEntry[] = [
@@ -2959,10 +3067,11 @@ export const ENEMY_ARCHIVE: EnemyArchiveEntry[] = [
   ...EXPANSION_ENEMY_ARCHIVE,
   ...ACT2_ENEMY_ARCHIVE,
   ...ACT3_ENEMY_ARCHIVE,
+  ...ACT4_ENEMY_ARCHIVE,
 ];
 
 export const EPILOGUE_STORY = EXPANSION_EPILOGUE_STORY;
-export { ACT2_EPILOGUE_STORY, ACT3_EPILOGUE_STORY };
+export { ACT2_EPILOGUE_STORY, ACT3_EPILOGUE_STORY, ACT4_EPILOGUE_STORY };
 
 export const FIELD_OBJECT_ARCHIVE: FieldObjectArchiveEntry[] = [
   {
@@ -2991,9 +3100,9 @@ export const FIELD_OBJECT_ARCHIVE: FieldObjectArchiveEntry[] = [
     kind: 'repair_pod',
     name: 'Ремкапсула',
     role: 'Полевой модуль ремонта',
-    effectSummary: '+16% ОЗ «Бастиона» · +Овердрайв',
+    effectSummary: '+11% ОЗ «Бастиона» · +Овердрайв',
     description:
-      'Автономный ремонтный контейнер энергосети. Разрушение капсулы высвобождает восстановительный импульс, возвращая «Бастиону» 16% максимальной прочности и заряжая Овердрайв.',
+      'Автономный ремонтный контейнер энергосети. Разрушение капсулы высвобождает восстановительный импульс, возвращая «Бастиону» 11% максимальной прочности и заряжая Овердрайв.',
     tactic:
       'Сбивайте в первую очередь, если ядро получило повреждения — это поможет удержать прочность и заработать три звезды.',
     accentColor: '#34D399',

@@ -18,14 +18,14 @@ export const BUILDINGS: BuildingDef[] = [
     role: 'Ядро управления Цитаделью',
     description:
       'Определяет максимальный уровень всех остальных сооружений и укрепляет корпус «Бастиона» в каждом бою.',
-    bonusPerLevelLabel: '+5% ОЗ Бастиона · лимит зданий',
+    bonusPerLevelLabel: '+5% ОЗ Бастиона · +10 МВт · лимит зданий',
     accent: '#2DD4BF',
-    maxLevel: 10,
+    maxLevel: 15,
     baseAlloyCost: 25,
     alloyCostStep: 20,
     baseCrystalCost: 15,
     crystalCostStep: 12,
-    energyPerLevel: 0,
+    energyPerLevel: -10,
     padCoords: { x: 180, y: 146 },
   },
   {
@@ -37,7 +37,7 @@ export const BUILDINGS: BuildingDef[] = [
       'Непрерывно переплавляет обломки Роя в Сплав (включая время офлайн). Уровень повышает скорость добычи и ёмкость склада.',
     bonusPerLevelLabel: '+8 Сплава/ч · +25 склад',
     accent: '#F59E0B',
-    maxLevel: 10,
+    maxLevel: 15,
     baseAlloyCost: 18,
     alloyCostStep: 14,
     baseCrystalCost: 10,
@@ -52,14 +52,14 @@ export const BUILDINGS: BuildingDef[] = [
     role: 'Питание базы и Овердрайв',
     description:
       'Снабжает энергией все сооружения Цитадели и ускоряет накопление Овердрайва ядра в бою.',
-    bonusPerLevelLabel: '+6 Энергии · +3% заряд Овердрайва',
+    bonusPerLevelLabel: '+25 Энергии · +3% заряд Овердрайва',
     accent: '#38BDF8',
-    maxLevel: 10,
+    maxLevel: 15,
     baseAlloyCost: 20,
     alloyCostStep: 15,
     baseCrystalCost: 12,
     crystalCostStep: 10,
-    energyPerLevel: -6,
+    energyPerLevel: -25,
     padCoords: { x: 286, y: 84 },
   },
   {
@@ -71,7 +71,7 @@ export const BUILDINGS: BuildingDef[] = [
       'Расшифровывает Техноданные и открывает тиры технологий (Тир 1–5) для синтеза способностей.',
     bonusPerLevelLabel: 'Новые тиры навыков (1–5)',
     accent: '#A78BFA',
-    maxLevel: 10,
+    maxLevel: 15,
     baseAlloyCost: 22,
     alloyCostStep: 18,
     baseCrystalCost: 15,
@@ -88,7 +88,7 @@ export const BUILDINGS: BuildingDef[] = [
       'Размещает физические фланговые турели в режиме «Оборона Базы». Рост уровня добавляет стволы и урон.',
     bonusPerLevelLabel: 'До 4 турелей · +8 урона/ур.',
     accent: '#FB7185',
-    maxLevel: 10,
+    maxLevel: 15,
     baseAlloyCost: 24,
     alloyCostStep: 16,
     baseCrystalCost: 14,
@@ -105,7 +105,7 @@ export const BUILDINGS: BuildingDef[] = [
       'Укрепляет энергостены в «Обороне Базы», даёт стартовый щит и усиливает кнопку «Барьер» в кампании.',
     bonusPerLevelLabel: '+8% мощь Барьера · +25 ОЗ стен',
     accent: '#22D3EE',
-    maxLevel: 10,
+    maxLevel: 15,
     baseAlloyCost: 22,
     alloyCostStep: 16,
     baseCrystalCost: 14,
@@ -117,12 +117,12 @@ export const BUILDINGS: BuildingDef[] = [
     id: 'weapon_forge',
     name: 'Оружейная Кузница',
     shortName: 'Кузница',
-    role: 'Синтез орудий и крит-калибровка',
+    role: 'Чертежи орудий (Ур. 1–10) и крит-калибровка',
     description:
-      'Позволяет ковать новейшие пушки Арсенала и повышает базовый шанс критического удара Героя.',
-    bonusPerLevelLabel: '+2% крит-шанса · доступ к ковке',
+      'Уровни 1–10 автоматически открывают новое оружие в Арсенале, а уровни 11–15 продолжают усиливать крит-калибровку Героя.',
+    bonusPerLevelLabel: '+2% крит-шанса · 1 пушка (Ур. 1–10)',
     accent: '#FB923C',
-    maxLevel: 10,
+    maxLevel: 15,
     baseAlloyCost: 26,
     alloyCostStep: 18,
     baseCrystalCost: 16,
@@ -139,7 +139,7 @@ export const BUILDINGS: BuildingDef[] = [
       'Увеличивает шанс появления редких тактических объектов на линиях и бонус Техноданных за Оборону Базы.',
     bonusPerLevelLabel: '+4% редких объектов · +10% Техноданных',
     accent: '#34D399',
-    maxLevel: 10,
+    maxLevel: 15,
     baseAlloyCost: 20,
     alloyCostStep: 15,
     baseCrystalCost: 12,
@@ -181,6 +181,9 @@ export function createDefaultBaseState(now = Date.now()): BaseState {
     expansionStage: 0,
     onboardingClaimed: [],
     migratedTo16: true,
+    migratedTo24: true,
+    migratedTo30: true,
+    migratedTurrets2x2: true,
   };
 }
 
@@ -199,8 +202,9 @@ export function getBuildingUpgradeCost(
 }
 
 export function getMaxEnergy(buildings: Record<BuildingId, number>): number {
+  const ccLv = buildings.command_center || 1;
   const reactorLv = buildings.energy_reactor || 0;
-  return 8 + reactorLv * 6;
+  return 16 + ccLv * 10 + reactorLv * 25;
 }
 
 export function getUsedEnergy(buildings: Record<BuildingId, number>): number {
@@ -225,7 +229,7 @@ export function getAlloyProductionPerHour(factoryLevel: number): number {
 
 export function getAlloyStorageCap(factoryLevel: number): number {
   if (factoryLevel <= 0) return 30;
-  return 50 + factoryLevel * 25;
+  return 80 + factoryLevel * 48;
 }
 
 export function computePendingAlloy(base: BaseState, now = Date.now()): {

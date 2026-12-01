@@ -774,18 +774,19 @@ function buildAct2Mission(
         elite: sIdx >= 6,
       });
     } else {
+      const speedFactor = objectiveType === 'timed_elimination' ? 0.78 : 1;
       spawns.push({
         type: uA,
         count: 5 + w + Math.min(5, Math.floor(sIdx / 4)),
-        interval: Math.max(0.6, 1.1 - sIdx * 0.02),
-        delay: 0.5,
+        interval: Math.max(0.45, Number(((1.1 - sIdx * 0.02) * speedFactor).toFixed(2))),
+        delay: 0.4,
         elite: w >= 2 && sIdx >= 5,
       });
       spawns.push({
         type: uB,
         count: 3 + Math.min(4, w + Math.floor(sIdx / 5)),
-        interval: Math.max(0.95, 1.65 - sIdx * 0.025),
-        delay: 2.0,
+        interval: Math.max(0.7, Number(((1.65 - sIdx * 0.025) * speedFactor).toFixed(2))),
+        delay: 1.5,
         lanes: w % 2 === 0 ? [0, 2] : [1, 0, 2],
         elite: isFinalWave && sIdx >= 4,
       });
@@ -793,8 +794,8 @@ function buildAct2Mission(
         spawns.push({
           type: w % 2 === 1 ? uC : uD,
           count: isFinalWave ? 2 + Math.floor(sIdx / 6) : 1 + Math.floor(sIdx / 8),
-          interval: 2.5,
-          delay: 4.2,
+          interval: Number((2.2 * speedFactor).toFixed(2)),
+          delay: 3.2,
           elite: isFinalWave && sIdx >= 8,
         });
       }
@@ -831,9 +832,9 @@ function buildAct2Mission(
     targetCount = 4;
     objectiveLabel = 'Разбить 4 энергокристалла';
   } else if (objectiveType === 'timed_elimination') {
-    targetCount = 24 + Math.floor(sIdx * 1.5);
-    timeLimitSec = 95;
-    objectiveLabel = `Сбить ${targetCount} целей за 95с`;
+    targetCount = 22 + Math.floor(sIdx * 0.8);
+    timeLimitSec = 165;
+    objectiveLabel = `Сбить ${targetCount} целей за ${timeLimitSec}с`;
   } else if (objectiveType === 'defeat_boss') {
     targetCount = 1;
     objectiveLabel = `Победить: ${bp.bossName}`;

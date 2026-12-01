@@ -20,9 +20,11 @@ function getPreviewScale(type: EnemyType): number {
     case 'incubator':
     case 'brood_queen':
     case 'nexus_guard':
+    case 'cosmic_juggernaut':
       return 0.92;
     case 'shieldbearer':
     case 'rammer':
+    case 'entropy_sentinel':
       return 0.96;
     default:
       return 1.02;

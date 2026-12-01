@@ -6,7 +6,7 @@ export interface AdaptiveMusicState {
   enemyCount: number;
   closestEnemyProgress: number; // 0..1
   bossActive: boolean;
-  bossPhase: 1 | 2;
+  bossPhase: 1 | 2 | 3;
   overdriveActive: boolean;
   stasisActive: boolean;
   paused: boolean;
@@ -35,6 +35,8 @@ const SECTOR_ROOT_MIDI: Record<SectorId, number> = {
   29: 44, 30: 36, 31: 45, 32: 40, 33: 41, 34: 34, 35: 37, 36: 35, 37: 42, 38: 33,
   // Act III (XXXIX–XLVIII): darker cosmic & harmonic minor tonalities
   39: 38, 40: 35, 41: 40, 42: 42, 43: 37, 44: 34, 45: 41, 46: 36, 47: 43, 48: 33,
+  // Act IV (XLIX–LVIII): abyssal harmonic minor tonalities
+  49: 37, 50: 40, 51: 34, 52: 42, 53: 39, 54: 35, 55: 43, 56: 36, 57: 41, 58: 33,
 };
 
 const NATURAL_MINOR = [0, 2, 3, 5, 7, 8, 10, 12];
@@ -250,7 +252,7 @@ export class AdaptiveMusicEngine {
     rawIntensity += Math.max(0, closestEnemyProgress - 0.35) * 0.32;
     if (lowHp) rawIntensity += 0.12;
     if (criticalHp) rawIntensity += 0.28;
-    if (bossActive) rawIntensity = Math.max(rawIntensity, bossPhase === 2 ? 0.96 : 0.8);
+    if (bossActive) rawIntensity = Math.max(rawIntensity, bossPhase === 3 ? 1.0 : bossPhase === 2 ? 0.96 : 0.8);
     if (overdriveActive) rawIntensity += 0.14;
     if (this.theme === 'ambient') rawIntensity *= 0.65;
     rawIntensity = Math.max(0.15, Math.min(1, rawIntensity));
@@ -261,7 +263,7 @@ export class AdaptiveMusicEngine {
       this.theme === 'ambient' ? 92 : this.theme === 'synthwave' ? 114 : 104;
     let bpm = baseBpm + this.intensity * (this.theme === 'ambient' ? 10 : 16);
     if (bossActive) {
-      bpm = Math.max(bpm, bossPhase === 2 ? 138 : 128);
+      bpm = Math.max(bpm, bossPhase === 3 ? 144 : bossPhase === 2 ? 138 : 128);
     }
     if (criticalHp) {
       bpm += 10 + (0.35 - Math.max(0, hpRatio)) * 20;
@@ -455,9 +457,9 @@ export class AdaptiveMusicEngine {
         this.triggerLead(
           ctx,
           leadMidi,
-          stepDur * (bossPhase === 2 ? 1.5 : 1.9),
+          stepDur * (bossPhase >= 2 ? 1.5 : 1.9),
           time,
-          bossPhase === 2 ? 0.12 : 0.095
+          bossPhase >= 2 ? 0.12 : 0.095
         );
       }
     }

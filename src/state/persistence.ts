@@ -11,11 +11,19 @@ import {
   GRID_SIZE,
   GRID_STRUCTURES,
   computeGridResourceYields,
+  findFreeSpotAroundCenter,
   getGridStructureById,
+  getUnlockedBounds,
   migrateBuildingsToGrid,
   syncBuildingsSummary,
 } from '../data/baseGridConfig';
-import { MISSIONS, SKILLS_CATALOG, WEAPONS } from '../data/campaign';
+import {
+  getBossWeapons,
+  getWeaponsUnlockedByForgeLevel,
+  MISSIONS,
+  SKILLS_CATALOG,
+  WEAPONS,
+} from '../data/campaign';
 import { generateDailyQuestsForDate, getTodayDateKey, syncDailyQuests } from '../data/dailyQuests';
 import { evaluateUnlockedSkins, HERO_SKINS } from '../data/exoticWeaponsAndSkins';
 import {
@@ -38,33 +46,12 @@ import {
   PlayerStats,
   SectorId,
   SkillId,
+  SupportHeroKind,
+  TurretFirePriority,
   WeaponId,
 } from '../types/game';
 
 const STORAGE_KEY = 'rubezh_chronicles_save_v1';
-
-const BOSS_WEAPON_SECTOR_MAP: Array<{ sector: SectorId; missionId: string; weaponId: WeaponId }> = [
-  { sector: 1, missionId: '1-4', weaponId: 'plasma_scatter' },
-  { sector: 2, missionId: '2-4', weaponId: 'rail_lance' },
-  { sector: 3, missionId: '3-4', weaponId: 'arc_projector' },
-  { sector: 4, missionId: '4-4', weaponId: 'void_resonator' },
-  { sector: 9, missionId: '9-5', weaponId: 'twin_gatling' },
-  { sector: 10, missionId: '10-5', weaponId: 'cryo_blizzard' },
-  { sector: 11, missionId: '11-5', weaponId: 'ricochet_disc' },
-  { sector: 12, missionId: '12-5', weaponId: 'acid_launcher' },
-  { sector: 13, missionId: '13-5', weaponId: 'wasp_missiles' },
-  { sector: 14, missionId: '14-5', weaponId: 'prism_laser' },
-  { sector: 15, missionId: '15-5', weaponId: 'grav_mortar' },
-  { sector: 16, missionId: '16-5', weaponId: 'shadow_sniper' },
-  { sector: 17, missionId: '17-5', weaponId: 'nova_rifle' },
-  { sector: 18, missionId: '18-5', weaponId: 'quantum_splitter' },
-  // Act III Exotic boss weapons (5.0)
-  { sector: 39, missionId: '39-5', weaponId: 'singularity_cannon' },
-  { sector: 42, missionId: '42-5', weaponId: 'tachyon_lance' },
-  { sector: 43, missionId: '43-5', weaponId: 'astral_helix' },
-  { sector: 45, missionId: '45-5', weaponId: 'chrono_reaver' },
-  { sector: 48, missionId: '48-5', weaponId: 'beyond_catalyst' },
-];
 
 export const BASE_EQUIPPED_SKILLS: SkillId[] = ['pulse_wave', 'orbital_beam', 'stasis_storm'];
 
@@ -164,6 +151,7 @@ export const DEFAULT_PROGRESS: PlayerProgress = {
   performanceMode: 'auto',
   musicTheme: 'adaptive',
   deepRaid: createFreshDeepRaid(),
+  selectedSupportHero: undefined,
 };
 
 function sanitizeCountRecord<K extends string>(
@@ -203,13 +191,25 @@ function sanitizeBaseState(rawBase: Partial<BaseState> | undefined, now = Date.n
 
   const hadLegacyBase = Boolean(rawBase);
   const alreadyMigrated16 = Boolean(rawBase?.migratedTo16);
-  const coordOffset = hadLegacyBase && !alreadyMigrated16 ? 2 : 0;
+  const alreadyMigrated24 = Boolean(rawBase?.migratedTo24);
+  const alreadyMigrated30 = Boolean(rawBase?.migratedTo30);
+  const alreadyMigratedTurrets2x2 = Boolean(rawBase?.migratedTurrets2x2);
+  const coordOffset = alreadyMigrated30
+    ? 0
+    : alreadyMigrated24
+      ? 3
+      : hadLegacyBase && !alreadyMigrated16
+        ? 8
+        : 6;
 
-  let expansionStage: number = hadLegacyBase && !alreadyMigrated16 ? 2 : 0;
+  let expansionStage = 0;
   if (typeof rawBase?.expansionStage === 'number' && Number.isFinite(rawBase.expansionStage)) {
-    expansionStage = Math.max(0, Math.min(4, Math.floor(rawBase.expansionStage)));
-    if (hadLegacyBase && !alreadyMigrated16) {
-      expansionStage = Math.max(2, expansionStage);
+    const rawStage = Math.max(0, Math.floor(rawBase.expansionStage));
+    if (alreadyMigrated30 || alreadyMigrated24) {
+      expansionStage = Math.min(4, rawStage);
+    } else {
+      // Map legacy 0..4 (8x8..16x16) cleanly to 0..3
+      expansionStage = rawStage >= 4 ? 3 : rawStage === 3 ? 2 : rawStage === 2 ? 1 : 0;
     }
   }
 
@@ -218,37 +218,86 @@ function sanitizeBaseState(rawBase: Partial<BaseState> | undefined, now = Date.n
 
   if (Array.isArray(rawBase?.gridItems) && rawBase.gridItems.length > 0) {
     const seenUids = new Set<string>();
-    for (const rawItem of rawBase.gridItems) {
+    const validPriority = (p: unknown): TurretFirePriority | undefined =>
+      p === 'nearest' || p === 'strongest' || p === 'fastest' ? p : undefined;
+
+    // Place Command Center first, then 2x2 buildings/turrets/heroes, then 1x1 radar, then walls/traps
+    const sortedRaw = [...rawBase.gridItems].sort((a, b) => {
+      const rank = (item: Partial<BaseGridItem> | undefined) => {
+        if (!item?.defId || !validStructIds.has(item.defId)) return 99;
+        if (item.defId === 'command_center') return 0;
+        const d = getGridStructureById(item.defId);
+        if (d.size === 2) return 1;
+        if (!d.isWall && !d.isTrap) return 2;
+        return 3;
+      };
+      return rank(a) - rank(b);
+    });
+
+    for (const rawItem of sortedRaw) {
       if (!rawItem || typeof rawItem !== 'object') continue;
       if (!validStructIds.has(rawItem.defId)) continue;
       const def = getGridStructureById(rawItem.defId);
       const size = def.size;
-      const x =
+      const rawX =
         typeof rawItem.x === 'number'
           ? Math.max(0, Math.min(GRID_SIZE - size, Math.floor(rawItem.x) + coordOffset))
-          : 7;
-      const y =
+          : 13;
+      const rawY =
         typeof rawItem.y === 'number'
           ? Math.max(0, Math.min(GRID_SIZE - size, Math.floor(rawItem.y) + coordOffset))
-          : 7;
+          : 13;
+      const prefX = !alreadyMigrated30 && !alreadyMigrated24 && def.id === 'command_center' ? 13 : rawX;
+      const prefY = !alreadyMigrated30 && !alreadyMigrated24 && def.id === 'command_center' ? 13 : rawY;
+
       const level =
         typeof rawItem.level === 'number' && Number.isFinite(rawItem.level)
           ? Math.max(1, Math.min(def.maxLevel, Math.floor(rawItem.level)))
           : 1;
-      let uid = typeof rawItem.uid === 'string' && rawItem.uid.trim() ? rawItem.uid : `${def.id}_${gridItems.length}`;
+      let uid =
+        typeof rawItem.uid === 'string' && rawItem.uid.trim()
+          ? rawItem.uid
+          : `${def.id}_${gridItems.length}`;
       while (seenUids.has(uid)) uid = `${uid}_d`;
       seenUids.add(uid);
 
-      const overlaps = gridItems.some(
-        (ex) => x < ex.x + ex.width && x + size > ex.x && y < ex.y + ex.height && y + size > ex.y
-      );
-      if (overlaps) continue;
+      let finalX = prefX;
+      let finalY = prefY;
+      const bounds = getUnlockedBounds(expansionStage);
+      const outOfBounds =
+        finalX < bounds.min ||
+        finalY < bounds.min ||
+        finalX + size - 1 > bounds.max ||
+        finalY + size - 1 > bounds.max;
+      const overlaps =
+        outOfBounds ||
+        gridItems.some(
+          (ex) =>
+            finalX < ex.x + ex.width &&
+            finalX + size > ex.x &&
+            finalY < ex.y + ex.height &&
+            finalY + size > ex.y
+        );
+
+      if (overlaps || !alreadyMigrated24 || (!alreadyMigratedTurrets2x2 && def.isTurret && overlaps)) {
+        const spot = findFreeSpotAroundCenter(
+          gridItems,
+          size,
+          size,
+          prefX,
+          prefY,
+          expansionStage
+        );
+        if (!spot) continue;
+        finalX = spot.x;
+        finalY = spot.y;
+      }
 
       gridItems.push({
         uid,
         defId: def.id,
-        x,
-        y,
+        x: finalX,
+        y: finalY,
         width: size,
         height: size,
         level,
@@ -257,15 +306,13 @@ function sanitizeBaseState(rawBase: Partial<BaseState> | undefined, now = Date.n
           typeof rawItem.overclockUntil === 'number' && Number.isFinite(rawItem.overclockUntil)
             ? rawItem.overclockUntil
             : undefined,
+        priority: validPriority(rawItem.priority),
       });
     }
   }
 
   if (gridItems.length === 0 || !gridItems.some((i) => i.defId === 'command_center')) {
     gridItems = migrateBuildingsToGrid(buildings);
-    if (hadLegacyBase && !alreadyMigrated16) {
-      expansionStage = Math.max(2, expansionStage);
-    }
   }
 
   const syncedBuildings = syncBuildingsSummary(gridItems, buildings);
@@ -313,6 +360,9 @@ function sanitizeBaseState(rawBase: Partial<BaseState> | undefined, now = Date.n
     expansionStage: Math.max(0, Math.min(4, expansionStage)) as 0 | 1 | 2 | 3 | 4,
     onboardingClaimed,
     migratedTo16: true,
+    migratedTo24: true,
+    migratedTo30: true,
+    migratedTurrets2x2: true,
   };
 }
 
@@ -337,6 +387,38 @@ export function collectBaseAlloy(
       stats: {
         ...progress.stats,
         alloyCollectedTotal: progress.stats.alloyCollectedTotal + pending,
+      },
+    },
+  };
+}
+
+export function collectSingleBaseResource(
+  progress: PlayerProgress,
+  kind: 'alloy' | 'plasma' | 'nanites',
+  now = Date.now()
+): { nextProgress: PlayerProgress; collected: number } {
+  const yields = computeGridResourceYields(progress.base, now);
+  const gain = yields[kind].pending;
+  if (gain <= 0) {
+    return { nextProgress: progress, collected: 0 };
+  }
+  return {
+    collected: gain,
+    nextProgress: {
+      ...progress,
+      alloy: kind === 'alloy' ? progress.alloy + gain : progress.alloy,
+      plasma: kind === 'plasma' ? (progress.plasma || 0) + gain : progress.plasma || 0,
+      nanites: kind === 'nanites' ? (progress.nanites || 0) + gain : progress.nanites || 0,
+      base: {
+        ...progress.base,
+        lastAlloyCollectAt: kind === 'alloy' ? now : progress.base.lastAlloyCollectAt,
+        lastPlasmaCollectAt: kind === 'plasma' ? now : progress.base.lastPlasmaCollectAt,
+        lastNanitesCollectAt: kind === 'nanites' ? now : progress.base.lastNanitesCollectAt,
+      },
+      stats: {
+        ...progress.stats,
+        alloyCollectedTotal:
+          kind === 'alloy' ? progress.stats.alloyCollectedTotal + gain : progress.stats.alloyCollectedTotal,
       },
     },
   };
@@ -415,21 +497,37 @@ export function loadProgress(): PlayerProgress {
       typeof parsed.unlockedMissionIndex === 'number'
         ? Math.max(0, Math.min(maxIdx, parsed.unlockedMissionIndex))
         : 0;
-    const migratedUnlocked =
+    let migratedUnlocked =
       (missionStars['8-4'] || 0) > 0 && baseUnlocked < 32
         ? Math.min(maxIdx, 32)
         : baseUnlocked;
+    if (((missionStars['48-5'] || 0) > 0 || clearedSectors.includes(48)) && migratedUnlocked < 232) {
+      migratedUnlocked = Math.min(maxIdx, 232);
+    }
+
+    const base = sanitizeBaseState(parsed.base);
 
     const validWeaponIds = new Set<WeaponId>(WEAPONS.map((w) => w.id));
     const unlockedSet = new Set<WeaponId>(['pulse_rifle']);
+    // 1. Preserve ALL previously unlocked weapons from older saves (never revoke progress)
     if (Array.isArray(parsed.unlockedWeapons)) {
       for (const wId of parsed.unlockedWeapons) {
         if (validWeaponIds.has(wId)) unlockedSet.add(wId);
       }
     }
-    for (const mapping of BOSS_WEAPON_SECTOR_MAP) {
-      if (clearedSectors.includes(mapping.sector) || (missionStars[mapping.missionId] || 0) > 0) {
-        unlockedSet.add(mapping.weaponId);
+    // 2. Auto-unlock all Weapon Forge blueprints up to the player's current weapon_forge level
+    const currentForgeLv = base.buildings.weapon_forge || 0;
+    for (const forgeWeapon of getWeaponsUnlockedByForgeLevel(currentForgeLv)) {
+      unlockedSet.add(forgeWeapon.id);
+    }
+    // 3. Auto-unlock all Boss Trophy weapons whose Campaign Boss has already been defeated
+    for (const bossWeapon of getBossWeapons()) {
+      const sectorCleared =
+        bossWeapon.unlockSectorId !== undefined && clearedSectors.includes(bossWeapon.unlockSectorId);
+      const missionCleared =
+        bossWeapon.unlockMissionId !== undefined && (missionStars[bossWeapon.unlockMissionId] || 0) > 0;
+      if (sectorCleared || missionCleared) {
+        unlockedSet.add(bossWeapon.id);
       }
     }
     const unlockedWeapons = Array.from(unlockedSet);
@@ -562,7 +660,6 @@ export function loadProgress(): PlayerProgress {
       if (!equippedList.includes(fallback)) equippedList.push(fallback);
     }
 
-    const base = sanitizeBaseState(parsed.base);
     const campaignCompleted =
       Boolean(parsed.campaignCompleted) && clearedSectors.includes(18);
 
@@ -674,6 +771,25 @@ export function loadProgress(): PlayerProgress {
       performanceMode,
       musicTheme,
       deepRaid,
+      selectedSupportHero: (() => {
+        const builtKinds = new Set<SupportHeroKind>();
+        for (const item of base.gridItems || []) {
+          if (item.defId === 'hero_post_titan') builtKinds.add('titan');
+          else if (item.defId === 'hero_post_valkyrie') builtKinds.add('valkyrie');
+          else if (item.defId === 'hero_post_nova') builtKinds.add('nova');
+        }
+        if (parsed.selectedSupportHero === null) return null;
+        if (
+          parsed.selectedSupportHero === 'titan' ||
+          parsed.selectedSupportHero === 'valkyrie' ||
+          parsed.selectedSupportHero === 'nova'
+        ) {
+          return builtKinds.has(parsed.selectedSupportHero)
+            ? parsed.selectedSupportHero
+            : Array.from(builtKinds)[0] ?? null;
+        }
+        return Array.from(builtKinds)[0] ?? undefined;
+      })(),
     };
 
     const evaluatedSkins = evaluateUnlockedSkins(assembled);

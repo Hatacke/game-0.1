@@ -6,7 +6,7 @@ export interface EnemyRenderOptions {
   hitFlash?: boolean;
   slowed?: boolean;
   elite?: boolean;
-  bossPhase?: 1 | 2;
+  bossPhase?: 1 | 2 | 3;
   /** 0..1 proximity danger for sapper */
   danger?: number;
   /** 0..1 sniper charge/lock progress */
@@ -200,6 +200,37 @@ export function getEnemyShardColor(type: EnemyType, fallback = '#FB7185'): strin
     case 'boss_reality_eater':
       return '#E879F9';
     case 'boss_beyond_absolute':
+      return '#FDE047';
+    // Act IV enemies & bosses
+    case 'astral_lancer':
+      return '#38BDF8';
+    case 'singularity_orb':
+      return '#A855F7';
+    case 'entropy_sentinel':
+      return '#22D3EE';
+    case 'abyssal_leecher':
+      return '#FB7185';
+    case 'cosmic_juggernaut':
+      return '#FDE047';
+    case 'boss_abyss_warden':
+      return '#38BDF8';
+    case 'boss_astral_seraph':
+      return '#22D3EE';
+    case 'boss_gravity_archon':
+      return '#A855F7';
+    case 'boss_dark_forge_titan':
+      return '#F97316';
+    case 'boss_prism_sovereign':
+      return '#60A5FA';
+    case 'boss_pulsar_leviathan':
+      return '#2DD4BF';
+    case 'boss_chrono_nemesis':
+      return '#C084FC';
+    case 'boss_crimson_behemoth':
+      return '#FB7185';
+    case 'boss_supernova_avatar':
+      return '#FBBF24';
+    case 'boss_eternal_horizon':
       return '#FDE047';
     default:
       return fallback;
@@ -2602,6 +2633,107 @@ const BOSS_THEMES: Record<string, BossTheme> = {
     coreInner: '#FFFFFF',
     wingAccent: '#5EEAD4',
   },
+  // Act IV Bosses (XLIX–LVIII)
+  boss_abyss_warden: {
+    hullTop: '#0369A1',
+    hullMid: '#0C4A6E',
+    hullBot: '#020617',
+    trim: '#38BDF8',
+    ring: '#22D3EE',
+    coreOuter: '#0EA5E9',
+    coreInner: '#E0F2FE',
+    wingAccent: '#7DD3FC',
+  },
+  boss_astral_seraph: {
+    hullTop: '#164E63',
+    hullMid: '#083344',
+    hullBot: '#020617',
+    trim: '#22D3EE',
+    ring: '#FDE047',
+    coreOuter: '#06B6D4',
+    coreInner: '#ECFEFF',
+    wingAccent: '#67E8F9',
+  },
+  boss_gravity_archon: {
+    hullTop: '#581C87',
+    hullMid: '#3B0764',
+    hullBot: '#090218',
+    trim: '#A855F7',
+    ring: '#38BDF8',
+    coreOuter: '#9333EA',
+    coreInner: '#FAF5FF',
+    wingAccent: '#C084FC',
+  },
+  boss_dark_forge_titan: {
+    hullTop: '#7C2D12',
+    hullMid: '#431407',
+    hullBot: '#0C0A09',
+    trim: '#F97316',
+    ring: '#FACC15',
+    coreOuter: '#EA580C',
+    coreInner: '#FEF3C7',
+    wingAccent: '#FB923C',
+  },
+  boss_prism_sovereign: {
+    hullTop: '#1D4ED8',
+    hullMid: '#1E3A8A',
+    hullBot: '#020617',
+    trim: '#60A5FA',
+    ring: '#E879F9',
+    coreOuter: '#3B82F6',
+    coreInner: '#EFF6FF',
+    wingAccent: '#93C5FD',
+  },
+  boss_pulsar_leviathan: {
+    hullTop: '#0F766E',
+    hullMid: '#134E4A',
+    hullBot: '#020617',
+    trim: '#2DD4BF',
+    ring: '#38BDF8',
+    coreOuter: '#14B8A6',
+    coreInner: '#F0FDFA',
+    wingAccent: '#5EEAD4',
+  },
+  boss_chrono_nemesis: {
+    hullTop: '#6B21A8',
+    hullMid: '#3B0764',
+    hullBot: '#090218',
+    trim: '#C084FC',
+    ring: '#FDE047',
+    coreOuter: '#A855F7',
+    coreInner: '#FFFFFF',
+    wingAccent: '#E9D5FF',
+  },
+  boss_crimson_behemoth: {
+    hullTop: '#9F1239',
+    hullMid: '#4C0519',
+    hullBot: '#090208',
+    trim: '#FB7185',
+    ring: '#FDE047',
+    coreOuter: '#F43F5E',
+    coreInner: '#FFF1F2',
+    wingAccent: '#FDA4AF',
+  },
+  boss_supernova_avatar: {
+    hullTop: '#B45309',
+    hullMid: '#451A03',
+    hullBot: '#090402',
+    trim: '#FBBF24',
+    ring: '#FB7185',
+    coreOuter: '#F59E0B',
+    coreInner: '#FFFFFF',
+    wingAccent: '#FDE68A',
+  },
+  boss_eternal_horizon: {
+    hullTop: '#312E81',
+    hullMid: '#0F172A',
+    hullBot: '#020617',
+    trim: '#FDE047',
+    ring: '#38BDF8',
+    coreOuter: '#FACC15',
+    coreInner: '#FFFFFF',
+    wingAccent: '#7DD3FC',
+  },
 };
 
 function drawBossModel(ctx: CanvasRenderingContext2D, opts: EnemyRenderOptions) {
@@ -2615,9 +2747,10 @@ function drawBossModel(ctx: CanvasRenderingContext2D, opts: EnemyRenderOptions) 
   } = opts;
 
   const baseTheme = BOSS_THEMES[type] || BOSS_THEMES.boss_perimeter;
-  const p2 = bossPhase === 2 && !locked;
-  const rot = time * (p2 ? 1.85 : 0.72);
-  const pulse = 0.8 + Math.sin(time * (p2 ? 10 : 4.2)) * 0.2;
+  const p2 = bossPhase >= 2 && !locked;
+  const p3 = bossPhase === 3 && !locked;
+  const rot = time * (p3 ? 2.45 : p2 ? 1.85 : 0.72);
+  const pulse = 0.8 + Math.sin(time * (p3 ? 13 : p2 ? 10 : 4.2)) * 0.2;
 
   const trimCol = locked
     ? '#475569'
@@ -2625,10 +2758,12 @@ function drawBossModel(ctx: CanvasRenderingContext2D, opts: EnemyRenderOptions) 
       ? '#FFFFFF'
       : slowed
         ? '#38BDF8'
-        : p2
-          ? '#FDE047'
-          : baseTheme.trim;
-  const ringCol = locked ? '#334155' : p2 ? '#FB7185' : baseTheme.ring;
+        : p3
+          ? '#FB7185'
+          : p2
+            ? '#FDE047'
+            : baseTheme.trim;
+  const ringCol = locked ? '#334155' : p3 ? '#FDE047' : p2 ? '#FB7185' : baseTheme.ring;
   const hullFill = makeMetalGrad(
     ctx,
     -32,
@@ -2662,8 +2797,20 @@ function drawBossModel(ctx: CanvasRenderingContext2D, opts: EnemyRenderOptions) 
   ctx.globalAlpha = locked ? 0.4 : p2 ? 0.9 : 0.65;
   ctx.lineWidth = p2 ? 2.4 : 1.7;
 
-  if (type === 'boss_engineer' || type === 'boss_omega' || type === 'boss_chronos') {
-    const sides = type === 'boss_omega' ? 6 : type === 'boss_chronos' ? 8 : 4;
+  if (
+    type === 'boss_engineer' ||
+    type === 'boss_omega' ||
+    type === 'boss_chronos' ||
+    type === 'boss_abyss_warden' ||
+    type === 'boss_prism_sovereign' ||
+    type === 'boss_chrono_nemesis'
+  ) {
+    const sides =
+      type === 'boss_omega' || type === 'boss_prism_sovereign'
+        ? 6
+        : type === 'boss_chronos' || type === 'boss_chrono_nemesis'
+          ? 8
+          : 4;
     drawRegularPoly(ctx, sides, 43, 0);
     ctx.stroke();
     ctx.rotate(-rot * 2.1);
@@ -2673,9 +2820,24 @@ function drawBossModel(ctx: CanvasRenderingContext2D, opts: EnemyRenderOptions) 
     drawRegularPoly(ctx, sides, 35, Math.PI / sides);
     ctx.stroke();
     ctx.setLineDash([]);
-  } else if (type === 'boss_prism' || type === 'boss_cryo' || type === 'boss_magnetar') {
+  } else if (
+    type === 'boss_prism' ||
+    type === 'boss_cryo' ||
+    type === 'boss_magnetar' ||
+    type === 'boss_gravity_archon' ||
+    type === 'boss_pulsar_leviathan'
+  ) {
     ctx.setLineDash([12, 7]);
-    drawRegularPoly(ctx, type === 'boss_prism' ? 4 : type === 'boss_magnetar' ? 8 : 6, 43, Math.PI / 6);
+    drawRegularPoly(
+      ctx,
+      type === 'boss_prism'
+        ? 4
+        : type === 'boss_magnetar' || type === 'boss_gravity_archon'
+          ? 8
+          : 6,
+      43,
+      Math.PI / 6
+    );
     ctx.stroke();
     ctx.setLineDash([]);
   } else {
@@ -2684,17 +2846,35 @@ function drawBossModel(ctx: CanvasRenderingContext2D, opts: EnemyRenderOptions) 
       type === 'boss_singularity' ||
       type === 'boss_helios' ||
       type === 'boss_eternity' ||
-      type === 'boss_crimson'
+      type === 'boss_crimson' ||
+      type === 'boss_astral_seraph' ||
+      type === 'boss_dark_forge_titan' ||
+      type === 'boss_crimson_behemoth' ||
+      type === 'boss_supernova_avatar' ||
+      type === 'boss_eternal_horizon'
         ? 4
         : 3;
-    const arcR = type === 'boss_singularity' || type === 'boss_eternity' ? 46 : 40;
+    const arcR =
+      type === 'boss_singularity' ||
+      type === 'boss_eternity' ||
+      type === 'boss_eternal_horizon'
+        ? 46
+        : 40;
     const span = (Math.PI * 2) / arcs;
     for (let i = 0; i < arcs; i++) {
       ctx.beginPath();
       ctx.arc(0, 0, arcR, i * span + 0.18, (i + 1) * span - 0.18);
       ctx.stroke();
     }
-    if (p2 || type === 'boss_singularity' || type === 'boss_void' || type === 'boss_eternity' || type === 'boss_hydra') {
+    if (
+      p2 ||
+      type === 'boss_singularity' ||
+      type === 'boss_void' ||
+      type === 'boss_eternity' ||
+      type === 'boss_hydra' ||
+      type === 'boss_eternal_horizon' ||
+      type === 'boss_supernova_avatar'
+    ) {
       ctx.rotate(-rot * 2.2);
       ctx.strokeStyle = locked ? '#475569' : type === 'boss_hydra' ? '#4ADE80' : '#FBBF24';
       ctx.lineWidth = 1.3;
@@ -2724,7 +2904,13 @@ function drawBossModel(ctx: CanvasRenderingContext2D, opts: EnemyRenderOptions) 
   ctx.strokeStyle = trimCol;
   ctx.lineWidth = 1.6;
 
-  if (type === 'boss_perimeter' || type === 'boss_core' || type === 'boss_crimson') {
+  if (
+    type === 'boss_perimeter' ||
+    type === 'boss_core' ||
+    type === 'boss_crimson' ||
+    type === 'boss_dark_forge_titan' ||
+    type === 'boss_crimson_behemoth'
+  ) {
     // Twin massive side siege cannons + wing shields
     for (const dir of [-1, 1]) {
       drawPoly(ctx, [
@@ -2748,7 +2934,10 @@ function drawBossModel(ctx: CanvasRenderingContext2D, opts: EnemyRenderOptions) 
     type === 'boss_engineer' ||
     type === 'boss_architect' ||
     type === 'boss_hydra' ||
-    type === 'boss_magnetar'
+    type === 'boss_magnetar' ||
+    type === 'boss_abyss_warden' ||
+    type === 'boss_gravity_archon' ||
+    type === 'boss_chrono_nemesis'
   ) {
     // Floating hovering turret drone pods flanking the boss
     const hover = Math.sin(time * 4) * 3;
@@ -2803,7 +2992,12 @@ function drawBossModel(ctx: CanvasRenderingContext2D, opts: EnemyRenderOptions) 
   ctx.strokeStyle = trimCol;
   ctx.lineWidth = p2 ? 2.4 : 2.0;
 
-  if (type === 'boss_perimeter' || type === 'boss_crimson') {
+  if (
+    type === 'boss_perimeter' ||
+    type === 'boss_crimson' ||
+    type === 'boss_dark_forge_titan' ||
+    type === 'boss_crimson_behemoth'
+  ) {
     drawPoly(ctx, [
       [-24, -28],
       [24, -28],
@@ -2817,7 +3011,10 @@ function drawBossModel(ctx: CanvasRenderingContext2D, opts: EnemyRenderOptions) 
     type === 'boss_engineer' ||
     type === 'boss_architect' ||
     type === 'boss_prism' ||
-    type === 'boss_magnetar'
+    type === 'boss_magnetar' ||
+    type === 'boss_abyss_warden' ||
+    type === 'boss_prism_sovereign' ||
+    type === 'boss_gravity_archon'
   ) {
     drawPoly(ctx, [
       [0, -34],
@@ -2829,18 +3026,35 @@ function drawBossModel(ctx: CanvasRenderingContext2D, opts: EnemyRenderOptions) 
       [-30, 4],
       [-26, -12],
     ]);
-  } else if (type === 'boss_helios' || type === 'boss_singularity' || type === 'boss_eternity') {
+  } else if (
+    type === 'boss_helios' ||
+    type === 'boss_singularity' ||
+    type === 'boss_eternity' ||
+    type === 'boss_astral_seraph' ||
+    type === 'boss_supernova_avatar' ||
+    type === 'boss_eternal_horizon'
+  ) {
     // Crowned 8-point star battleship hull
     const pts: [number, number][] = [];
     for (let k = 0; k < 16; k++) {
       const a = (Math.PI / 8) * k - Math.PI / 2;
-      const rad = k % 2 === 0 ? (type === 'boss_eternity' ? 37 : 35) : 22;
+      const rad =
+        k % 2 === 0
+          ? type === 'boss_eternity' || type === 'boss_eternal_horizon'
+            ? 37
+            : 35
+          : 22;
       pts.push([Math.cos(a) * rad, Math.sin(a) * rad]);
     }
     drawPoly(ctx, pts);
   } else {
-    // Hexagonal / heptagonal / octagonal citadel (core, cryo, void, omega, hydra, chronos)
-    const sides = type === 'boss_void' ? 7 : type === 'boss_chronos' ? 8 : 6;
+    // Hexagonal / heptagonal / octagonal citadel (core, cryo, void, omega, hydra, chronos, act4)
+    const sides =
+      type === 'boss_void'
+        ? 7
+        : type === 'boss_chronos' || type === 'boss_chrono_nemesis'
+          ? 8
+          : 6;
     drawRegularPoly(ctx, sides, 32, -Math.PI / 2);
   }
   ctx.fill();
@@ -2890,24 +3104,44 @@ function drawBossModel(ctx: CanvasRenderingContext2D, opts: EnemyRenderOptions) 
     );
   }
 
-  if (type === 'boss_perimeter' || type === 'boss_crimson') {
+  if (
+    type === 'boss_perimeter' ||
+    type === 'boss_crimson' ||
+    type === 'boss_dark_forge_titan' ||
+    type === 'boss_crimson_behemoth'
+  ) {
     // Heavy cyber-visor bar
     ctx.fillStyle = locked ? '#334155' : hitFlash ? '#FFFFFF' : '#F43F5E';
     ctx.fillRect(-15, -7, 30, 12);
     ctx.fillStyle = locked ? '#475569' : '#FEF08A';
     ctx.fillRect(-11, -3, 22, 4.5);
-  } else if (type === 'boss_singularity' || type === 'boss_eternity') {
+  } else if (
+    type === 'boss_singularity' ||
+    type === 'boss_eternity' ||
+    type === 'boss_gravity_archon' ||
+    type === 'boss_eternal_horizon'
+  ) {
     // Pitch-black gravitational / eternity singularity core rimmed in scorching gold
     ctx.fillStyle = locked ? '#1E293B' : '#05020A';
     ctx.strokeStyle = locked ? '#475569' : p2 ? '#F43F5E' : '#FDE047';
-    ctx.lineWidth = type === 'boss_eternity' ? 3.1 : 2.8;
+    ctx.lineWidth =
+      type === 'boss_eternity' || type === 'boss_eternal_horizon' ? 3.1 : 2.8;
     ctx.beginPath();
-    ctx.arc(0, 0, type === 'boss_eternity' ? 12.5 : 11.5, 0, Math.PI * 2);
+    ctx.arc(
+      0,
+      0,
+      type === 'boss_eternity' || type === 'boss_eternal_horizon' ? 12.5 : 11.5,
+      0,
+      Math.PI * 2
+    );
     ctx.fill();
     ctx.stroke();
 
     if (!locked) {
-      ctx.fillStyle = type === 'boss_eternity' ? '#FFFFFF' : '#FEF08A';
+      ctx.fillStyle =
+        type === 'boss_eternity' || type === 'boss_eternal_horizon'
+          ? '#FFFFFF'
+          : '#FEF08A';
       ctx.beginPath();
       ctx.arc(0, 0, 4.0 + Math.sin(time * 9) * 1.0, 0, Math.PI * 2);
       ctx.fill();
@@ -2959,9 +3193,15 @@ export function drawEnemyModel(ctx: CanvasRenderingContext2D, opts: EnemyRenderO
   // Elite golden angular backdrop
   if (elite && !boss && !locked) {
     const auraR =
-      opts.type === 'juggernaut' || opts.type === 'carrier' || opts.type === 'brood_queen' || opts.type === 'nexus_guard'
+      opts.type === 'juggernaut' ||
+      opts.type === 'carrier' ||
+      opts.type === 'brood_queen' ||
+      opts.type === 'nexus_guard' ||
+      opts.type === 'cosmic_juggernaut'
         ? 23
-        : opts.type === 'shieldbearer' || opts.type === 'rammer'
+        : opts.type === 'shieldbearer' ||
+            opts.type === 'rammer' ||
+            opts.type === 'entropy_sentinel'
           ? 20
           : 17;
     drawEliteBackdrop(ctx, auraR, time);
@@ -3183,6 +3423,197 @@ export function drawEnemyModel(ctx: CanvasRenderingContext2D, opts: EnemyRenderO
         ctx.fill();
         break;
       }
+      case 'astral_lancer': {
+        const c = opts.locked ? '#475569' : opts.hitFlash ? '#FFFFFF' : '#38BDF8';
+        ctx.fillStyle = makeMetalGrad(ctx, -14, -18, 14, 18, '#0284C7', '#082F49', '#020617', Boolean(opts.hitFlash), Boolean(opts.locked));
+        ctx.strokeStyle = c;
+        ctx.lineWidth = 1.6;
+        // Swept interceptor wings
+        drawPoly(ctx, [
+          [0, -19],
+          [5, -8],
+          [17, 2],
+          [13, 15],
+          [4, 10],
+          [0, 18],
+          [-4, 10],
+          [-13, 15],
+          [-17, 2],
+          [-5, -8],
+        ]);
+        ctx.fill();
+        ctx.stroke();
+        // Twin stern thruster flares
+        if (!opts.locked) {
+          ctx.fillStyle = '#7DD3FC';
+          ctx.fillRect(-8, 11, 3, 5);
+          ctx.fillRect(5, 11, 3, 5);
+        }
+        // Forward lance visor
+        ctx.fillStyle = opts.locked ? '#334155' : '#E0F2FE';
+        drawPoly(ctx, [
+          [0, -13],
+          [3.5, -2],
+          [0, 4],
+          [-3.5, -2],
+        ]);
+        ctx.fill();
+        break;
+      }
+      case 'singularity_orb': {
+        const c = opts.locked ? '#475569' : opts.hitFlash ? '#FFFFFF' : '#A855F7';
+        // Outer rotating stabilizer ring
+        ctx.save();
+        ctx.rotate(opts.time * 1.4);
+        ctx.strokeStyle = opts.locked ? '#334155' : '#C084FC';
+        ctx.lineWidth = 1.6;
+        ctx.setLineDash([7, 5]);
+        ctx.beginPath();
+        ctx.arc(0, 0, 17, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+        // Metallic clamps around orb
+        ctx.fillStyle = makeMetalGrad(ctx, -14, -14, 14, 14, '#581C87', '#3B0764', '#090218', Boolean(opts.hitFlash), Boolean(opts.locked));
+        ctx.strokeStyle = c;
+        ctx.lineWidth = 1.7;
+        drawRegularPoly(ctx, 8, 13, Math.PI / 8);
+        ctx.fill();
+        ctx.stroke();
+        // Gravity core
+        ctx.fillStyle = opts.locked ? '#1E293B' : '#05020A';
+        ctx.beginPath();
+        ctx.arc(0, 0, 6.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = opts.locked ? '#475569' : '#F0ABFC';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        if (!opts.locked) {
+          ctx.fillStyle = '#FAF5FF';
+          ctx.beginPath();
+          ctx.arc(0, 0, 2.5 + Math.sin(opts.time * 8) * 0.6, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        break;
+      }
+      case 'entropy_sentinel': {
+        const c = opts.locked ? '#475569' : opts.hitFlash ? '#FFFFFF' : '#22D3EE';
+        ctx.fillStyle = makeMetalGrad(ctx, -16, -18, 16, 18, '#164E63', '#083344', '#020617', Boolean(opts.hitFlash), Boolean(opts.locked));
+        ctx.strokeStyle = c;
+        ctx.lineWidth = 1.9;
+        // Heavy vanguard armor chassis
+        drawPoly(ctx, [
+          [-10, -18],
+          [10, -18],
+          [17, -6],
+          [15, 14],
+          [0, 19],
+          [-15, 14],
+          [-17, -6],
+        ]);
+        ctx.fill();
+        ctx.stroke();
+        // Shoulder armor plates
+        ctx.fillStyle = '#0F172A';
+        ctx.fillRect(-16, -9, 6, 14);
+        ctx.strokeRect(-16, -9, 6, 14);
+        ctx.fillRect(10, -9, 6, 14);
+        ctx.strokeRect(10, -9, 6, 14);
+        // Reflective forward arc
+        const shieldBright = opts.reflectActive || (opts.shieldFlash ?? 0) > 0;
+        ctx.strokeStyle = opts.locked ? '#334155' : shieldBright ? '#FDE047' : '#67E8F9';
+        ctx.lineWidth = shieldBright ? 3.0 : 2.1;
+        ctx.beginPath();
+        ctx.arc(0, 4, 17, Math.PI * 0.12, Math.PI * 0.88);
+        ctx.stroke();
+        // Center crystal
+        ctx.fillStyle = c;
+        drawPoly(ctx, [
+          [0, -7],
+          [5.5, 0],
+          [0, 7],
+          [-5.5, 0],
+        ]);
+        ctx.fill();
+        break;
+      }
+      case 'abyssal_leecher': {
+        const c = opts.locked ? '#475569' : opts.hitFlash ? '#FFFFFF' : '#FB7185';
+        // Curved siphon mandibles
+        ctx.strokeStyle = c;
+        ctx.lineWidth = 2.0;
+        for (const dir of [-1, 1]) {
+          ctx.beginPath();
+          ctx.moveTo(dir * 7, 5);
+          ctx.quadraticCurveTo(dir * 17, 11, dir * 11, 19);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(dir * 8, -4);
+          ctx.quadraticCurveTo(dir * 16, -10, dir * 12, -16);
+          ctx.stroke();
+        }
+        // Bio-mech hull
+        ctx.fillStyle = makeMetalGrad(ctx, -12, -16, 12, 16, '#881337', '#4C0519', '#090208', Boolean(opts.hitFlash), Boolean(opts.locked));
+        ctx.lineWidth = 1.6;
+        drawPoly(ctx, [
+          [0, -17],
+          [11, -5],
+          [9, 12],
+          [0, 16],
+          [-9, 12],
+          [-11, -5],
+        ]);
+        ctx.fill();
+        ctx.stroke();
+        // Pulsing rose siphon core
+        ctx.fillStyle = opts.locked ? '#334155' : '#FFE4E6';
+        ctx.beginPath();
+        ctx.arc(0, -1, 4.2 + Math.sin(opts.time * 7) * 0.8, 0, Math.PI * 2);
+        ctx.fill();
+        break;
+      }
+      case 'cosmic_juggernaut': {
+        const c = opts.locked ? '#475569' : opts.hitFlash ? '#FFFFFF' : '#FDE047';
+        ctx.fillStyle = makeMetalGrad(ctx, -20, -20, 20, 20, '#312E81', '#1E1B4B', '#020617', Boolean(opts.hitFlash), Boolean(opts.locked));
+        ctx.strokeStyle = c;
+        ctx.lineWidth = 2.2;
+        // Heavy siege frame
+        drawPoly(ctx, [
+          [-14, -20],
+          [14, -20],
+          [22, -6],
+          [19, 14],
+          [9, 21],
+          [-9, 21],
+          [-19, 14],
+          [-22, -6],
+        ]);
+        ctx.fill();
+        ctx.stroke();
+        // Twin shoulder plasma cannons
+        ctx.fillStyle = '#0F172A';
+        ctx.fillRect(-19, 6, 6, 15);
+        ctx.strokeRect(-19, 6, 6, 15);
+        ctx.fillRect(13, 6, 6, 15);
+        ctx.strokeRect(13, 6, 6, 15);
+        if (!opts.locked) {
+          ctx.fillStyle = '#FACC15';
+          ctx.fillRect(-17.5, 17, 3, 4);
+          ctx.fillRect(14.5, 17, 3, 4);
+        }
+        // Inner armored shield + golden reactor
+        ctx.fillStyle = '#1E293B';
+        drawRegularPoly(ctx, 6, 10.5, 0);
+        ctx.fill();
+        ctx.strokeStyle = '#38BDF8';
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+        ctx.fillStyle = c;
+        ctx.beginPath();
+        ctx.arc(0, 0, 4.8, 0, Math.PI * 2);
+        ctx.fill();
+        break;
+      }
     }
   }
 
@@ -3205,7 +3636,11 @@ export function drawEnemyModel(ctx: CanvasRenderingContext2D, opts: EnemyRenderO
   // Elite golden chevron crest above the unit
   if (elite && !boss && !locked) {
     const topY =
-      opts.type === 'juggernaut' || opts.type === 'carrier' || opts.type === 'sniper' || opts.type === 'brood_queen'
+      opts.type === 'juggernaut' ||
+      opts.type === 'carrier' ||
+      opts.type === 'sniper' ||
+      opts.type === 'brood_queen' ||
+      opts.type === 'cosmic_juggernaut'
         ? -26
         : -23;
     drawEliteChevron(ctx, topY, time);

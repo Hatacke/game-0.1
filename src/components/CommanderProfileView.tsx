@@ -36,67 +36,100 @@ export const HeroSkinPreviewSvg: React.FC<{
         rx="12"
         fill="#080D1A"
         stroke={skin.primaryColor}
-        strokeOpacity="0.45"
+        strokeOpacity="0.48"
         strokeWidth="1.4"
       />
-      {/* Subtle aura ring */}
+      {/* Tactical reticle */}
       <circle
         cx="32"
         cy="32"
-        r="21"
+        r="22"
         stroke={skin.secondaryColor}
         strokeOpacity="0.22"
-        strokeWidth="1.2"
+        strokeWidth="1.1"
         strokeDasharray={skin.wingStyle === 'phantom' || skin.wingStyle === 'prismatic' ? '4 3' : undefined}
       />
+      <path d="M32 6 V11 M32 53 V58 M6 32 H11 M53 32 H58" stroke="#475569" strokeOpacity="0.45" strokeWidth="1" />
 
-      {/* Wing geometry by skin style */}
+      {/* Ground shadow */}
+      <ellipse cx="32" cy="44" rx="16" ry="6" fill="#020617" fillOpacity="0.68" />
+
+      {/* Exo-boots */}
+      <rect x="22" y="42" width="6" height="7" rx="1.6" fill="#0F172A" stroke={skin.secondaryColor} strokeWidth="1" />
+      <rect x="36" y="42" width="6" height="7" rx="1.6" fill="#0F172A" stroke={skin.secondaryColor} strokeWidth="1" />
+
+      {/* Skin-specific Wing Stabilizers */}
       {skin.wingStyle === 'blade' && (
         <g>
-          <polygon points="10,44 22,22 25,38" fill={skin.hullColor} stroke={skin.primaryColor} strokeWidth="1.4" />
-          <polygon points="54,44 42,22 39,38" fill={skin.hullColor} stroke={skin.primaryColor} strokeWidth="1.4" />
+          <polygon points="22,31 9,22 15,43" fill={skin.hullColor} stroke={skin.primaryColor} strokeWidth="1.4" />
+          <polygon points="42,31 55,22 49,43" fill={skin.hullColor} stroke={skin.primaryColor} strokeWidth="1.4" />
         </g>
       )}
       {skin.wingStyle === 'seraph' && (
         <g>
-          <polygon points="8,30 22,19 24,33 13,42" fill={skin.primaryColor} fillOpacity="0.22" stroke={skin.secondaryColor} strokeWidth="1.2" />
-          <polygon points="56,30 42,19 40,33 51,42" fill={skin.primaryColor} fillOpacity="0.22" stroke={skin.secondaryColor} strokeWidth="1.2" />
+          <polygon points="22,30 8,25 12,40 22,38" fill={skin.primaryColor} fillOpacity="0.24" stroke={skin.secondaryColor} strokeWidth="1.3" />
+          <polygon points="42,30 56,25 52,40 42,38" fill={skin.primaryColor} fillOpacity="0.24" stroke={skin.secondaryColor} strokeWidth="1.3" />
         </g>
       )}
       {skin.wingStyle === 'crown' && (
         <g>
-          <polygon points="14,42 20,24 27,32" fill={skin.primaryColor} fillOpacity="0.25" stroke={skin.primaryColor} strokeWidth="1.3" />
-          <polygon points="50,42 44,24 37,32" fill={skin.primaryColor} fillOpacity="0.25" stroke={skin.primaryColor} strokeWidth="1.3" />
-          <polyline points="23,16 32,9 41,16" stroke="#FDE047" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+          <polygon points="22,30 12,19 18,39" fill={skin.primaryColor} fillOpacity="0.26" stroke="#FDE047" strokeWidth="1.3" />
+          <polygon points="42,30 52,19 46,39" fill={skin.primaryColor} fillOpacity="0.26" stroke="#FDE047" strokeWidth="1.3" />
         </g>
       )}
       {skin.wingStyle === 'phantom' && (
         <g>
-          <path d="M12 38 Q16 18 27 20" stroke={skin.primaryColor} strokeWidth="1.8" strokeLinecap="round" />
-          <path d="M52 38 Q48 18 37 20" stroke={skin.primaryColor} strokeWidth="1.8" strokeLinecap="round" />
+          <path d="M13 40 Q15 21 25 22" stroke={skin.primaryColor} strokeWidth="1.9" strokeLinecap="round" />
+          <path d="M51 40 Q49 21 39 22" stroke={skin.primaryColor} strokeWidth="1.9" strokeLinecap="round" />
         </g>
       )}
       {skin.wingStyle === 'prismatic' && (
         <g>
-          <polygon points="32,8 52,32 32,56 12,32" fill={skin.secondaryColor} fillOpacity="0.12" stroke={skin.secondaryColor} strokeWidth="1.2" />
-          <polygon points="10,36 22,22 25,38" fill={skin.primaryColor} fillOpacity="0.28" stroke={skin.primaryColor} strokeWidth="1.4" />
-          <polygon points="54,36 42,22 39,38" fill={skin.primaryColor} fillOpacity="0.28" stroke={skin.primaryColor} strokeWidth="1.4" />
+          <polygon points="32,8 52,32 32,54 12,32" fill={skin.secondaryColor} fillOpacity="0.1" stroke={skin.secondaryColor} strokeWidth="1.1" />
+          <polygon points="22,30 9,25 13,40 22,38" fill={skin.primaryColor} fillOpacity="0.28" stroke={skin.primaryColor} strokeWidth="1.3" />
+          <polygon points="42,30 55,25 51,40 42,38" fill={skin.primaryColor} fillOpacity="0.28" stroke={skin.primaryColor} strokeWidth="1.3" />
         </g>
       )}
 
-      {/* Main Hull */}
+      {/* Jetpack Backpack & Thruster Plumes */}
+      <rect x="23" y="34" width="18" height="11" rx="2.5" fill="#0F172A" stroke={skin.primaryColor} strokeWidth="1.2" />
+      <polygon points="25.5,45 27.5,51 29.5,45" fill={skin.primaryColor} fillOpacity="0.85" />
+      <polygon points="34.5,45 36.5,51 38.5,45" fill={skin.primaryColor} fillOpacity="0.85" />
+      <circle cx="32" cy="39.5" r="2.6" fill={skin.coreColor} />
+
+      {/* Left Gauntlet & Right Arm with Twin-Rail Pulse Rifle */}
+      <rect x="19" y="21" width="5" height="13" rx="2" fill={skin.hullColor} stroke={skin.primaryColor} strokeWidth="1.2" />
+      <rect x="38" y="21" width="5" height="13" rx="2" fill={skin.hullColor} stroke={skin.primaryColor} strokeWidth="1.2" />
+      <rect x="37" y="12" width="5.5" height="15" rx="1.5" fill="#1E293B" stroke="#64748B" strokeWidth="1" />
+      <rect x="37.8" y="7" width="1.5" height="8" fill={skin.secondaryColor} />
+      <rect x="40.3" y="7" width="1.5" height="8" fill={skin.secondaryColor} />
+
+      {/* Armored Torso */}
       <polygon
-        points="32,13 44,31 39,45 25,45 20,31"
+        points="32,21 42,27 40,38 24,38 22,27"
         fill={skin.hullColor}
         stroke={skin.primaryColor}
-        strokeWidth="1.8"
+        strokeWidth="1.5"
       />
-      {/* Core */}
-      <polygon points="32,20 37,31 32,38 27,31" fill={skin.primaryColor} />
-      <circle cx="32" cy="30" r="2.6" fill={skin.coreColor} />
-      {/* Twin barrel tips */}
-      <rect x="29" y="10" width="2" height="5" fill={skin.secondaryColor} />
-      <rect x="33" y="10" width="2" height="5" fill={skin.secondaryColor} />
+      <rect x="30.6" y="24" width="2.8" height="12" fill={skin.secondaryColor} />
+
+      {/* Shoulder Pauldrons */}
+      <polygon points="24,24 16.5,28 18,36 24.5,34" fill={skin.hullColor} stroke={skin.primaryColor} strokeWidth="1.3" />
+      <polygon points="40,24 47.5,28 46,36 39.5,34" fill={skin.hullColor} stroke={skin.primaryColor} strokeWidth="1.3" />
+
+      {/* Exo-Helmet + Glowing Visor */}
+      <circle cx="32" cy="26" r="6.6" fill="#0B1120" stroke={skin.primaryColor} strokeWidth="1.5" />
+      <rect x="30.2" y="20" width="3.6" height="5.5" fill={skin.hullColor} />
+      {skin.wingStyle === 'blade' || skin.wingStyle === 'crown' ? (
+        <polygon points="27,24 32,20.5 37,24 32,22.5" fill={skin.coreColor} />
+      ) : skin.wingStyle === 'phantom' ? (
+        <g>
+          <circle cx="29.6" cy="23" r="1.4" fill={skin.coreColor} />
+          <circle cx="34.4" cy="23" r="1.4" fill={skin.coreColor} />
+        </g>
+      ) : (
+        <path d="M27.5 23.5 A5 5 0 0 1 36.5 23.5" stroke={skin.coreColor} strokeWidth="2.4" strokeLinecap="round" />
+      )}
     </svg>
   );
 };
@@ -136,6 +169,7 @@ export const CommanderProfileView: React.FC<CommanderProfileViewProps> = ({
   const act1Cleared = progress.clearedSectors.includes(18);
   const act2Cleared = progress.clearedSectors.includes(38);
   const act3Cleared = progress.clearedSectors.includes(48);
+  const act4Cleared = progress.clearedSectors.includes(58);
 
   const handleSaveName = () => {
     const cleaned = draftName.trim().slice(0, 18) || 'Командир';
@@ -243,11 +277,12 @@ export const CommanderProfileView: React.FC<CommanderProfileViewProps> = ({
         </div>
 
         {/* Campaign Acts Completion Strip */}
-        <div className="mt-3.5 grid grid-cols-3 gap-2 border-t border-slate-800/80 pt-3">
+        <div className="mt-3.5 grid grid-cols-2 sm:grid-cols-4 gap-2 border-t border-slate-800/80 pt-3">
           {[
             { label: 'Акт I', sub: 'I–XVIII', done: act1Cleared, color: '#2DD4BF' },
             { label: 'Акт II', sub: 'XIX–XXXVIII', done: act2Cleared, color: '#F59E0B' },
             { label: 'Акт III', sub: 'XXXIX–XLVIII', done: act3Cleared, color: '#E879F9' },
+            { label: 'Акт IV', sub: 'XLIX–LVIII', done: act4Cleared, color: '#38BDF8' },
           ].map((act) => (
             <div
               key={act.label}

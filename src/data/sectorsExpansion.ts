@@ -269,7 +269,7 @@ export const EXPANSION_SECTORS: SectorConfig[] = [
 export function getExpansionEnemyHpScale(sectorId: number): number {
   if (sectorId <= 8) return 1;
   const s = sectorId - 8; // 1..10
-  return Number((2.35 + Math.log2(1 + s) * 1.15 + s * 0.18).toFixed(2));
+  return Number((4.95 + s * 0.68).toFixed(2));
 }
 
 interface SectorBlueprint {
@@ -520,18 +520,19 @@ function buildMissionForSector(
         elite: sIdx >= 5,
       });
     } else {
+      const speedFactor = objectiveType === 'timed_elimination' ? 0.78 : 1;
       spawns.push({
         type: unitA,
         count: 5 + w + Math.min(4, Math.floor(sIdx / 2)),
-        interval: Math.max(0.65, 1.15 - sIdx * 0.03),
-        delay: 0.5,
+        interval: Math.max(0.48, Number(((1.15 - sIdx * 0.03) * speedFactor).toFixed(2))),
+        delay: 0.4,
         elite: w >= 2 && sIdx >= 4,
       });
       spawns.push({
         type: unitB,
         count: 3 + Math.min(4, w + Math.floor(sIdx / 3)),
-        interval: Math.max(1.0, 1.75 - sIdx * 0.04),
-        delay: 2.2,
+        interval: Math.max(0.75, Number(((1.75 - sIdx * 0.04) * speedFactor).toFixed(2))),
+        delay: 1.6,
         lanes: w % 2 === 0 ? [0, 2] : [1, 0, 2],
         elite: isFinalWave && sIdx >= 3,
       });
@@ -539,8 +540,8 @@ function buildMissionForSector(
         spawns.push({
           type: unitC,
           count: isFinalWave ? 2 + Math.floor(sIdx / 4) : 1 + Math.floor(sIdx / 5),
-          interval: 2.6,
-          delay: 4.5,
+          interval: Number((2.4 * speedFactor).toFixed(2)),
+          delay: 3.4,
           elite: isFinalWave,
         });
       }
@@ -577,9 +578,9 @@ function buildMissionForSector(
     targetCount = 4;
     objectiveLabel = 'Разбить 4 энергокристалла';
   } else if (objectiveType === 'timed_elimination') {
-    targetCount = 20 + sIdx * 2;
-    timeLimitSec = 95;
-    objectiveLabel = `Сбить ${targetCount} целей за 95с`;
+    targetCount = 20 + sIdx;
+    timeLimitSec = 165;
+    objectiveLabel = `Сбить ${targetCount} целей за ${timeLimitSec}с`;
   } else if (objectiveType === 'defeat_boss') {
     targetCount = 1;
     objectiveLabel = `Победить: ${bp.bossName}`;

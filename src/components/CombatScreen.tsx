@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  AlertTriangle,
+  Check,
   Clock,
   Coins,
   Crosshair,
@@ -8,11 +10,13 @@ import {
   Gauge,
   Gem,
   Hexagon,
+  Lock,
   Orbit,
   Pause,
   Play,
   RotateCcw,
   Shield,
+  Skull,
   Snowflake,
   Sparkles,
   Star,
@@ -22,22 +26,26 @@ import {
   VolumeX,
   Wrench,
   Zap,
+  ZapOff,
 } from 'lucide-react';
 import { soundEngine } from '../audio/soundEngine';
 import { createBaseSiegeMissionConfig } from '../data/baseConfig';
 import {
   ACT2_EPILOGUE_STORY,
   ACT3_EPILOGUE_STORY,
+  ACT4_EPILOGUE_STORY,
   EPILOGUE_STORY,
   getSectorById,
   getSkillById,
   getWeaponById,
+  getWeaponPowerStats,
   MISSIONS,
   SKILLS,
 } from '../data/campaign';
 import { CombatEngine } from '../engine/combatEngine';
 import {
   DiscoveryEvent,
+  HeroDebuffType,
   HudSnapshot,
   MissionConfig,
   MissionOutcome,
@@ -45,11 +53,14 @@ import {
   RogueliteUpgrade,
   SkillId,
   WaveBannerEvent,
+  WeaponId,
 } from '../types/game';
 import { AudioSettingsPanel } from './AudioSettingsPanel';
 import { DiscoveryModal } from './DiscoveryModal';
+import { DefenseHeroPortraitSvg } from './HeroPortraitSvg';
 import { IskraAvatar } from './IskraAvatar';
 import { SkillEmblem } from './SkillSelector';
+import { WeaponArtwork } from './WeaponArtwork';
 
 interface CombatScreenProps {
   mission: MissionConfig;
@@ -68,6 +79,7 @@ interface CombatScreenProps {
   onTogglePerformanceMode?: () => void;
   onMarkIntelSeen: (event: DiscoveryEvent) => void;
   onMissionComplete: (mission: MissionConfig, outcome: MissionOutcome) => void;
+  onEquipWeapon?: (weaponId: WeaponId) => void;
   onExitToMap: () => void;
   onLaunchMission: (mission: MissionConfig) => void;
 }
@@ -95,6 +107,7 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
   onTogglePerformanceMode,
   onMarkIntelSeen,
   onMissionComplete,
+  onEquipWeapon,
   onExitToMap,
   onLaunchMission,
 }) => {
@@ -111,10 +124,19 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
   const [discoveryQueue, setDiscoveryQueue] = useState<DiscoveryEvent[]>([]);
   const [outcome, setOutcome] = useState<MissionOutcome | null>(null);
   const [showEpilogue, setShowEpilogue] = useState(false);
+  const [showFourLaneHint, setShowFourLaneHint] = useState(false);
   const [runKey, setRunKey] = useState(0);
 
   const toastTimerRef = useRef<number | null>(null);
   const waveBannerTimerRef = useRef<number | null>(null);
+  const fourLaneHintTimerRef = useRef<number | null>(null);
+  const pointerGestureRef = useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+    hasMovedThisGesture: boolean;
+    movedDist: number;
+  } | null>(null);
   const prevBestRef = useRef({ wave: endlessBestWave, score: endlessBestScore });
   const latestProgressRef = useRef(progress);
   latestProgressRef.current = progress;
@@ -143,6 +165,7 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
     setDiscoveryQueue([]);
     setOutcome(null);
     setShowEpilogue(false);
+    setShowFourLaneHint(false);
 
     const engine = new CombatEngine(canvas, mission, latestProgressRef.current, {
       onHudUpdate: (snapshot) => setHud(snapshot),
@@ -182,34 +205,54 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
     return () => {
       if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
       if (waveBannerTimerRef.current) window.clearTimeout(waveBannerTimerRef.current);
+      if (fourLaneHintTimerRef.current) window.clearTimeout(fourLaneHintTimerRef.current);
       engine.destroy();
       engineRef.current = null;
     };
   }, [mission, runKey]);
 
-  // Keyboard shortcuts (1/2/3 lanes, Q/W/E skills, R Overdrive, Escape pause)
+  // First-time non-blocking 4-lane navigation hint
+  useEffect(() => {
+    if (hud?.laneCount !== 4) return;
+    try {
+      if (localStorage.getItem('rubezh_4lane_hint_seen') === '1') return;
+      localStorage.setItem('rubezh_4lane_hint_seen', '1');
+    } catch {
+      return;
+    }
+    setShowFourLaneHint(true);
+    if (fourLaneHintTimerRef.current) window.clearTimeout(fourLaneHintTimerRef.current);
+    fourLaneHintTimerRef.current = window.setTimeout(() => {
+      setShowFourLaneHint(false);
+    }, 2000);
+  }, [hud?.laneCount]);
+
+  // Keyboard shortcuts (1/2/3/4 lanes, A/D/Ф/В & Arrows step, Q/W/E skills, R Overdrive, Escape pause)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (outcome || rogueliteCards || discoveryQueue.length > 0) return;
+      const lower = e.key.toLowerCase();
       if (e.key === '1') engineRef.current?.selectLane(0);
       else if (e.key === '2') engineRef.current?.selectLane(1);
       else if (e.key === '3') engineRef.current?.selectLane(2);
-      else if (e.key === 'ArrowLeft') {
-        const eng = engineRef.current;
-        if (eng) eng.selectLane(Math.max(0, eng.getActiveLane() - 1) as 0 | 1 | 2);
-      } else if (e.key === 'ArrowRight') {
-        const eng = engineRef.current;
-        if (eng) eng.selectLane(Math.min(2, eng.getActiveLane() + 1) as 0 | 1 | 2);
-      } else if (e.key.toLowerCase() === 'q') {
+      else if (e.key === '4') {
+        if (engineRef.current?.getLaneCount() === 4) {
+          engineRef.current.selectLane(3);
+        }
+      } else if (e.key === 'ArrowLeft' || lower === 'a' || lower === 'ф') {
+        engineRef.current?.stepLane(-1);
+      } else if (e.key === 'ArrowRight' || lower === 'd' || lower === 'в') {
+        engineRef.current?.stepLane(1);
+      } else if (lower === 'q') {
         const sid = equippedSkillsRef.current[0];
         if (sid) engineRef.current?.useSkill(sid);
-      } else if (e.key.toLowerCase() === 'w') {
+      } else if (lower === 'w') {
         const sid = equippedSkillsRef.current[1];
         if (sid) engineRef.current?.useSkill(sid);
-      } else if (e.key.toLowerCase() === 'e') {
+      } else if (lower === 'e') {
         const sid = equippedSkillsRef.current[2];
         if (sid) engineRef.current?.useSkill(sid);
-      } else if (e.key.toLowerCase() === 'r') engineRef.current?.activateOverdrive();
+      } else if (lower === 'r') engineRef.current?.activateOverdrive();
       else if (e.key === 'Escape') {
         setPaused((p) => {
           const next = !p;
@@ -260,6 +303,9 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
   const nextMission = MISSIONS[mission.index + 1];
   const overdriveReady = Boolean(hud && hud.overdriveCharge >= 100 && hud.overdriveActiveTimer <= 0);
   const overdriveActive = Boolean(hud && hud.overdriveActiveTimer > 0);
+  const activeDebuffs = hud?.heroDebuffs ?? [];
+  const isHeroStunned = activeDebuffs.some((d) => d.type === 'stun');
+  const isSkillsLocked = activeDebuffs.some((d) => d.type === 'skill_lock');
   const activeSkillOrder = (
     hud?.equippedSkills && hud.equippedSkills.length > 0
       ? hud.equippedSkills
@@ -409,27 +455,42 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
                 {hud.boss.phase === 2 && (
                   <span className="ml-1.5 text-amber-300">· Фаза II</span>
                 )}
-                {hud.boss.invulnerable && (
+                {hud.boss.phase === 3 && (
+                  <span className="ml-1.5 text-rose-400">· Фаза III</span>
+                )}
+                {hud.boss.phaseTransition && (
+                  <span className="ml-1.5 font-mono-num text-cyan-300">· ПЕРЕСТРОЙКА</span>
+                )}
+                {hud.boss.invulnerable && !hud.boss.phaseTransition && (
                   <span className="ml-1.5 font-mono-num text-purple-300">· ЩИТ УЗЛОВ</span>
+                )}
+                {(hud.boss.overheatTimer ?? 0) > 0 && !hud.boss.phaseTransition && (
+                  <span className="ml-1.5 font-mono-num text-amber-300">· УЯЗВИМОСТЬ</span>
                 )}
               </span>
               <span className="font-mono-num text-rose-200">
                 {hud.boss.hp}/{hud.boss.maxHp}
               </span>
             </div>
-            <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-900">
+            <div className="relative h-1.5 w-full overflow-hidden rounded-full bg-slate-900">
               <div
                 className={`h-full transition-all duration-100 ${
-                  hud.boss.invulnerable
-                    ? 'bg-gradient-to-r from-purple-500 to-fuchsia-400'
-                    : 'bg-gradient-to-r from-rose-600 to-amber-400'
+                  hud.boss.phaseTransition
+                    ? 'bg-gradient-to-r from-cyan-400 to-sky-300'
+                    : hud.boss.invulnerable
+                      ? 'bg-gradient-to-r from-purple-500 to-fuchsia-400'
+                      : hud.boss.phase === 3
+                        ? 'bg-gradient-to-r from-rose-600 via-red-500 to-orange-400'
+                        : 'bg-gradient-to-r from-rose-600 to-amber-400'
                 }`}
                 style={{ width: `${Math.max(0, (hud.boss.hp / hud.boss.maxHp) * 100)}%` }}
               />
+              <div className="pointer-events-none absolute top-0 bottom-0 left-[33%] w-px bg-slate-950/80" />
+              <div className="pointer-events-none absolute top-0 bottom-0 left-[66%] w-px bg-slate-950/80" />
             </div>
 
             {/* Boss strong-attack cast / charge bar directly below Boss HP */}
-            {hud.boss.castLabel && hud.boss.castProgress > 0 && (
+            {hud.boss.castLabel && (hud.boss.castProgress > 0 || hud.boss.phaseTransition) && (
               <div className="mt-1">
                 <div className="mb-0.5 flex items-center justify-between gap-2 text-[9px]">
                   <span className="truncate font-semibold text-amber-200">
@@ -444,9 +505,11 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
                 <div className="relative h-1.5 w-full overflow-hidden rounded-full bg-slate-950/90">
                   <div
                     className={`h-full transition-all duration-75 ${
-                      hud.boss.castInterruptible
-                        ? 'bg-gradient-to-r from-amber-400 via-orange-500 to-rose-500'
-                        : 'bg-gradient-to-r from-amber-500 to-rose-500'
+                      hud.boss.phaseTransition
+                        ? 'bg-gradient-to-r from-cyan-400 to-sky-500'
+                        : hud.boss.castInterruptible
+                          ? 'bg-gradient-to-r from-amber-400 via-orange-500 to-rose-500'
+                          : 'bg-gradient-to-r from-amber-500 to-rose-500'
                     }`}
                     style={{ width: `${Math.min(100, Math.round(hud.boss.castProgress * 100))}%` }}
                   />
@@ -516,19 +579,29 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
                 sector.modifierType === 'act3_quantum_drift' ||
                 sector.modifierType === 'act3_tachyon_surge' ||
                 sector.modifierType === 'act3_null_field' ||
-                sector.modifierType === 'act3_omega_nexus') && (
+                sector.modifierType === 'act3_omega_nexus' ||
+                sector.modifierType === 'act4_astral_storm' ||
+                sector.modifierType === 'act4_dark_forge' ||
+                sector.modifierType === 'act4_pulsar_ring' ||
+                sector.modifierType === 'act4_eternity_edge') && (
                 <Zap className="h-3 w-3 text-cyan-300" />
               )}
               {(sector.modifierType === 'act3_void_tides' ||
                 sector.modifierType === 'act3_astral_mirror' ||
-                sector.modifierType === 'act3_reality_fracture') && (
+                sector.modifierType === 'act3_reality_fracture' ||
+                sector.modifierType === 'act4_abyss_rift' ||
+                sector.modifierType === 'act4_collapse_field' ||
+                sector.modifierType === 'act4_prism_horizon') && (
                 <Orbit className="h-3 w-3 text-fuchsia-300" />
               )}
               {(sector.modifierType === 'act3_entropy_cascade' ||
-                sector.modifierType === 'act3_eclipse_corona') && (
+                sector.modifierType === 'act3_eclipse_corona' ||
+                sector.modifierType === 'act4_crimson_nebula' ||
+                sector.modifierType === 'act4_supernova_throne') && (
                 <Flame className="h-3 w-3 text-amber-400" />
               )}
-              {sector.modifierType === 'act3_beyond_horizon' && (
+              {(sector.modifierType === 'act3_beyond_horizon' ||
+                sector.modifierType === 'act4_eternal_nexus') && (
                 <Sparkles className="h-3 w-3 text-yellow-300" />
               )}
               <span>{sector.modifierName}</span>
@@ -690,42 +763,159 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
                                                                                                                       : `Излом через ${hud.modifierState.countdown}с`
                                                                                                                     : sector.modifierType === 'act3_beyond_horizon'
                                                                                                                       ? 'Предел · Темп +40% · Овердрайв ×1.6'
-                                                                                                                      : `Линия ${(hud.modifierState.specialLane ?? 0) + 1} · смена ${hud.modifierState.countdown}с`}
+                                                                                                                      : sector.modifierType === 'act4_abyss_rift'
+                                                                                                                        ? `Разлом · Линия ${(hud.modifierState.specialLane ?? 0) + 1} (${hud.modifierState.countdown}с)`
+                                                                                                                        : sector.modifierType === 'act4_astral_storm'
+                                                                                                                          ? hud.modifierState.active
+                                                                                                                            ? `Шторм · Темп +35% · +1 рикошет (${hud.modifierState.countdown}с)`
+                                                                                                                            : `Шторм через ${hud.modifierState.countdown}с`
+                                                                                                                          : sector.modifierType === 'act4_collapse_field'
+                                                                                                                            ? hud.modifierState.active
+                                                                                                                              ? `Коллапс · Навыки +45% · Враги −20% (${hud.modifierState.countdown}с)`
+                                                                                                                              : `Коллапс через ${hud.modifierState.countdown}с`
+                                                                                                                            : sector.modifierType === 'act4_dark_forge'
+                                                                                                                              ? 'Кузня · Прочная броня · +45% Овердрайв'
+                                                                                                                              : sector.modifierType === 'act4_prism_horizon'
+                                                                                                                                ? hud.modifierState.active
+                                                                                                                                  ? `Призма · Крит +35% · +1 пробитие (${hud.modifierState.countdown}с)`
+                                                                                                                                  : `Резонанс через ${hud.modifierState.countdown}с`
+                                                                                                                                : sector.modifierType === 'act4_pulsar_ring'
+                                                                                                                                  ? hud.modifierState.active
+                                                                                                                                    ? `Пульсар · откат ×1.65 · Темп +25% (${hud.modifierState.countdown}с)`
+                                                                                                                                    : `Импульс через ${hud.modifierState.countdown}с`
+                                                                                                                                  : sector.modifierType === 'act4_eternity_edge'
+                                                                                                                                    ? `Грань · Линия ${(hud.modifierState.specialLane ?? 0) + 1} (${hud.modifierState.countdown}с)`
+                                                                                                                                    : sector.modifierType === 'act4_crimson_nebula'
+                                                                                                                                      ? 'Туманность · Урон +32% · Золото +35%'
+                                                                                                                                      : sector.modifierType === 'act4_supernova_throne'
+                                                                                                                                        ? hud.modifierState.active
+                                                                                                                                          ? `Вспышка · Ожог врагов (${hud.modifierState.countdown}с)`
+                                                                                                                                          : `Сверхновая через ${hud.modifierState.countdown}с`
+                                                                                                                                        : sector.modifierType === 'act4_eternal_nexus'
+                                                                                                                                          ? 'Горизонт · Урон +25% · Темп +35% · откат ×1.5'
+                                                                                                                                          : `Линия ${(hud.modifierState.specialLane ?? 0) + 1} · смена ${hud.modifierState.countdown}с`}
             </span>
           </div>
         ) : null}
       </header>
 
       {/* ==================== TALL CENTER BATTLEFIELD (~74% height) ==================== */}
-      <div className="relative min-h-0 flex-1 overflow-hidden">
+      <div className="relative min-h-0 flex-1 select-none overflow-hidden">
         <canvas
           ref={canvasRef}
-          onPointerDown={(e) => engineRef.current?.handleCanvasPointer(e.clientX, e.clientY)}
-          className="block h-full w-full touch-none cursor-pointer"
+          onPointerDown={(e) => {
+            try {
+              e.currentTarget.setPointerCapture(e.pointerId);
+            } catch {
+              // ignore unsupported pointer capture
+            }
+            pointerGestureRef.current = {
+              pointerId: e.pointerId,
+              startX: e.clientX,
+              startY: e.clientY,
+              hasMovedThisGesture: false,
+              movedDist: 0,
+            };
+          }}
+          onPointerMove={(e) => {
+            const g = pointerGestureRef.current;
+            if (!g || g.pointerId !== e.pointerId) return;
+            if (g.hasMovedThisGesture) return;
+            const dx = e.clientX - g.startX;
+            const dy = e.clientY - g.startY;
+            g.movedDist = Math.max(g.movedDist, Math.hypot(dx, dy));
+            if (Math.abs(dx) >= 28 && Math.abs(dx) >= Math.abs(dy) * 0.75) {
+              g.hasMovedThisGesture = true;
+              engineRef.current?.stepLane(dx > 0 ? 1 : -1);
+            }
+          }}
+          onPointerUp={(e) => {
+            const g = pointerGestureRef.current;
+            if (!g || g.pointerId !== e.pointerId) return;
+            try {
+              if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+                e.currentTarget.releasePointerCapture(e.pointerId);
+              }
+            } catch {
+              // ignore
+            }
+            pointerGestureRef.current = null;
+            if (g.hasMovedThisGesture) return;
+            if (g.movedDist < 14) {
+              engineRef.current?.handleCanvasPointer(e.clientX, e.clientY);
+            }
+          }}
+          onPointerCancel={(e) => {
+            const g = pointerGestureRef.current;
+            if (g && g.pointerId === e.pointerId) {
+              try {
+                if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+                  e.currentTarget.releasePointerCapture(e.pointerId);
+                }
+              } catch {
+                // ignore
+              }
+              pointerGestureRef.current = null;
+            }
+          }}
+          className="block h-full w-full touch-none select-none cursor-pointer"
         />
 
         {/* Subtle lane markers with active lane highlight */}
-        <div className="pointer-events-none absolute inset-x-0 top-1 grid grid-cols-3 px-3 text-center font-mono-num text-[10px]">
-          {(['I', 'II', 'III'] as const).map((label, idx) => {
-            const isSelected = (hud?.activeLane ?? 1) === idx;
-            return (
-              <span
-                key={label}
-                className="transition-colors duration-100"
-                style={{
-                  color: isSelected
-                    ? overdriveActive
-                      ? '#FDE047'
-                      : sector.palette.allyPrimary
-                    : 'rgba(148, 163, 184, 0.5)',
-                  fontWeight: isSelected ? 700 : 500,
-                }}
-              >
-                {label}
-              </span>
-            );
-          })}
+        <div
+          className={`pointer-events-none absolute inset-x-0 top-1 grid px-3 text-center font-mono-num text-[10px] ${
+            hud?.laneCount === 4 ? 'grid-cols-4' : 'grid-cols-3'
+          }`}
+        >
+          {(hud?.laneCount === 4 ? (['I', 'II', 'III', 'IV'] as const) : (['I', 'II', 'III'] as const)).map(
+            (label, idx) => {
+              const isSelected = (hud?.activeLane ?? 1) === idx;
+              return (
+                <span
+                  key={label}
+                  className="transition-colors duration-100"
+                  style={{
+                    color: isSelected
+                      ? overdriveActive
+                        ? '#FDE047'
+                        : sector.palette.allyPrimary
+                      : 'rgba(148, 163, 184, 0.5)',
+                    fontWeight: isSelected ? 700 : 500,
+                  }}
+                >
+                  {label}
+                </span>
+              );
+            },
+          )}
         </div>
+
+        {/* High-contrast Boss attack warning strip (1.5s) directly below Boss HP bar */}
+        {hud?.boss?.warningText && (
+          <div className="pointer-events-none absolute inset-x-2 top-5 z-20 flex justify-center">
+            <div
+              className="max-w-full rounded-md border px-2.5 py-1 text-center font-display text-[10.5px] font-bold tracking-wide text-slate-50 shadow-lg backdrop-blur-sm animate-pulse"
+              style={{
+                backgroundColor: 'rgba(15, 23, 42, 0.88)',
+                borderColor: hud.boss.warningColor || '#F97316',
+                boxShadow: `0 0 14px -3px ${hud.boss.warningColor || '#F97316'}`,
+              }}
+            >
+              {hud.boss.warningText}
+            </div>
+          </div>
+        )}
+
+        {/* Short Boss Phase transition banner (ФАЗА 2 / ФАЗА 3) */}
+        {hud?.boss?.phaseBannerText && (
+          <div className="pointer-events-none absolute inset-x-0 top-14 z-20 flex justify-center">
+            <div className="rounded-lg border border-amber-400/80 bg-slate-950/90 px-4 py-1.5 text-center shadow-[0_0_20px_rgba(251,191,36,0.4)] backdrop-blur-sm">
+              <div className="font-display text-xs font-extrabold tracking-[0.18em] text-amber-300">
+                {hud.boss.phaseBannerText}
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* Non-blocking 3-second Iskra dialogue banner */}
         {toast && (
@@ -821,14 +1011,60 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
             </div>
           </div>
         )}
+
+        {/* First-time 4-lane non-blocking navigation hint */}
+        {showFourLaneHint && !outcome && (
+          <div className="pointer-events-none absolute bottom-3 left-1/2 z-20 -translate-x-1/2 whitespace-nowrap rounded-lg border border-cyan-400/55 bg-[#0B1220]/90 px-3 py-1.5 text-[11px] font-medium text-cyan-100 shadow-lg backdrop-blur-xs">
+            ← Свайпай или тапай по соседним линиям →
+          </div>
+        )}
       </div>
 
       {/* ==================== STREAMLINED BOTTOM CONTROL PANEL ==================== */}
       <footer className="z-20 shrink-0 border-t border-slate-800/90 bg-[#0B1220]/98 px-2.5 pb-2.5 pt-1.5">
-        {/* Overdrive Caption + Gauge / Activation Strip */}
+        {activeDebuffs.length > 0 && (
+          <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
+            {activeDebuffs.map((d) => {
+              const pct = Math.max(0, Math.min(100, (d.remaining / Math.max(0.1, d.duration)) * 100));
+              const DebuffIcon = (type: HeroDebuffType) => {
+                if (type === 'stun') return <ZapOff className="h-3 w-3 shrink-0" style={{ color: d.color }} />;
+                if (type === 'slow') return <Snowflake className="h-3 w-3 shrink-0" style={{ color: d.color }} />;
+                if (type === 'weaken') return <Skull className="h-3 w-3 shrink-0" style={{ color: d.color }} />;
+                if (type === 'skill_lock') return <Lock className="h-3 w-3 shrink-0" style={{ color: d.color }} />;
+                return <AlertTriangle className="h-3 w-3 shrink-0" style={{ color: d.color }} />;
+              };
+              return (
+                <div
+                  key={d.type}
+                  className="relative flex min-w-0 flex-1 items-center justify-between gap-1.5 overflow-hidden rounded-md border bg-slate-950/95 px-2 py-1"
+                  style={{ borderColor: `${d.color}88` }}
+                >
+                  <div className="flex min-w-0 items-center gap-1">
+                    {DebuffIcon(d.type)}
+                    <span className="truncate text-[10px] font-semibold text-slate-100">
+                      {d.label}
+                    </span>
+                  </div>
+                  <span
+                    className="font-mono-num shrink-0 text-[10px] font-bold"
+                    style={{ color: d.color }}
+                  >
+                    {d.remaining.toFixed(1)}с
+                  </span>
+                  <div
+                    className="pointer-events-none absolute bottom-0 left-0 h-[2.5px] transition-all duration-75"
+                    style={{ width: `${pct}%`, backgroundColor: d.color }}
+                  />
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {/* Overdrive Strip + Companion Support Hero Button */}
         <div className="mb-1 flex items-center justify-between px-0.5 text-[9.5px]">
           <span className="truncate text-slate-400">
-            Овердрайв ядра <span className="text-amber-300/85">(Авто-усиление ×1.6 на 100%)</span>
+            Овердрайв ядра <span className="text-amber-300/85">(×1.6 темп на 100%)</span>
           </span>
           <span className="font-mono-num shrink-0 text-amber-300">
             {overdriveActive
@@ -836,47 +1072,129 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
               : `${hud?.overdriveCharge ?? 0}%`}
           </span>
         </div>
-        <button
-          type="button"
-          disabled={!overdriveReady}
-          onClick={() => engineRef.current?.activateOverdrive()}
-          className={`relative mb-1.5 flex h-6 w-full items-center justify-between overflow-hidden rounded-md border px-2.5 text-[10px] font-semibold transition-all ${
-            overdriveReady
-              ? 'border-amber-200 bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-400 text-slate-950 shadow-[0_0_14px_rgba(251,191,36,0.45)] hover:brightness-105 active:scale-[0.99]'
-              : overdriveActive
-                ? 'border-amber-300 bg-gradient-to-r from-amber-500/35 via-yellow-400/35 to-amber-500/35 text-amber-100 shadow-[0_0_14px_rgba(251,191,36,0.35)] cursor-default'
-                : 'border-slate-800 bg-slate-950/90 text-slate-400 cursor-default'
-          }`}
-        >
-          {!overdriveReady && (
-            <div
-              className="pointer-events-none absolute inset-y-0 left-0 transition-all duration-150"
-              style={{
-                width: overdriveActive
-                  ? `${((hud?.overdriveActiveTimer ?? 0) / (hud?.overdriveMaxTimer ?? 6)) * 100}%`
-                  : `${hud?.overdriveCharge ?? 0}%`,
-                backgroundColor: overdriveActive
-                  ? 'rgba(250, 204, 21, 0.55)'
-                  : 'rgba(251, 191, 36, 0.2)',
-              }}
-            />
+        <div className="mb-1.5 flex items-stretch gap-1.5">
+          <button
+            type="button"
+            disabled={!overdriveReady}
+            onClick={() => engineRef.current?.activateOverdrive()}
+            className={`relative flex h-8 min-w-0 flex-1 items-center justify-between overflow-hidden rounded-md border px-2 text-[10px] font-semibold transition-all ${
+              overdriveReady
+                ? 'border-amber-200 bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-400 text-slate-950 shadow-[0_0_14px_rgba(251,191,36,0.45)] hover:brightness-105 active:scale-[0.99]'
+                : overdriveActive
+                  ? 'border-amber-300 bg-gradient-to-r from-amber-500/35 via-yellow-400/35 to-amber-500/35 text-amber-100 shadow-[0_0_14px_rgba(251,191,36,0.35)] cursor-default'
+                  : 'border-slate-800 bg-slate-950/90 text-slate-400 cursor-default'
+            }`}
+          >
+            {!overdriveReady && (
+              <div
+                className="pointer-events-none absolute inset-y-0 left-0 transition-all duration-150"
+                style={{
+                  width: overdriveActive
+                    ? `${((hud?.overdriveActiveTimer ?? 0) / (hud?.overdriveMaxTimer ?? 6)) * 100}%`
+                    : `${hud?.overdriveCharge ?? 0}%`,
+                  backgroundColor: overdriveActive
+                    ? 'rgba(250, 204, 21, 0.55)'
+                    : 'rgba(251, 191, 36, 0.2)',
+                }}
+              />
+            )}
+            <span className="relative z-10 flex min-w-0 items-center gap-1 truncate">
+              <Sparkles className="h-3 w-3 shrink-0" />
+              <span className="truncate">
+                {overdriveReady
+                  ? 'Овердрайв'
+                  : overdriveActive
+                    ? 'Овердрайв активен'
+                    : hud?.supportHero
+                      ? 'Овердрайв'
+                      : 'Накопление заряда'}
+              </span>
+            </span>
+            <span className="relative z-10 ml-1 shrink-0 font-mono-num whitespace-nowrap">
+              {overdriveReady
+                ? 'ГОТОВ'
+                : overdriveActive
+                  ? `${(hud?.overdriveActiveTimer ?? 0).toFixed(1)}с`
+                  : `${hud?.overdriveCharge ?? 0}%`}
+            </span>
+          </button>
+
+          {hud?.supportHero && (
+            <button
+              type="button"
+              disabled={!hud.supportHero.ready || isHeroStunned}
+              onClick={() => engineRef.current?.activateHeroSupport()}
+              title={`Поддержка: ${hud.supportHero.name} (${hud.supportHero.charges}/${hud.supportHero.maxCharges} за бой)`}
+              className={`relative flex h-8 shrink-0 items-center gap-1.5 overflow-hidden rounded-md border px-2 text-left transition-all ${
+                hud.supportHero.activeTimer > 0
+                  ? 'border-amber-400 bg-slate-900 text-amber-100 shadow-[0_0_12px_-3px_rgba(250,204,21,0.75)]'
+                  : hud.supportHero.ready && !isHeroStunned
+                    ? 'bg-slate-900/95 text-slate-100 hover:brightness-110 active:scale-[0.97]'
+                    : 'border-slate-800 bg-slate-950/85 text-slate-500 opacity-65 cursor-not-allowed'
+              }`}
+              style={
+                hud.supportHero.activeTimer <= 0 && hud.supportHero.ready && !isHeroStunned
+                  ? {
+                      borderColor: `${hud.supportHero.accent}AA`,
+                      boxShadow: `0 0 12px -4px ${hud.supportHero.accent}`,
+                    }
+                  : undefined
+              }
+            >
+              {hud.supportHero.activeTimer > 0 && (
+                <>
+                  <div
+                    className="pointer-events-none absolute inset-y-0 left-0 bg-amber-400/20 transition-all duration-75"
+                    style={{
+                      width: `${Math.max(
+                        0,
+                        Math.min(100, (hud.supportHero.activeTimer / hud.supportHero.duration) * 100)
+                      )}%`,
+                    }}
+                  />
+                  <div
+                    className="pointer-events-none absolute bottom-0 left-0 h-[3px] bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-200 transition-all duration-75"
+                    style={{
+                      width: `${Math.max(
+                        0,
+                        Math.min(100, (hud.supportHero.activeTimer / hud.supportHero.duration) * 100)
+                      )}%`,
+                    }}
+                  />
+                </>
+              )}
+              <DefenseHeroPortraitSvg
+                kind={hud.supportHero.kind}
+                size={22}
+                className={`relative z-10 ${hud.supportHero.used ? 'grayscale opacity-55' : ''}`}
+              />
+              <div className="relative z-10 leading-tight">
+                <div className="text-[9.5px] font-bold text-slate-100 whitespace-nowrap">
+                  {hud.supportHero.name}
+                </div>
+                <div
+                  className="font-mono-num text-[8.5px] font-bold whitespace-nowrap"
+                  style={{
+                    color:
+                      hud.supportHero.activeTimer > 0
+                        ? '#FDE047'
+                        : hud.supportHero.ready && !isHeroStunned
+                          ? hud.supportHero.accent
+                          : '#64748B',
+                  }}
+                >
+                  {isHeroStunned
+                    ? 'СТАН'
+                    : hud.supportHero.activeTimer > 0
+                      ? `${hud.supportHero.activeTimer.toFixed(1)}с`
+                      : hud.supportHero.ready
+                        ? `Вызов (${hud.supportHero.charges}/${hud.supportHero.maxCharges})`
+                        : 'Использовано (0/1)'}
+                </div>
+              </div>
+            </button>
           )}
-          <span className="relative z-10 flex items-center gap-1 whitespace-nowrap">
-            <Sparkles className="h-3 w-3" />
-            {overdriveReady
-              ? 'Активировать Овердрайв ядра'
-              : overdriveActive
-                ? 'Овердрайв активен · ×1.6 темп · 100% крит'
-                : 'Накопление заряда'}
-          </span>
-          <span className="relative z-10 font-mono-num whitespace-nowrap">
-            {overdriveReady
-              ? 'ГОТОВ'
-              : overdriveActive
-                ? 'АКТИВЕН'
-                : `${hud?.overdriveCharge ?? 0}%`}
-          </span>
-        </button>
+        </div>
 
         {/* 3 Active Equipped Hero Skills */}
         <div className="grid grid-cols-3 gap-1.5">
@@ -911,32 +1229,40 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
                                   ? (hud?.activeSkillBuffs.goldImpulse ?? 0)
                                   : 0;
             const isEffectRunning = activeTimer > 0;
+            const blockedByDebuff = isSkillsLocked || isHeroStunned;
+            const clickable = ready && !blockedByDebuff;
 
             return (
               <button
                 key={skillId}
                 type="button"
-                disabled={!ready}
+                disabled={!clickable}
                 onClick={() => handleSkillClick(skillId)}
                 className={`relative flex min-h-[56px] flex-col items-center justify-center overflow-hidden rounded-xl border px-1.5 py-1 text-center transition-all duration-150 ${
-                  isEffectRunning
-                    ? 'bg-slate-900'
-                    : ready
-                      ? 'bg-slate-900/95 hover:brightness-110 active:scale-[0.97]'
-                      : 'border-slate-800 bg-slate-950/85 opacity-80 cursor-not-allowed'
+                  blockedByDebuff
+                    ? isSkillsLocked
+                      ? 'border-red-500/80 bg-red-950/60 cursor-not-allowed'
+                      : 'border-amber-400/70 bg-amber-950/35 cursor-not-allowed'
+                    : isEffectRunning
+                      ? 'bg-slate-900'
+                      : ready
+                        ? 'bg-slate-900/95 hover:brightness-110 active:scale-[0.97]'
+                        : 'border-slate-800 bg-slate-950/85 opacity-80 cursor-not-allowed'
                 }`}
                 style={
-                  isEffectRunning
-                    ? {
-                        borderColor: def.accent,
-                        boxShadow: `0 0 14px -3px ${def.accent}`,
-                      }
-                    : ready
+                  blockedByDebuff
+                    ? undefined
+                    : isEffectRunning
                       ? {
-                          borderColor: `${def.accent}70`,
-                          boxShadow: `0 0 10px -5px ${def.accent}`,
+                          borderColor: def.accent,
+                          boxShadow: `0 0 14px -3px ${def.accent}`,
                         }
-                      : undefined
+                      : ready
+                        ? {
+                            borderColor: `${def.accent}70`,
+                            boxShadow: `0 0 10px -5px ${def.accent}`,
+                          }
+                        : undefined
                 }
               >
                 {!ready && (
@@ -972,6 +1298,35 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
                 <span className="relative z-10 max-w-full truncate text-[8.5px] leading-tight text-slate-400">
                   {def.shortHint}
                 </span>
+
+                {isSkillsLocked && (
+                  <div className="pointer-events-none absolute inset-0 z-20 flex flex-col items-center justify-center bg-[#180408]/75">
+                    <svg
+                      className="pointer-events-none absolute inset-0 h-full w-full opacity-75"
+                      preserveAspectRatio="none"
+                      viewBox="0 0 100 60"
+                    >
+                      <path
+                        d="M0 15H100M0 30H100M0 45H100M20 0V60M40 0V60M60 0V60M80 0V60"
+                        stroke="#EF4444"
+                        strokeWidth="1.5"
+                      />
+                    </svg>
+                    <div className="relative flex items-center gap-1 rounded border border-red-500/80 bg-black/85 px-1.5 py-0.5 text-[9px] font-bold text-red-300 shadow">
+                      <Lock className="h-2.5 w-2.5 text-red-400" />
+                      <span>БЛОК</span>
+                    </div>
+                  </div>
+                )}
+
+                {!isSkillsLocked && isHeroStunned && (
+                  <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center bg-slate-950/60">
+                    <div className="flex items-center gap-1 rounded border border-amber-400/75 bg-black/85 px-1.5 py-0.5 text-[9px] font-bold text-amber-300">
+                      <ZapOff className="h-2.5 w-2.5 text-amber-400" />
+                      <span>СТАН</span>
+                    </div>
+                  </div>
+                )}
               </button>
             );
           })}
@@ -1033,15 +1388,20 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
             const hpFull = Boolean(hud && hud.bastionHp >= hud.bastionMaxHp);
             const shieldFull = Boolean(hud && hud.bastionShield >= hud.bastionMaxShield);
             const wallFull = Boolean(!hud?.isBaseSiege || hud.baseWallHp >= hud.baseWallMaxHp);
-            const barrierMaxed = hpFull && shieldFull && wallFull;
+            const hasDebuffs = activeDebuffs.length > 0;
+            const barrierMaxed = hpFull && shieldFull && wallFull && !hasDebuffs;
             const canBuyBarrier = Boolean(hud && hud.gold >= hud.tacticalCosts.repair && !barrierMaxed);
             const subLabel = barrierMaxed
               ? 'Макс.'
-              : !wallFull
-                ? 'Стены/ОЗ'
-                : hpFull
-                  ? '+щит'
-                  : '+25% ОЗ';
+              : hasDebuffs && hpFull && shieldFull && wallFull
+                ? 'Очистка'
+                : hasDebuffs
+                  ? '+Очистка'
+                  : !wallFull
+                    ? 'Стены/ОЗ'
+                    : hpFull
+                      ? '+щит'
+                      : '+20% ОЗ';
             return (
               <button
                 type="button"
@@ -1049,9 +1409,11 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
                 onClick={() => engineRef.current?.buyTacticalUpgrade('repair')}
                 className={`flex items-center justify-between rounded-lg border px-2 py-1.5 text-left transition-all ${
                   canBuyBarrier
-                    ? hpFull
-                      ? 'border-sky-400/55 bg-slate-900/90 text-slate-100 hover:bg-slate-800 active:scale-[0.98]'
-                      : 'border-emerald-400/45 bg-slate-900/90 text-slate-100 hover:bg-slate-800 active:scale-[0.98]'
+                    ? hasDebuffs
+                      ? 'border-teal-400/75 bg-teal-950/35 text-slate-100 hover:bg-teal-900/45 active:scale-[0.98]'
+                      : hpFull
+                        ? 'border-sky-400/55 bg-slate-900/90 text-slate-100 hover:bg-slate-800 active:scale-[0.98]'
+                        : 'border-emerald-400/45 bg-slate-900/90 text-slate-100 hover:bg-slate-800 active:scale-[0.98]'
                     : 'border-slate-800/80 bg-slate-950/60 text-slate-500 opacity-75 cursor-not-allowed'
                 }`}
               >
@@ -1060,14 +1422,20 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
                     className={`h-3.5 w-3.5 shrink-0 ${
                       barrierMaxed
                         ? 'text-slate-600'
-                        : hpFull
-                          ? 'text-sky-300'
-                          : 'text-emerald-300'
+                        : hasDebuffs
+                          ? 'text-teal-300'
+                          : hpFull
+                            ? 'text-sky-300'
+                            : 'text-emerald-300'
                     }`}
                   />
                   <div className="min-w-0">
                     <div className="truncate text-[10px] font-semibold">Барьер</div>
-                    <div className="font-mono-num truncate text-[9px] text-slate-400">
+                    <div
+                      className={`font-mono-num truncate text-[9px] ${
+                        hasDebuffs ? 'text-teal-300' : 'text-slate-400'
+                      }`}
+                    >
                       {subLabel}
                     </div>
                   </div>
@@ -1176,6 +1544,12 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
             >
               Оружие: {getWeaponById(hud?.equippedWeaponId ?? progress.selectedWeapon).name}
             </p>
+            <div className="mx-auto mt-2 h-[54px] w-[142px]">
+              <WeaponArtwork
+                weaponId={hud?.equippedWeaponId ?? progress.selectedWeapon}
+                className="h-full w-full"
+              />
+            </div>
 
             <div className="mt-4">
               <AudioSettingsPanel
@@ -1444,19 +1818,91 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
                   </p>
                 )}
 
-                {outcome.newlyUnlockedWeapon && (
-                  <div className="mt-3 rounded-xl border border-amber-400/50 bg-amber-400/12 px-3 py-2 text-left">
-                    <div className="text-[10px] font-semibold uppercase tracking-wide text-amber-300">
-                      Новое оружие в Арсенале
+                {outcome.newlyUnlockedWeapon && (() => {
+                  const unlockedWep = getWeaponById(outcome.newlyUnlockedWeapon);
+                  const wepStats = getWeaponPowerStats(unlockedWep);
+                  const alreadyEquipped = progress.selectedWeapon === unlockedWep.id;
+                  const wepRate = (2.6 * unlockedWep.fireRateMult).toFixed(2);
+                  return (
+                    <div
+                      className="mt-3 rounded-xl border bg-[#0E1629] p-3 text-left"
+                      style={{
+                        borderColor: `${unlockedWep.projectileColor}77`,
+                        boxShadow: `0 0 24px -10px ${unlockedWep.projectileColor}88`,
+                      }}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5 text-[10.5px] font-bold uppercase tracking-wide text-amber-300">
+                          <Trophy className="h-3.5 w-3.5 shrink-0" />
+                          <span>Новое оружие открыто!</span>
+                        </div>
+                        <span className="font-mono-num text-[10px] font-bold text-teal-300">
+                          Мощь {wepStats.powerPct}%
+                        </span>
+                      </div>
+                      <div className="mt-2 h-[84px] w-full overflow-hidden rounded-lg border border-slate-800/90 bg-[#060B16] p-1">
+                        <WeaponArtwork
+                          weaponId={unlockedWep.id}
+                          accentColor={unlockedWep.projectileColor}
+                          className="h-full w-full"
+                        />
+                      </div>
+                      <div className="mt-2 flex items-baseline justify-between gap-2">
+                        <div className="text-sm font-bold text-slate-100">{unlockedWep.name}</div>
+                        <div
+                          className="text-[10.5px] font-semibold"
+                          style={{ color: unlockedWep.projectileColor }}
+                        >
+                          {unlockedWep.tagline}
+                        </div>
+                      </div>
+                      <p className="mt-1 text-[11px] leading-snug text-slate-300">
+                        {unlockedWep.description}
+                      </p>
+                      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-slate-800/80 pt-1.5 font-mono-num text-[10.5px] text-slate-300">
+                        <span>
+                          Урон <strong className="text-slate-100">×{unlockedWep.damageMult.toFixed(2)}</strong>
+                        </span>
+                        <span>
+                          Темп <strong className="text-slate-100">{wepRate}/с</strong>
+                        </span>
+                        <span>
+                          1ц/3ц{' '}
+                          <strong className="text-teal-300">
+                            {wepStats.singleTargetPct}%/{wepStats.groupTargetPct}%
+                          </strong>
+                        </span>
+                      </div>
+                      {onEquipWeapon && (
+                        <button
+                          type="button"
+                          disabled={alreadyEquipped}
+                          onClick={() => {
+                            soundEngine.upgradePick();
+                            onEquipWeapon(unlockedWep.id);
+                          }}
+                          className={`mt-2.5 flex w-full items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-bold whitespace-nowrap transition-transform active:scale-[0.98] ${
+                            alreadyEquipped
+                              ? 'border border-emerald-500/50 bg-emerald-500/15 text-emerald-300 cursor-default'
+                              : 'bg-amber-400 text-slate-950 hover:bg-amber-300'
+                          }`}
+                        >
+                          {alreadyEquipped ? (
+                            <>
+                              <Check className="h-3.5 w-3.5" />
+                              <span>Экипировано</span>
+                            </>
+                          ) : (
+                            <>
+                              <Flame className="h-3.5 w-3.5" />
+                              <span>Экипировать сейчас</span>
+                            </>
+                          )}
+                        </button>
+                      )}
                     </div>
-                    <div className="mt-0.5 text-xs font-bold text-slate-100">
-                      {getWeaponById(outcome.newlyUnlockedWeapon).name}
-                    </div>
-                    <div className="text-[10px] text-slate-300">
-                      {getWeaponById(outcome.newlyUnlockedWeapon).tagline}
-                    </div>
-                  </div>
-                )}
+                  );
+                })()}
 
                 {outcome.newlyUnlockedSkills && outcome.newlyUnlockedSkills.length > 0 && (
                   <div className="mt-3 rounded-xl border border-teal-400/50 bg-teal-400/12 px-3 py-2 text-left">
@@ -1489,7 +1935,7 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
                     !outcome.isBaseSiege &&
                     !outcome.isEndless &&
                     !outcome.isDeepRaid &&
-                    (mission.id === '38-5' || mission.id === '48-5')) ? (
+                    (mission.id === '38-5' || mission.id === '48-5' || mission.id === '58-5')) ? (
                     <button
                       type="button"
                       onClick={() => {
@@ -1498,11 +1944,13 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
                       }}
                       className="w-full rounded-xl bg-amber-400 py-3 text-sm font-semibold text-slate-950 whitespace-nowrap transition-transform active:scale-[0.98]"
                     >
-                      {mission.id === '48-5'
-                        ? 'Закрыть Разлом навсегда'
-                        : mission.id === '38-5'
-                          ? 'Завершить Внешний Рубеж'
-                          : 'Освободить энергосеть'}
+                      {mission.id === '58-5'
+                        ? 'Закрыть Звёздную Бездну'
+                        : mission.id === '48-5'
+                          ? 'Закрыть Разлом За Пределом'
+                          : mission.id === '38-5'
+                            ? 'Завершить Внешний Рубеж'
+                            : 'Освободить энергосеть'}
                     </button>
                   ) : outcome.victory && !outcome.isBaseSiege && !outcome.isDeepRaid && nextMission ? (
                     <button
@@ -1574,24 +2022,33 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
       {showEpilogue && (
         <div className="absolute inset-0 z-50 flex flex-col justify-between bg-gradient-to-b from-[#091C18] via-[#0B1220] to-[#070B12] p-6">
           {(() => {
+            const isAct4Finale = mission.id === '58-5';
             const isAct3Finale = mission.id === '48-5';
             const isAct2Finale = mission.id === '38-5';
-            const story = isAct3Finale
-              ? ACT3_EPILOGUE_STORY
-              : isAct2Finale
-                ? ACT2_EPILOGUE_STORY
-                : EPILOGUE_STORY;
+            const story = isAct4Finale
+              ? ACT4_EPILOGUE_STORY
+              : isAct3Finale
+                ? ACT3_EPILOGUE_STORY
+                : isAct2Finale
+                  ? ACT2_EPILOGUE_STORY
+                  : EPILOGUE_STORY;
             return (
               <>
                 <div className="flex flex-col items-center pt-4 text-center">
                   <IskraAvatar
                     size={64}
-                    accentColor={isAct3Finale ? '#E879F9' : '#FBBF24'}
+                    accentColor={
+                      isAct4Finale ? '#38BDF8' : isAct3Finale ? '#E879F9' : '#FBBF24'
+                    }
                     mood="victory"
                   />
                   <div
                     className={`mt-4 text-xs font-semibold ${
-                      isAct3Finale ? 'text-fuchsia-300' : 'text-amber-300'
+                      isAct4Finale
+                        ? 'text-sky-300'
+                        : isAct3Finale
+                          ? 'text-fuchsia-300'
+                          : 'text-amber-300'
                     }`}
                   >
                     {story.subtitle}
@@ -1609,11 +2066,13 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
 
                 <div className="space-y-2.5">
                   <div className="text-center font-mono-num text-xs text-slate-400">
-                    {isAct3Finale
-                      ? 'Акт III «За Пределом» завершён · Все 48 секторов освобождены'
-                      : isAct2Finale
-                        ? 'Акт II завершён · Акт III «За Пределом» открыт'
-                        : 'Акт I завершён · Внешний Рубеж открыт'}
+                    {isAct4Finale
+                      ? 'Акт IV «Звёздная Бездна» завершён · Все 58 секторов освобождены'
+                      : isAct3Finale
+                        ? 'Акт III «За Пределом» завершён · Открыт путь в Звёздную Бездну'
+                        : isAct2Finale
+                          ? 'Акт II завершён · Акт III «За Пределом» открыт'
+                          : 'Акт I завершён · Внешний Рубеж открыт'}
                   </div>
                   <button
                     type="button"
