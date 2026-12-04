@@ -65,6 +65,12 @@ import {
   SupportHeroKind,
   TurretFirePriority,
 } from '../types/game';
+import {
+  computePendingDiamondMineYield,
+  getDiamondMineLevelDef,
+  getDiamondMineUpgradeCost,
+  getDiamondSkipCost,
+} from '../data/diamondContent';
 import { DefenseHeroCanvasPreview } from './HeroPortraitSvg';
 import { WeaponArtwork } from './WeaponArtwork';
 
@@ -76,11 +82,12 @@ interface BaseGridViewProps {
   onPlaceStructure: (defId: GridStructureId, x: number, y: number) => boolean;
   onMoveStructure: (uid: string, x: number, y: number) => boolean;
   onUpgradeStructure: (uid: string) => void;
+  onSpeedUpStructure?: (uid: string) => void;
   onRemoveStructure: (uid: string) => void;
   onOverclockStructure: (uid: string) => void;
   onSpecializeStructure: (uid: string, specId: 'a' | 'b') => void;
   onCycleTurretPriority: (uid: string) => void;
-  onCollectResource: (kind: 'alloy' | 'plasma' | 'nanites') => void;
+  onCollectResource: (kind: 'alloy' | 'plasma' | 'nanites' | 'diamonds') => void;
   onCollectAllResources: () => void;
   onConvertAlloyToPlasma: () => void;
   onExpandPerimeter: () => boolean;
@@ -116,7 +123,7 @@ const CATEGORY_NAMES: Record<GridCategory, string> = {
   heroes: 'Герои',
 };
 
-type CollectKind = 'alloy' | 'plasma' | 'nanites';
+type CollectKind = 'alloy' | 'plasma' | 'nanites' | 'diamonds';
 
 interface CollectBubbleHit {
   uid: string;
@@ -202,6 +209,7 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
   onPlaceStructure,
   onMoveStructure,
   onUpgradeStructure,
+  onSpeedUpStructure,
   onRemoveStructure,
   onOverclockStructure,
   onSpecializeStructure,
@@ -354,6 +362,10 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
   const ccLevel = ccItem?.level || 1;
   const energyStats = useMemo(() => getGridEnergyStats(gridItems), [gridItems]);
   const yields = useMemo(() => computeGridResourceYields(progress.base, now), [progress.base, now]);
+  const diamondYield = useMemo(
+    () => computePendingDiamondMineYield(progress.base, now),
+    [progress.base, now]
+  );
   const storageCaps = useMemo(() => getResourceStorageCaps(progress.base), [progress.base]);
   const storageFillRatios = useMemo(
     () => ({
@@ -363,7 +375,8 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
     }),
     [progress.alloy, progress.plasma, progress.nanites, storageCaps]
   );
-  const totalPending = yields.alloy.pending + yields.plasma.pending + yields.nanites.pending;
+  const totalPending =
+    yields.alloy.pending + yields.plasma.pending + yields.nanites.pending + diamondYield.pending;
 
   const selectedItem: BaseGridItem | undefined = useMemo(
     () => gridItems.find((i) => i.uid === selectedUid),
@@ -547,7 +560,14 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
       });
     }
 
-    const resLabel = kind === 'alloy' ? 'Сплава' : kind === 'plasma' ? 'Плазмы' : 'Нанитов';
+    const resLabel =
+      kind === 'alloy'
+        ? 'Сплава'
+        : kind === 'plasma'
+          ? 'Плазмы'
+          : kind === 'diamonds'
+            ? '💎 Алмазов'
+            : 'Нанитов';
     collectTextsRef.current.push({
       x: viewX,
       y: viewY - 12,
@@ -720,6 +740,7 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
     zoom,
     now,
     yields,
+    diamondYield,
     storageFillRatios,
   });
 
@@ -738,6 +759,7 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
     zoom,
     now,
     yields,
+    diamondYield,
     storageFillRatios,
   };
 
@@ -1026,10 +1048,17 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
             resKind = 'nanites';
             accent = '#34D399';
             glyph = '✦';
+          } else if (item.defId === 'diamond_mine') {
+            resKind = 'diamonds';
+            accent = '#38BDF8';
+            glyph = '💎';
           }
 
           if (resKind) {
-            const yInfo = d.yields[resKind];
+            const yInfo =
+              resKind === 'diamonds'
+                ? { pending: d.diamondYield.pending, cap: d.diamondYield.cap }
+                : d.yields[resKind];
             if (yInfo.pending >= 1) {
               const isFull = yInfo.pending >= yInfo.cap;
               const bob = Math.sin(tSec * 3.8 + item.x * 0.8) * 2.8;
@@ -1396,15 +1425,27 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
     }
 
     const isMax = selectedItem.level >= selectedDef.maxLevel;
+    const isDiamondMine = selectedDef.id === 'diamond_mine';
+    const isBuilding = Boolean(selectedItem.buildEndsAt && selectedItem.buildEndsAt > now);
+    const buildRemMs = isBuilding ? Math.max(0, (selectedItem.buildEndsAt || 0) - now) : 0;
+    const buildRemSec = Math.ceil(buildRemMs / 1000);
+    const skipDiamondCost = getDiamondSkipCost(buildRemMs);
+    const canAffordSkip = skipDiamondCost === 0 || (progress.diamonds || 0) >= skipDiamondCost;
+
     const upCost = getGridUpgradeCost(selectedDef, selectedItem.level);
-    const needsCc = selectedDef.id !== 'command_center' && selectedItem.level >= ccLevel;
+    const diamondUpgradeCost = isDiamondMine
+      ? getDiamondMineUpgradeCost(selectedItem.level + 1)
+      : null;
+    const needsCc =
+      !isDiamondMine && selectedDef.id !== 'command_center' && selectedItem.level >= ccLevel;
     const needsEnergy =
       selectedDef.energyPerLevel > 0 && energyStats.free < selectedDef.energyPerLevel;
-    const canAffordUpgrade =
-      progress.alloy >= upCost.alloy &&
-      progress.crystals >= upCost.crystals &&
-      (progress.plasma || 0) >= upCost.plasma;
-    const canUpgrade = !isMax && !needsCc && !needsEnergy && canAffordUpgrade;
+    const canAffordUpgrade = isDiamondMine
+      ? diamondUpgradeCost !== null && (progress.diamonds || 0) >= diamondUpgradeCost
+      : progress.alloy >= upCost.alloy &&
+        progress.crystals >= upCost.crystals &&
+        (progress.plasma || 0) >= upCost.plasma;
+    const canUpgrade = !isMax && !isBuilding && !needsCc && !needsEnergy && canAffordUpgrade;
 
     const overclocked = isItemOverclocked(selectedItem, now);
     const ocRemSec = overclocked
@@ -1770,28 +1811,103 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
               </div>
             )}
 
+          {/* Diamond Mine Yield Info */}
+          {isDiamondMine && (
+            <div className="mt-2 rounded-lg border border-sky-500/35 bg-sky-950/30 px-2.5 py-2 text-[11px]">
+              <div className="flex items-center justify-between text-sky-200">
+                <span>Добыча шахты:</span>
+                <span className="font-mono-num font-bold text-sky-300">
+                  💎 {getDiamondMineLevelDef(selectedItem.level).dailyRate} / день
+                </span>
+              </div>
+              <div className="mt-1 flex items-center justify-between text-slate-300">
+                <span>Накоплено (вместимость 3 дня):</span>
+                <span className="font-mono-num font-bold text-violet-200">
+                  💎 {diamondYield.pending} / {diamondYield.cap}
+                </span>
+              </div>
+              {diamondYield.pending >= 1 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundEngine.upgradePick();
+                    onCollectResource('diamonds');
+                  }}
+                  className="mt-2 w-full rounded-lg bg-gradient-to-r from-sky-400 to-violet-400 py-1.5 text-xs font-bold text-slate-950 active:scale-95"
+                >
+                  Собрать +{diamondYield.pending} 💎 Алмазов
+                </button>
+              )}
+            </div>
+          )}
+
+          {/* Active Construction / Upgrade Timer + Speed Up with Diamonds */}
+          {isBuilding && (
+            <div className="mt-2 flex items-center justify-between gap-2 rounded-xl border border-violet-400/40 bg-violet-950/30 px-2.5 py-2">
+              <div className="text-[11px]">
+                <div className="font-semibold text-violet-200">Идёт строительство</div>
+                <div className="font-mono-num text-xs font-bold text-sky-300">
+                  Осталось: {formatDurationShort(buildRemSec)}
+                </div>
+              </div>
+              {onSpeedUpStructure && (
+                <button
+                  type="button"
+                  disabled={!canAffordSkip}
+                  onClick={() => {
+                    soundEngine.upgradePick();
+                    onSpeedUpStructure(selectedItem.uid);
+                  }}
+                  className={`shrink-0 rounded-lg px-3 py-1.5 text-xs font-bold whitespace-nowrap transition-transform ${
+                    skipDiamondCost === 0
+                      ? 'bg-emerald-400 text-slate-950 active:scale-95'
+                      : canAffordSkip
+                        ? 'bg-gradient-to-r from-sky-400 to-violet-400 text-slate-950 active:scale-95'
+                        : 'bg-slate-800 text-slate-500 cursor-not-allowed'
+                  }`}
+                >
+                  {skipDiamondCost === 0 ? 'Бесплатно' : `Ускорить · 💎 ${skipDiamondCost}`}
+                </button>
+              )}
+            </div>
+          )}
+
           {/* Upgrade Cost Line */}
           {!isMax && (
             <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px]">
               <div className="flex flex-wrap items-center gap-2.5 font-mono-num">
-                <span className={progress.alloy >= upCost.alloy ? 'text-amber-300' : 'text-rose-400'}>
-                  Сплав {upCost.alloy}
-                </span>
-                <span
-                  className={
-                    progress.crystals >= upCost.crystals ? 'text-cyan-300' : 'text-rose-400'
-                  }
-                >
-                  Крист. {upCost.crystals}
-                </span>
-                {upCost.plasma > 0 && (
+                {isDiamondMine && diamondUpgradeCost !== null ? (
                   <span
                     className={
-                      (progress.plasma || 0) >= upCost.plasma ? 'text-sky-300' : 'text-rose-400'
+                      (progress.diamonds || 0) >= diamondUpgradeCost
+                        ? 'font-bold text-sky-300'
+                        : 'text-rose-400'
                     }
                   >
-                    Плазма {upCost.plasma}
+                    💎 Алмазы {diamondUpgradeCost} (→ {getDiamondMineLevelDef(selectedItem.level + 1).dailyRate}/день)
                   </span>
+                ) : (
+                  <>
+                    <span className={progress.alloy >= upCost.alloy ? 'text-amber-300' : 'text-rose-400'}>
+                      Сплав {upCost.alloy}
+                    </span>
+                    <span
+                      className={
+                        progress.crystals >= upCost.crystals ? 'text-cyan-300' : 'text-rose-400'
+                      }
+                    >
+                      Крист. {upCost.crystals}
+                    </span>
+                    {upCost.plasma > 0 && (
+                      <span
+                        className={
+                          (progress.plasma || 0) >= upCost.plasma ? 'text-sky-300' : 'text-rose-400'
+                        }
+                      >
+                        Плазма {upCost.plasma}
+                      </span>
+                    )}
+                  </>
                 )}
               </div>
               {(needsCc || needsEnergy) && (
@@ -2548,17 +2664,27 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                   (d) =>
                     activeTabDef.categories.includes(d.category) && d.id !== 'command_center'
                 ).map((def) => {
+                  const isDiamondMineDef = def.id === 'diamond_mine';
+                  const act1Cleared = progress.clearedSectors.includes(10);
                   const built = countsByDef[def.id] || 0;
                   const maxCount = getStructureMaxCount(def.id, ccLevel, expansionStage);
                   const unlockReq = getUnlockCcLevel(def.id);
-                  const unlockHint = maxCount === 0 ? getStructureUnlockHint(def.id) : null;
+                  const unlockHint = isDiamondMineDef
+                    ? !act1Cleared
+                      ? 'Пройдите Акт I'
+                      : null
+                    : maxCount === 0
+                      ? getStructureUnlockHint(def.id)
+                      : null;
                   const atLimit = built >= maxCount;
                   const needsEnergy =
                     def.energyPerLevel > 0 && energyStats.free < def.energyPerLevel;
-                  const canAfford =
-                    progress.alloy >= def.baseAlloyCost &&
-                    progress.crystals >= def.baseCrystalCost;
-                  const canPlace = !atLimit && !needsEnergy && canAfford;
+                  const canAfford = isDiamondMineDef
+                    ? act1Cleared && (progress.diamonds || 0) >= 100
+                    : progress.alloy >= def.baseAlloyCost &&
+                      progress.crystals >= def.baseCrystalCost;
+                  const canPlace =
+                    (!isDiamondMineDef || act1Cleared) && !atLimit && !needsEnergy && canAfford;
 
                   return (
                     <div
@@ -2594,25 +2720,39 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                               : 'bg-slate-800 text-slate-500 cursor-not-allowed'
                           }`}
                         >
-                          {unlockHint
-                            ? `Штаб ${unlockReq}`
-                            : atLimit
-                              ? 'Лимит'
-                              : def.id === 'energy_wall'
-                                ? 'Линия'
-                                : 'Выбрать'}
+                          {isDiamondMineDef && !act1Cleared
+                            ? 'Пройдите Акт I'
+                            : unlockHint
+                              ? `Штаб ${unlockReq}`
+                              : atLimit
+                                ? 'Лимит'
+                                : def.id === 'energy_wall'
+                                  ? 'Линия'
+                                  : 'Выбрать'}
                         </button>
                       </div>
 
                       <div className="mt-2 flex flex-wrap items-center gap-3 font-mono-num text-[11px]">
-                        <span
-                          className={
-                            progress.alloy >= def.baseAlloyCost ? 'text-amber-300' : 'text-rose-400'
-                          }
-                        >
-                          <Wrench className="mr-1 inline h-3 w-3" />
-                          {def.baseAlloyCost}
-                        </span>
+                        {isDiamondMineDef ? (
+                          <span
+                            className={
+                              (progress.diamonds || 0) >= 100
+                                ? 'font-bold text-sky-300'
+                                : 'text-rose-400'
+                            }
+                          >
+                            💎 100 Алмазов · 1 алмаз/день (до 21/день на Ур.5)
+                          </span>
+                        ) : (
+                          <span
+                            className={
+                              progress.alloy >= def.baseAlloyCost ? 'text-amber-300' : 'text-rose-400'
+                            }
+                          >
+                            <Wrench className="mr-1 inline h-3 w-3" />
+                            {def.baseAlloyCost}
+                          </span>
+                        )}
                         <span
                           className={
                             progress.crystals >= def.baseCrystalCost

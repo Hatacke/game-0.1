@@ -46,6 +46,7 @@ function getVisualRole(defId: RenderableStructureId): VisualRole {
     case 'alloy_factory':
     case 'plasma_synthesizer':
     case 'nano_incubator':
+    case 'diamond_mine':
     case 'alloy_storage':
     case 'plasma_storage':
     case 'nanite_bunker':
@@ -566,6 +567,9 @@ export function drawBaseStructureCanvas(
       break;
     case 'nano_incubator':
       drawNanoIncubator(ctx, cx, cy, u, tier, time, flash);
+      break;
+    case 'diamond_mine':
+      drawDiamondMine(ctx, bx, by, bw, bh, cx, cy, u, tier, time, flash);
       break;
     case 'alloy_storage':
       drawAlloyStorage(ctx, bx, by, bw, bh, u, fillRatio, time, flash);
@@ -3158,5 +3162,155 @@ export function drawCitadelHeroUnit(
   }
 
   ctx.restore();
+}
+
+/**
+ * 2.5D-дизайн «Шахты алмазов» (2×2): бронированный шахтный ствол,
+ * мощная буровая установка, светящиеся жилы алмазов, контейнеры и голубое свечение.
+ */
+function drawDiamondMine(
+  ctx: CanvasRenderingContext2D,
+  bx: number,
+  by: number,
+  bw: number,
+  bh: number,
+  cx: number,
+  cy: number,
+  u: number,
+  tier: number,
+  time: number,
+  flash: boolean
+) {
+  const pulse = 0.55 + 0.45 * Math.sin(time * 3.1);
+  const pad = u * 0.08;
+  const rx = bx + pad;
+  const ry = by + pad;
+  const rw = bw - pad * 2;
+  const rh = bh - pad * 2;
+
+  ctx.fillStyle = flash ? '#38BDF8' : '#0F172A';
+  ctx.strokeStyle = '#334155';
+  ctx.lineWidth = Math.max(1.2, u * 0.035);
+  ctx.beginPath();
+  ctx.roundRect(rx, ry, rw, rh, u * 0.14);
+  ctx.fill();
+  ctx.stroke();
+
+  const deckGrad = ctx.createLinearGradient(rx, ry, rx, ry + rh);
+  deckGrad.addColorStop(0, '#1E293B');
+  deckGrad.addColorStop(1, '#0B1220');
+  ctx.fillStyle = deckGrad;
+  ctx.beginPath();
+  ctx.roundRect(rx + u * 0.08, ry + u * 0.08, rw - u * 0.16, rh - u * 0.16, u * 0.1);
+  ctx.fill();
+
+  const veinCoords = [
+    { x: rx + u * 0.24, y: ry + u * 0.28, a: -0.4 },
+    { x: rx + rw - u * 0.24, y: ry + u * 0.28, a: 0.45 },
+    { x: rx + u * 0.26, y: ry + rh - u * 0.26, a: 0.35 },
+    { x: rx + rw - u * 0.26, y: ry + rh - u * 0.26, a: -0.35 },
+  ];
+  for (const v of veinCoords) {
+    ctx.save();
+    ctx.translate(v.x, v.y);
+    ctx.rotate(v.a);
+    ctx.fillStyle = `rgba(56, 189, 248, ${(0.65 + pulse * 0.35).toFixed(2)})`;
+    ctx.beginPath();
+    ctx.moveTo(0, -u * 0.16);
+    ctx.lineTo(u * 0.09, 0);
+    ctx.lineTo(0, u * 0.12);
+    ctx.lineTo(-u * 0.09, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#E0F2FE';
+    ctx.beginPath();
+    ctx.moveTo(0, -u * 0.1);
+    ctx.lineTo(u * 0.04, 0);
+    ctx.lineTo(0, u * 0.06);
+    ctx.lineTo(-u * 0.04, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  const shaftR = u * 0.48;
+  const glowGrad = ctx.createRadialGradient(cx, cy, shaftR * 0.1, cx, cy, shaftR * 1.15);
+  glowGrad.addColorStop(0, `rgba(186, 230, 253, ${(0.85 + pulse * 0.15).toFixed(2)})`);
+  glowGrad.addColorStop(0.42, `rgba(56, 189, 248, ${(0.6 + pulse * 0.25).toFixed(2)})`);
+  glowGrad.addColorStop(0.76, `rgba(168, 85, 247, ${(0.4 + pulse * 0.2).toFixed(2)})`);
+  glowGrad.addColorStop(1, 'rgba(15, 23, 42, 0.95)');
+  ctx.fillStyle = glowGrad;
+  ctx.beginPath();
+  ctx.arc(cx, cy, shaftR, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.strokeStyle = '#64748B';
+  ctx.lineWidth = Math.max(1.8, u * 0.06);
+  ctx.beginPath();
+  ctx.arc(cx, cy, shaftR, 0, Math.PI * 2);
+  ctx.stroke();
+
+  const boxW = u * 0.26;
+  const boxH = u * 0.44;
+  for (const side of [-1, 1]) {
+    const bxSide = cx + side * (u * 0.68) - boxW / 2;
+    const bySide = cy - boxH / 2;
+    ctx.fillStyle = '#1E293B';
+    ctx.strokeStyle = '#475569';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.roundRect(bxSide, bySide, boxW, boxH, 3);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#38BDF8';
+    ctx.fillRect(bxSide + 3, bySide + 4, boxW - 6, boxH * 0.34);
+    ctx.fillStyle = '#C084FC';
+    ctx.fillRect(bxSide + 3, bySide + boxH * 0.48, boxW - 6, boxH * 0.34);
+  }
+
+  ctx.strokeStyle = '#94A3B8';
+  ctx.lineWidth = Math.max(1.5, u * 0.045);
+  const legDist = u * 0.44;
+  for (const [lx, ly] of [
+    [-legDist, -legDist],
+    [legDist, -legDist],
+    [-legDist, legDist],
+    [legDist, legDist],
+  ]) {
+    ctx.beginPath();
+    ctx.moveTo(cx + lx, cy + ly);
+    ctx.lineTo(cx, cy - u * 0.14);
+    ctx.stroke();
+  }
+
+  ctx.save();
+  ctx.translate(cx, cy - u * 0.08);
+  ctx.rotate(time * (1.8 + tier * 0.45));
+  ctx.fillStyle = '#0F172A';
+  ctx.strokeStyle = '#38BDF8';
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.arc(0, 0, u * 0.22, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  for (let i = 0; i < 4; i++) {
+    ctx.rotate(Math.PI / 2);
+    ctx.fillStyle = i % 2 === 0 ? '#7DD3FC' : '#C084FC';
+    ctx.fillRect(-u * 0.04, -u * 0.18, u * 0.08, u * 0.1);
+  }
+  ctx.restore();
+
+  const topY = cy - u * 0.22;
+  ctx.fillStyle = '#E0F2FE';
+  ctx.strokeStyle = '#38BDF8';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(cx, topY - u * 0.16);
+  ctx.lineTo(cx + u * 0.11, topY);
+  ctx.lineTo(cx, topY + u * 0.12);
+  ctx.lineTo(cx - u * 0.11, topY);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
 }
 

@@ -54,6 +54,11 @@ const COMPACT_WEAPON_LABELS: Record<WeaponId, string> = {
   pulsar_storm_gun: 'Пульсар',
   crimson_eclipse_blade: 'Затмение',
   eternity_sovereign: 'Вечность',
+  star_annihilator: 'Аннигил.',
+  tesla_storm_mk4: 'Тесла IV',
+  eclipse_prism: 'Призма II',
+  cryo_reaper: 'Крио-Жнец',
+  quantum_devastator: 'Опустош.',
 };
 
 /**

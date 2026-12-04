@@ -1364,6 +1364,101 @@ function drawEquippedGuardianWeapon(
       flashStyle = 'beam';
       break;
     }
+
+    // ==================== 5 ЭЛИТНЫХ ПУШЕК АЛМАЗНОГО МАГАЗИНА ====================
+    case 'star_annihilator': {
+      ctx.fillStyle = '#1F1210';
+      ctx.strokeStyle = '#FB923C';
+      ctx.lineWidth = 1.2;
+      drawRoundedRect(ctx, -4.5, -16, 9, 20, 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#FB923C';
+      ctx.fillRect(-3, -32, 6, 17);
+      ctx.fillStyle = '#FEF08A';
+      ctx.fillRect(-1.4, -33, 2.8, 17);
+      muzzleY = -34;
+      flashColor = '#FB923C';
+      flashStyle = 'cone';
+      break;
+    }
+
+    case 'tesla_storm_mk4': {
+      ctx.fillStyle = '#0C192C';
+      ctx.strokeStyle = '#38BDF8';
+      ctx.lineWidth = 1.1;
+      drawRoundedRect(ctx, -3.5, -14, 7, 18, 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#38BDF8';
+      ctx.fillRect(-1.8, -32, 3.6, 18);
+      for (const ry of [-18, -23, -28]) {
+        ctx.fillStyle = '#E0F2FE';
+        ctx.fillRect(-4.5, ry, 9, 1.8);
+      }
+      muzzleY = -33;
+      flashColor = '#38BDF8';
+      flashStyle = 'arc';
+      break;
+    }
+
+    case 'eclipse_prism': {
+      ctx.fillStyle = '#1B0E2E';
+      ctx.strokeStyle = '#E879F9';
+      ctx.lineWidth = 1.1;
+      drawRoundedRect(ctx, -3.5, -15, 7, 19, 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#E879F9';
+      ctx.beginPath();
+      ctx.moveTo(0, -35);
+      ctx.lineTo(3.5, -15);
+      ctx.lineTo(-3.5, -15);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(-1, -34, 2, 19);
+      muzzleY = -35;
+      flashColor = '#E879F9';
+      flashStyle = 'beam';
+      break;
+    }
+
+    case 'cryo_reaper': {
+      ctx.fillStyle = '#083344';
+      ctx.strokeStyle = '#67E8F9';
+      ctx.lineWidth = 1.1;
+      drawRoundedRect(ctx, -4.5, -14, 9, 18, 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#67E8F9';
+      ctx.fillRect(-3.6, -32, 2.4, 18);
+      ctx.fillRect(1.2, -32, 2.4, 18);
+      muzzleY = -33;
+      flashColor = '#67E8F9';
+      flashStyle = 'cryo';
+      break;
+    }
+
+    case 'quantum_devastator': {
+      ctx.fillStyle = '#120824';
+      ctx.strokeStyle = '#C084FC';
+      ctx.lineWidth = 1.2;
+      drawRoundedRect(ctx, -4.5, -16, 9, 20, 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#1E1B4B';
+      ctx.fillRect(-4.2, -36, 2.2, 21);
+      ctx.fillRect(2.0, -36, 2.2, 21);
+      ctx.fillStyle = '#C084FC';
+      ctx.fillRect(-1.5, -36, 3, 21);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(-0.6, -36, 1.2, 21);
+      muzzleY = -37;
+      flashColor = '#C084FC';
+      flashStyle = 'gravity';
+      break;
+    }
   }
 
   // Weapon-specific muzzle flash
@@ -1515,6 +1610,135 @@ export function drawGuardianHeroUnit(
     ctx.arc(0, 1, 20, -Math.PI * 0.22, Math.PI * 0.22);
     ctx.stroke();
     ctx.globalAlpha = 1;
+  } else if (skin.wingStyle === 'stealth') {
+    // Кибер-Призрак: угловатые стелс-стабилизаторы с бирюзовой окантовкой
+    ctx.fillStyle = '#090D16';
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 1.3;
+    for (const s of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(s * 9, -2);
+      ctx.lineTo(s * 22, 4);
+      ctx.lineTo(s * 18, 12);
+      ctx.lineTo(s * 9, 8);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+  } else if (skin.wingStyle === 'centurion' || skin.wingStyle === 'praetorian') {
+    // Центурион / Преторианец: массивные имперские наплечные щиты
+    ctx.fillStyle = skin.hullColor;
+    ctx.strokeStyle = secondary;
+    ctx.lineWidth = 1.5;
+    for (const s of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(s * 9, -5);
+      ctx.lineTo(s * 21, -8);
+      ctx.lineTo(s * 23, 6);
+      ctx.lineTo(s * 11, 8);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+  } else if (skin.wingStyle === 'wolf') {
+    // Арктический Волк: острые морозные гребни-стабилизаторы
+    ctx.fillStyle = 'rgba(224, 242, 254, 0.35)';
+    ctx.strokeStyle = '#38BDF8';
+    ctx.lineWidth = 1.4;
+    for (const s of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(s * 9, -3);
+      ctx.lineTo(s * 24, -10);
+      ctx.lineTo(s * 19, 0);
+      ctx.lineTo(s * 22, 9);
+      ctx.lineTo(s * 10, 7);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+  } else if (skin.wingStyle === 'toxic') {
+    // Токсичный Жнец: парные кислотные энерготрубки за спиной
+    ctx.strokeStyle = '#84CC16';
+    ctx.lineWidth = 2.6;
+    for (const s of [-1, 1]) {
+      ctx.beginPath();
+      ctx.arc(s * 12, 3, 7, 0, Math.PI * 1.4);
+      ctx.stroke();
+    }
+  } else if (skin.wingStyle === 'valkyrie') {
+    // Валькирия Пустоты: раскрытые кристаллические крылья
+    ctx.fillStyle = 'rgba(168, 85, 247, 0.38)';
+    ctx.strokeStyle = '#E879F9';
+    ctx.lineWidth = 1.4;
+    for (const s of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(s * 9, -2);
+      ctx.lineTo(s * 28, -11);
+      ctx.lineTo(s * 24, 2);
+      ctx.lineTo(s * 19, 11);
+      ctx.lineTo(s * 10, 7);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+  } else if (skin.wingStyle === 'titan') {
+    // Солнечный Титан: тяжёлый двойной плазменный ранец с ребрами
+    ctx.fillStyle = '#271A12';
+    ctx.strokeStyle = '#F97316';
+    ctx.lineWidth = 1.5;
+    for (const s of [-1, 1]) {
+      drawRoundedRect(ctx, s > 0 ? 10 : -20, -4, 10, 14, 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#FDE047';
+      ctx.fillRect(s > 0 ? 13 : -17, -1, 4, 8);
+      ctx.fillStyle = '#271A12';
+    }
+  } else if (skin.wingStyle === 'ronin') {
+    // Неоновый Ронин: развевающийся голографический шарф-шлейф
+    const wave = Math.sin(time * 7) * 4;
+    ctx.fillStyle = 'rgba(236, 72, 153, 0.55)';
+    ctx.strokeStyle = '#38BDF8';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(-6, 5);
+    ctx.quadraticCurveTo(-14 + wave, 16, -22 + wave * 1.3, 24);
+    ctx.lineTo(-14 + wave * 1.1, 26);
+    ctx.quadraticCurveTo(-8 + wave * 0.6, 17, 2, 7);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  } else if (skin.wingStyle === 'singularity') {
+    // Сингулярность: вращающиеся гравитационные кольца и тёмное ядро
+    ctx.save();
+    ctx.translate(0, 2);
+    ctx.rotate(time * 1.8);
+    ctx.strokeStyle = '#C084FC';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 22, 8, 0.3, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = '#818CF8';
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 22, 8, -0.9, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  } else if (skin.wingStyle === 'chrono') {
+    // Хроно-Страж: парящее энергокольцо времени за спиной
+    ctx.save();
+    ctx.translate(0, 1);
+    ctx.strokeStyle = '#22D3EE';
+    ctx.lineWidth = 1.9;
+    ctx.beginPath();
+    ctx.arc(0, 0, 21, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.rotate(time * 2.2);
+    for (let i = 0; i < 6; i++) {
+      ctx.rotate(Math.PI / 3);
+      ctx.fillStyle = i % 2 === 0 ? '#FDE047' : '#22D3EE';
+      ctx.fillRect(-1.5, -23.5, 3, 5);
+    }
+    ctx.restore();
   }
   ctx.restore();
 
@@ -1658,8 +1882,8 @@ export function drawGuardianHeroUnit(
     ctx.arc(-2.3, -8.2, 1.3, 0, Math.PI * 2);
     ctx.arc(2.3, -8.2, 1.3, 0, Math.PI * 2);
     ctx.fill();
-  } else if (skin.wingStyle === 'prismatic') {
-    // Triad prismatic visor
+  } else if (skin.wingStyle === 'prismatic' || skin.wingStyle === 'chrono' || skin.wingStyle === 'singularity') {
+    // Triad prismatic / chrono visor
     ctx.beginPath();
     ctx.moveTo(-4.5, -7.5);
     ctx.lineTo(0, -11.2);
@@ -1668,6 +1892,17 @@ export function drawGuardianHeroUnit(
     ctx.lineTo(-2.4, -6.5);
     ctx.closePath();
     ctx.fill();
+  } else if (skin.wingStyle === 'centurion' || skin.wingStyle === 'praetorian') {
+    // Имперский гребень на шлеме + узкая Т-прорезь визора
+    ctx.fillStyle = skin.secondaryColor;
+    ctx.fillRect(-1.4, -13.5, 2.8, 7.5);
+    ctx.fillStyle = visorColor;
+    ctx.fillRect(-4.4, -8.4, 8.8, 2.1);
+  } else if (skin.wingStyle === 'stealth' || skin.wingStyle === 'ronin' || skin.wingStyle === 'toxic') {
+    // Кибер-визор с двойной светящейся полосой
+    ctx.fillStyle = visorColor;
+    ctx.fillRect(-4.6, -8.8, 3.8, 1.9);
+    ctx.fillRect(0.8, -8.8, 3.8, 1.9);
   } else {
     // Tactical curved visor arc
     ctx.beginPath();

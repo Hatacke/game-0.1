@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { soundEngine } from '../audio/soundEngine';
 import { getWeaponForMission, MISSIONS, SECTORS } from '../data/campaign';
+import { getBossDiamondKey, getBossDiamondReward } from '../data/diamondContent';
 import {
   CAMPAIGN_ACTS,
   CampaignActId,
@@ -374,6 +375,11 @@ export const CampaignMap: React.FC<CampaignMapProps> = ({
                     mission.id === resolvedFocusId;
                   const isBoss = mission.objectiveType === 'defeat_boss';
                   const romanLevel = getRomanLevelInAct(mission);
+                  const bossDiamondKey = isBoss ? getBossDiamondKey(mission.sectorId) : null;
+                  const bossDiamondReward = isBoss ? getBossDiamondReward(mission.sectorId) : 0;
+                  const bossDiamondClaimed = Boolean(
+                    bossDiamondKey && (progress.claimedBossDiamondIds || []).includes(bossDiamondKey)
+                  );
                   const finaleAct = isBoss ? isActFinaleMission(mission.id) : undefined;
                   const isCampaignFinale = mission.id === '60-5';
                   const trophyWeapon = isBoss ? getWeaponForMission(mission) : undefined;
@@ -493,6 +499,17 @@ export const CampaignMap: React.FC<CampaignMapProps> = ({
                             {isFourLaneAct1Boss && (
                               <span className="rounded border border-cyan-400/40 bg-cyan-500/15 px-1 py-px text-[9px] font-bold text-cyan-200 normal-case">
                                 4 линии
+                              </span>
+                            )}
+                            {bossDiamondReward > 0 && (
+                              <span
+                                className={`rounded border px-1.5 py-px font-mono-num text-[9.5px] font-bold normal-case ${
+                                  bossDiamondClaimed
+                                    ? 'border-slate-700/80 bg-slate-900/80 text-slate-400'
+                                    : 'border-sky-400/50 bg-sky-500/15 text-sky-200'
+                                }`}
+                              >
+                                {bossDiamondClaimed ? '💎 Получено' : `💎 +${bossDiamondReward}`}
                               </span>
                             )}
                           </div>

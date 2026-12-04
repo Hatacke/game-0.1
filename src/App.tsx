@@ -33,6 +33,7 @@ import {
   DEEP_RAID_RATING_MILESTONES,
   DeepRaidView,
 } from './components/DeepRaidView';
+import { DiamondShopModal } from './components/DiamondShopModal';
 import { EndlessView } from './components/EndlessView';
 import { HeroUpgrades } from './components/HeroUpgrades';
 import { QuestsView } from './components/QuestsView';
@@ -45,6 +46,15 @@ import {
   MISSIONS_100,
   getUnclaimedMissions100Count,
 } from './data/missions100';
+import {
+  DIAMOND_SKINS,
+  DIAMOND_WEAPONS,
+  getBossDiamondKey,
+  getBossDiamondReward,
+  getDiamondMineUpgradeCost,
+  getDiamondSkipCost,
+  getStructureBuildDurationMs,
+} from './data/diamondContent';
 import {
   ALLOY_TO_PLASMA_COST,
   ALLOY_TO_PLASMA_YIELD,
@@ -97,6 +107,7 @@ import {
   collectAllBaseResources,
   collectSingleBaseResource,
   exportProgressJson,
+  consumePendingRetroDiamondsReward,
   importProgressJson,
   loadProgress,
   resetProgress,
@@ -274,6 +285,10 @@ export default function App() {
   const [activeBaseDefense, setActiveBaseDefense] = useState(false);
   const [baseDefenseRunKey, setBaseDefenseRunKey] = useState(0);
   const [showSettings, setShowSettings] = useState(false);
+  const [showDiamondShop, setShowDiamondShop] = useState(false);
+  const [retroDiamondsPopup, setRetroDiamondsPopup] = useState<number>(() =>
+    consumePendingRetroDiamondsReward()
+  );
   const [showDiagnostics, setShowDiagnostics] = useState(false);
   const [diagnosticResults, setDiagnosticResults] = useState<DiagnosticCheckResult[] | null>(null);
   const [focusMissionId, setFocusMissionId] = useState<string | null>(null);
@@ -507,7 +522,11 @@ export default function App() {
       if (energy.free < def.energyPerLevel) return false;
     }
 
-    if (progress.alloy < def.baseAlloyCost || progress.crystals < def.baseCrystalCost) {
+    const isDiamondMine = defId === 'diamond_mine';
+    if (isDiamondMine) {
+      if (!progress.clearedSectors.includes(10)) return false;
+      if ((progress.diamonds || 0) < 100) return false;
+    } else if (progress.alloy < def.baseAlloyCost || progress.crystals < def.baseCrystalCost) {
       return false;
     }
 
@@ -537,16 +556,23 @@ export default function App() {
       if (def.energyPerLevel > 0 && getGridEnergyStats(prev.base.gridItems).free < def.energyPerLevel) {
         return prev;
       }
-      if (prev.alloy < def.baseAlloyCost || prev.crystals < def.baseCrystalCost) return prev;
+      if (isDiamondMine) {
+        if (!prev.clearedSectors.includes(10) || (prev.diamonds || 0) < 100) return prev;
+      } else if (prev.alloy < def.baseAlloyCost || prev.crystals < def.baseCrystalCost) {
+        return prev;
+      }
 
+      const nowMs = Date.now();
+      const buildDur = getStructureBuildDurationMs(def, 1);
       const newItem: BaseGridItem = {
-        uid: `${defId}_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+        uid: `${defId}_${nowMs}_${Math.floor(Math.random() * 1000)}`,
         defId,
         x,
         y,
         width: def.size,
         height: def.size,
         level: 1,
+        buildEndsAt: buildDur > 0 ? nowMs + buildDur : undefined,
       };
       const nextItems = [...prev.base.gridItems, newItem];
       const nextBuildings = syncBuildingsSummary(nextItems, prev.base.buildings);
@@ -568,13 +594,15 @@ export default function App() {
 
       const nextDraft: PlayerProgress = {
         ...prev,
-        alloy: prev.alloy - def.baseAlloyCost,
-        crystals: prev.crystals - def.baseCrystalCost,
+        alloy: isDiamondMine ? prev.alloy : prev.alloy - def.baseAlloyCost,
+        crystals: isDiamondMine ? prev.crystals : prev.crystals - def.baseCrystalCost,
+        diamonds: isDiamondMine ? (prev.diamonds || 0) - 100 : prev.diamonds || 0,
         unlockedWeapons: nextUnlockedWeapons,
         selectedSupportHero:
           prev.selectedSupportHero ?? (placedHeroKind || prev.selectedSupportHero),
         base: {
           ...prev.base,
+          lastDiamondsCollectAt: isDiamondMine ? nowMs : prev.base.lastDiamondsCollectAt,
           gridItems: nextItems,
           buildings: nextBuildings,
         },
@@ -647,19 +675,25 @@ export default function App() {
     setProgress((prev) => {
       const item = prev.base.gridItems.find((i) => i.uid === uid);
       if (!item) return prev;
+      const nowMs = Date.now();
+      if (item.buildEndsAt && item.buildEndsAt > nowMs) return prev;
       const def = getGridStructureById(item.defId);
       if (item.level >= def.maxLevel) return prev;
 
+      const isDiamondMine = def.id === 'diamond_mine';
       const ccItem = prev.base.gridItems.find((i) => i.defId === 'command_center');
       const ccLv = ccItem?.level || 1;
-      if (def.id !== 'command_center' && item.level >= ccLv) return prev;
+      if (!isDiamondMine && def.id !== 'command_center' && item.level >= ccLv) return prev;
 
       if (def.energyPerLevel > 0 && getGridEnergyStats(prev.base.gridItems).free < def.energyPerLevel) {
         return prev;
       }
 
+      const diamondCost = isDiamondMine ? getDiamondMineUpgradeCost(item.level + 1) : null;
       const cost = getGridUpgradeCost(def, item.level);
-      if (
+      if (isDiamondMine) {
+        if (diamondCost === null || (prev.diamonds || 0) < diamondCost) return prev;
+      } else if (
         prev.alloy < cost.alloy ||
         prev.crystals < cost.crystals ||
         (prev.plasma || 0) < cost.plasma
@@ -667,8 +701,15 @@ export default function App() {
         return prev;
       }
 
+      const buildDur = getStructureBuildDurationMs(def, item.level + 1);
       const nextItems = prev.base.gridItems.map((i) =>
-        i.uid === uid ? { ...i, level: i.level + 1 } : i
+        i.uid === uid
+          ? {
+              ...i,
+              level: i.level + 1,
+              buildEndsAt: buildDur > 0 ? nowMs + buildDur : undefined,
+            }
+          : i
       );
       const nextBuildings = syncBuildingsSummary(nextItems, prev.base.buildings);
 
@@ -688,9 +729,13 @@ export default function App() {
 
       const nextDraft: PlayerProgress = {
         ...prev,
-        alloy: prev.alloy - cost.alloy,
-        crystals: prev.crystals - cost.crystals,
-        plasma: (prev.plasma || 0) - cost.plasma,
+        alloy: isDiamondMine ? prev.alloy : prev.alloy - cost.alloy,
+        crystals: isDiamondMine ? prev.crystals : prev.crystals - cost.crystals,
+        plasma: isDiamondMine ? prev.plasma || 0 : (prev.plasma || 0) - cost.plasma,
+        diamonds:
+          isDiamondMine && diamondCost !== null
+            ? (prev.diamonds || 0) - diamondCost
+            : prev.diamonds || 0,
         unlockedWeapons: nextUnlockedWeapons,
         base: {
           ...prev.base,
@@ -701,6 +746,58 @@ export default function App() {
       return {
         ...nextDraft,
         unlockedSkins: evaluateUnlockedSkins(nextDraft),
+      };
+    });
+  };
+
+  const handleSpeedUpStructure = (uid: string) => {
+    setProgress((prev) => {
+      const item = prev.base.gridItems.find((i) => i.uid === uid);
+      if (!item || !item.buildEndsAt) return prev;
+      const nowMs = Date.now();
+      const remMs = Math.max(0, item.buildEndsAt - nowMs);
+      const cost = getDiamondSkipCost(remMs);
+      if (cost > 0 && (prev.diamonds || 0) < cost) return prev;
+      const nextItems = prev.base.gridItems.map((i) =>
+        i.uid === uid ? { ...i, buildEndsAt: undefined } : i
+      );
+      return {
+        ...prev,
+        diamonds: (prev.diamonds || 0) - cost,
+        base: {
+          ...prev.base,
+          gridItems: nextItems,
+        },
+      };
+    });
+  };
+
+  const handleBuyDiamondWeapon = (weaponId: WeaponId) => {
+    const def = DIAMOND_WEAPONS.find((w) => w.id === weaponId);
+    if (!def || !def.diamondPrice) return;
+    setProgress((prev) => {
+      if (prev.unlockedWeapons.includes(weaponId)) return prev;
+      if ((prev.diamonds || 0) < def.diamondPrice!) return prev;
+      return {
+        ...prev,
+        diamonds: (prev.diamonds || 0) - def.diamondPrice!,
+        unlockedWeapons: [...prev.unlockedWeapons, weaponId],
+        selectedWeapon: weaponId,
+      };
+    });
+  };
+
+  const handleBuyDiamondSkin = (skinId: HeroSkinId) => {
+    const def = DIAMOND_SKINS.find((s) => s.id === skinId);
+    if (!def || !def.diamondPrice) return;
+    setProgress((prev) => {
+      if (prev.unlockedSkins.includes(skinId)) return prev;
+      if ((prev.diamonds || 0) < def.diamondPrice!) return prev;
+      return {
+        ...prev,
+        diamonds: (prev.diamonds || 0) - def.diamondPrice!,
+        unlockedSkins: [...prev.unlockedSkins, skinId],
+        selectedSkin: skinId,
       };
     });
   };
@@ -781,7 +878,7 @@ export default function App() {
     });
   };
 
-  const handleCollectResource = (kind: 'alloy' | 'plasma' | 'nanites') => {
+  const handleCollectResource = (kind: 'alloy' | 'plasma' | 'nanites' | 'diamonds') => {
     setProgress((prev) => {
       const { nextProgress, collected } = collectSingleBaseResource(prev, kind);
       if (collected <= 0) return prev;
@@ -1205,6 +1302,20 @@ export default function App() {
           ? [...prev.unlockedWeapons, bossWeapon.id]
           : prev.unlockedWeapons;
 
+      const bossKey =
+        outcome.victory && mission.objectiveType === 'defeat_boss'
+          ? getBossDiamondKey(mission.sectorId)
+          : null;
+      const prevClaimedBossDiamonds = prev.claimedBossDiamondIds || [];
+      const shouldAwardBossDiamonds =
+        Boolean(bossKey) && !prevClaimedBossDiamonds.includes(bossKey!);
+      const awardedBossDiamonds = shouldAwardBossDiamonds
+        ? getBossDiamondReward(mission.sectorId)
+        : 0;
+      const nextClaimedBossDiamonds = shouldAwardBossDiamonds
+        ? [...prevClaimedBossDiamonds, bossKey!]
+        : prevClaimedBossDiamonds;
+
       const next: PlayerProgress = {
         ...prev,
         unlockedMissionIndex: nextUnlocked,
@@ -1217,6 +1328,8 @@ export default function App() {
         techData: prev.techData + (outcome.techDataEarned || 0),
         plasma: (prev.plasma || 0) + (outcome.plasmaEarned || 0),
         swarmCores: (prev.swarmCores || 0) + (outcome.swarmCoresEarned || 0),
+        diamonds: (prev.diamonds || 0) + awardedBossDiamonds,
+        claimedBossDiamondIds: nextClaimedBossDiamonds,
         discoveredEnemies: discovered,
         clearedSectors,
         unlockedWeapons,
@@ -1568,6 +1681,18 @@ export default function App() {
                     <Gem className="h-3 w-3 text-cyan-400" />
                     {progress.crystals}
                   </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      soundEngine.uiClick();
+                      setShowDiamondShop(true);
+                    }}
+                    title="Алмазы · Открыть Алмазный магазин"
+                    className="flex items-center gap-1 rounded-md border border-sky-400/45 bg-gradient-to-r from-sky-500/20 to-violet-500/20 px-1.5 py-0.5 text-sky-200 transition-transform hover:border-sky-300 active:scale-95"
+                  >
+                    <span className="text-[11px] leading-none">💎</span>
+                    <span>{progress.diamonds || 0}</span>
+                  </button>
                 </div>
                 <button
                   type="button"
@@ -1701,6 +1826,7 @@ export default function App() {
                 onPlaceStructure={handlePlaceStructure}
                 onMoveStructure={handleMoveStructure}
                 onUpgradeStructure={handleUpgradeStructure}
+                onSpeedUpStructure={handleSpeedUpStructure}
                 onRemoveStructure={handleRemoveStructure}
                 onOverclockStructure={handleOverclockStructure}
                 onSpecializeStructure={handleSpecializeStructure}
@@ -2071,6 +2197,63 @@ export default function App() {
                       className="flex-1 rounded-xl bg-teal-400 py-2 text-xs font-semibold text-slate-950 transition-transform active:scale-[0.98]"
                     >
                       Закрыть
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {showDiamondShop && (
+              <DiamondShopModal
+                progress={progress}
+                onBuyWeapon={handleBuyDiamondWeapon}
+                onEquipWeapon={handleSelectWeapon}
+                onBuySkin={handleBuyDiamondSkin}
+                onEquipSkin={handleSelectSkin}
+                onClose={() => setShowDiamondShop(false)}
+              />
+            )}
+
+            {retroDiamondsPopup > 0 && (
+              <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 p-4 backdrop-blur-sm">
+                <div className="w-full max-w-[360px] rounded-2xl border border-sky-400/50 bg-gradient-to-b from-[#0E1830] to-[#0A1020] p-5 text-center shadow-[0_0_40px_rgba(56,189,248,0.22)]">
+                  <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border border-sky-400/50 bg-sky-500/15 text-3xl">
+                    💎
+                  </div>
+                  <h3 className="font-display mt-3 text-base font-bold text-slate-50">
+                    Награда за пройденных Боссов!
+                  </h3>
+                  <p className="mt-2 text-xs leading-relaxed text-slate-300">
+                    Начислена награда за пройденных Боссов:{' '}
+                    <strong className="font-mono-num text-sm text-sky-300">
+                      +{retroDiamondsPopup} 💎 Алмазов
+                    </strong>
+                    !
+                  </p>
+                  <p className="mt-1.5 text-[11px] text-slate-400">
+                    Постройте Шахту алмазов на Базе или загляните в Алмазный магазин за элитным оружием и скинами.
+                  </p>
+                  <div className="mt-4 flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        soundEngine.uiClick();
+                        setRetroDiamondsPopup(0);
+                        setShowDiamondShop(true);
+                      }}
+                      className="flex-1 rounded-xl border border-sky-400/45 bg-sky-500/15 py-2.5 text-xs font-bold text-sky-200 active:scale-95"
+                    >
+                      В магазин 💎
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        soundEngine.victory();
+                        setRetroDiamondsPopup(0);
+                      }}
+                      className="flex-1 rounded-xl bg-gradient-to-r from-sky-400 to-violet-400 py-2.5 text-xs font-bold text-slate-950 active:scale-95"
+                    >
+                      Отлично!
                     </button>
                   </div>
                 </div>

@@ -244,6 +244,7 @@ export type GridStructureId =
   | BuildingId
   | 'plasma_synthesizer'
   | 'nano_incubator'
+  | 'diamond_mine'
   | 'alloy_storage'
   | 'plasma_storage'
   | 'nanite_bunker'
@@ -346,6 +347,7 @@ export interface BaseGridItem {
   level: number;
   specId?: 'a' | 'b';
   overclockUntil?: number;
+  buildEndsAt?: number;
   priority?: TurretFirePriority;
 }
 
@@ -435,6 +437,7 @@ export interface BaseState {
   lastAlloyCollectAt: number;
   lastPlasmaCollectAt: number;
   lastNanitesCollectAt: number;
+  lastDiamondsCollectAt?: number;
   siegeLevel: number;
   gridItems: BaseGridItem[];
   expeditions: ActiveExpedition[];
@@ -510,7 +513,13 @@ export type WeaponId =
   | 'dark_star_cannon'
   | 'pulsar_storm_gun'
   | 'crimson_eclipse_blade'
-  | 'eternity_sovereign';
+  | 'eternity_sovereign'
+  // 5 Diamond Shop elite weapons
+  | 'star_annihilator'
+  | 'tesla_storm_mk4'
+  | 'eclipse_prism'
+  | 'cryo_reaper'
+  | 'quantum_devastator';
 
 export interface WeaponDef {
   id: WeaponId;
@@ -518,9 +527,10 @@ export interface WeaponDef {
   tagline: string;
   description: string;
   isExotic?: boolean;
-  unlockSource: 'starter' | 'forge' | 'boss';
+  unlockSource: 'starter' | 'forge' | 'boss' | 'diamond_shop';
+  diamondPrice?: number;
   forgeUnlockLevel?: number; // 1..10 for Weapon Forge progression branch
-  unlockBossId: EnemyType | null; // null = starter or forge
+  unlockBossId: EnemyType | null; // null = starter, forge or diamond_shop
   unlockBossName?: string; // Boss display name for UI badges and Arsenal
   unlockSectorId?: SectorId; // Campaign sector number for quick-jump
   unlockMissionId?: string; // Exact Campaign boss mission ID (e.g. '3-4', '38-5')
@@ -532,6 +542,7 @@ export interface WeaponDef {
   splashRadius: number;
   splashMult: number;
   chainEveryNShots: number;
+  chainTargetsCount?: number;
   rampPerHit: number;
   rampMaxBonus: number;
   // 2.0 mechanics
@@ -541,6 +552,7 @@ export interface WeaponDef {
   cryoBonusVsSlowed?: number;
   guaranteedRicochetMult?: number;
   acidPoolDuration?: number;
+  burnPoolDuration?: number;
   homingSalvoCount?: number;
   continuousBeamRamp?: number;
   knockbackPower?: number;
@@ -562,7 +574,18 @@ export type HeroSkinId =
   | 'cryo_seraph'
   | 'solar_archon'
   | 'void_phantom'
-  | 'beyond_ascendant';
+  | 'beyond_ascendant'
+  // 10 Diamond Shop skins
+  | 'cyber_ghost'
+  | 'crimson_centurion'
+  | 'arctic_wolf'
+  | 'golden_praetorian'
+  | 'toxic_reaper'
+  | 'void_valkyrie'
+  | 'solar_titan'
+  | 'neon_ronin'
+  | 'singularity_suit'
+  | 'chrono_warden';
 
 export interface HeroSkinDef {
   id: HeroSkinId;
@@ -570,11 +593,29 @@ export interface HeroSkinDef {
   tagline: string;
   description: string;
   unlockLabel: string;
+  diamondPrice?: number;
   primaryColor: string;
   secondaryColor: string;
   coreColor: string;
   hullColor: string;
-  wingStyle: 'standard' | 'blade' | 'seraph' | 'crown' | 'phantom' | 'prismatic';
+  trailColor?: string;
+  wingStyle:
+    | 'standard'
+    | 'blade'
+    | 'seraph'
+    | 'crown'
+    | 'phantom'
+    | 'prismatic'
+    | 'stealth'
+    | 'centurion'
+    | 'wolf'
+    | 'praetorian'
+    | 'toxic'
+    | 'valkyrie'
+    | 'titan'
+    | 'ronin'
+    | 'singularity'
+    | 'chrono';
 }
 
 export type MusicThemeId = 'adaptive' | 'synthwave' | 'ambient';
@@ -954,6 +995,8 @@ export interface PlayerProgress {
   plasma: number;
   nanites: number;
   swarmCores: number;
+  diamonds: number;
+  claimedBossDiamondIds: string[];
   base: BaseState;
   metaUpgrades: Record<MetaUpgradeKey, number>;
   discoveredEnemies: EnemyType[];
@@ -1132,6 +1175,7 @@ export interface MissionOutcome {
   deepRaidMutatorCount?: number;
   plasmaEarned?: number;
   swarmCoresEarned?: number;
+  diamondsEarned?: number;
   siegeLevel?: number;
   wallsIntact?: boolean;
   waveReached?: number;

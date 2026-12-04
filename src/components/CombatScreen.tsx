@@ -1820,6 +1820,16 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
                       </div>
                     </div>
                   )}
+                  {(outcome.diamondsEarned ?? 0) > 0 && (
+                    <div className="flex items-center justify-between rounded-lg border border-sky-400/40 bg-sky-500/12 px-2.5 py-1.5">
+                      <span className="font-semibold text-sky-200">
+                        Первая победа над Боссом
+                      </span>
+                      <span className="font-mono-num font-bold text-sky-300">
+                        💎 +{outcome.diamondsEarned} Алмазов
+                      </span>
+                    </div>
+                  )}
                   {outcome.isDeepRaid && (
                     <div className="flex items-center justify-between">
                       <span className="text-slate-400">

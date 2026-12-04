@@ -726,6 +726,118 @@ export const WeaponArtwork: React.FC<WeaponArtworkProps> = ({
             <polygon points="206,39 215,43 206,47" fill="#FFFFFF" />
           </g>
         );
+
+      // ==================== 5 ЭЛИТНЫХ ПУШЕК АЛМАЗНОГО МАГАЗИНА ====================
+
+      // 1. Звёздный Аннигилятор (тяжёлая фотонная пушка)
+      case 'star_annihilator':
+        return (
+          <g>
+            <path d="M12 38 L44 35 L46 54 L20 62 L12 56 Z" fill="#1F1210" stroke="#FB923C" strokeWidth="1.1" />
+            <path d="M50 53 L62 53 L56 75 L45 73 Z" fill="#1E293B" stroke="#FB923C" strokeWidth="1" />
+            <path d="M62 54 L80 54 L78 63 L60 63" fill="none" stroke="#FB923C" strokeWidth="1.4" />
+            {/* Массивная фотонная камера с пылающим ядром */}
+            <rect x="44" y="31" width="90" height="23" rx="3" fill={`url(#gunBody_${uid})`} stroke="#FB923C" strokeWidth="1.2" />
+            <circle cx="90" cy="42.5" r="8" fill="#431407" stroke="#FDE047" strokeWidth="1.2" />
+            <circle cx="90" cy="42.5" r="4.5" fill="#FB923C" />
+            <circle cx="90" cy="42.5" r="2" fill="#FEF08A" />
+            {/* Прицел-коллиматор и ребра охлаждения */}
+            <path d="M60 31 L65 22 L98 22 L102 31 Z" fill="#1C1917" stroke="#FDE047" strokeWidth="1" />
+            <rect x="70" y="25" width="22" height="3.5" rx="1" fill="#FB923C" />
+            {/* Широкий фотонный ствол и пламегаситель */}
+            <path d="M134 33 L188 31 L194 38 L194 47 L188 54 L134 52 Z" fill="#1E293B" stroke="#FB923C" strokeWidth="1.1" />
+            <rect x="138" y="39" width="54" height="7" rx="1.5" fill="#FB923C" />
+            <rect x="142" y="41" width="46" height="3" rx="1" fill="#FEF08A" />
+            <path d="M194 34 L212 37 L212 48 L194 51 Z" fill="#0F172A" stroke="#FDE047" strokeWidth="1.1" />
+          </g>
+        );
+
+      // 2. Тесла-Шторм Мк.IV (дуговой электро-карабин)
+      case 'tesla_storm_mk4':
+        return (
+          <g>
+            <path d="M14 40 L44 37 L46 52 L22 58 L14 54 Z" fill="#0C192C" stroke="#38BDF8" strokeWidth="1" />
+            <path d="M50 51 L61 51 L56 73 L46 71 Z" fill="#1E293B" stroke="#38BDF8" strokeWidth="0.9" />
+            <path d="M80 52 L98 52 L104 75 L86 76 Z" fill="#082F49" stroke="#38BDF8" strokeWidth="1" />
+            <rect x="87" y="56" width="5" height="15" rx="1" fill="#38BDF8" />
+            {/* Ствольная коробка карабина с конденсаторами */}
+            <rect x="44" y="35" width="84" height="17" rx="2" fill={`url(#gunBody_${uid})`} stroke="#38BDF8" strokeWidth="1.1" />
+            <rect x="64" y="26" width="32" height="9" rx="1.5" fill="#0F172A" stroke="#7DD3FC" strokeWidth="1" />
+            <line x1="70" y1="30.5" x2="90" y2="30.5" stroke="#38BDF8" strokeWidth="2" />
+            {/* Тройные кольца Теслы и электродуга */}
+            <rect x="128" y="40" width="66" height="7" fill="#1E293B" stroke="#7DD3FC" strokeWidth="0.9" />
+            {[138, 154, 170, 186].map((cx) => (
+              <rect key={cx} x={cx} y="32" width="5" height="23" rx="1.5" fill="#0F172A" stroke="#38BDF8" strokeWidth="1.1" />
+            ))}
+            <polyline points="132,37 148,47 164,36 180,48 206,43" fill="none" stroke="#E0F2FE" strokeWidth="1.8" />
+            <polygon points="196,36 214,43 196,50" fill="#38BDF8" stroke="#E0F2FE" strokeWidth="0.9" />
+          </g>
+        );
+
+      // 3. Призма Затмения (сфокусированный лазерный излучатель)
+      case 'eclipse_prism':
+        return (
+          <g>
+            <path d="M13 38 L45 35 L47 52 L21 59 L13 54 Z" fill="#1B0E2E" stroke="#E879F9" strokeWidth="1" />
+            <path d="M51 51 L62 51 L57 74 L46 72 Z" fill="#1E293B" stroke="#E879F9" strokeWidth="0.9" />
+            {/* Удлинённый призматический корпус */}
+            <path d="M45 34 L132 34 L138 43 L132 52 L45 52 Z" fill={`url(#gunBody_${uid})`} stroke="#E879F9" strokeWidth="1.1" />
+            {/* Кристаллическая призма в центре */}
+            <polygon points="88,36 104,43 88,50 72,43" fill="#E879F9" stroke="#FFFFFF" strokeWidth="1" />
+            <polygon points="88,39 96,43 88,47 80,43" fill="#FAE8FF" />
+            {/* Фокусировочные линзы на стволе */}
+            <line x1="138" y1="43" x2="206" y2="43" stroke="#E879F9" strokeWidth="3.5" />
+            <line x1="138" y1="43" x2="206" y2="43" stroke="#FFFFFF" strokeWidth="1.2" />
+            <path d="M132 33 L188 36 L188 39 L132 37 Z" fill="#311042" stroke="#E879F9" strokeWidth="0.9" />
+            <path d="M132 53 L188 50 L188 47 L132 49 Z" fill="#311042" stroke="#E879F9" strokeWidth="0.9" />
+            <polygon points="196,35 215,43 196,51 201,43" fill="#F0ABFC" stroke="#FFFFFF" strokeWidth="0.9" />
+          </g>
+        );
+
+      // 4. Крио-Жнец (сдвоенный осколочный крио-пулемёт)
+      case 'cryo_reaper':
+        return (
+          <g>
+            <path d="M12 40 L44 37 L46 53 L20 60 L12 55 Z" fill="#0B1E2E" stroke="#67E8F9" strokeWidth="1" />
+            <path d="M50 52 L61 52 L56 74 L46 72 Z" fill="#1E293B" stroke="#67E8F9" strokeWidth="0.9" />
+            {/* Криогенный баллон снизу */}
+            <rect x="74" y="52" width="44" height="17" rx="6" fill="#083344" stroke="#67E8F9" strokeWidth="1.2" />
+            <rect x="82" y="56" width="28" height="9" rx="3" fill="#22D3EE" />
+            <line x1="88" y1="56" x2="88" y2="65" stroke="#ECFEFF" strokeWidth="1.5" />
+            <line x1="104" y1="56" x2="104" y2="65" stroke="#ECFEFF" strokeWidth="1.5" />
+            {/* Основной корпус пулемёта */}
+            <rect x="44" y="34" width="84" height="19" rx="2" fill={`url(#gunBody_${uid})`} stroke="#67E8F9" strokeWidth="1.1" />
+            {/* Сдвоенные ледяные стволы */}
+            <rect x="128" y="34" width="74" height="6" rx="1.5" fill="#164E63" stroke="#67E8F9" strokeWidth="1" />
+            <rect x="128" y="44" width="74" height="6" rx="1.5" fill="#164E63" stroke="#67E8F9" strokeWidth="1" />
+            <rect x="148" y="32" width="6" height="20" rx="1" fill="#0F172A" stroke="#A5F3FC" strokeWidth="0.9" />
+            <rect x="176" y="32" width="6" height="20" rx="1" fill="#0F172A" stroke="#A5F3FC" strokeWidth="0.9" />
+            <polygon points="202,34 214,37 202,40" fill="#E0F2FE" />
+            <polygon points="202,44 214,47 202,50" fill="#E0F2FE" />
+          </g>
+        );
+
+      // 5. Квантовый Опустошитель (эндгейм-рельсотрон с тёмной материей)
+      case 'quantum_devastator':
+        return (
+          <g>
+            <path d="M10 37 L44 34 L47 54 L18 62 L10 56 Z" fill="#120824" stroke="#C084FC" strokeWidth="1.2" />
+            <path d="M51 53 L62 53 L57 75 L46 73 Z" fill="#1E293B" stroke="#C084FC" strokeWidth="1" />
+            {/* Ядро тёмной материи в корпусе */}
+            <rect x="44" y="32" width="90" height="22" rx="3" fill={`url(#gunBody_${uid})`} stroke="#C084FC" strokeWidth="1.2" />
+            <circle cx="92" cy="43" r="8" fill="#090414" stroke="#C084FC" strokeWidth="1.4" />
+            <circle cx="92" cy="43" r="4" fill="#A855F7" />
+            <ellipse cx="92" cy="43" rx="12" ry="4" fill="none" stroke="#E9D5FF" strokeWidth="1" />
+            {/* Оптика сингулярности */}
+            <path d="M62 32 L68 21 L104 21 L110 32 Z" fill="#120824" stroke="#C084FC" strokeWidth="1" />
+            <rect x="74" y="24.5" width="24" height="4" rx="1" fill="#A855F7" />
+            {/* Двойные гиперзвуковые рельсы */}
+            <path d="M134 32 L206 30 L212 36 L134 38 Z" fill="#1E1B4B" stroke="#C084FC" strokeWidth="1.1" />
+            <path d="M134 48 L212 50 L206 56 L134 54 Z" fill="#1E1B4B" stroke="#C084FC" strokeWidth="1.1" />
+            <rect x="134" y="40.5" width="76" height="5" fill="#C084FC" />
+            <line x1="138" y1="43" x2="212" y2="43" stroke="#FFFFFF" strokeWidth="1.5" />
+          </g>
+        );
     }
   };
 

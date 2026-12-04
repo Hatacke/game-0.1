@@ -82,6 +82,8 @@ export function getMaxCountForHQ(defId: GridStructureId, hqLevel: number): numbe
   switch (defId) {
     case 'command_center':
       return 1;
+    case 'diamond_mine':
+      return 1;
 
     // Resource Producers
     case 'alloy_factory':

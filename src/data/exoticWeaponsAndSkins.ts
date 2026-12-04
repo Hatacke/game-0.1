@@ -1,4 +1,5 @@
 import { HeroSkinDef, HeroSkinId, PlayerProgress, WeaponDef } from '../types/game';
+import { DIAMOND_SKINS } from './diamondContent';
 
 /**
  * 5 Экзотических орудий Акта III и Глубокого Рейда (Обновление 5.0 «За Пределом»).
@@ -216,6 +217,7 @@ export const HERO_SKINS: HeroSkinDef[] = [
     hullColor: '#12102B',
     wingStyle: 'prismatic',
   },
+  ...DIAMOND_SKINS,
 ];
 
 export function getHeroSkinById(id: HeroSkinId | undefined): HeroSkinDef {

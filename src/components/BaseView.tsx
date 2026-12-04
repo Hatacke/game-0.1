@@ -44,11 +44,12 @@ interface BaseViewProps {
   onPlaceStructure: (defId: GridStructureId, x: number, y: number) => boolean;
   onMoveStructure: (uid: string, x: number, y: number) => boolean;
   onUpgradeStructure: (uid: string) => void;
+  onSpeedUpStructure?: (uid: string) => void;
   onRemoveStructure: (uid: string) => void;
   onOverclockStructure: (uid: string) => void;
   onSpecializeStructure: (uid: string, specId: 'a' | 'b') => void;
   onCycleTurretPriority: (uid: string) => void;
-  onCollectResource: (kind: 'alloy' | 'plasma' | 'nanites') => void;
+  onCollectResource: (kind: 'alloy' | 'plasma' | 'nanites' | 'diamonds') => void;
   onCollectAllResources: () => void;
   onConvertAlloyToPlasma: () => void;
   onExpandPerimeter: () => boolean;
@@ -71,6 +72,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
   onPlaceStructure,
   onMoveStructure,
   onUpgradeStructure,
+  onSpeedUpStructure,
   onRemoveStructure,
   onOverclockStructure,
   onSpecializeStructure,
@@ -439,6 +441,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
           onPlaceStructure={onPlaceStructure}
           onMoveStructure={onMoveStructure}
           onUpgradeStructure={onUpgradeStructure}
+          onSpeedUpStructure={onSpeedUpStructure}
           onRemoveStructure={onRemoveStructure}
           onOverclockStructure={onOverclockStructure}
           onSpecializeStructure={onSpecializeStructure}

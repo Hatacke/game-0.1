@@ -14,6 +14,7 @@ import {
   ACT4_WEAPONS,
 } from './act4Campaign50';
 import { EXPANSION_ENEMY_ARCHIVE, EXPANSION_FIELD_OBJECT_ARCHIVE } from './enemiesExpansion';
+import { DIAMOND_WEAPONS } from './diamondContent';
 import { EXOTIC_WEAPONS } from './exoticWeaponsAndSkins';
 import { QUANTUM_SKILLS } from './quantumSkills';
 import {
@@ -2808,6 +2809,7 @@ export const WEAPONS: WeaponDef[] = [
   ...EXPANSION_WEAPONS,
   ...EXOTIC_WEAPONS,
   ...ACT4_WEAPONS,
+  ...DIAMOND_WEAPONS,
 ];
 
 export interface WeaponPowerStats {

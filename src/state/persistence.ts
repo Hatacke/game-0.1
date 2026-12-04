@@ -24,7 +24,12 @@ import {
   SKILLS_CATALOG,
   WEAPONS,
 } from '../data/campaign';
-import { getSectorFirstMissionIndex } from '../data/campaignActs';
+import { getSectorBossMissionId, getSectorFirstMissionIndex } from '../data/campaignActs';
+import {
+  computePendingDiamondMineYield,
+  getBossDiamondKey,
+  getBossDiamondReward,
+} from '../data/diamondContent';
 import { generateDailyQuestsForDate, getTodayDateKey, syncDailyQuests } from '../data/dailyQuests';
 import { evaluateUnlockedSkins, HERO_SKINS } from '../data/exoticWeaponsAndSkins';
 import {
@@ -123,6 +128,8 @@ export const DEFAULT_PROGRESS: PlayerProgress = {
   plasma: 12,
   nanites: 18,
   swarmCores: 0,
+  diamonds: 0,
+  claimedBossDiamondIds: [],
   base: createDefaultBaseState(),
   metaUpgrades: {
     attack: 0,
@@ -310,6 +317,10 @@ function sanitizeBaseState(rawBase: Partial<BaseState> | undefined, now = Date.n
           typeof rawItem.overclockUntil === 'number' && Number.isFinite(rawItem.overclockUntil)
             ? rawItem.overclockUntil
             : undefined,
+        buildEndsAt:
+          typeof rawItem.buildEndsAt === 'number' && Number.isFinite(rawItem.buildEndsAt)
+            ? rawItem.buildEndsAt
+            : undefined,
         priority: validPriority(rawItem.priority),
       });
     }
@@ -352,11 +363,17 @@ function sanitizeBaseState(rawBase: Partial<BaseState> | undefined, now = Date.n
       )
     : [];
 
+  const lastDiamondsCollectAt =
+    typeof rawBase?.lastDiamondsCollectAt === 'number' && Number.isFinite(rawBase.lastDiamondsCollectAt)
+      ? rawBase.lastDiamondsCollectAt
+      : Date.now();
+
   return {
     buildings: syncedBuildings,
     lastAlloyCollectAt,
     lastPlasmaCollectAt,
     lastNanitesCollectAt,
+    lastDiamondsCollectAt,
     siegeLevel,
     gridItems,
     expeditions,
@@ -398,9 +415,32 @@ export function collectBaseAlloy(
 
 export function collectSingleBaseResource(
   progress: PlayerProgress,
-  kind: 'alloy' | 'plasma' | 'nanites',
+  kind: 'alloy' | 'plasma' | 'nanites' | 'diamonds',
   now = Date.now()
 ): { nextProgress: PlayerProgress; collected: number } {
+  if (kind === 'diamonds') {
+    const dYield = computePendingDiamondMineYield(progress.base, now);
+    if (dYield.pending <= 0) {
+      return { nextProgress: progress, collected: 0 };
+    }
+    const msPerDiamond = (24 * 60 * 60 * 1000) / Math.max(1, dYield.dailyRate);
+    const prevAt = progress.base.lastDiamondsCollectAt ?? now;
+    const nextCollectAt =
+      dYield.pending >= dYield.cap
+        ? now
+        : Math.min(now, prevAt + Math.floor(dYield.pending * msPerDiamond));
+    return {
+      collected: dYield.pending,
+      nextProgress: {
+        ...progress,
+        diamonds: (progress.diamonds || 0) + dYield.pending,
+        base: {
+          ...progress.base,
+          lastDiamondsCollectAt: nextCollectAt,
+        },
+      },
+    };
+  }
   const yields = computeGridResourceYields(progress.base, now);
   const gain = yields[kind].pending;
   if (gain <= 0) {
@@ -444,28 +484,42 @@ export function collectAllBaseResources(
   alloyGain: number;
   plasmaGain: number;
   nanitesGain: number;
+  diamondsGain: number;
 } {
   const yields = computeGridResourceYields(progress.base, now);
+  const dYield = computePendingDiamondMineYield(progress.base, now);
   const alloyGain = yields.alloy.pending;
   const plasmaGain = yields.plasma.pending;
   const nanitesGain = yields.nanites.pending;
-  if (alloyGain <= 0 && plasmaGain <= 0 && nanitesGain <= 0) {
-    return { nextProgress: progress, alloyGain: 0, plasmaGain: 0, nanitesGain: 0 };
+  const diamondsGain = dYield.pending;
+  if (alloyGain <= 0 && plasmaGain <= 0 && nanitesGain <= 0 && diamondsGain <= 0) {
+    return { nextProgress: progress, alloyGain: 0, plasmaGain: 0, nanitesGain: 0, diamondsGain: 0 };
+  }
+  let nextDiamondsCollectAt = progress.base.lastDiamondsCollectAt ?? now;
+  if (diamondsGain > 0 && dYield.dailyRate > 0) {
+    const msPerDiamond = (24 * 60 * 60 * 1000) / dYield.dailyRate;
+    nextDiamondsCollectAt =
+      diamondsGain >= dYield.cap
+        ? now
+        : Math.min(now, nextDiamondsCollectAt + Math.floor(diamondsGain * msPerDiamond));
   }
   return {
     alloyGain,
     plasmaGain,
     nanitesGain,
+    diamondsGain,
     nextProgress: {
       ...progress,
       alloy: progress.alloy + alloyGain,
       plasma: (progress.plasma || 0) + plasmaGain,
       nanites: (progress.nanites || 0) + nanitesGain,
+      diamonds: (progress.diamonds || 0) + diamondsGain,
       base: {
         ...progress.base,
         lastAlloyCollectAt: alloyGain > 0 ? now : progress.base.lastAlloyCollectAt,
         lastPlasmaCollectAt: plasmaGain > 0 ? now : progress.base.lastPlasmaCollectAt,
         lastNanitesCollectAt: nanitesGain > 0 ? now : progress.base.lastNanitesCollectAt,
+        lastDiamondsCollectAt: nextDiamondsCollectAt,
       },
       stats: {
         ...progress.stats,
@@ -475,6 +529,14 @@ export function collectAllBaseResources(
       },
     },
   };
+}
+
+let pendingRetroDiamondsReward = 0;
+
+export function consumePendingRetroDiamondsReward(): number {
+  const amount = pendingRetroDiamondsReward;
+  pendingRetroDiamondsReward = 0;
+  return amount;
 }
 
 export function loadProgress(): PlayerProgress {
@@ -829,6 +891,34 @@ export function loadProgress(): PlayerProgress {
         ? parsed.musicTheme
         : 'adaptive';
 
+    const claimedBossDiamondSet = new Set<string>(
+      Array.isArray(parsed.claimedBossDiamondIds)
+        ? parsed.claimedBossDiamondIds.filter((id): id is string => typeof id === 'string')
+        : []
+    );
+    let diamondsBalance =
+      typeof parsed.diamonds === 'number' && Number.isFinite(parsed.diamonds)
+        ? Math.max(0, Math.floor(parsed.diamonds))
+        : 0;
+    let retroDiamondsAward = 0;
+
+    // Автоначисление Алмазов старым игрокам за всех уже пройденных Боссов (одноразово)
+    for (let s = 1; s <= 60; s++) {
+      const bossKey = getBossDiamondKey(s);
+      if (claimedBossDiamondSet.has(bossKey)) continue;
+      const bossMissionId = getSectorBossMissionId(s);
+      const bossCleared =
+        clearedSectors.includes(s as SectorId) || (missionStars[bossMissionId] || 0) > 0;
+      if (bossCleared) {
+        claimedBossDiamondSet.add(bossKey);
+        retroDiamondsAward += getBossDiamondReward(s);
+      }
+    }
+    if (retroDiamondsAward > 0) {
+      diamondsBalance += retroDiamondsAward;
+      pendingRetroDiamondsReward += retroDiamondsAward;
+    }
+
     const assembled: PlayerProgress = {
       unlockedMissionIndex: migratedUnlocked,
       missionStars,
@@ -854,6 +944,8 @@ export function loadProgress(): PlayerProgress {
         typeof parsed.swarmCores === 'number'
           ? Math.max(0, parsed.swarmCores)
           : DEFAULT_PROGRESS.swarmCores,
+      diamonds: diamondsBalance,
+      claimedBossDiamondIds: Array.from(claimedBossDiamondSet),
       base,
       metaUpgrades: {
         attack: Math.max(0, Math.min(40, Math.floor(parsed.metaUpgrades?.attack ?? 0))),

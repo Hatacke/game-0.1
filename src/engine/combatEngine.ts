@@ -29,6 +29,7 @@ import {
   isActFinaleMission,
 } from '../data/campaignActs';
 import { getHeroSkinById } from '../data/exoticWeaponsAndSkins';
+import { getBossDiamondKey, getBossDiamondReward } from '../data/diamondContent';
 import { FrameBudgetMonitor, ObjectPool } from '../game/ObjectPool';
 import { drawCitadelHeroUnit } from '../render/baseBuildingsRenderer';
 import { drawGuardianHeroUnit } from '../render/heroRenderer';
@@ -5484,7 +5485,7 @@ export class CombatEngine {
         fromOverdrive: isOverdrive,
         weaponId: this.weapon.id,
         homing: salvoCount > 1 && !aimGlitched,
-        acidDuration: this.weapon.acidPoolDuration,
+        acidDuration: this.weapon.acidPoolDuration || this.weapon.burnPoolDuration,
         knockbackPower: this.weapon.knockbackPower,
         cryoSlowDuration: this.weapon.cryoSlowDuration,
         cryoBonusVsSlowed: this.weapon.cryoBonusVsSlowed,
@@ -7847,7 +7848,8 @@ export class CombatEngine {
     baseHitDmg: number,
     excludeEnemyId: number
   ) {
-    const adjacentTarget = this.enemies
+    const maxTargets = Math.max(1, this.weapon.chainTargetsCount || 1);
+    const adjacentTargets = this.enemies
       .filter(
         (other) =>
           other.id !== excludeEnemyId &&
@@ -7858,39 +7860,41 @@ export class CombatEngine {
       .sort(
         (a, b) =>
           Math.hypot(a.x - originX, a.y - originY) - Math.hypot(b.x - originX, b.y - originY)
-      )[0];
-    const fallbackTarget =
-      adjacentTarget ||
-      this.enemies
-        .filter((other) => other.id !== excludeEnemyId && other.y > 0 && other.lane !== originLane)
-        .sort(
-          (a, b) =>
-            Math.hypot(a.x - originX, a.y - originY) - Math.hypot(b.x - originX, b.y - originY)
-        )[0];
+      );
+    const otherLaneTargets = this.enemies
+      .filter(
+        (other) =>
+          other.id !== excludeEnemyId &&
+          other.y > 0 &&
+          other.lane !== originLane &&
+          !adjacentTargets.includes(other)
+      )
+      .sort(
+        (a, b) =>
+          Math.hypot(a.x - originX, a.y - originY) - Math.hypot(b.x - originX, b.y - originY)
+      );
+    const targets = [...adjacentTargets, ...otherLaneTargets].slice(0, maxTargets);
+    if (targets.length === 0) return;
 
-    if (!fallbackTarget) return;
-
-    const arcDmg = Math.max(1, Math.round(baseHitDmg * 0.4));
-    this.effects.push({
-      kind: 'lightning_arc',
-      timer: 0,
-      duration: 0.2,
-      points: [
-        { x: originX, y: originY },
-        { x: fallbackTarget.x, y: fallbackTarget.y },
-      ],
-      color: '#A78BFA',
-    });
-    this.damageEnemy(
-      fallbackTarget,
-      arcDmg,
-      false,
-      false,
-      false,
-      fallbackTarget.lane,
-      this.weapon.armorPierce
-    );
-    fallbackTarget.slowTimer = Math.max(fallbackTarget.slowTimer, 1.4);
+    const arcDmg = Math.max(1, Math.round(baseHitDmg * (maxTargets > 1 ? 0.52 : 0.4)));
+    let prevX = originX;
+    let prevY = originY;
+    for (const target of targets) {
+      this.effects.push({
+        kind: 'lightning_arc',
+        timer: 0,
+        duration: 0.22,
+        points: [
+          { x: prevX, y: prevY },
+          { x: target.x, y: target.y },
+        ],
+        color: this.weapon.id === 'tesla_storm_mk4' ? '#38BDF8' : '#A78BFA',
+      });
+      this.damageEnemy(target, arcDmg, false, false, false, target.lane, this.weapon.armorPierce);
+      target.slowTimer = Math.max(target.slowTimer, 1.4);
+      prevX = target.x;
+      prevY = target.y;
+    }
   }
 
   private applyLaneIncomingModifiers(dmg: number, lane: LaneIndex, isCrit: boolean): number {
@@ -8767,6 +8771,7 @@ export class CombatEngine {
     let techDataEarned = this.techDataEarnedInMatch;
     let plasmaEarned = 0;
     let swarmCoresEarned = 0;
+    let diamondsEarned = 0;
     let deepRaidScore = 0;
 
     if (isDeepRaid) {
@@ -8827,6 +8832,14 @@ export class CombatEngine {
                 : 1;
         }
       }
+      // Строго одноразовая награда Алмазами за первую победу над каждым Боссом кампании
+      if (this.mission.objectiveType === 'defeat_boss') {
+        const bossKey = getBossDiamondKey(this.mission.sectorId);
+        const alreadyClaimed = (this.progress.claimedBossDiamondIds || []).includes(bossKey);
+        if (!alreadyClaimed) {
+          diamondsEarned = getBossDiamondReward(this.mission.sectorId);
+        }
+      }
     } else {
       crystalsEarned = Math.min(12, Math.floor(this.enemiesDefeatedTotal / 4));
       alloyEarned += Math.min(8, Math.floor(this.enemiesDefeatedTotal / 3));
@@ -8854,6 +8867,7 @@ export class CombatEngine {
       techDataEarned,
       plasmaEarned,
       swarmCoresEarned,
+      diamondsEarned,
       hpPercent,
       enemiesDefeated: this.enemiesDefeatedTotal,
       eliteDefeated: this.eliteDestroyed,

@@ -2,6 +2,7 @@ import React from 'react';
 import { Crosshair, Database, Gem, Play, Sparkles, Star, Wrench, X } from 'lucide-react';
 import { getSectorById, getWeaponForMission } from '../data/campaign';
 import { formatActLevelLabel } from '../data/campaignActs';
+import { getBossDiamondKey, getBossDiamondReward } from '../data/diamondContent';
 import { MissionConfig, PlayerProgress, SkillId, SupportHeroKind, WeaponId } from '../types/game';
 import { SupportHeroSelector } from './HeroPortraitSvg';
 import { IskraAvatar } from './IskraAvatar';
@@ -35,6 +36,10 @@ export const BriefingModal: React.FC<BriefingModalProps> = ({
   const hasUncollectedTrophy = Boolean(
     bossTrophyWeapon && !progress.unlockedWeapons.includes(bossTrophyWeapon.id)
   );
+  const isBoss = mission.objectiveType === 'defeat_boss';
+  const bossDiamondReward = isBoss ? getBossDiamondReward(mission.sectorId) : 0;
+  const bossDiamondClaimed =
+    isBoss && (progress.claimedBossDiamondIds || []).includes(getBossDiamondKey(mission.sectorId));
 
   return (
     <div className="absolute inset-0 z-40 flex items-center justify-center bg-slate-950/82 p-4 backdrop-blur-xs">
@@ -108,6 +113,17 @@ export const BriefingModal: React.FC<BriefingModalProps> = ({
                 <span className="flex items-center gap-1 font-mono-num font-semibold text-violet-300">
                   <Database className="h-3 w-3" />
                   {mission.techDataReward}
+                </span>
+              )}
+              {isBoss && bossDiamondReward > 0 && (
+                <span
+                  className={`rounded-md border px-1.5 py-0.5 font-mono-num text-[11px] font-bold ${
+                    bossDiamondClaimed
+                      ? 'border-slate-700 bg-slate-900 text-slate-400'
+                      : 'border-sky-400/50 bg-sky-500/15 text-sky-200'
+                  }`}
+                >
+                  {bossDiamondClaimed ? '💎 Получено' : `💎 +${bossDiamondReward}`}
                 </span>
               )}
               {previousStars > 0 && (
