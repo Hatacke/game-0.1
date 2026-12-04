@@ -6,7 +6,6 @@ import {
   getGridStructureById,
   getUnlockedBounds,
   GRID_SIZE,
-  isItemOverclocked,
 } from '../data/baseGridConfig';
 import {
   BaseDefenseOutcome,
@@ -648,7 +647,7 @@ export class BaseDefenseEngine {
         const sy = ps.y + ps.height / 2;
         return Math.hypot(rx - sx, ry - sy) <= 3.1 && r.uid !== ps.uid;
       });
-      const overclocked = isItemOverclocked(ps) || nearReactor;
+      const overclocked = nearReactor;
 
       const levelScale = 1 + (ps.level - 1) * 0.28;
       const garrisonBonuses = getGarrisonBonuses(this.progress.garrison);

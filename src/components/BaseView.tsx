@@ -35,7 +35,6 @@ import {
   getGridStructureById,
   getMaxBuilderSlots,
   getResourceStorageCaps,
-  isItemOverclocked,
 } from '../data/baseGridConfig';
 import {
   CombatBoosterId,
@@ -71,7 +70,6 @@ interface BaseViewProps {
   onPlasmaBoostStructure?: (uid: string) => void;
   onCancelStructure: (uid: string) => void;
   onRemoveStructure: (uid: string) => void;
-  onOverclockStructure: (uid: string) => void;
   onSpecializeStructure: (uid: string, specId: 'a' | 'b') => void;
   onCycleTurretPriority: (uid: string) => void;
   onCollectResource: (kind: 'alloy' | 'plasma' | 'nanites' | 'diamonds') => void;
@@ -107,7 +105,6 @@ export const BaseView: React.FC<BaseViewProps> = ({
   onPlasmaBoostStructure,
   onCancelStructure,
   onRemoveStructure,
-  onOverclockStructure,
   onSpecializeStructure,
   onCycleTurretPriority,
   onCollectResource,
@@ -665,7 +662,6 @@ export const BaseView: React.FC<BaseViewProps> = ({
             onPlasmaBoostStructure={onPlasmaBoostStructure}
             onCancelStructure={onCancelStructure}
             onRemoveStructure={onRemoveStructure}
-            onOverclockStructure={onOverclockStructure}
             onSpecializeStructure={onSpecializeStructure}
             onCycleTurretPriority={onCycleTurretPriority}
             onCollectResource={onCollectResource}
@@ -913,9 +909,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
       {/* TAB 3: EXPEDITIONS HANGAR & CONSUMABLES WORKSHOP */}
       {subTab === 'ops' && (() => {
         const activeExpeditions = base.expeditions || [];
-        const hangarRewardMult =
-          (hangarItem?.specId === 'a' ? 1.3 : 1.0) *
-          (hangarItem && isItemOverclocked(hangarItem, now) ? 1.25 : 1.0);
+        const hangarRewardMult = hangarItem?.specId === 'a' ? 1.3 : 1.0;
 
         // Map active expeditions to explicit 0..3 slots
         const slotMap = new Map<number, (typeof activeExpeditions)[number]>();

@@ -59,7 +59,6 @@ import {
   getUnlockCcLevel,
   getUnlockedBounds,
   isAreaFree,
-  isItemOverclocked,
   isItemUnderConstruction,
   resetBaseGridWithRefund,
   resolveSelectedSupportHero,
@@ -107,7 +106,6 @@ interface BaseGridViewProps {
   onPlasmaBoostStructure?: (uid: string) => void;
   onCancelStructure: (uid: string) => void;
   onRemoveStructure: (uid: string) => void;
-  onOverclockStructure: (uid: string) => void;
   onSpecializeStructure: (uid: string, specId: 'a' | 'b') => void;
   onCycleTurretPriority: (uid: string) => void;
   onCollectResource: (kind: 'alloy' | 'plasma' | 'nanites' | 'diamonds') => void;
@@ -240,7 +238,6 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
   onPlasmaBoostStructure,
   onCancelStructure,
   onRemoveStructure,
-  onOverclockStructure,
   onSpecializeStructure,
   onCycleTurretPriority,
   onCollectResource,
@@ -1072,7 +1069,7 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
         const pw = item.width * CELL_PX;
         const ph = item.height * CELL_PX;
         const isWall = item.defId === 'energy_wall';
-        const oc = isItemOverclocked(item, liveNowMs);
+        const oc = false;
         const isSel = d.selectedUid === item.uid;
 
         let constructionRender: BaseConstructionRenderState | null = null;
@@ -1590,16 +1587,6 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
       !needsBuilder &&
       canAffordUpgrade;
 
-    const overclocked = isItemOverclocked(selectedItem, now);
-    const ocRemSec = overclocked
-      ? Math.max(0, Math.floor(((selectedItem.overclockUntil || 0) - now) / 1000))
-      : 0;
-    const canOverclock =
-      !underConstruction &&
-      selectedItem.level >= 1 &&
-      !overclocked &&
-      (progress.plasma || 0) >= selectedDef.overclockPlasmaCost;
-
     const canDemolish =
       !underConstruction &&
       selectedItem.defId !== 'command_center' &&
@@ -1666,14 +1653,6 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                   <span className="font-mono-num">
                     {selectedDef.size}×{selectedDef.size}
                   </span>
-                  {overclocked && (
-                    <>
-                      <span>·</span>
-                      <span className="font-mono-num font-semibold text-amber-300">
-                        Разгон {formatDurationShort(ocRemSec)}
-                      </span>
-                    </>
-                  )}
                 </div>
               </div>
             </div>
@@ -2210,7 +2189,7 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                   <span>Переместить</span>
                 </button>
 
-                {selectedItem.level >= 5 && !selectedItem.specId ? (
+                {selectedItem.level >= 5 && !selectedItem.specId && (
                   <button
                     type="button"
                     onClick={() => {
@@ -2221,27 +2200,6 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                   >
                     <Flame className="h-3.5 w-3.5" />
                     <span>Спец. 5+</span>
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    disabled={!canOverclock}
-                    onClick={() => {
-                      soundEngine.skillCoreOvercharge();
-                      onOverclockStructure(selectedItem.uid);
-                    }}
-                    className={`flex flex-col items-center justify-center gap-0.5 rounded-xl border py-1.5 text-[10px] font-semibold transition-all ${
-                      overclocked
-                        ? 'border-amber-400/50 bg-amber-400/15 text-amber-200 cursor-default'
-                        : canOverclock
-                          ? 'border-sky-500/45 bg-sky-500/15 text-sky-200 active:scale-95'
-                          : 'border-white/10 bg-slate-950/80 text-slate-500 cursor-not-allowed'
-                    }`}
-                  >
-                    <Zap className="h-3.5 w-3.5" />
-                    <span>
-                      {overclocked ? 'Активен' : `Разгон (${selectedDef.overclockPlasmaCost})`}
-                    </span>
                   </button>
                 )}
               </div>
