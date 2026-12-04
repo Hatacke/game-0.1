@@ -125,6 +125,8 @@ const RAID_BOSS_POOL: Array<{ type: EnemyType; name: string }> = [
   { type: 'boss_pulsar_leviathan', name: 'Пульсарный Левиафан' },
   { type: 'boss_crimson_behemoth', name: 'Багровый Бегемот' },
   { type: 'boss_eternal_horizon', name: 'Вечный Горизонт' },
+  { type: 'boss_astral_colossus', name: 'Астральный Колосс' },
+  { type: 'boss_rift_overlord', name: 'Владыка Сердца Разлома' },
 ];
 
 const RAID_ENEMY_POOLS: EnemyType[][] = [

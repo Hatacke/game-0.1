@@ -1,0 +1,330 @@
+import { MissionConfig, PlayerProgress, SectorId } from '../types/game';
+
+export type CampaignActId = 1 | 2 | 3 | 4 | 5 | 6;
+
+export interface ActEpilogueStory {
+  title: string;
+  subtitle: string;
+  paragraphs: string[];
+  footer: string;
+  buttonLabel: string;
+}
+
+export interface CampaignActDef {
+  id: CampaignActId;
+  roman: 'I' | 'II' | 'III' | 'IV' | 'V' | 'VI';
+  shortLabel: string;
+  title: string;
+  sectorStart: SectorId;
+  sectorEnd: SectorId;
+  romanRange: string;
+  accentColor: string;
+  accentBgClass: string;
+  accentTextClass: string;
+  accentBorderClass: string;
+  bossStartNumber: number;
+  bossCount: 10;
+  missionsPerAct: 50;
+  unlockSectorRequired: SectorId | null;
+  unlockRequirementLabel: string;
+  epilogue: ActEpilogueStory;
+}
+
+export const CAMPAIGN_ACTS: CampaignActDef[] = [
+  {
+    id: 1,
+    roman: 'I',
+    shortLabel: 'Акт I',
+    title: 'Оборона Периметра',
+    sectorStart: 1,
+    sectorEnd: 10,
+    romanRange: 'I–X',
+    accentColor: '#2DD4BF',
+    accentBgClass: 'bg-teal-500/15',
+    accentTextClass: 'text-teal-300',
+    accentBorderClass: 'border-teal-500/40',
+    bossStartNumber: 1,
+    bossCount: 10,
+    missionsPerAct: 50,
+    unlockSectorRequired: null,
+    unlockRequirementLabel: 'Доступен со старта кампании',
+    epilogue: {
+      title: 'Акт I завершён: Периметр Удержан',
+      subtitle: 'Хроники Разлома · Десять секторов освобождены',
+      paragraphs: [
+        'Буревестник Разлома повержен на границе десятого сектора. Кольцо обороны «Бастиона» выстояло, а первые десять глав кампании принесли Цитадели ключевые чертежи и боевой опыт.',
+        'Впереди лежит Внешний Рубеж — зона четырёхлинейных прорывов, где Рой наращивает темп и применяет экспериментальные модули. Все контуры обороны переведены в расширенный боевой режим.',
+      ],
+      footer: 'Акт I «Оборона Периметра» завершён · Открыт Акт II «Внешний Рубеж»',
+      buttonLabel: 'Открыть Внешний Рубеж',
+    },
+  },
+  {
+    id: 2,
+    roman: 'II',
+    shortLabel: 'Акт II',
+    title: 'Внешний Рубеж',
+    sectorStart: 11,
+    sectorEnd: 20,
+    romanRange: 'XI–XX',
+    accentColor: '#F59E0B',
+    accentBgClass: 'bg-amber-500/15',
+    accentTextClass: 'text-amber-300',
+    accentBorderClass: 'border-amber-500/40',
+    bossStartNumber: 11,
+    bossCount: 10,
+    missionsPerAct: 50,
+    unlockSectorRequired: 10,
+    unlockRequirementLabel: 'Пройдите 10-го Босса Акта I (Сектор X · 10.5)',
+    epilogue: {
+      title: 'Акт II завершён: Внешний Рубеж Прорван',
+      subtitle: 'Хроники Разлома · Двадцать секторов позади',
+      paragraphs: [
+        'Фантомный Дредноут уничтожен на двадцатом рубеже. Вся промышленная дуга Внешнего Рубежа вновь под контролем Цитадели, а четырёхлинейная тактика «Бастиона» отточена до совершенства.',
+        'Сканеры Искры фиксируют исполинскую тень за орбитальным горизонтом — цитадель Роя под названием Монолит. Приготовьтесь к штурму Акта III.',
+      ],
+      footer: 'Акт II «Внешний Рубеж» завершён · Открыт Акт III «Осада Монолита»',
+      buttonLabel: 'Начать Осаду Монолита',
+    },
+  },
+  {
+    id: 3,
+    roman: 'III',
+    shortLabel: 'Акт III',
+    title: 'Осада Монолита',
+    sectorStart: 21,
+    sectorEnd: 30,
+    romanRange: 'XXI–XXX',
+    accentColor: '#FB7185',
+    accentBgClass: 'bg-rose-500/15',
+    accentTextClass: 'text-rose-300',
+    accentBorderClass: 'border-rose-500/40',
+    bossStartNumber: 21,
+    bossCount: 10,
+    missionsPerAct: 50,
+    unlockSectorRequired: 20,
+    unlockRequirementLabel: 'Пройдите 10-го Босса Акта II (Сектор XX · 20.5)',
+    epilogue: {
+      title: 'Акт III завершён: Стены Монолита Пали',
+      subtitle: 'Хроники Разлома · Тридцать секторов освобождены',
+      paragraphs: [
+        'Внешний бастион Монолита сокрушён! Омега-флагман тридцатого сектора обращён в прах, открывая прямой коридор в глубинную аномалию.',
+        'Впереди пульсирует Сердце Разлома — секторы XXXI–XL, где Омега-архонты и первородные конструкции Роя защищают ядро вторжения.',
+      ],
+      footer: 'Акт III «Осада Монолита» завершён · Открыт Акт IV «Сердце Разлома»',
+      buttonLabel: 'Войти в Сердце Разлома',
+    },
+  },
+  {
+    id: 4,
+    roman: 'IV',
+    shortLabel: 'Акт IV',
+    title: 'Сердце Разлома',
+    sectorStart: 31,
+    sectorEnd: 40,
+    romanRange: 'XXXI–XL',
+    accentColor: '#A855F7',
+    accentBgClass: 'bg-purple-500/15',
+    accentTextClass: 'text-purple-300',
+    accentBorderClass: 'border-purple-500/40',
+    bossStartNumber: 31,
+    bossCount: 10,
+    missionsPerAct: 50,
+    unlockSectorRequired: 30,
+    unlockRequirementLabel: 'Пройдите 10-го Босса Акта III (Сектор XXX · 30.5)',
+    epilogue: {
+      title: 'Акт IV завершён: Сердце Разлома Пробито',
+      subtitle: 'Хроники Разлома · Сорок секторов покорены',
+      paragraphs: [
+        'Квантовая Гидра сорокового сектора пала под шквальным огнём «Бастиона». Внутренние кольца Сердца Разлома стабилизированы, а трофейные технологии укрепили Арсенал.',
+        'За разрушенным ядром открылся проход в пространство За Пределом — десяток запредельных секторов XLI–L под властью древних архитекторов.',
+      ],
+      footer: 'Акт IV «Сердце Разлома» завершён · Открыт Акт V «За Пределом»',
+      buttonLabel: 'Шагнуть За Предел',
+    },
+  },
+  {
+    id: 5,
+    roman: 'V',
+    shortLabel: 'Акт V',
+    title: 'За Пределом',
+    sectorStart: 41,
+    sectorEnd: 50,
+    romanRange: 'XLI–L',
+    accentColor: '#E879F9',
+    accentBgClass: 'bg-fuchsia-500/15',
+    accentTextClass: 'text-fuchsia-300',
+    accentBorderClass: 'border-fuchsia-500/40',
+    bossStartNumber: 41,
+    bossCount: 10,
+    missionsPerAct: 50,
+    unlockSectorRequired: 40,
+    unlockRequirementLabel: 'Пройдите 10-го Босса Акта IV (Сектор XL · 40.5)',
+    epilogue: {
+      title: 'Акт V завершён: Предел Преодолён',
+      subtitle: 'Хроники Разлома · Пятьдесят секторов позади',
+      paragraphs: [
+        'Астральный Серафим пятидесятого сектора повержен! Энергетический барьер За Пределом разрушен, и перед «Бастионом» открылись глубины Звёздной Бездны.',
+        'Впереди финальные десять глав — секторы LI–LX. Соберите лучшие экзотические пушки, закалите героев Цитадели и поставьте точку в Хрониках Разлома.',
+      ],
+      footer: 'Акт V «За Пределом» завершён · Открыт Акт VI «Звёздная Бездна»',
+      buttonLabel: 'Войти в Звёздную Бездну',
+    },
+  },
+  {
+    id: 6,
+    roman: 'VI',
+    shortLabel: 'Акт VI',
+    title: 'Звёздная Бездна',
+    sectorStart: 51,
+    sectorEnd: 60,
+    romanRange: 'LI–LX',
+    accentColor: '#38BDF8',
+    accentBgClass: 'bg-sky-500/15',
+    accentTextClass: 'text-sky-300',
+    accentBorderClass: 'border-sky-500/40',
+    bossStartNumber: 51,
+    bossCount: 10,
+    missionsPerAct: 50,
+    unlockSectorRequired: 50,
+    unlockRequirementLabel: 'Пройдите 10-го Босса Акта V (Сектор L · 50.5)',
+    epilogue: {
+      title: 'Финал кампании: Владыка Сердца Разлома Повержен',
+      subtitle: 'Все 6 Актов и 60 Секторов Хроник Разлома завершены',
+      paragraphs: [
+        'Владыка Сердца Разлома пал на шестидесятом рубеже! Первородный центр Звёздной Бездны окончательно запечатан, а все шестьдесят секторов и шесть актов кампании полностью освобождены от Машинного Роя.',
+        'Артефакты Вечности и легендарное оружие всех шести актов теперь на страже Цитадели. Оборонительная сеть человечества обрела абсолютную несокрушимость.',
+        'Искра фиксирует чистый звёздный горизонт. Кампания «Рубеж: Хроники Разлома» пройдена с честью — впереди лишь испытания Глубокого Рейда и Бесконечного Рубежа, Командир!',
+      ],
+      footer: 'Акт VI «Звёздная Бездна» завершён · Все 60 секторов и 60 боссов покорены',
+      buttonLabel: 'Завершить Хроники Разлома',
+    },
+  },
+];
+
+export const TOTAL_CAMPAIGN_SECTORS = 60;
+export const MISSIONS_PER_SECTOR = 5;
+export const SECTORS_PER_ACT = 10;
+
+export function getActForSector(sectorId: number): CampaignActDef {
+  const clamped = Math.max(1, Math.min(TOTAL_CAMPAIGN_SECTORS, Math.floor(sectorId)));
+  const actIdx = Math.floor((clamped - 1) / SECTORS_PER_ACT);
+  return CAMPAIGN_ACTS[actIdx] || CAMPAIGN_ACTS[0];
+}
+
+export function getBossNumberInAct(sectorId: number): number {
+  return ((Math.max(1, Math.floor(sectorId)) - 1) % SECTORS_PER_ACT) + 1;
+}
+
+export function getGlobalBossNumber(sectorId: number): number {
+  return Math.max(1, Math.min(TOTAL_CAMPAIGN_SECTORS, Math.floor(sectorId)));
+}
+
+export function isActFinaleMission(missionId: string): CampaignActDef | undefined {
+  return CAMPAIGN_ACTS.find((act) => `${act.sectorEnd}-5` === missionId);
+}
+
+export function isActUnlocked(actId: CampaignActId, progress: PlayerProgress): boolean {
+  const act = CAMPAIGN_ACTS.find((a) => a.id === actId);
+  if (!act || act.unlockSectorRequired === null) return true;
+  const firstMissionIndex = (act.sectorStart - 1) * MISSIONS_PER_SECTOR;
+  return (
+    progress.unlockedMissionIndex >= firstMissionIndex ||
+    progress.clearedSectors.includes(act.unlockSectorRequired)
+  );
+}
+
+/**
+ * Единое правило количества линий (`laneCount`) для всей кампании:
+ * - Акт I (Секторы 1–10): обычные уровни и Боссы №1–7 — 3 линии; Боссы №8, №9, №10 (Секторы 8, 9, 10) — 4 линии.
+ * - Акты II–VI (Секторы 11–60): абсолютно все уровни и все боссы — 4 линии.
+ */
+export function getCampaignMissionLaneCount(
+  sectorId: number,
+  isBoss: boolean
+): 3 | 4 {
+  if (sectorId >= 11) return 4;
+  if (sectorId >= 8 && sectorId <= 10 && isBoss) return 4;
+  return 3;
+}
+
+/**
+ * Плавная, строго монотонная кривая роста ОЗ врагов по 60 секторам (300 уровням)
+ * без скачков и «обрывов» на стыках между Актами.
+ */
+export function getCampaignEnemyHpScale(
+  sectorId: number,
+  numberInSector = 1
+): number {
+  const s = Math.max(1, Math.min(TOTAL_CAMPAIGN_SECTORS, sectorId));
+  const step = Math.max(0, Math.min(4, numberInSector - 1)) / 4; // 0..1
+  const u = s - 1 + step * 0.8; // 0 .. 59.8
+  return Number((1 + 0.36 * u + 0.0085 * u * u).toFixed(3));
+}
+
+/**
+ * Плавная кривая роста урона врагов по 60 секторам без обрывов между Актами.
+ */
+export function getCampaignEnemyDmgScale(
+  sectorId: number,
+  numberInSector = 1
+): number {
+  const s = Math.max(1, Math.min(TOTAL_CAMPAIGN_SECTORS, sectorId));
+  const step = Math.max(0, Math.min(4, numberInSector - 1)) / 4;
+  const u = s - 1 + step * 0.8;
+  return Number((1 + 0.145 * u + 0.0005 * u * u).toFixed(3));
+}
+
+/**
+ * Плавный множитель ОЗ Боссов по всем 60 секторам (от ×2.20 до ×2.79).
+ */
+export function getCampaignBossHpMult(sectorId: number): number {
+  const s = Math.max(1, Math.min(TOTAL_CAMPAIGN_SECTORS, sectorId));
+  return Number((2.2 + (s - 1) * 0.01).toFixed(3));
+}
+
+/**
+ * Подсчёт прогресса игрока в конкретном Акте (пройденные боссы X/10 и уровни Y/50).
+ */
+export function getActProgressStats(
+  act: CampaignActDef,
+  missions: MissionConfig[],
+  progress: PlayerProgress
+): {
+  clearedBosses: number;
+  totalBosses: number;
+  clearedMissions: number;
+  totalMissions: number;
+  earnedStars: number;
+  maxStars: number;
+} {
+  const actMissions = missions.filter(
+    (m) => m.sectorId >= act.sectorStart && m.sectorId <= act.sectorEnd
+  );
+  let clearedBosses = 0;
+  let totalBosses = 0;
+  let clearedMissions = 0;
+  let earnedStars = 0;
+
+  for (const m of actMissions) {
+    const stars = progress.missionStars[m.id] || 0;
+    const isBoss = m.objectiveType === 'defeat_boss';
+    const isCleared =
+      stars > 0 || (isBoss && progress.clearedSectors.includes(m.sectorId));
+    if (isCleared) clearedMissions += 1;
+    if (isBoss) {
+      totalBosses += 1;
+      if (isCleared) clearedBosses += 1;
+    }
+    earnedStars += stars;
+  }
+
+  return {
+    clearedBosses,
+    totalBosses,
+    clearedMissions,
+    totalMissions: actMissions.length,
+    earnedStars,
+    maxStars: actMissions.length * 3,
+  };
+}

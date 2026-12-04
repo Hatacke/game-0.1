@@ -31,10 +31,6 @@ import {
 import { soundEngine } from '../audio/soundEngine';
 import { createBaseSiegeMissionConfig } from '../data/baseConfig';
 import {
-  ACT2_EPILOGUE_STORY,
-  ACT3_EPILOGUE_STORY,
-  ACT4_EPILOGUE_STORY,
-  EPILOGUE_STORY,
   getSectorById,
   getSkillById,
   getWeaponById,
@@ -42,6 +38,7 @@ import {
   MISSIONS,
   SKILLS,
 } from '../data/campaign';
+import { isActFinaleMission } from '../data/campaignActs';
 import { CombatEngine } from '../engine/combatEngine';
 import {
   DiscoveryEvent,
@@ -591,7 +588,8 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
                 sector.modifierType === 'act3_reality_fracture' ||
                 sector.modifierType === 'act4_abyss_rift' ||
                 sector.modifierType === 'act4_collapse_field' ||
-                sector.modifierType === 'act4_prism_horizon') && (
+                sector.modifierType === 'act4_prism_horizon' ||
+                sector.modifierType === 'act4_astral_monolith') && (
                 <Orbit className="h-3 w-3 text-fuchsia-300" />
               )}
               {(sector.modifierType === 'act3_entropy_cascade' ||
@@ -601,7 +599,8 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
                 <Flame className="h-3 w-3 text-amber-400" />
               )}
               {(sector.modifierType === 'act3_beyond_horizon' ||
-                sector.modifierType === 'act4_eternal_nexus') && (
+                sector.modifierType === 'act4_eternal_nexus' ||
+                sector.modifierType === 'act4_rift_heart') && (
                 <Sparkles className="h-3 w-3 text-yellow-300" />
               )}
               <span>{sector.modifierName}</span>
@@ -793,7 +792,13 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
                                                                                                                                           : `Сверхновая через ${hud.modifierState.countdown}с`
                                                                                                                                         : sector.modifierType === 'act4_eternal_nexus'
                                                                                                                                           ? 'Горизонт · Урон +25% · Темп +35% · откат ×1.5'
-                                                                                                                                          : `Линия ${(hud.modifierState.specialLane ?? 0) + 1} · смена ${hud.modifierState.countdown}с`}
+                                                                                                                                          : sector.modifierType === 'act4_astral_monolith'
+                                                                                                                                            ? hud.modifierState.active
+                                                                                                                                              ? `Монолит · Навыки +45% · Крит +25% (${hud.modifierState.countdown}с)`
+                                                                                                                                              : `Монолит · Линия ${(hud.modifierState.specialLane ?? 0) + 1} (${hud.modifierState.countdown}с)`
+                                                                                                                                            : sector.modifierType === 'act4_rift_heart'
+                                                                                                                                              ? 'Сердце Разлома · Урон +40% · Темп +48% · откат ×1.5'
+                                                                                                                                              : `Линия ${(hud.modifierState.specialLane ?? 0) + 1} · смена ${hud.modifierState.countdown}с`}
             </span>
           </div>
         ) : null}
@@ -1930,61 +1935,65 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
                 )}
 
                 <div className="mt-5 space-y-2.5">
-                  {outcome.isFinalCampaignVictory ||
-                  (outcome.victory &&
-                    !outcome.isBaseSiege &&
-                    !outcome.isEndless &&
-                    !outcome.isDeepRaid &&
-                    (mission.id === '38-5' || mission.id === '48-5' || mission.id === '58-5')) ? (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        soundEngine.uiClick();
-                        setShowEpilogue(true);
-                      }}
-                      className="w-full rounded-xl bg-amber-400 py-3 text-sm font-semibold text-slate-950 whitespace-nowrap transition-transform active:scale-[0.98]"
-                    >
-                      {mission.id === '58-5'
-                        ? 'Закрыть Звёздную Бездну'
-                        : mission.id === '48-5'
-                          ? 'Закрыть Разлом За Пределом'
-                          : mission.id === '38-5'
-                            ? 'Завершить Внешний Рубеж'
-                            : 'Освободить энергосеть'}
-                    </button>
-                  ) : outcome.victory && !outcome.isBaseSiege && !outcome.isDeepRaid && nextMission ? (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        soundEngine.uiClick();
-                        onLaunchMission(nextMission);
-                      }}
-                      className="w-full rounded-xl bg-teal-400 py-3 text-sm font-semibold text-slate-950 whitespace-nowrap transition-transform active:scale-[0.98]"
-                    >
-                      Следующая миссия
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (outcome.isBaseSiege && outcome.victory) {
-                          soundEngine.uiClick();
-                          onLaunchMission(
-                            createBaseSiegeMissionConfig((outcome.siegeLevel ?? 1) + 1)
-                          );
-                        } else {
-                          handleRestart();
-                        }
-                      }}
-                      className="w-full rounded-xl bg-teal-400 py-3 text-sm font-semibold text-slate-950 whitespace-nowrap transition-transform active:scale-[0.98]"
-                    >
-                      {outcome.isBaseSiege && outcome.victory
-                        ? 'Следующая осада'
-                        : outcome.isDeepRaid
-                          ? 'Повторить рейд'
-                          : 'Повторить миссию'}
-                    </button>
-                  )}
+                  {(() => {
+                    const finaleActDef =
+                      outcome.victory &&
+                      !outcome.isBaseSiege &&
+                      !outcome.isEndless &&
+                      !outcome.isDeepRaid
+                        ? isActFinaleMission(mission.id)
+                        : undefined;
+                    if (outcome.isFinalCampaignVictory || finaleActDef) {
+                      return (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            soundEngine.uiClick();
+                            setShowEpilogue(true);
+                          }}
+                          className="w-full rounded-xl bg-amber-400 py-3 text-sm font-semibold text-slate-950 whitespace-nowrap transition-transform active:scale-[0.98]"
+                        >
+                          {finaleActDef?.epilogue.buttonLabel ?? 'Завершить Акт'}
+                        </button>
+                      );
+                    }
+                    if (outcome.victory && !outcome.isBaseSiege && !outcome.isDeepRaid && nextMission) {
+                      return (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            soundEngine.uiClick();
+                            onLaunchMission(nextMission);
+                          }}
+                          className="w-full rounded-xl bg-teal-400 py-3 text-sm font-semibold text-slate-950 whitespace-nowrap transition-transform active:scale-[0.98]"
+                        >
+                          Следующая миссия
+                        </button>
+                      );
+                    }
+                    return (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (outcome.isBaseSiege && outcome.victory) {
+                            soundEngine.uiClick();
+                            onLaunchMission(
+                              createBaseSiegeMissionConfig((outcome.siegeLevel ?? 1) + 1)
+                            );
+                          } else {
+                            handleRestart();
+                          }
+                        }}
+                        className="w-full rounded-xl bg-teal-400 py-3 text-sm font-semibold text-slate-950 whitespace-nowrap transition-transform active:scale-[0.98]"
+                      >
+                        {outcome.isBaseSiege && outcome.victory
+                          ? 'Следующая осада'
+                          : outcome.isDeepRaid
+                            ? 'Повторить рейд'
+                            : 'Повторить миссию'}
+                      </button>
+                    );
+                  })()}
 
                   <div className="flex items-center gap-2">
                     {outcome.victory && !outcome.isBaseSiege && !outcome.isDeepRaid && (
@@ -2022,35 +2031,24 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
       {showEpilogue && (
         <div className="absolute inset-0 z-50 flex flex-col justify-between bg-gradient-to-b from-[#091C18] via-[#0B1220] to-[#070B12] p-6">
           {(() => {
-            const isAct4Finale = mission.id === '58-5';
-            const isAct3Finale = mission.id === '48-5';
-            const isAct2Finale = mission.id === '38-5';
-            const story = isAct4Finale
-              ? ACT4_EPILOGUE_STORY
-              : isAct3Finale
-                ? ACT3_EPILOGUE_STORY
-                : isAct2Finale
-                  ? ACT2_EPILOGUE_STORY
-                  : EPILOGUE_STORY;
+            const finaleAct = isActFinaleMission(mission.id);
+            const story = finaleAct?.epilogue ?? {
+              title: 'Акт завершён',
+              subtitle: 'Хроники Разлома',
+              paragraphs: ['Рубеж удержан. Впереди новые секторы кампании.'],
+              footer: 'Кампания продолжается',
+              buttonLabel: 'Продолжить',
+            };
+            const accent = finaleAct?.accentColor ?? '#FBBF24';
             return (
               <>
                 <div className="flex flex-col items-center pt-4 text-center">
                   <IskraAvatar
                     size={64}
-                    accentColor={
-                      isAct4Finale ? '#38BDF8' : isAct3Finale ? '#E879F9' : '#FBBF24'
-                    }
+                    accentColor={accent}
                     mood="victory"
                   />
-                  <div
-                    className={`mt-4 text-xs font-semibold ${
-                      isAct4Finale
-                        ? 'text-sky-300'
-                        : isAct3Finale
-                          ? 'text-fuchsia-300'
-                          : 'text-amber-300'
-                    }`}
-                  >
+                  <div className="mt-4 text-xs font-semibold" style={{ color: accent }}>
                     {story.subtitle}
                   </div>
                   <h2 className="font-display mt-1 text-xl font-bold text-slate-50">
@@ -2058,7 +2056,10 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
                   </h2>
                 </div>
 
-                <div className="my-4 space-y-3.5 overflow-y-auto custom-scroll rounded-2xl border border-amber-400/25 bg-slate-950/65 p-4 text-sm leading-relaxed text-slate-200">
+                <div
+                  className="my-4 space-y-3.5 overflow-y-auto custom-scroll rounded-2xl border bg-slate-950/65 p-4 text-sm leading-relaxed text-slate-200"
+                  style={{ borderColor: `${accent}44` }}
+                >
                   {story.paragraphs.map((p, idx) => (
                     <p key={idx}>{p}</p>
                   ))}
@@ -2066,13 +2067,7 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
 
                 <div className="space-y-2.5">
                   <div className="text-center font-mono-num text-xs text-slate-400">
-                    {isAct4Finale
-                      ? 'Акт IV «Звёздная Бездна» завершён · Все 58 секторов освобождены'
-                      : isAct3Finale
-                        ? 'Акт III «За Пределом» завершён · Открыт путь в Звёздную Бездну'
-                        : isAct2Finale
-                          ? 'Акт II завершён · Акт III «За Пределом» открыт'
-                          : 'Акт I завершён · Внешний Рубеж открыт'}
+                    {story.footer}
                   </div>
                   <button
                     type="button"

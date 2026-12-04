@@ -11,7 +11,11 @@ import {
   getGridEnergyStats,
   getStructureMaxCount,
 } from './baseGridConfig';
-import { getExpansionEnemyHpScale } from './sectorsExpansion';
+import {
+  CAMPAIGN_ACTS,
+  getCampaignBossHpMult,
+  getCampaignEnemyHpScale,
+} from './campaignActs';
 import { createDefaultBaseState } from './baseConfig';
 import { BaseGridItem } from '../types/game';
 
@@ -101,20 +105,34 @@ export function runBalanceDiagnostics(): DiagnosticCheckResult[] {
     ],
   };
 
-  // 3. CAMPAIGN PROGRESSION & BOSSES
-  const getHpScale = (sectorId: number, idx: number) => {
-    if (sectorId <= 8) return 1 + (sectorId - 1) * 0.34 + idx * 0.05;
-    if (sectorId <= 18) return getExpansionEnemyHpScale(sectorId);
-    if (sectorId <= 38) return 11.75 + (sectorId - 18) * 0.65;
-    return 24.75 + (sectorId - 38) * 0.85;
-  };
-  const s8End = Number(getHpScale(8, 31).toFixed(2));
-  const s9Start = Number(getHpScale(9, 32).toFixed(2));
-  const s18End = Number(getHpScale(18, 81).toFixed(2));
-  const s19Start = Number(getHpScale(19, 82).toFixed(2));
-  const s38End = Number(getHpScale(38, 181).toFixed(2));
-  const s39Start = Number(getHpScale(39, 182).toFixed(2));
-  const s48End = Number(getHpScale(48, 231).toFixed(2));
+  // 3. CAMPAIGN PROGRESSION & BOSSES (6 Acts × 10 Bosses × 50 Levels = 300 Missions)
+  const boundaryPairs: Array<[number, number]> = [
+    [10, 11],
+    [20, 21],
+    [30, 31],
+    [40, 41],
+    [50, 51],
+  ];
+  const boundaryChecks = boundaryPairs.map(([endSec, startSec]) => {
+    const endScale = getCampaignEnemyHpScale(endSec, 5);
+    const startScale = getCampaignEnemyHpScale(startSec, 1);
+    const ratio = startScale / endScale;
+    return {
+      endSec,
+      startSec,
+      endScale,
+      startScale,
+      smooth: startScale >= endScale && ratio <= 1.08,
+    };
+  });
+  const s60End = getCampaignEnemyHpScale(60, 5);
+  const actsValid = CAMPAIGN_ACTS.every((act) => {
+    const actMissions = MISSIONS.filter(
+      (m) => m.sectorId >= act.sectorStart && m.sectorId <= act.sectorEnd
+    );
+    const actBosses = actMissions.filter((m) => m.objectiveType === 'defeat_boss');
+    return actMissions.length === 50 && actBosses.length === 10;
+  });
 
   const timedMissions = MISSIONS.filter((m) => m.objectiveType === 'timed_elimination');
   const brokenTimed = timedMissions.filter((m) => {
@@ -126,20 +144,20 @@ export function runBalanceDiagnostics(): DiagnosticCheckResult[] {
   });
 
   const smoothTransitions =
-    s9Start >= s8End && s19Start >= s18End && s39Start >= s38End && s48End <= 40;
+    actsValid && boundaryChecks.every((b) => b.smooth) && s60End <= 60;
 
   const campaignResult: DiagnosticCheckResult = {
     id: 'campaign',
-    title: `3. Кривая уровней (${MISSIONS.length} миссий)`,
+    title: `3. Кривая уровней (${CAMPAIGN_ACTS.length} актов · ${MISSIONS.length} миссий)`,
     status: smoothTransitions && brokenTimed.length === 0 ? 'ok' : 'fail',
     summary:
       smoothTransitions && brokenTimed.length === 0
-        ? 'Плавный рост HP врагов и боссов от Сектора I к XLVIII; нет просадок 8→9 и экспоненциальных обрывов.'
-        : 'Обнаружен скачок сложности или невыполнимая timed-миссия.',
+        ? 'Ровно 10 боссов и 50 уровней в каждом из 6 Актов; плавный рост HP без обрывов на стыках.'
+        : 'Обнаружен скачок сложности, нарушение сетки Актов или невыполнимая timed-миссия.',
     metrics: [
-      `Переход 8→9: ×${s8End} → ×${s9Start} | 18→19: ×${s18End} → ×${s19Start}`,
-      `Переход 38→39: ×${s38End} → ×${s39Start} | Финал 48: ×${s48End}`,
-      `Боссы (3 фазы, ×2.2–×2.6): 26k (S8) → 28.5k (S9) → 78.7k (S18) → 155k (S38) → 429k (S48)`,
+      `Стыки Актов I–III: 10→11 (×${boundaryChecks[0].endScale}→×${boundaryChecks[0].startScale}) | 20→21 (×${boundaryChecks[1].endScale}→×${boundaryChecks[1].startScale})`,
+      `Стыки Актов IV–VI: 30→31 (×${boundaryChecks[2].endScale}→×${boundaryChecks[2].startScale}) | 40→41 (×${boundaryChecks[3].endScale}→×${boundaryChecks[3].startScale}) | 50→51 (×${boundaryChecks[4].endScale}→×${boundaryChecks[4].startScale})`,
+      `Финал Сектора LX (60.5): враги ×${s60End} · босс-множитель ×${getCampaignBossHpMult(60)}`,
       `Timed-миссии (${timedMissions.length} шт.): невыполнимых ${brokenTimed.length}`,
     ],
   };

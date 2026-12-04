@@ -71,6 +71,7 @@ import {
   getWeaponsUnlockedByForgeLevel,
   META_UPGRADES,
   MISSIONS,
+  SECTORS,
 } from './data/campaign';
 import {
   applyOutcomeToDailyQuests,
@@ -1121,9 +1122,9 @@ export default function App() {
         new Set([...prev.discoveredEnemies, ...outcome.newlyDiscoveredEnemies])
       );
 
-      const sectorFinaleNum = mission.sectorId <= 8 ? 4 : 5;
       const clearedSectors =
-        outcome.victory && mission.numberInSector === sectorFinaleNum
+        outcome.victory &&
+        (mission.numberInSector === 5 || mission.objectiveType === 'defeat_boss')
           ? Array.from(new Set([...prev.clearedSectors, mission.sectorId]))
           : prev.clearedSectors;
 
@@ -1461,7 +1462,7 @@ export default function App() {
                         : 'text-slate-400 hover:text-slate-200'
                     }`}
                   >
-                    Кампания (58)
+                    Кампания ({SECTORS.length})
                   </button>
                   <button
                     type="button"

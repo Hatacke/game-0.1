@@ -48,7 +48,7 @@ export type SectorId =
   | 46
   | 47
   | 48
-  // Act IV (6.0 "Звёздная Бездна")
+  // Act IV–VI endgame sectors (XLIX–LX)
   | 49
   | 50
   | 51
@@ -58,7 +58,9 @@ export type SectorId =
   | 55
   | 56
   | 57
-  | 58;
+  | 58
+  | 59
+  | 60;
 
 export type EnemyType =
   | 'scout'
@@ -164,7 +166,9 @@ export type EnemyType =
   | 'boss_chrono_nemesis'
   | 'boss_crimson_behemoth'
   | 'boss_supernova_avatar'
-  | 'boss_eternal_horizon';
+  | 'boss_eternal_horizon'
+  | 'boss_astral_colossus'
+  | 'boss_rift_overlord';
 
 export type SkillBranch =
   | 'assault'
@@ -705,7 +709,9 @@ export type LocationModifierType =
   | 'act4_eternity_edge'
   | 'act4_crimson_nebula'
   | 'act4_supernova_throne'
-  | 'act4_eternal_nexus';
+  | 'act4_eternal_nexus'
+  | 'act4_astral_monolith'
+  | 'act4_rift_heart';
 
 export interface SectorPalette {
   bgTop: string;
@@ -957,6 +963,7 @@ export interface PlayerProgress {
   musicTheme: MusicThemeId;
   deepRaid: DeepRaidProgress;
   selectedSupportHero?: SupportHeroKind | null;
+  campaignGridV2?: boolean;
 }
 
 export interface HudSnapshot {

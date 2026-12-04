@@ -889,8 +889,8 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
         const elapsed = (nowPerf - scanWaveStartRef.current) / 950;
         if (elapsed >= 1) {
           scanWaveStartRef.current = 0;
-        } else {
-          const r = elapsed * (bSpan * 0.78);
+        } else if (elapsed > 0) {
+          const r = Math.max(0.5, elapsed * (bSpan * 0.78));
           ctx.save();
           ctx.strokeStyle = `rgba(45, 212, 191, ${0.85 * (1 - elapsed)})`;
           ctx.lineWidth = 2.8;
@@ -1188,11 +1188,11 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
         ctx.globalAlpha = 1 - p * 0.25;
         ctx.fillStyle = orb.color;
         ctx.beginPath();
-        ctx.arc(ox, oy, orb.size * (1 - p * 0.35), 0, Math.PI * 2);
+        ctx.arc(ox, oy, Math.max(0.5, orb.size * (1 - p * 0.35)), 0, Math.PI * 2);
         ctx.fill();
         ctx.fillStyle = '#FFFFFF';
         ctx.beginPath();
-        ctx.arc(ox, oy, orb.size * 0.4, 0, Math.PI * 2);
+        ctx.arc(ox, oy, Math.max(0.5, orb.size * 0.4), 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
 

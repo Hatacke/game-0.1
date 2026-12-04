@@ -152,6 +152,7 @@ export const DEFAULT_PROGRESS: PlayerProgress = {
   musicTheme: 'adaptive',
   deepRaid: createFreshDeepRaid(),
   selectedSupportHero: undefined,
+  campaignGridV2: true,
 };
 
 function sanitizeCountRecord<K extends string>(
@@ -491,18 +492,52 @@ export function loadProgress(): PlayerProgress {
       : [];
     const parsedStats = parsed.stats;
 
-    const missionStars =
+    const rawMissionStars =
       parsed.missionStars && typeof parsed.missionStars === 'object' ? parsed.missionStars : {};
-    const baseUnlocked =
-      typeof parsed.unlockedMissionIndex === 'number'
-        ? Math.max(0, Math.min(maxIdx, parsed.unlockedMissionIndex))
+    const missionStars: Record<string, number> = { ...rawMissionStars };
+    const alreadyMigratedCampaignV2 = Boolean(parsed.campaignGridV2);
+
+    const rawUnlocked =
+      typeof parsed.unlockedMissionIndex === 'number' && Number.isFinite(parsed.unlockedMissionIndex)
+        ? Math.max(0, Math.floor(parsed.unlockedMissionIndex))
         : 0;
-    let migratedUnlocked =
-      (missionStars['8-4'] || 0) > 0 && baseUnlocked < 32
-        ? Math.min(maxIdx, 32)
-        : baseUnlocked;
-    if (((missionStars['48-5'] || 0) > 0 || clearedSectors.includes(48)) && migratedUnlocked < 232) {
-      migratedUnlocked = Math.min(maxIdx, 232);
+
+    let migratedUnlocked = Math.min(maxIdx, rawUnlocked);
+
+    if (!alreadyMigratedCampaignV2) {
+      // Old layout: sectors 1..8 had 4 missions each (indices 0..31); sectors 9+ had 5 missions each (indices 32+).
+      // New layout: every sector 1..60 has strictly 5 missions (indices 0..299).
+      // 1) Remap boss stars in sectors 1..8 from `${s}-4` -> `${s}-5`, keeping `${s}-4` >= 1 so cleared sectors remain 5/5.
+      for (let s = 1; s <= 8; s++) {
+        const oldBossStars = missionStars[`${s}-4`] || 0;
+        const sectorWasCleared = clearedSectors.includes(s as SectorId);
+        if (oldBossStars > 0 || sectorWasCleared) {
+          const bossStars = Math.max(1, oldBossStars, missionStars[`${s}-5`] || 0);
+          missionStars[`${s}-5`] = bossStars;
+          missionStars[`${s}-4`] = Math.max(1, missionStars[`${s}-3`] || oldBossStars);
+        }
+      }
+
+      // 2) Shift unlockedMissionIndex cleanly across the +1 mission inserted per sector in sectors 1..8.
+      if (rawUnlocked >= 32) {
+        migratedUnlocked = Math.min(maxIdx, rawUnlocked + 8);
+      } else {
+        const oldSectorIdx = Math.floor(rawUnlocked / 4); // 0..7
+        const oldPosInSector = rawUnlocked % 4; // 0..3 (3 was the boss)
+        const newPosInSector = oldPosInSector === 3 ? 4 : oldPosInSector;
+        migratedUnlocked = Math.min(maxIdx, oldSectorIdx * 5 + newPosInSector);
+      }
+    }
+
+    // 3) Guarantee every cleared sector unlocks at least the first mission of the next sector.
+    for (const s of clearedSectors) {
+      const nextSectorStart = Math.min(maxIdx, s * 5);
+      if (migratedUnlocked < nextSectorStart) {
+        migratedUnlocked = nextSectorStart;
+      }
+    }
+    if ((missionStars['8-5'] || 0) > 0 && migratedUnlocked < 40) {
+      migratedUnlocked = Math.min(maxIdx, 40);
     }
 
     const base = sanitizeBaseState(parsed.base);
@@ -661,7 +696,9 @@ export function loadProgress(): PlayerProgress {
     }
 
     const campaignCompleted =
-      Boolean(parsed.campaignCompleted) && clearedSectors.includes(18);
+      Boolean(parsed.campaignCompleted) ||
+      clearedSectors.includes(60) ||
+      clearedSectors.includes(10);
 
     const rawRaid = parsed.deepRaid;
     const recentRuns: DeepRaidRecord[] = Array.isArray(rawRaid?.recentRuns)
@@ -790,6 +827,7 @@ export function loadProgress(): PlayerProgress {
         }
         return Array.from(builtKinds)[0] ?? undefined;
       })(),
+      campaignGridV2: true,
     };
 
     const evaluatedSkins = evaluateUnlockedSkins(assembled);

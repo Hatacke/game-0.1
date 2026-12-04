@@ -21,7 +21,13 @@ import {
   getEndlessScaling,
 } from '../data/endlessGenerator';
 import { resolveSelectedSupportHero } from '../data/baseGridConfig';
-import { getExpansionEnemyHpScale } from '../data/sectorsExpansion';
+import {
+  getCampaignBossHpMult,
+  getCampaignEnemyDmgScale,
+  getCampaignEnemyHpScale,
+  getCampaignMissionLaneCount,
+  isActFinaleMission,
+} from '../data/campaignActs';
 import { getHeroSkinById } from '../data/exoticWeaponsAndSkins';
 import { FrameBudgetMonitor, ObjectPool } from '../game/ObjectPool';
 import { drawCitadelHeroUnit } from '../render/baseBuildingsRenderer';
@@ -713,15 +719,10 @@ export class CombatEngine {
   private resolveInitialLaneCount(): 3 | 4 {
     if (this.mission.laneCount) return this.mission.laneCount;
     if (this.mission.isEndless || this.isBaseSiege || this.mission.isDeepRaid) return 3;
-    if (this.mission.sectorId >= 19) return 4;
-    if (
-      this.mission.sectorId >= 16 &&
-      this.mission.sectorId <= 18 &&
+    return getCampaignMissionLaneCount(
+      this.mission.sectorId,
       this.mission.objectiveType === 'defeat_boss'
-    ) {
-      return 4;
-    }
-    return 3;
+    );
   }
 
   private getAllLanes(): LaneIndex[] {
@@ -952,7 +953,11 @@ export class CombatEngine {
     } else if (this.sector.modifierType.startsWith('act4_')) {
       this.act4SurgeActive = false;
       this.modifierCycleTimer = 8.5;
-      if (this.sector.modifierType === 'act4_abyss_rift' || this.sector.modifierType === 'act4_eternity_edge') {
+      if (
+        this.sector.modifierType === 'act4_abyss_rift' ||
+        this.sector.modifierType === 'act4_eternity_edge' ||
+        this.sector.modifierType === 'act4_astral_monolith'
+      ) {
         this.specialLane = 1;
         this.specialLaneTimer = 8;
       }
@@ -1465,11 +1470,13 @@ export class CombatEngine {
           : 1.0;
     const act4OdMult =
       (this.sector.modifierType === 'act4_astral_storm' ||
-        this.sector.modifierType === 'act4_crimson_nebula') &&
+        this.sector.modifierType === 'act4_crimson_nebula' ||
+        this.sector.modifierType === 'act4_astral_monolith') &&
       this.act4SurgeActive
         ? 1.6
-        : this.sector.modifierType === 'act4_eternal_nexus'
-          ? 1.7
+        : this.sector.modifierType === 'act4_eternal_nexus' ||
+            this.sector.modifierType === 'act4_rift_heart'
+          ? 1.75
           : 1.0;
     this.overdriveCharge = Math.min(
       100,
@@ -1516,7 +1523,9 @@ export class CombatEngine {
       (this.sector.modifierType === 'act3_beyond_horizon' ? 1.35 : 1.0) *
       (this.sector.modifierType === 'act4_collapse_field' && this.act4SurgeActive ? 1.45 : 1.0) *
       (this.sector.modifierType === 'act4_prism_horizon' && this.act4SurgeActive ? 1.4 : 1.0) *
-      (this.sector.modifierType === 'act4_supernova_throne' ? 1.4 : 1.0);
+      (this.sector.modifierType === 'act4_supernova_throne' ? 1.4 : 1.0) *
+      (this.sector.modifierType === 'act4_astral_monolith' && this.act4SurgeActive ? 1.45 : 1.0) *
+      (this.sector.modifierType === 'act4_rift_heart' ? 1.45 : 1.0);
     const weakenMult = this.heroDebuffs.weaken > 0 ? 0.65 : 1.0;
     return (1 + metaLv * 0.16) * gravBonus * naniteBonus * act2SkillBonus * weakenMult;
   }
@@ -1538,7 +1547,9 @@ export class CombatEngine {
       (this.sector.modifierType === 'act3_beyond_horizon' ? 1.25 : 1.0) *
       (this.sector.modifierType === 'act4_dark_forge' ? 1.32 : 1.0) *
       (this.sector.modifierType === 'act4_crimson_nebula' && this.act4SurgeActive ? 1.4 : 1.0) *
-      (this.sector.modifierType === 'act4_eternal_nexus' ? 1.35 : 1.0);
+      (this.sector.modifierType === 'act4_eternal_nexus' ? 1.35 : 1.0) *
+      (this.sector.modifierType === 'act4_astral_monolith' ? 1.32 : 1.0) *
+      (this.sector.modifierType === 'act4_rift_heart' ? 1.4 : 1.0);
     const polarityBonus =
       this.sector.modifierType === 'polarity_shift' && this.specialLane === this.activeLane
         ? 1.3
@@ -1609,7 +1620,8 @@ export class CombatEngine {
       (this.sector.modifierType === 'act4_astral_storm' && this.act4SurgeActive ? 1.4 : 1.0) *
       (this.sector.modifierType === 'act4_pulsar_ring' ? 1.3 : 1.0) *
       (this.sector.modifierType === 'act4_crimson_nebula' && this.act4SurgeActive ? 1.25 : 1.0) *
-      (this.sector.modifierType === 'act4_eternal_nexus' ? 1.45 : 1.0);
+      (this.sector.modifierType === 'act4_eternal_nexus' ? 1.45 : 1.0) *
+      (this.sector.modifierType === 'act4_rift_heart' ? 1.48 : 1.0);
     const bossBeamSlow = this.bossSlowFireTimer > 0 ? 0.6 : 1.0;
     const slowDebuffMult = this.heroDebuffs.slow > 0 ? 0.6 : 1.0;
     return (
@@ -2700,49 +2712,19 @@ export class CombatEngine {
     const waveSpeedScale = endlessScaling ? endlessScaling.speedMult : 1 + waveIdx * 0.035;
     const waveDmgScale = endlessScaling ? endlessScaling.dmgMult : 1 + waveIdx * 0.08;
     const sectorId = this.mission.sectorId;
-    const act2Diff = sectorId > 18 ? Math.min(20, sectorId - 18) : 0;
-    const act3Diff = sectorId > 38 ? Math.min(10, sectorId - 38) : 0;
-    const act4Diff = sectorId > 48 ? sectorId - 48 : 0;
-    const act23HpScale =
-      sectorId > 48
-        ? 33.25 + act4Diff * 1.15
-        : sectorId > 38
-          ? 24.75 + act3Diff * 0.85
-          : sectorId > 18
-            ? 11.75 + act2Diff * 0.65
-            : 0;
     const hpSectorScale = isEndless
       ? 1.0
       : this.isBaseSiege
         ? 1 + (this.siegeLevel - 1) * 0.28
-        : sectorId > 18
-          ? act23HpScale
-          : sectorId >= 9
-            ? getExpansionEnemyHpScale(sectorId)
-            : 1 + (sectorId - 1) * 0.34 + this.mission.index * 0.05;
+        : getCampaignEnemyHpScale(sectorId, this.mission.numberInSector);
     const dmgScale = isEndless
       ? 1.0
       : this.isBaseSiege
         ? 1 + (this.siegeLevel - 1) * 0.16
-        : sectorId > 48
-          ? 8.24 + act4Diff * 0.18
-          : sectorId > 38
-            ? 6.74 + act3Diff * 0.15
-            : sectorId > 18
-              ? 4.14 + act2Diff * 0.13
-              : sectorId >= 9
-                ? 2.54 + (sectorId - 8) * 0.16
-                : 1 + (sectorId - 1) * 0.22;
+        : getCampaignEnemyDmgScale(sectorId, this.mission.numberInSector);
     const speedSectorOffset = isEndless ? 0 : Math.min(10, sectorId - 1);
     const hpBaseBoost = 1.0;
-    const campaignBossHpMult =
-      sectorId <= 18
-        ? 2.2 + Math.max(0, sectorId - 1) * (0.15 / 17)
-        : sectorId <= 38
-          ? 2.36 + (sectorId - 19) * (0.14 / 19)
-          : sectorId <= 48
-            ? 2.51 + (sectorId - 39) * (0.09 / 9)
-            : 2.61 + (sectorId - 49) * 0.015;
+    const campaignBossHpMult = getCampaignBossHpMult(sectorId);
     const bossHpScale = isEndless
       ? Math.pow(1.5, getEndlessCycleNumber(waveIdx + 1) - 1) *
         (0.95 + Math.min(0.65, waveIdx * 0.012)) *
@@ -3404,6 +3386,22 @@ export class CombatEngine {
       radius = 58;
       damage = Math.round(520 * (isEndless ? Math.min(2.4, waveDmgScale) : 1));
       goldValue = 4400;
+    } else if (type === 'boss_astral_colossus') {
+      isBoss = true;
+      bossName = 'Астральный Колосс';
+      hp = Math.round(350000 * bossHpScale);
+      speed = 44 * speedBaseBoost;
+      radius = 58;
+      damage = Math.round(545 * (isEndless ? Math.min(2.4, waveDmgScale) : 1));
+      goldValue = 4800;
+    } else if (type === 'boss_rift_overlord') {
+      isBoss = true;
+      bossName = 'Владыка Сердца Разлома';
+      hp = Math.round(385000 * bossHpScale);
+      speed = 45 * speedBaseBoost;
+      radius = 60;
+      damage = Math.round(580 * (isEndless ? Math.min(2.4, waveDmgScale) : 1));
+      goldValue = 5600;
     }
 
     const isOmegaBoss = isBoss && Boolean(this.mission.bossIsOmega);
@@ -3437,13 +3435,17 @@ export class CombatEngine {
       ) {
         hp = Math.round(hp * 1.15);
       }
-      if (this.sector.modifierType === 'act4_dark_forge') {
+      if (
+        this.sector.modifierType === 'act4_dark_forge' ||
+        this.sector.modifierType === 'act4_astral_monolith'
+      ) {
         hp = Math.round(hp * 1.18);
       }
       if (
         this.sector.modifierType === 'act2_entropy_limit' ||
         this.sector.modifierType === 'act3_entropy_cascade' ||
-        this.sector.modifierType === 'act4_eternal_nexus'
+        this.sector.modifierType === 'act4_eternal_nexus' ||
+        this.sector.modifierType === 'act4_rift_heart'
       ) {
         damage = Math.round(damage * 1.12);
       }
@@ -4019,11 +4021,16 @@ export class CombatEngine {
       }
       case 'boss_chrono_nemesis':
       case 'boss_supernova_avatar':
-      case 'boss_eternal_horizon': {
+      case 'boss_eternal_horizon':
+      case 'boss_astral_colossus':
+      case 'boss_rift_overlord': {
         boss.bossInterruptThreshold = Math.max(360, Math.round(boss.maxHp * 0.08));
         boss.bossVulnerableLane = 1;
         boss.bossShieldedLanes = shieldedExcept(1);
-        boss.bossCryoLane = boss.type === 'boss_chrono_nemesis' ? rightLane : null;
+        boss.bossCryoLane =
+          boss.type === 'boss_chrono_nemesis' || boss.type === 'boss_astral_colossus'
+            ? rightLane
+            : null;
         boss.bossPatternTimer = 5.2;
         boss.bossShardTimer = 2.6;
         boss.bossModules = [
@@ -4137,7 +4144,11 @@ export class CombatEngine {
       case 'boss_supernova_avatar':
         return 'Аватар Сверхновой перегревает центр — сбивайте каст по центральным линиям!';
       case 'boss_eternal_horizon':
-        return 'ФИНАЛ АКТА IV! Вечный Горизонт сражается в 3 яростных фазах — используйте мощь всех 4 линий!';
+        return 'Вечный Горизонт Омега бьёт в 3 фазах — срывайте «Откат времени» по центру и используйте все 4 линии!';
+      case 'boss_astral_colossus':
+        return 'Астральный Колосс Омега замораживает фланг и перестраивает ядро — сносите правый щит и бейте по золотой линии!';
+      case 'boss_rift_overlord':
+        return 'ФИНАЛ КАМПАНИИ! Владыка Сердца Разлома сражается в 3 яростных фазах — срывайте касты по центру и задействуйте весь Арсенал!';
       default:
         return this.mission.bossIntroLine || 'Обнаружен босс сектора! Используйте все линии!';
     }
@@ -4162,7 +4173,11 @@ export class CombatEngine {
     const rawHp = this.mission.isEndless
       ? baseHp + this.sector.id * 14 + this.currentWaveIdx * 10
       : this.mission.sectorId >= 9
-        ? baseHp * Math.max(1, getExpansionEnemyHpScale(this.mission.sectorId) * 0.45)
+        ? baseHp *
+          Math.max(
+            1,
+            getCampaignEnemyHpScale(this.mission.sectorId, this.mission.numberInSector) * 0.45
+          )
         : baseHp + this.mission.sectorId * 16;
     const hp = kind === 'crystal' ? Math.round(rawHp * 0.7) : Math.round(rawHp);
     const fo: FieldObjectEntity = {
@@ -4257,7 +4272,9 @@ export class CombatEngine {
         (this.sector.modifierType === 'act4_collapse_field' && this.act4SurgeActive ? 1.45 : 1.0) *
         (this.sector.modifierType === 'act4_pulsar_ring' && this.act4SurgeActive ? 1.7 : 1.0) *
         (this.sector.modifierType === 'act4_eternity_edge' ? 1.4 : 1.0) *
-        (this.sector.modifierType === 'act4_eternal_nexus' ? 1.4 : 1.0);
+        (this.sector.modifierType === 'act4_eternal_nexus' ? 1.4 : 1.0) *
+        (this.sector.modifierType === 'act4_astral_monolith' ? 1.35 : 1.0) *
+        (this.sector.modifierType === 'act4_rift_heart' ? 1.5 : 1.0);
       for (const key of Object.keys(this.skillCooldowns) as SkillId[]) {
         if ((this.skillCooldowns[key] || 0) > 0) {
           this.skillCooldowns[key] = Math.max(0, (this.skillCooldowns[key] || 0) - dt * cdRate);
@@ -5127,7 +5144,11 @@ export class CombatEngine {
         }
       }
     } else if (mod.startsWith('act4_')) {
-      if (mod === 'act4_abyss_rift' || mod === 'act4_eternity_edge') {
+      if (
+        mod === 'act4_abyss_rift' ||
+        mod === 'act4_eternity_edge' ||
+        mod === 'act4_astral_monolith'
+      ) {
         this.specialLaneTimer -= dt;
         if (this.specialLaneTimer <= 0) {
           const candidates = this.getAllLanes().filter((l) => l !== this.specialLane);
@@ -5142,8 +5163,11 @@ export class CombatEngine {
         if (this.act4SurgeActive && mod === 'act4_collapse_field') {
           soundEngine.gravityShift();
           this.triggerGravityShift();
-        } else if (this.act4SurgeActive && mod === 'act4_supernova_throne') {
-          const surgeDmg = Math.round(240 + (this.sector.id - 48) * 45);
+        } else if (
+          this.act4SurgeActive &&
+          (mod === 'act4_supernova_throne' || mod === 'act4_rift_heart')
+        ) {
+          const surgeDmg = Math.round(240 + Math.max(0, this.sector.id - 48) * 45);
           for (const e of [...this.enemies]) {
             if (e.y > 20) this.damageEnemy(e, surgeDmg, true, false, false, e.lane);
           }
@@ -5307,20 +5331,23 @@ export class CombatEngine {
         (this.sector.modifierType === 'act2_quantum_seam' && this.act2BurstActive ? 0.25 : 0) +
         (this.sector.modifierType === 'act3_quantum_drift' && this.act3SurgeActive ? 0.3 : 0) +
         (this.sector.modifierType === 'act4_abyss_rift' && this.act4SurgeActive ? 0.32 : 0) +
+        (this.sector.modifierType === 'act4_astral_monolith' && this.act4SurgeActive ? 0.25 : 0) +
         echoCloseCrit;
     const isCrit = aimGlitched ? false : isIntercept || Math.random() < critChance;
     const mirrorCritBoost =
       (this.sector.modifierType === 'act2_mirror_prism' ? 1.2 : 1.0) *
       (this.sector.modifierType === 'act3_astral_mirror' && this.act3SurgeActive ? 1.35 : 1.0) *
       (this.sector.modifierType === 'act4_prism_horizon' && this.act4SurgeActive ? 1.35 : 1.0) *
-      (this.sector.modifierType === 'act4_dark_forge' ? 1.25 : 1.0);
+      (this.sector.modifierType === 'act4_dark_forge' ? 1.25 : 1.0) *
+      (this.sector.modifierType === 'act4_rift_heart' ? 1.35 : 1.0);
     const baseCritMult = (this.weapon.critDamageMult || 2.0) * mirrorCritBoost;
     const act2InterceptBonus =
       (this.sector.modifierType === 'act2_monolith_shadow' ? 1.25 : 1.0) *
       (this.sector.modifierType === 'act2_resonance_tunnel' && this.act2BurstActive ? 1.25 : 1.0) *
       (this.sector.modifierType === 'act2_architect_gate' && this.act2BurstActive ? 1.3 : 1.0) *
       (this.sector.modifierType === 'act3_reality_fracture' && this.act3SurgeActive ? 1.5 : 1.0) *
-      (this.sector.modifierType === 'act4_supernova_throne' ? 1.55 : 1.0);
+      (this.sector.modifierType === 'act4_supernova_throne' ? 1.55 : 1.0) *
+      (this.sector.modifierType === 'act4_rift_heart' ? 1.5 : 1.0);
     const interceptMult = (this.instantInterceptTimer > 0 ? 2.25 : 1.8) * act2InterceptBonus;
     const dmgMult = isIntercept ? interceptMult : isCrit ? baseCritMult : 1.0;
 
@@ -6367,6 +6394,10 @@ export class CombatEngine {
         return '#FBBF24';
       case 'boss_eternal_horizon':
         return '#FDE047';
+      case 'boss_astral_colossus':
+        return '#38BDF8';
+      case 'boss_rift_overlord':
+        return '#F43F5E';
       case 'boss_nexus_abs':
         return '#FDE047';
       case 'boss_stardevourer':
@@ -6544,10 +6575,20 @@ export class CombatEngine {
         this.spawnFloatingText(boss.x, boss.y + 34, 'ФАЗА II · СБРОС БРОНИ!', '#F472B6', 1.08);
         this.spawnEnemy(boss.type.startsWith('boss_dark_') || boss.type.startsWith('boss_supernova_') ? 'astral_lancer' : 'berserker', 0, true);
         this.spawnEnemy(boss.type.startsWith('boss_dark_') || boss.type.startsWith('boss_supernova_') ? 'abyssal_leecher' : 'sniper', rightLane, false);
-      } else if (boss.type === 'boss_nexus_abs' || boss.type === 'boss_primal_source' || boss.type === 'boss_eternal_horizon') {
+      } else if (
+        boss.type === 'boss_nexus_abs' ||
+        boss.type === 'boss_primal_source' ||
+        boss.type === 'boss_eternal_horizon' ||
+        boss.type === 'boss_astral_colossus' ||
+        boss.type === 'boss_rift_overlord'
+      ) {
         boss.bossArmorShed = true;
-        this.spawnEnemy(boss.type === 'boss_eternal_horizon' ? 'entropy_sentinel' : 'commander', 0, true);
-        this.spawnEnemy(boss.type === 'boss_eternal_horizon' ? 'singularity_orb' : 'chrono', rightLane, false);
+        const isEndgameAbyss =
+          boss.type === 'boss_eternal_horizon' ||
+          boss.type === 'boss_astral_colossus' ||
+          boss.type === 'boss_rift_overlord';
+        this.spawnEnemy(isEndgameAbyss ? 'entropy_sentinel' : 'commander', 0, true);
+        this.spawnEnemy(isEndgameAbyss ? 'singularity_orb' : 'chrono', rightLane, false);
         this.spawnFloatingText(boss.x, boss.y + 34, 'ФАЗА II · ПЕРЕСТРОЙКА!', '#FDE047', 1.08);
       } else if (boss.type.startsWith('boss_abyss_') || boss.type.startsWith('boss_astral_') || boss.type.startsWith('boss_gravity_') || boss.type.startsWith('boss_prism_') || boss.type.startsWith('boss_pulsar_') || boss.type.startsWith('boss_chrono_') || boss.type.startsWith('boss_crimson_')) {
         this.spawnFloatingText(boss.x, boss.y + 34, 'ФАЗА II · УСИЛЕНИЕ!', bossColor, 1.05);
@@ -6565,21 +6606,29 @@ export class CombatEngine {
     const rightLane: LaneIndex = this.laneCount === 4 ? 3 : 2;
     boss.bossSubPhase3 = true;
     const p3Text =
-      boss.type === 'boss_eternal_horizon'
-        ? 'ФАЗА III · ГОРИЗОНТ ВЕЧНОСТИ!'
-        : boss.type === 'boss_beyond_absolute'
-          ? 'ФАЗА III · ГОРИЗОНТ ПРЕДЕЛА!'
-          : boss.type === 'boss_primal_source'
-            ? 'ФАЗА III · ПРОБУЖДЕНИЕ ИСТОКА!'
-            : boss.type === 'boss_nexus_abs'
-              ? 'ФАЗА III · АБСОЛЮТНЫЙ СИНГУЛЯР!'
-              : 'ФАЗА III · ПРЕДЕЛ МОЩНОСТИ!';
+      boss.type === 'boss_rift_overlord'
+        ? 'ФАЗА III · СЕРДЦЕ РАЗЛОМА!'
+        : boss.type === 'boss_astral_colossus'
+          ? 'ФАЗА III · АСТРАЛЬНЫЙ КОЛЛАПС!'
+          : boss.type === 'boss_eternal_horizon'
+            ? 'ФАЗА III · ГОРИЗОНТ ВЕЧНОСТИ!'
+            : boss.type === 'boss_beyond_absolute'
+              ? 'ФАЗА III · ГОРИЗОНТ ПРЕДЕЛА!'
+              : boss.type === 'boss_primal_source'
+                ? 'ФАЗА III · ПРОБУЖДЕНИЕ ИСТОКА!'
+                : boss.type === 'boss_nexus_abs'
+                  ? 'ФАЗА III · АБСОЛЮТНЫЙ СИНГУЛЯР!'
+                  : 'ФАЗА III · ПРЕДЕЛ МОЩНОСТИ!';
     this.spawnFloatingText(boss.x, boss.y + 34, p3Text, '#F43F5E', 1.14);
     this.callbacks.onIskraMessage(
       `${boss.bossName || 'Босс'} в критическом режиме (Фаза III) — уклоняйтесь от залпов!`,
       'alert'
     );
-    if (boss.type === 'boss_eternal_horizon') {
+    if (
+      boss.type === 'boss_eternal_horizon' ||
+      boss.type === 'boss_astral_colossus' ||
+      boss.type === 'boss_rift_overlord'
+    ) {
       this.spawnEnemy('cosmic_juggernaut', 0, true);
       this.spawnEnemy('astral_lancer', rightLane, true);
     } else if (boss.type === 'boss_beyond_absolute') {
@@ -6603,12 +6652,13 @@ export class CombatEngine {
     boss.bossAttackCycleIndex += 1;
     const durBonus = this.laneCount === 4 ? 0.25 : 0;
 
-    // Optional Chronos X / Chrono Nemesis / Eternal Horizon interruptible time rewind every 3rd cycle
+    // Optional Chronos X / Chrono Nemesis / Eternal Horizon / Rift Overlord interruptible cast every 3rd cycle
     if (
       (boss.type === 'boss_chronos_x' ||
         boss.type === 'boss_chrono_nemesis' ||
         boss.type === 'boss_supernova_avatar' ||
-        boss.type === 'boss_eternal_horizon') &&
+        boss.type === 'boss_eternal_horizon' ||
+        boss.type === 'boss_rift_overlord') &&
       boss.hp < boss.maxHp * 0.85 &&
       boss.bossAttackCycleIndex % 3 === 0
     ) {
@@ -6618,12 +6668,16 @@ export class CombatEngine {
       boss.bossCastLabel =
         boss.type === 'boss_supernova_avatar'
           ? 'ПЕРЕГРЕВ СВЕРХНОВОЙ (СБИВАЙ ЦЕНТР!)'
-          : 'ОТКАТ ВРЕМЕНИ (СБИВАЙ ЦЕНТР!)';
+          : boss.type === 'boss_rift_overlord'
+            ? 'РЕГЕНЕРАЦИЯ РАЗЛОМА (СБИВАЙ ЦЕНТР!)'
+            : 'ОТКАТ ВРЕМЕНИ (СБИВАЙ ЦЕНТР!)';
       boss.bossCastInterruptible = true;
       this.setBossWarning(
         boss.type === 'boss_supernova_avatar'
           ? '⚠ ПЕРЕГРЕВ — СБИВАЙ ЦЕНТР!'
-          : '⚠ ОТКАТ ВРЕМЕНИ — СБИВАЙ ЦЕНТР!',
+          : boss.type === 'boss_rift_overlord'
+            ? '⚠ ИМПУЛЬС РАЗЛОМА — СБИВАЙ ЦЕНТР!'
+            : '⚠ ОТКАТ ВРЕМЕНИ — СБИВАЙ ЦЕНТР!',
         '#38BDF8'
       );
       soundEngine.bossWarning();
@@ -7050,6 +7104,8 @@ export class CombatEngine {
       boss.type.startsWith('boss_crimson_') ||
       boss.type.startsWith('boss_supernova_') ||
       boss.type === 'boss_eternal_horizon' ||
+      boss.type === 'boss_astral_colossus' ||
+      boss.type === 'boss_rift_overlord' ||
       (boss.type === 'boss_core' && boss.bossPhase >= 2)
     ) {
       boss.summonCooldown -= actionDt;
@@ -7117,7 +7173,12 @@ export class CombatEngine {
           boss.summonCooldown = (boss.omega ? 5.5 : 6.0) * phaseScale;
           this.spawnEnemy('abyssal_leecher', flankLanes[0], true);
           this.spawnEnemy('singularity_orb', flankLanes[1], Boolean(boss.omega));
-        } else if (boss.type === 'boss_supernova_avatar' || boss.type === 'boss_eternal_horizon') {
+        } else if (
+          boss.type === 'boss_supernova_avatar' ||
+          boss.type === 'boss_eternal_horizon' ||
+          boss.type === 'boss_astral_colossus' ||
+          boss.type === 'boss_rift_overlord'
+        ) {
           boss.summonCooldown = boss.bossSubPhase3 ? 4.9 : 5.8;
           this.spawnEnemy(boss.bossSubPhase3 ? 'cosmic_juggernaut' : 'entropy_sentinel', flankLanes[0], true);
           this.spawnEnemy(boss.bossSubPhase3 ? 'astral_lancer' : 'singularity_orb', flankLanes[1], true);
@@ -7202,7 +7263,8 @@ export class CombatEngine {
           (boss.type === 'boss_chronos_x' ||
             boss.type === 'boss_chrono_nemesis' ||
             boss.type === 'boss_supernova_avatar' ||
-            boss.type === 'boss_eternal_horizon') &&
+            boss.type === 'boss_eternal_horizon' ||
+            boss.type === 'boss_rift_overlord') &&
           boss.bossCastInterruptible
         ) {
           const heal = Math.round(boss.maxHp * 0.12);
@@ -8754,10 +8816,15 @@ export class CombatEngine {
       }
       alloyEarned += this.mission.alloyReward ?? 8 + this.mission.sectorId * 2;
       techDataEarned += this.mission.techDataReward ?? (this.mission.sectorId >= 9 ? 6 + this.mission.sectorId : 2);
-      if (this.mission.sectorId >= 39) {
-        plasmaEarned = 4 + Math.floor((this.mission.sectorId - 38) * 1.5);
+      if (this.mission.sectorId >= 41) {
+        plasmaEarned = 4 + Math.floor((this.mission.sectorId - 40) * 1.4);
         if (this.mission.objectiveType === 'defeat_boss') {
-          swarmCoresEarned = this.mission.id === '58-5' ? 2 : 1;
+          swarmCoresEarned =
+            this.mission.id === '60-5'
+              ? 3
+              : this.mission.id === '50-5'
+                ? 2
+                : 1;
         }
       }
     } else {
@@ -8796,9 +8863,7 @@ export class CombatEngine {
         !this.isBaseSiege &&
         !isDeepRaid &&
         victory &&
-        (this.mission.id === '18-5' ||
-          this.mission.id === '48-5' ||
-          this.mission.id === '58-5'),
+        Boolean(isActFinaleMission(this.mission.id)),
       newlyDiscoveredEnemies: newlyDiscovered,
       flawlessBastion,
       crystalsDestroyed: this.crystalsDestroyed,

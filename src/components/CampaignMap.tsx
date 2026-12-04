@@ -15,6 +15,15 @@ import {
 } from 'lucide-react';
 import { soundEngine } from '../audio/soundEngine';
 import { getWeaponForMission, MISSIONS, SECTORS } from '../data/campaign';
+import {
+  CAMPAIGN_ACTS,
+  CampaignActId,
+  getActForSector,
+  getActProgressStats,
+  getBossNumberInAct,
+  isActFinaleMission,
+  isActUnlocked,
+} from '../data/campaignActs';
 import { MissionConfig, PlayerProgress, SectorId } from '../types/game';
 
 interface CampaignMapProps {
@@ -42,33 +51,26 @@ export const CampaignMap: React.FC<CampaignMapProps> = ({
     focusMissionId ?? MISSIONS[progress.unlockedMissionIndex]?.id ?? MISSIONS[0].id;
   const resolvedFocusSector =
     MISSIONS.find((m) => m.id === resolvedFocusId)?.sectorId ?? 1;
-  const act2Unlocked =
-    progress.unlockedMissionIndex >= 82 || progress.clearedSectors.includes(18);
-  const act3Unlocked =
-    progress.unlockedMissionIndex >= 182 || progress.clearedSectors.includes(38);
-  const act4Unlocked =
-    progress.unlockedMissionIndex >= 232 || progress.clearedSectors.includes(48);
-  const [actTab, setActTab] = useState<1 | 2 | 3 | 4>(() =>
-    resolvedFocusSector > 48 ? 4 : resolvedFocusSector > 38 ? 3 : resolvedFocusSector > 18 ? 2 : 1
-  );
+
+  const [actTab, setActTab] = useState<CampaignActId>(() => getActForSector(resolvedFocusSector).id);
 
   useEffect(() => {
     if (!focusMissionId) return;
     const targetSector = MISSIONS.find((m) => m.id === focusMissionId)?.sectorId;
     if (!targetSector) return;
-    const desiredAct: 1 | 2 | 3 | 4 =
-      targetSector > 48 ? 4 : targetSector > 38 ? 3 : targetSector > 18 ? 2 : 1;
-    setActTab(desiredAct);
+    setActTab(getActForSector(targetSector).id);
   }, [focusMissionId]);
 
-  const visibleSectors = SECTORS.filter((s) =>
-    actTab === 1
-      ? s.id <= 18
-      : actTab === 2
-        ? s.id >= 19 && s.id <= 38
-        : actTab === 3
-          ? s.id >= 39 && s.id <= 48
-          : s.id >= 49
+  const activeAct = CAMPAIGN_ACTS.find((a) => a.id === actTab) || CAMPAIGN_ACTS[0];
+  const activeActUnlocked = isActUnlocked(activeAct.id, progress);
+  const activeActStats = getActProgressStats(activeAct, MISSIONS, progress);
+  const actCompletionPct =
+    activeActStats.totalMissions > 0
+      ? Math.round((activeActStats.clearedMissions / activeActStats.totalMissions) * 100)
+      : 0;
+
+  const visibleSectors = SECTORS.filter(
+    (s) => s.id >= activeAct.sectorStart && s.id <= activeAct.sectorEnd
   );
 
   useLayoutEffect(() => {
@@ -103,7 +105,7 @@ export const CampaignMap: React.FC<CampaignMapProps> = ({
     el.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
-  const handleSelectAct = (nextAct: 1 | 2 | 3 | 4) => {
+  const handleSelectAct = (nextAct: CampaignActId) => {
     if (actTab === nextAct) return;
     soundEngine.uiClick();
     setActTab(nextAct);
@@ -125,7 +127,7 @@ export const CampaignMap: React.FC<CampaignMapProps> = ({
             Карта прорыва
           </h2>
           <p className="mt-0.5 text-xs text-slate-400">
-            {SECTORS.length} секторов · {MISSIONS.length} миссий кампании
+            {CAMPAIGN_ACTS.length} актов · {SECTORS.length} боссов · {MISSIONS.length} уровней
           </p>
         </div>
         <div className="flex items-center gap-1.5 font-mono-num text-xs text-amber-300">
@@ -136,103 +138,162 @@ export const CampaignMap: React.FC<CampaignMapProps> = ({
         </div>
       </div>
 
-      {/* Act I / Act II / Act III / Act IV Segmented Switcher */}
-      <div className="mb-3 grid grid-cols-2 sm:grid-cols-4 gap-1 rounded-xl border border-slate-800 bg-slate-950/80 p-1">
-        <button
-          type="button"
-          onClick={() => handleSelectAct(1)}
-          className={`flex items-center justify-center gap-1 rounded-lg px-1.5 py-1.5 text-[10.5px] font-semibold whitespace-nowrap transition-colors ${
-            actTab === 1
-              ? 'bg-slate-800 text-teal-300'
-              : 'text-slate-400 hover:text-slate-200'
-          }`}
-        >
-          <span>Акт I (I–XVIII)</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => handleSelectAct(2)}
-          className={`flex items-center justify-center gap-1 rounded-lg px-1.5 py-1.5 text-[10.5px] font-semibold whitespace-nowrap transition-colors ${
-            actTab === 2
-              ? 'bg-slate-800 text-amber-300'
-              : 'text-slate-400 hover:text-slate-200'
-          }`}
-        >
-          {!act2Unlocked && <Lock className="h-2.5 w-2.5 shrink-0 text-slate-500" />}
-          <span>Акт II (XIX–XXXVIII)</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => handleSelectAct(3)}
-          className={`flex items-center justify-center gap-1 rounded-lg px-1.5 py-1.5 text-[10.5px] font-semibold whitespace-nowrap transition-colors ${
-            actTab === 3
-              ? 'bg-slate-800 text-fuchsia-300'
-              : 'text-slate-400 hover:text-slate-200'
-          }`}
-        >
-          {!act3Unlocked && <Lock className="h-2.5 w-2.5 shrink-0 text-slate-500" />}
-          <span>Акт III (XXXIX–XLVIII)</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => handleSelectAct(4)}
-          className={`flex items-center justify-center gap-1 rounded-lg px-1.5 py-1.5 text-[10.5px] font-semibold whitespace-nowrap transition-colors ${
-            actTab === 4
-              ? 'bg-slate-800 text-sky-300'
-              : 'text-slate-400 hover:text-slate-200'
-          }`}
-        >
-          {!act4Unlocked && <Lock className="h-2.5 w-2.5 shrink-0 text-slate-500" />}
-          <span>Акт IV (XLIX–LVIII)</span>
-        </button>
+      {/* Dynamic Segmented Switcher for all Campaign Acts (Act I..VI) */}
+      <div className="mb-3 grid grid-cols-3 sm:grid-cols-6 gap-1 rounded-xl border border-slate-800 bg-slate-950/80 p-1">
+        {CAMPAIGN_ACTS.map((act) => {
+          const unlocked = isActUnlocked(act.id, progress);
+          const isSelected = actTab === act.id;
+          const actDone = progress.clearedSectors.includes(act.sectorEnd);
+          return (
+            <button
+              key={act.id}
+              type="button"
+              onClick={() => handleSelectAct(act.id)}
+              className={`flex flex-col items-center justify-center rounded-lg px-1.5 py-1.5 transition-colors ${
+                isSelected
+                  ? 'bg-slate-800 shadow-inner'
+                  : 'text-slate-400 hover:bg-slate-900/70 hover:text-slate-200'
+              }`}
+              style={
+                isSelected
+                  ? {
+                      color: act.accentColor,
+                      boxShadow: `inset 0 0 0 1px ${act.accentColor}44`,
+                    }
+                  : undefined
+              }
+            >
+              <span className="flex items-center gap-1 text-[10.5px] font-bold whitespace-nowrap">
+                {!unlocked ? (
+                  <Lock className="h-2.5 w-2.5 shrink-0 text-slate-500" />
+                ) : actDone ? (
+                  <Crown className="h-2.5 w-2.5 shrink-0 text-amber-300" />
+                ) : null}
+                <span>{act.shortLabel}</span>
+              </span>
+              <span className="font-mono-num text-[9px] opacity-70">{act.romanRange}</span>
+            </button>
+          );
+        })}
       </div>
 
-      {actTab === 2 && !act2Unlocked && (
-        <div className="mb-3 flex items-start gap-2 rounded-xl border border-amber-500/30 bg-amber-950/20 px-3 py-2 text-[11px] leading-snug text-amber-200/90">
-          <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-300" />
+      {/* Active Act Progress Header: Bosses X/10 & Levels Y/50 */}
+      <div
+        className="mb-3 rounded-xl border bg-slate-900/70 p-3"
+        style={{
+          borderColor: `${activeAct.accentColor}40`,
+          backgroundImage: `linear-gradient(135deg, ${activeAct.accentColor}14 0%, rgba(15,23,42,0.75) 100%)`,
+        }}
+      >
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5 text-[11px] font-semibold">
+              <span style={{ color: activeAct.accentColor }}>{activeAct.shortLabel}</span>
+              <span className="text-slate-500">·</span>
+              <span className="text-slate-400">Секторы {activeAct.romanRange}</span>
+            </div>
+            <h3 className="font-display mt-0.5 truncate text-sm font-bold text-slate-50">
+              {activeAct.title}
+            </h3>
+          </div>
+          <div className="shrink-0 text-right font-mono-num text-[11px] text-amber-300">
+            <span className="inline-flex items-center gap-1">
+              <Star className="h-3 w-3 fill-amber-400 text-amber-400" />
+              {activeActStats.earnedStars}/{activeActStats.maxStars}
+            </span>
+          </div>
+        </div>
+
+        {/* Dedicated Bosses X/10 and Levels Y/50 metrics */}
+        <div className="mt-2.5 grid grid-cols-2 gap-2">
+          <div className="flex items-center justify-between rounded-lg border border-slate-800/90 bg-slate-950/75 px-2.5 py-1.5">
+            <span className="flex items-center gap-1.5 text-[11px] font-medium text-slate-300">
+              <Skull className="h-3.5 w-3.5 shrink-0" style={{ color: activeAct.accentColor }} />
+              <span>Боссы</span>
+            </span>
+            <span className="font-mono-num text-xs font-bold text-slate-100">
+              {activeActStats.clearedBosses} / {activeActStats.totalBosses}
+            </span>
+          </div>
+          <div className="flex items-center justify-between rounded-lg border border-slate-800/90 bg-slate-950/75 px-2.5 py-1.5">
+            <span className="flex items-center gap-1.5 text-[11px] font-medium text-slate-300">
+              <Shield className="h-3.5 w-3.5 shrink-0 text-teal-300" />
+              <span>Уровни</span>
+            </span>
+            <span className="font-mono-num text-xs font-bold text-slate-100">
+              {activeActStats.clearedMissions} / {activeActStats.totalMissions}
+            </span>
+          </div>
+        </div>
+
+        {/* Act progress bar + tactical lane rule note */}
+        <div className="mt-2.5">
+          <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-950/90">
+            <div
+              className="h-full rounded-full transition-all duration-300"
+              style={{
+                width: `${actCompletionPct}%`,
+                backgroundColor: activeAct.accentColor,
+              }}
+            />
+          </div>
+          <div className="mt-1.5 flex items-center justify-between text-[10px] text-slate-400">
+            <span>
+              {activeAct.id === 1
+                ? '3 линии · Боссы №8–10 на 4 линиях'
+                : 'Расширенное поле · Все уровни и боссы на 4 линиях'}
+            </span>
+            <span className="font-mono-num font-semibold" style={{ color: activeAct.accentColor }}>
+              {actCompletionPct}%
+            </span>
+          </div>
+        </div>
+      </div>
+
+      {/* Lock Banner when previewing a locked Act */}
+      {!activeActUnlocked && (
+        <div
+          className="mb-3 flex items-start gap-2 rounded-xl border px-3 py-2 text-[11px] leading-snug text-slate-200"
+          style={{
+            borderColor: `${activeAct.accentColor}4D`,
+            backgroundColor: `${activeAct.accentColor}16`,
+          }}
+        >
+          <Lock
+            className="mt-0.5 h-3.5 w-3.5 shrink-0"
+            style={{ color: activeAct.accentColor }}
+          />
           <span>
-            Внешний Рубеж откроется после победы над Абсолютным Нексусом (18.5). Доступен обзор секторов XIX–XXXVIII.
+            {activeAct.shortLabel} «{activeAct.title}» заблокирован. {activeAct.unlockRequirementLabel}. Доступен обзор секторов {activeAct.romanRange}.
           </span>
         </div>
       )}
 
-      {actTab === 3 && !act3Unlocked && (
-        <div className="mb-3 flex items-start gap-2 rounded-xl border border-fuchsia-500/35 bg-fuchsia-950/25 px-3 py-2 text-[11px] leading-snug text-fuchsia-200/90">
-          <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-fuchsia-300" />
-          <span>
-            Акт III «За Пределом» откроется после победы над Первоистоком Роя (38.5). Доступен обзор секторов XXXIX–XLVIII.
-          </span>
-        </div>
-      )}
-
-      {actTab === 4 && !act4Unlocked && (
-        <div className="mb-3 flex items-start gap-2 rounded-xl border border-sky-500/35 bg-sky-950/25 px-3 py-2 text-[11px] leading-snug text-sky-200/90">
-          <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-sky-300" />
-          <span>
-            Акт IV «Звёздная Бездна» откроется после победы над Абсолютом За Пределом (48.5). Доступен обзор секторов XLIX–LVIII.
-          </span>
-        </div>
-      )}
-
-      {/* Quick Sector Jump Bar */}
-      <div className="mb-4 flex gap-1 overflow-x-auto pb-1">
+      {/* Quick Sector Jump Bar (10 Sectors in current Act) */}
+      <div className="mb-4 grid grid-cols-5 sm:grid-cols-10 gap-1">
         {visibleSectors.map((s) => {
           const firstMission = MISSIONS.find((m) => m.sectorId === s.id);
-          const unlocked = Boolean(firstMission && firstMission.index <= progress.unlockedMissionIndex);
+          const unlocked = Boolean(
+            firstMission && firstMission.index <= progress.unlockedMissionIndex
+          );
           const cleared = progress.clearedSectors.includes(s.id);
           return (
             <button
               key={s.id}
               type="button"
               onClick={() => jumpToSector(s.id)}
-              className={`shrink-0 rounded-md border px-2 py-1 font-mono-num text-[10px] font-bold transition-colors whitespace-nowrap ${
+              className={`rounded-md border px-1.5 py-1 font-mono-num text-[10px] font-bold transition-colors whitespace-nowrap text-center ${
                 cleared
                   ? 'border-teal-500/45 bg-teal-500/12 text-teal-200'
                   : unlocked
                     ? 'border-slate-700 bg-slate-900 text-slate-200 hover:border-slate-500'
                     : 'border-slate-800/60 bg-slate-950/60 text-slate-500'
               }`}
-              style={unlocked && !cleared ? { borderColor: `${s.palette.accentHex}66`, color: s.palette.accentHex } : undefined}
+              style={
+                unlocked && !cleared
+                  ? { borderColor: `${s.palette.accentHex}66`, color: s.palette.accentHex }
+                  : undefined
+              }
             >
               {s.roman}
             </button>
@@ -244,7 +305,11 @@ export const CampaignMap: React.FC<CampaignMapProps> = ({
       <div className="space-y-6">
         {visibleSectors.map((sector) => {
           const sectorMissions = MISSIONS.filter((m) => m.sectorId === sector.id);
-          const sectorUnlocked = sectorMissions[0].index <= progress.unlockedMissionIndex;
+          const sectorUnlocked =
+            sectorMissions.length > 0 &&
+            sectorMissions[0].index <= progress.unlockedMissionIndex;
+          const bossInAct = getBossNumberInAct(sector.id);
+          const sectorCleared = progress.clearedSectors.includes(sector.id);
 
           return (
             <section
@@ -260,10 +325,12 @@ export const CampaignMap: React.FC<CampaignMapProps> = ({
               {/* Sector header */}
               <div className="mb-3 flex items-start justify-between gap-2">
                 <div>
-                  <div className="flex items-center gap-2 text-xs text-slate-400">
+                  <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-400">
                     <span style={{ color: sector.palette.accentHex }} className="font-semibold">
                       Сектор {sector.roman}
                     </span>
+                    <span aria-hidden="true">·</span>
+                    <span>Глава {bossInAct}/10</span>
                     <span aria-hidden="true">·</span>
                     <span>{sector.subtitle}</span>
                   </div>
@@ -271,7 +338,13 @@ export const CampaignMap: React.FC<CampaignMapProps> = ({
                     {sector.name}
                   </h3>
                 </div>
-                {!sectorUnlocked && <Lock className="mt-1 h-4 w-4 shrink-0 text-slate-500" />}
+                {sectorCleared ? (
+                  <span className="shrink-0 rounded-md border border-teal-500/40 bg-teal-500/12 px-1.5 py-0.5 text-[10px] font-semibold text-teal-300">
+                    Пройден
+                  </span>
+                ) : !sectorUnlocked ? (
+                  <Lock className="mt-1 h-4 w-4 shrink-0 text-slate-500" />
+                ) : null}
               </div>
 
               {/* Location modifier summary */}
@@ -297,10 +370,15 @@ export const CampaignMap: React.FC<CampaignMapProps> = ({
                     (mission.index === progress.unlockedMissionIndex && stars === 0) ||
                     mission.id === resolvedFocusId;
                   const isBoss = mission.objectiveType === 'defeat_boss';
+                  const finaleAct = isBoss ? isActFinaleMission(mission.id) : undefined;
+                  const isCampaignFinale = mission.id === '60-5';
                   const trophyWeapon = isBoss ? getWeaponForMission(mission) : undefined;
-                  const showTrophyBadge = Boolean(
-                    trophyWeapon && !progress.unlockedWeapons.includes(trophyWeapon.id)
+                  const weaponUnlocked = Boolean(
+                    trophyWeapon && progress.unlockedWeapons.includes(trophyWeapon.id)
                   );
+                  const showTrophyBadge = Boolean(trophyWeapon);
+                  const isFourLaneAct1Boss =
+                    isBoss && mission.sectorId >= 8 && mission.sectorId <= 10;
 
                   return (
                     <button
@@ -311,33 +389,69 @@ export const CampaignMap: React.FC<CampaignMapProps> = ({
                       type="button"
                       disabled={!unlocked}
                       onClick={() => onSelectMission(mission)}
-                      className={`group relative flex w-full items-center gap-3 rounded-lg border p-2.5 text-left transition-all duration-150 ${
+                      className={`group relative flex w-full items-center gap-3 rounded-lg border text-left transition-all duration-150 ${
+                        isBoss ? 'p-3' : 'p-2.5'
+                      } ${
                         unlocked
-                          ? isCurrent
-                            ? 'border-teal-400/55 bg-slate-900/95 shadow-[0_0_16px_rgba(45,212,191,0.1)] hover:border-teal-300/80 active:scale-[0.99]'
-                            : 'border-slate-800/90 bg-slate-950/65 hover:border-slate-600/80 active:scale-[0.99]'
-                          : 'cursor-not-allowed border-slate-800/40 bg-slate-950/35 opacity-55'
+                          ? isBoss
+                            ? isCurrent
+                              ? 'border-amber-400/75 bg-gradient-to-r from-amber-950/45 via-slate-900/95 to-slate-900/95 shadow-[0_0_20px_rgba(251,191,36,0.16)] hover:border-amber-300 active:scale-[0.99]'
+                              : 'border-amber-500/40 bg-gradient-to-r from-amber-950/25 via-slate-950/80 to-slate-950/75 hover:border-amber-400/70 active:scale-[0.99]'
+                            : isCurrent
+                              ? 'border-teal-400/55 bg-slate-900/95 shadow-[0_0_16px_rgba(45,212,191,0.1)] hover:border-teal-300/80 active:scale-[0.99]'
+                              : 'border-slate-800/90 bg-slate-950/65 hover:border-slate-600/80 active:scale-[0.99]'
+                          : isBoss
+                            ? 'cursor-not-allowed border-amber-500/20 bg-amber-950/10 opacity-65'
+                            : 'cursor-not-allowed border-slate-800/40 bg-slate-950/35 opacity-55'
                       }`}
                     >
-                      {/* Geometric mission node indicator */}
+                      {/* Geometric mission node indicator (Bosses get larger crowned/skull emblem) */}
                       <div
-                        className="relative z-10 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border font-mono-num text-xs font-bold"
+                        className={`relative z-10 flex shrink-0 items-center justify-center rounded-lg border font-mono-num text-xs font-bold ${
+                          isBoss ? 'h-10 w-10' : 'h-9 w-9'
+                        }`}
                         style={{
-                          borderColor: unlocked ? sector.palette.accentHex : 'rgba(71,85,105,0.5)',
-                          backgroundColor: unlocked
-                            ? stars > 0
-                              ? `${sector.palette.accentHex}22`
-                              : '#0B1220'
-                            : '#090D16',
-                          color: unlocked ? sector.palette.accentHex : '#64748B',
+                          borderColor: isBoss
+                            ? unlocked
+                              ? finaleAct || mission.bossIsOmega
+                                ? '#FBBF24'
+                                : sector.palette.accentHex
+                              : 'rgba(245,158,11,0.38)'
+                            : unlocked
+                              ? sector.palette.accentHex
+                              : 'rgba(71,85,105,0.5)',
+                          backgroundColor: isBoss
+                            ? unlocked
+                              ? stars > 0
+                                ? 'rgba(251, 191, 36, 0.22)'
+                                : 'rgba(245, 158, 11, 0.14)'
+                              : '#140F0A'
+                            : unlocked
+                              ? stars > 0
+                                ? `${sector.palette.accentHex}22`
+                                : '#0B1220'
+                              : '#090D16',
+                          color: isBoss
+                            ? unlocked
+                              ? finaleAct || mission.bossIsOmega
+                                ? '#FDE047'
+                                : '#FBBF24'
+                              : '#B45309'
+                            : unlocked
+                              ? sector.palette.accentHex
+                              : '#64748B',
                         }}
                       >
                         {!unlocked ? (
-                          <Lock className="h-3.5 w-3.5" />
-                        ) : isBoss && mission.bossIsOmega ? (
-                          <Crown className="h-4 w-4 text-amber-300" />
+                          isBoss ? (
+                            <Skull className="h-4 w-4 opacity-70" />
+                          ) : (
+                            <Lock className="h-3.5 w-3.5" />
+                          )
+                        ) : isBoss && (finaleAct || mission.bossIsOmega) ? (
+                          <Crown className="h-5 w-5 text-amber-300" />
                         ) : isBoss ? (
-                          <Skull className="h-4 w-4" />
+                          <Skull className="h-5 w-5" />
                         ) : mission.objectiveType === 'collect_crystals' ? (
                           <Sparkles className="h-4 w-4" />
                         ) : mission.objectiveType === 'destroy_shieldbearers' ? (
@@ -351,37 +465,37 @@ export const CampaignMap: React.FC<CampaignMapProps> = ({
 
                       {/* Mission title & objective */}
                       <div className="min-w-0 flex-1">
+                        {isBoss && (
+                          <div className="mb-0.5 flex flex-wrap items-center gap-1.5 text-[10px] font-bold uppercase tracking-wide">
+                            <span
+                              className="font-mono-num"
+                              style={{ color: finaleAct ? activeAct.accentColor : '#FBBF24' }}
+                            >
+                              Босс {bossInAct}/10
+                            </span>
+                            {isCampaignFinale ? (
+                              <span className="text-rose-300">· Финал Кампании</span>
+                            ) : finaleAct ? (
+                              <span style={{ color: finaleAct.accentColor }}>
+                                · Финал {finaleAct.shortLabel}
+                              </span>
+                            ) : mission.bossIsOmega ? (
+                              <span className="text-amber-300">· Омега</span>
+                            ) : null}
+                            {isFourLaneAct1Boss && (
+                              <span className="rounded border border-cyan-400/40 bg-cyan-500/15 px-1 py-px text-[9px] font-bold text-cyan-200 normal-case">
+                                4 линии
+                              </span>
+                            )}
+                          </div>
+                        )}
                         <div className="flex items-center justify-between gap-2">
-                          <span className="truncate text-sm font-semibold text-slate-100">
+                          <span
+                            className={`truncate text-sm font-semibold ${
+                              isBoss ? 'text-amber-50' : 'text-slate-100'
+                            }`}
+                          >
                             {mission.name}
-                            {mission.id === '18-5' && (
-                              <span className="ml-1.5 text-[10px] font-semibold text-amber-300">
-                                · Финал Акта I
-                              </span>
-                            )}
-                            {mission.id === '38-5' && (
-                              <span className="ml-1.5 text-[10px] font-semibold text-amber-300">
-                                · Финал Акта II
-                              </span>
-                            )}
-                            {mission.id === '48-5' && (
-                              <span className="ml-1.5 text-[10px] font-semibold text-fuchsia-300">
-                                · Финал Акта III
-                              </span>
-                            )}
-                            {mission.id === '58-5' && (
-                              <span className="ml-1.5 text-[10px] font-semibold text-sky-300">
-                                · Финал Акта IV
-                              </span>
-                            )}
-                            {mission.bossIsOmega &&
-                              mission.id !== '38-5' &&
-                              mission.id !== '48-5' &&
-                              mission.id !== '58-5' && (
-                              <span className="ml-1.5 text-[10px] font-semibold text-amber-300">
-                                · Омега
-                              </span>
-                            )}
                           </span>
                           {/* Stars */}
                           <div className="flex shrink-0 items-center gap-0.5">
@@ -403,7 +517,9 @@ export const CampaignMap: React.FC<CampaignMapProps> = ({
                             <span className="flex shrink-0 items-center gap-1.5 font-mono-num text-[11px]">
                               <span className="flex items-center gap-0.5 text-cyan-300">
                                 <Gem className="h-3 w-3" />
-                                {stars === 0 ? mission.crystalRewardFirst : mission.crystalRewardReplay}
+                                {stars === 0
+                                  ? mission.crystalRewardFirst
+                                  : mission.crystalRewardReplay}
                               </span>
                               {(mission.alloyReward || 0) > 0 && (
                                 <span className="flex items-center gap-0.5 text-amber-300">
@@ -423,15 +539,31 @@ export const CampaignMap: React.FC<CampaignMapProps> = ({
                         {showTrophyBadge && trophyWeapon && (
                           <div
                             className="mt-1.5 inline-flex max-w-full items-center gap-1.5 rounded-md border px-2 py-0.5 text-[10.5px] font-semibold"
-                            style={{
-                              borderColor: `${trophyWeapon.projectileColor}66`,
-                              backgroundColor: `${trophyWeapon.projectileColor}18`,
-                              color: trophyWeapon.isExotic ? '#FDE047' : '#FCD34D',
-                            }}
+                            style={
+                              weaponUnlocked
+                                ? {
+                                    borderColor: 'rgba(16, 185, 129, 0.35)',
+                                    backgroundColor: 'rgba(16, 185, 129, 0.1)',
+                                    color: '#6EE7B7',
+                                  }
+                                : {
+                                    borderColor: `${trophyWeapon.projectileColor}66`,
+                                    backgroundColor: `${trophyWeapon.projectileColor}18`,
+                                    color: trophyWeapon.isExotic ? '#FDE047' : '#FCD34D',
+                                  }
+                            }
                           >
-                            <Crosshair className="h-3 w-3 shrink-0" style={{ color: trophyWeapon.projectileColor }} />
+                            <Crosshair
+                              className="h-3 w-3 shrink-0"
+                              style={{
+                                color: weaponUnlocked
+                                  ? '#34D399'
+                                  : trophyWeapon.projectileColor,
+                              }}
+                            />
                             <span className="truncate">
-                              Трофей: {trophyWeapon.name}
+                              {weaponUnlocked ? 'Получено: ' : 'Трофей: '}
+                              {trophyWeapon.name}
                               {trophyWeapon.isExotic ? ' ★' : ''}
                             </span>
                           </div>

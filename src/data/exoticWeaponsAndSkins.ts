@@ -12,11 +12,11 @@ export const EXOTIC_WEAPONS: WeaponDef[] = [
       'Выпускает микро-сингулярности, стягивающие врагов на линии к точке взрыва и наносящие мощный AoE-урон (42%) с пробитием брони.',
     isExotic: true,
     unlockSource: 'boss',
-    unlockBossId: 'boss_high_inquisitor',
-    unlockBossName: 'Верховный Инквизитор · Омега',
-    unlockSectorId: 31,
-    unlockMissionId: '31-5',
-    unlockLabel: 'Босс: Верховный Инквизитор · Омега (Сектор 31)',
+    unlockBossId: 'boss_triple_singularity',
+    unlockBossName: 'Тройная Сингулярность',
+    unlockSectorId: 25,
+    unlockMissionId: '25-5',
+    unlockLabel: 'Босс: Тройная Сингулярность (Акт III, Сектор XXV)',
     damageMult: 2.58,
     fireRateMult: 0.58,
     armorPierce: 0.5,
@@ -37,11 +37,11 @@ export const EXOTIC_WEAPONS: WeaponDef[] = [
       'Пронзает до 4 целей на линии, игнорирует 80% брони, добавляет +16% крит-шанса (×2.15) и разгоняет урон при сериях до +22%.',
     isExotic: true,
     unlockSource: 'boss',
-    unlockBossId: 'boss_primal_source',
-    unlockBossName: 'Первоисток Роя · Омега',
-    unlockSectorId: 38,
-    unlockMissionId: '38-5',
-    unlockLabel: 'Босс: Первоисток Роя · Омега (Сектор 38)',
+    unlockBossId: 'boss_phantom_dreadnought',
+    unlockBossName: 'Фантомный Дредноут · Омега',
+    unlockSectorId: 30,
+    unlockMissionId: '30-5',
+    unlockLabel: 'Босс: Фантомный Дредноут · Омега (Акт III, Сектор XXX)',
     damageMult: 1.50,
     fireRateMult: 0.78,
     armorPierce: 0.8,
@@ -63,11 +63,11 @@ export const EXOTIC_WEAPONS: WeaponDef[] = [
       'Двойной спиральный залп: гарантированно отскакивает на соседние линии (48% урона) и накладывает +16% уязвимости на 3 сек.',
     isExotic: true,
     unlockSource: 'boss',
-    unlockBossId: 'boss_astral_weaver',
-    unlockBossName: 'Астральный Ткач',
-    unlockSectorId: 43,
-    unlockMissionId: '43-5',
-    unlockLabel: 'Босс: Астральный Ткач (Сектор 43)',
+    unlockBossId: 'boss_entropy_lord',
+    unlockBossName: 'Повелитель Энтропии · Омега',
+    unlockSectorId: 36,
+    unlockMissionId: '36-5',
+    unlockLabel: 'Босс: Повелитель Энтропии · Омега (Акт IV, Сектор XXXVI)',
     damageMult: 0.54,
     fireRateMult: 1.38,
     armorPierce: 0.35,
@@ -90,11 +90,11 @@ export const EXOTIC_WEAPONS: WeaponDef[] = [
       'Замораживает врагов при попадании (+25% по замедленным), казнит обычных врагов ниже 18% ОЗ и сокращает КД навыков на 0.35 сек за убийство.',
     isExotic: true,
     unlockSource: 'boss',
-    unlockBossId: 'boss_eclipse_monarch',
-    unlockBossName: 'Монарх Затмения',
-    unlockSectorId: 45,
-    unlockMissionId: '45-5',
-    unlockLabel: 'Босс: Монарх Затмения (Сектор 45)',
+    unlockBossId: 'boss_quantum_hydra',
+    unlockBossName: 'Квантовая Гидра',
+    unlockSectorId: 40,
+    unlockMissionId: '40-5',
+    unlockLabel: 'Босс: Квантовая Гидра (Акт IV, Сектор XL)',
     damageMult: 1.39,
     fireRateMult: 1.0,
     armorPierce: 0.45,
@@ -113,16 +113,16 @@ export const EXOTIC_WEAPONS: WeaponDef[] = [
   {
     id: 'beyond_catalyst',
     name: 'Катализатор Предела',
-    tagline: 'Экзотика · Финальный артефакт',
+    tagline: 'Экзотика · Квантовая нова',
     description:
-      'Высшее орудие Рубежа: каждый 5-й выстрел создаёт квантовую нову по всем 3 линиям, пробивает 2 цели, даёт +12% крита и расщепляет врагов.',
+      'Орудие Акта V: каждый 5-й выстрел создаёт квантовую нову по всем линиям, пробивает 2 цели, даёт +12% крита и расщепляет врагов.',
     isExotic: true,
     unlockSource: 'boss',
-    unlockBossId: 'boss_beyond_absolute',
-    unlockBossName: 'Абсолют За Пределом',
-    unlockSectorId: 48,
-    unlockMissionId: '48-5',
-    unlockLabel: 'Босс: Абсолют За Пределом (Сектор 48)',
+    unlockBossId: 'boss_eclipse_monarch',
+    unlockBossName: 'Монарх Затмения · Омега',
+    unlockSectorId: 45,
+    unlockMissionId: '45-5',
+    unlockLabel: 'Босс: Монарх Затмения · Омега (Акт V, Сектор XLV)',
     damageMult: 1.10,
     fireRateMult: 1.15,
     armorPierce: 0.6,
@@ -185,7 +185,7 @@ export const HERO_SKINS: HeroSkinDef[] = [
     name: 'Солнечный Архонт',
     tagline: 'Золотая корона',
     description: 'Парадный корпус высшего офицера обороны с золотыми стабилизаторами и солнечным ядром.',
-    unlockLabel: 'Пройти Акт I (Сектор XVIII) или заработать 120 звёзд',
+    unlockLabel: 'Пройти Акт I (Сектор X) или заработать 100 звёзд',
     primaryColor: '#FBBF24',
     secondaryColor: '#FDE68A',
     coreColor: '#FEFCE8',
@@ -197,7 +197,7 @@ export const HERO_SKINS: HeroSkinDef[] = [
     name: 'Фантом Пустоты',
     tagline: 'Фазовый контур',
     description: 'Экспериментальная броня Внешнего Рубежа с фиолетовыми орбитальными дугами.',
-    unlockLabel: 'Пройти Акт II (Сектор XXXVIII) или Глубокий Рейд ур. 3',
+    unlockLabel: 'Пройти Акт III (Сектор XXX) или Глубокий Рейд ур. 3',
     primaryColor: '#C084FC',
     secondaryColor: '#E9D5FF',
     coreColor: '#FAF5FF',
@@ -209,7 +209,7 @@ export const HERO_SKINS: HeroSkinDef[] = [
     name: 'Вознёсшийся Предела',
     tagline: 'Призматический абсолют',
     description: 'Вершина инженерной эволюции: квантовая призма, пульсирующая энергией За Пределом.',
-    unlockLabel: 'Пройти Акт III (Сектор XLVIII) или Глубокий Рейд ур. 7',
+    unlockLabel: 'Пройти Акт V (Сектор L) или Глубокий Рейд ур. 7',
     primaryColor: '#FDE047',
     secondaryColor: '#2DD4BF',
     coreColor: '#FFFFFF',
@@ -231,16 +231,16 @@ export function evaluateUnlockedSkins(progress: PlayerProgress): HeroSkinId[] {
   if (cleared.has(3) || (progress.stats?.totalEnemiesDefeated || 0) >= 250) {
     unlocked.add('crimson_valkyrie');
   }
-  if (cleared.has(8) || totalStars >= 45) {
+  if (cleared.has(7) || cleared.has(8) || totalStars >= 45) {
     unlocked.add('cryo_seraph');
   }
-  if (cleared.has(18) || totalStars >= 120) {
+  if (cleared.has(10) || cleared.has(18) || totalStars >= 100) {
     unlocked.add('solar_archon');
   }
-  if (cleared.has(38) || bestRaidDepth >= 3) {
+  if (cleared.has(30) || cleared.has(38) || bestRaidDepth >= 3) {
     unlocked.add('void_phantom');
   }
-  if (cleared.has(48) || bestRaidDepth >= 7) {
+  if (cleared.has(50) || cleared.has(48) || bestRaidDepth >= 7) {
     unlocked.add('beyond_ascendant');
   }
 

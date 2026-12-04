@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { soundEngine } from '../audio/soundEngine';
 import { MISSIONS } from '../data/campaign';
+import { CAMPAIGN_ACTS } from '../data/campaignActs';
 import {
   computeCommanderRank,
   getHeroSkinById,
@@ -166,10 +167,6 @@ export const CommanderProfileView: React.FC<CommanderProfileViewProps> = ({
 
   const totalStars = Object.values(progress.missionStars || {}).reduce((acc, s) => acc + s, 0);
   const maxStars = MISSIONS.length * 3;
-  const act1Cleared = progress.clearedSectors.includes(18);
-  const act2Cleared = progress.clearedSectors.includes(38);
-  const act3Cleared = progress.clearedSectors.includes(48);
-  const act4Cleared = progress.clearedSectors.includes(58);
 
   const handleSaveName = () => {
     const cleaned = draftName.trim().slice(0, 18) || 'Командир';
@@ -277,29 +274,30 @@ export const CommanderProfileView: React.FC<CommanderProfileViewProps> = ({
         </div>
 
         {/* Campaign Acts Completion Strip */}
-        <div className="mt-3.5 grid grid-cols-2 sm:grid-cols-4 gap-2 border-t border-slate-800/80 pt-3">
-          {[
-            { label: 'Акт I', sub: 'I–XVIII', done: act1Cleared, color: '#2DD4BF' },
-            { label: 'Акт II', sub: 'XIX–XXXVIII', done: act2Cleared, color: '#F59E0B' },
-            { label: 'Акт III', sub: 'XXXIX–XLVIII', done: act3Cleared, color: '#E879F9' },
-            { label: 'Акт IV', sub: 'XLIX–LVIII', done: act4Cleared, color: '#38BDF8' },
-          ].map((act) => (
-            <div
-              key={act.label}
-              className={`rounded-lg border px-2 py-1.5 text-center ${
-                act.done
-                  ? 'border-slate-700 bg-slate-950/90'
-                  : 'border-slate-800/60 bg-slate-950/40 opacity-65'
-              }`}
-              style={act.done ? { borderColor: `${act.color}66` } : undefined}
-            >
-              <div className="flex items-center justify-center gap-1 text-[11px] font-bold" style={{ color: act.done ? act.color : '#94A3B8' }}>
-                {act.done ? <Crown className="h-3 w-3" /> : <Shield className="h-3 w-3" />}
-                <span>{act.label}</span>
+        <div className="mt-3.5 grid grid-cols-3 sm:grid-cols-6 gap-1.5 border-t border-slate-800/80 pt-3">
+          {CAMPAIGN_ACTS.map((act) => {
+            const done = progress.clearedSectors.includes(act.sectorEnd);
+            return (
+              <div
+                key={act.id}
+                className={`rounded-lg border px-1.5 py-1.5 text-center ${
+                  done
+                    ? 'border-slate-700 bg-slate-950/90'
+                    : 'border-slate-800/60 bg-slate-950/40 opacity-65'
+                }`}
+                style={done ? { borderColor: `${act.accentColor}66` } : undefined}
+              >
+                <div
+                  className="flex items-center justify-center gap-1 text-[10.5px] font-bold"
+                  style={{ color: done ? act.accentColor : '#94A3B8' }}
+                >
+                  {done ? <Crown className="h-3 w-3 shrink-0" /> : <Shield className="h-3 w-3 shrink-0" />}
+                  <span>{act.shortLabel}</span>
+                </div>
+                <div className="font-mono-num text-[9px] text-slate-500">{act.romanRange}</div>
               </div>
-              <div className="font-mono-num text-[9.5px] text-slate-500">{act.sub}</div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </div>
 

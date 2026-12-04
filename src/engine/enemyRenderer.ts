@@ -232,6 +232,10 @@ export function getEnemyShardColor(type: EnemyType, fallback = '#FB7185'): strin
       return '#FBBF24';
     case 'boss_eternal_horizon':
       return '#FDE047';
+    case 'boss_astral_colossus':
+      return '#38BDF8';
+    case 'boss_rift_overlord':
+      return '#F43F5E';
     default:
       return fallback;
   }
@@ -2734,6 +2738,26 @@ const BOSS_THEMES: Record<string, BossTheme> = {
     coreInner: '#FFFFFF',
     wingAccent: '#7DD3FC',
   },
+  boss_astral_colossus: {
+    hullTop: '#1E3A8A',
+    hullMid: '#0F172A',
+    hullBot: '#020617',
+    trim: '#38BDF8',
+    ring: '#A78BFA',
+    coreOuter: '#22D3EE',
+    coreInner: '#FFFFFF',
+    wingAccent: '#BAE6FD',
+  },
+  boss_rift_overlord: {
+    hullTop: '#881337',
+    hullMid: '#1E1B4B',
+    hullBot: '#020617',
+    trim: '#F43F5E',
+    ring: '#FDE047',
+    coreOuter: '#FB7185',
+    coreInner: '#FFFFFF',
+    wingAccent: '#FDE047',
+  },
 };
 
 function drawBossModel(ctx: CanvasRenderingContext2D, opts: EnemyRenderOptions) {
@@ -2851,13 +2875,16 @@ function drawBossModel(ctx: CanvasRenderingContext2D, opts: EnemyRenderOptions) 
       type === 'boss_dark_forge_titan' ||
       type === 'boss_crimson_behemoth' ||
       type === 'boss_supernova_avatar' ||
-      type === 'boss_eternal_horizon'
+      type === 'boss_eternal_horizon' ||
+      type === 'boss_astral_colossus' ||
+      type === 'boss_rift_overlord'
         ? 4
         : 3;
     const arcR =
       type === 'boss_singularity' ||
       type === 'boss_eternity' ||
-      type === 'boss_eternal_horizon'
+      type === 'boss_eternal_horizon' ||
+      type === 'boss_rift_overlord'
         ? 46
         : 40;
     const span = (Math.PI * 2) / arcs;
@@ -2873,7 +2900,9 @@ function drawBossModel(ctx: CanvasRenderingContext2D, opts: EnemyRenderOptions) 
       type === 'boss_eternity' ||
       type === 'boss_hydra' ||
       type === 'boss_eternal_horizon' ||
-      type === 'boss_supernova_avatar'
+      type === 'boss_supernova_avatar' ||
+      type === 'boss_astral_colossus' ||
+      type === 'boss_rift_overlord'
     ) {
       ctx.rotate(-rot * 2.2);
       ctx.strokeStyle = locked ? '#475569' : type === 'boss_hydra' ? '#4ADE80' : '#FBBF24';
@@ -3032,7 +3061,9 @@ function drawBossModel(ctx: CanvasRenderingContext2D, opts: EnemyRenderOptions) 
     type === 'boss_eternity' ||
     type === 'boss_astral_seraph' ||
     type === 'boss_supernova_avatar' ||
-    type === 'boss_eternal_horizon'
+    type === 'boss_eternal_horizon' ||
+    type === 'boss_astral_colossus' ||
+    type === 'boss_rift_overlord'
   ) {
     // Crowned 8-point star battleship hull
     const pts: [number, number][] = [];
@@ -3040,7 +3071,9 @@ function drawBossModel(ctx: CanvasRenderingContext2D, opts: EnemyRenderOptions) 
       const a = (Math.PI / 8) * k - Math.PI / 2;
       const rad =
         k % 2 === 0
-          ? type === 'boss_eternity' || type === 'boss_eternal_horizon'
+          ? type === 'boss_eternity' ||
+            type === 'boss_eternal_horizon' ||
+            type === 'boss_rift_overlord'
             ? 37
             : 35
           : 22;
@@ -3119,18 +3152,28 @@ function drawBossModel(ctx: CanvasRenderingContext2D, opts: EnemyRenderOptions) 
     type === 'boss_singularity' ||
     type === 'boss_eternity' ||
     type === 'boss_gravity_archon' ||
-    type === 'boss_eternal_horizon'
+    type === 'boss_eternal_horizon' ||
+    type === 'boss_astral_colossus' ||
+    type === 'boss_rift_overlord'
   ) {
     // Pitch-black gravitational / eternity singularity core rimmed in scorching gold
     ctx.fillStyle = locked ? '#1E293B' : '#05020A';
     ctx.strokeStyle = locked ? '#475569' : p2 ? '#F43F5E' : '#FDE047';
     ctx.lineWidth =
-      type === 'boss_eternity' || type === 'boss_eternal_horizon' ? 3.1 : 2.8;
+      type === 'boss_eternity' ||
+      type === 'boss_eternal_horizon' ||
+      type === 'boss_rift_overlord'
+        ? 3.1
+        : 2.8;
     ctx.beginPath();
     ctx.arc(
       0,
       0,
-      type === 'boss_eternity' || type === 'boss_eternal_horizon' ? 12.5 : 11.5,
+      type === 'boss_eternity' ||
+        type === 'boss_eternal_horizon' ||
+        type === 'boss_rift_overlord'
+        ? 12.5
+        : 11.5,
       0,
       Math.PI * 2
     );
@@ -3139,7 +3182,9 @@ function drawBossModel(ctx: CanvasRenderingContext2D, opts: EnemyRenderOptions) 
 
     if (!locked) {
       ctx.fillStyle =
-        type === 'boss_eternity' || type === 'boss_eternal_horizon'
+        type === 'boss_eternity' ||
+        type === 'boss_eternal_horizon' ||
+        type === 'boss_rift_overlord'
           ? '#FFFFFF'
           : '#FEF08A';
       ctx.beginPath();
