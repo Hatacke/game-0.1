@@ -123,6 +123,9 @@ interface RuntimeProjectile {
   isCrit: boolean;
   fromEnemy: boolean;
   targetEnemyId?: number;
+  targetHeroUid?: string;
+  homing?: boolean;
+  homingSpeed?: number;
   life: number;
   pierceLeft?: number;
   hitIds?: Set<number>;
@@ -131,7 +134,7 @@ interface RuntimeProjectile {
 }
 
 interface VisualEffect {
-  kind: 'ring' | 'beam' | 'flash' | 'tracer' | 'pillar' | 'vortex';
+  kind: 'ring' | 'beam' | 'flash' | 'tracer' | 'pillar' | 'vortex' | 'drop_pod' | 'evac_beam';
   x: number;
   y: number;
   x2?: number;
@@ -150,6 +153,17 @@ interface SparkParticle {
   vy: number;
   color: string;
   size: number;
+  timer: number;
+  duration: number;
+}
+
+interface SmokeParticle {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  radius: number;
+  alpha: number;
   timer: number;
   duration: number;
 }
@@ -194,13 +208,17 @@ export interface BaseDefenseHeroHud {
   name: string;
   roleTitle: string;
   skillName: string;
+  skillShortLabel: string;
+  skillSummary: string;
   accent: string;
   level: number;
   hp: number;
   maxHp: number;
   shieldHp: number;
+  deployed: boolean;
   alive: boolean;
-  respawnRemaining: number;
+  dead: boolean;
+  deploying: boolean;
   skillCooldown: number;
   skillMaxCooldown: number;
   skillActiveTimer: number;
@@ -230,9 +248,6 @@ export interface BaseDefenseHud {
   overdriveCharge: number;
   overdriveActiveTimer: number;
   overdriveAuto: boolean;
-  battleGold: number;
-  repairCost: number;
-  damagedStructuresCount: number;
   skills: BaseDefenseSkillHud[];
   pendingSkillId: SkillId | null;
   heroes: BaseDefenseHeroHud[];
@@ -243,8 +258,10 @@ export interface BaseDefenseHud {
     accent: string;
   }>;
   selectedHeroUid: string | null;
+  deployingHeroUid: string | null;
   waveTelegraphSec: number;
   breachDirections: string[];
+  breachWarningText: string;
   focusedEnemy: { name: string; hp: number; maxHp: number } | null;
   selectedTurret: { name: string; level: number; rangeCells: number; dps: number } | null;
   cameraZoom: number;
@@ -258,6 +275,8 @@ interface RuntimeDefenseHero {
   name: string;
   roleTitle: string;
   skillName: string;
+  skillShortLabel: string;
+  skillSummary: string;
   accent: string;
   level: number;
   specId?: 'a' | 'b';
@@ -275,8 +294,14 @@ interface RuntimeDefenseHero {
   maxHp: number;
   shieldHp: number;
   maxShieldHp: number;
+  deployed: boolean;
   alive: boolean;
-  respawnTimer: number;
+  dead: boolean;
+  deployAnimTimer: number;
+  damageReductionTimer: number;
+  tauntActiveTimer: number;
+  rocketSalvoLeft: number;
+  rocketSalvoCd: number;
   damage: number;
   rangePx: number;
   fireRate: number;
@@ -304,6 +329,7 @@ const ENEMY_TEMPLATES: Record<
     damage: number;
     attackRate: number;
     range: number;
+    rangedHeroRange?: number;
     radius: number;
     gold: number;
     color: string;
@@ -316,12 +342,12 @@ const ENEMY_TEMPLATES: Record<
     hp: 62,
     shield: 0,
     speed: Math.round(42 * SPEED_REDUCTION),
-    damage: 11,
+    damage: 13,
     attackRate: 1.25,
-    range: 14,
-    radius: 7.5,
+    range: 15,
+    radius: 9.2,
     gold: 9,
-    color: '#FB923C',
+    color: '#FF6B2B',
     accent: '#FEF08A',
     wallMult: 1,
   },
@@ -330,13 +356,13 @@ const ENEMY_TEMPLATES: Record<
     hp: 138,
     shield: 75,
     speed: Math.round(29 * SPEED_REDUCTION),
-    damage: 14,
+    damage: 16,
     attackRate: 0.9,
-    range: 16,
-    radius: 9.5,
+    range: 18,
+    radius: 11.2,
     gold: 15,
-    color: '#38BDF8',
-    accent: '#BAE6FD',
+    color: '#F97316',
+    accent: '#FDE68A',
     wallMult: 1,
   },
   sapper: {
@@ -346,11 +372,11 @@ const ENEMY_TEMPLATES: Record<
     speed: Math.round(36 * SPEED_REDUCTION),
     damage: 28,
     attackRate: 0.95,
-    range: 14,
-    radius: 8.5,
+    range: 16,
+    radius: 10.4,
     gold: 14,
     color: '#F43F5E',
-    accent: '#FDA4AF',
+    accent: '#FDE047',
     wallMult: 1.65,
   },
   phase_jumper: {
@@ -358,13 +384,14 @@ const ENEMY_TEMPLATES: Record<
     hp: 96,
     shield: 24,
     speed: Math.round(44 * SPEED_REDUCTION),
-    damage: 18,
+    damage: 20,
     attackRate: 1.15,
-    range: 16,
-    radius: 8.2,
+    range: 18,
+    rangedHeroRange: 82,
+    radius: 10.0,
     gold: 18,
-    color: '#C084FC',
-    accent: '#F5D0FE',
+    color: '#FB3768',
+    accent: '#FED7AA',
     wallMult: 1,
   },
   juggernaut: {
@@ -372,13 +399,14 @@ const ENEMY_TEMPLATES: Record<
     hp: 340,
     shield: 40,
     speed: Math.round(23 * SPEED_REDUCTION),
-    damage: 36,
+    damage: 38,
     attackRate: 0.72,
-    range: 20,
-    radius: 12.2,
+    range: 22,
+    rangedHeroRange: 92,
+    radius: 14.4,
     gold: 30,
     color: '#EF4444',
-    accent: '#FCA5A5',
+    accent: '#FDBA74',
     wallMult: 1.4,
   },
   boss: {
@@ -386,12 +414,13 @@ const ENEMY_TEMPLATES: Record<
     hp: 980,
     shield: 260,
     speed: Math.round(21 * SPEED_REDUCTION),
-    damage: 52,
+    damage: 54,
     attackRate: 0.85,
-    range: 30,
-    radius: 17.5,
+    range: 32,
+    rangedHeroRange: 116,
+    radius: 20.5,
     gold: 95,
-    color: '#F43F5E',
+    color: '#FF244C',
     accent: '#FDE047',
     wallMult: 1.5,
   },
@@ -402,6 +431,13 @@ const EDGE_LABELS: Record<'N' | 'S' | 'W' | 'E', string> = {
   S: 'Юг',
   W: 'Запад',
   E: 'Восток',
+};
+
+const EDGE_FROM_LABELS: Record<'N' | 'S' | 'W' | 'E', string> = {
+  N: 'с севера',
+  S: 'с юга',
+  W: 'с запада',
+  E: 'с востока',
 };
 
 function lerpAngle(current: number, target: number, t: number): number {
@@ -452,7 +488,9 @@ export class BaseDefenseEngine {
   private projectiles: RuntimeProjectile[] = [];
   private effects: VisualEffect[] = [];
   private sparks: SparkParticle[] = [];
+  private smokes: SmokeParticle[] = [];
   private notes: FloatingNote[] = [];
+  private smokeEmitCd = 0;
   private nextEnemyId = 1;
 
   // Flow field toward Command Center
@@ -469,9 +507,7 @@ export class BaseDefenseEngine {
   private heroDamage = 26;
   private heroTapMarkerTimer = 0;
 
-  // Interactive Combat Controls
-  private battleGold = 35;
-  private repairUses = 0;
+  // Interactive Combat Controls (Overdrive + Targeted Tactical Skills — no Repair button)
   private overdriveCharge = 0;
   private overdriveActiveTimer = 0;
   private overdriveAuto = false;
@@ -484,9 +520,10 @@ export class BaseDefenseEngine {
   private focusedEnemyId: number | null = null;
   private selectedStructureUid: string | null = null;
 
-  // Citadel Defense Heroes (Titan, Valkyrie, Nova)
+  // Citadel Defense Heroes (Titan, Valkyrie, Nova — deployed manually from hand)
   private defenseHeroes: RuntimeDefenseHero[] = [];
   private selectedHeroUid: string | null = null;
+  private deployingHeroUid: string | null = null;
 
   // Camera Viewport & Zoom/Pan
   private viewW = 390;
@@ -750,6 +787,7 @@ export class BaseDefenseEngine {
     const bastionMult = 1 + (this.progress.metaUpgrades?.bastionHp || 0) * 0.05;
     const attackMult = 1 + (this.progress.metaUpgrades?.attack || 0) * 0.06;
     const heroes: RuntimeDefenseHero[] = [];
+    const kindOrder: Record<DefenseHeroKind, number> = { titan: 0, valkyrie: 1, nova: 2 };
 
     for (const st of this.structures) {
       const def = getGridStructureById(st.defId);
@@ -760,7 +798,7 @@ export class BaseDefenseEngine {
       const lv = st.level;
       let maxHp = Math.round((info.hpBase + (lv - 1) * info.hpPerLevel) * bastionMult);
       if (kind === 'titan' && lv >= 3) {
-        maxHp = Math.round(maxHp * 1.15); // Titan Lv.3 Perk: +15% max HP
+        maxHp = Math.round(maxHp * 1.15);
       }
       if (kind === 'titan' && st.specId === 'a') {
         maxHp = Math.round(maxHp * 1.45);
@@ -774,43 +812,73 @@ export class BaseDefenseEngine {
       const skillCdReduction =
         (kind === 'titan' || kind === 'valkyrie') && lv >= 10 ? 0.8 : 1.0;
 
-      const spawnOffY = Math.min(st.h * BD_CELL * 0.45, 16);
-      const x = st.cx;
-      const y = st.cy + spawnOffY;
       const initMaxShield = kind === 'titan' ? Math.round(maxHp * 0.55) : 0;
+
+      const skillSpec =
+        kind === 'titan'
+          ? {
+              skillName: 'Энергощит и Таунт',
+              skillShortLabel: 'Щит',
+              skillSummary:
+                'На 4с окружает себя щитом, отталкивает врагов рядом, агрит их и снижает входящий урон на 60%.',
+              baseCd: 16,
+            }
+          : kind === 'valkyrie'
+            ? {
+                skillName: 'Ракетный залп',
+                skillShortLabel: 'Ракеты',
+                skillSummary:
+                  'Выпускает серию самонаводящихся микроракет по ближайшему скоплению врагов.',
+                baseCd: 16,
+              }
+            : {
+                skillName: 'Крио-импульс',
+                skillShortLabel: 'Крио',
+                skillSummary:
+                  'Замораживает и сильно замедляет врагов вокруг себя на 4с, позволяя отойти за стены.',
+                baseCd: 17,
+              };
 
       heroes.push({
         uid: st.uid,
         kind,
         name: info.heroName,
         roleTitle: info.roleTitle,
-        skillName: info.skillName,
+        skillName: skillSpec.skillName,
+        skillShortLabel: skillSpec.skillShortLabel,
+        skillSummary: skillSpec.skillSummary,
         accent: def.accent,
         level: lv,
         specId: st.specId,
         postX: st.cx,
         postY: st.cy,
-        x,
-        y,
-        targetX: x,
-        targetY: y,
+        x: st.cx,
+        y: st.cy,
+        targetX: st.cx,
+        targetY: st.cy,
         hasMoveOrder: false,
         moveMarkerTimer: 0,
         angle: -Math.PI / 2,
-        radius: kind === 'titan' ? 11.2 : kind === 'valkyrie' ? 10.2 : 10.4,
+        radius: kind === 'titan' ? 11.4 : kind === 'valkyrie' ? 10.4 : 10.6,
         hp: maxHp,
         maxHp,
         shieldHp: 0,
         maxShieldHp: initMaxShield,
+        deployed: false,
         alive: true,
-        respawnTimer: 0,
+        dead: false,
+        deployAnimTimer: 0,
+        damageReductionTimer: 0,
+        tauntActiveTimer: 0,
+        rocketSalvoLeft: 0,
+        rocketSalvoCd: 0,
         damage,
         rangePx: rangeCells * BD_CELL,
         fireRate,
-        fireCd: 0.2,
-        moveSpeed: kind === 'titan' ? 54 : kind === 'valkyrie' ? 62 : 58,
+        fireCd: 0.15,
+        moveSpeed: kind === 'titan' ? 76 : kind === 'valkyrie' ? 88 : 82,
         skillCooldown: 0,
-        skillMaxCooldown: Number((info.skillCooldown * skillCdReduction).toFixed(1)),
+        skillMaxCooldown: Number((skillSpec.baseCd * skillCdReduction).toFixed(1)),
         skillTimer: 0,
         novaTickCd: 0.8,
         hitFlash: 0,
@@ -820,44 +888,207 @@ export class BaseDefenseEngine {
       });
     }
 
+    heroes.sort((a, b) => kindOrder[a.kind] - kindOrder[b.kind]);
     this.defenseHeroes = heroes;
   }
 
   public selectHero(uid: string | null) {
     if (this.ended) return;
-    if (!uid || this.selectedHeroUid === uid) {
+    if (!uid) {
       this.selectedHeroUid = null;
+      this.deployingHeroUid = null;
       this.emitHud();
       return;
     }
-    const hero = this.defenseHeroes.find((h) => h.uid === uid && h.alive);
-    if (!hero) return;
-    this.selectedHeroUid = hero.uid;
-    this.selectedStructureUid = null;
+
+    const hero = this.defenseHeroes.find((h) => h.uid === uid);
+    if (!hero || hero.dead) return;
+
+    // Undeployed hero -> enter hand-deployment mode (Clash of Clans style)
+    if (!hero.deployed) {
+      if (this.deployingHeroUid === hero.uid) {
+        this.deployingHeroUid = null;
+      } else {
+        this.deployingHeroUid = hero.uid;
+        this.selectedHeroUid = null;
+        this.pendingSkillId = null;
+        this.selectedStructureUid = null;
+        this.aimWorldX = this.camX;
+        this.aimWorldY = this.camY;
+      }
+      soundEngine.uiClick();
+      this.emitHud();
+      return;
+    }
+
+    if (!hero.alive) return;
+
+    // Deployed hero -> select / deselect for tactical movement & targeting
+    if (this.selectedHeroUid === hero.uid) {
+      this.selectedHeroUid = null;
+    } else {
+      this.selectedHeroUid = hero.uid;
+      this.deployingHeroUid = null;
+      this.pendingSkillId = null;
+      this.selectedStructureUid = null;
+    }
     soundEngine.uiClick();
+    this.emitHud();
+  }
+
+  public cancelHeroDeploy() {
+    if (!this.deployingHeroUid) return;
+    this.deployingHeroUid = null;
+    this.emitHud();
+  }
+
+  private isPointBlockedBySolidStructure(x: number, y: number, pad = 4): boolean {
+    for (const st of this.structures) {
+      if (!st.alive || st.isTrap) continue;
+      const sx = BD_OFFSET_X + st.gx * BD_CELL;
+      const sy = BD_OFFSET_Y + st.gy * BD_CELL;
+      const sw = st.w * BD_CELL;
+      const sh = st.h * BD_CELL;
+      if (x >= sx - pad && x <= sx + sw + pad && y >= sy - pad && y <= sy + sh + pad) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private findFreeDeployPoint(wx: number, wy: number, heroRadius: number): { x: number; y: number } | null {
+    const bounds = getUnlockedBounds(this.expansionStage);
+    const minCoord = BD_OFFSET_X + bounds.min * BD_CELL + heroRadius;
+    const maxCoord = BD_OFFSET_X + (bounds.max + 1) * BD_CELL - heroRadius;
+    const cx = Math.max(minCoord, Math.min(maxCoord, wx));
+    const cy = Math.max(minCoord, Math.min(maxCoord, wy));
+
+    if (!this.isPointBlockedBySolidStructure(cx, cy, heroRadius * 0.45)) {
+      return { x: cx, y: cy };
+    }
+
+    // Gentle ring search so tapping near a wall/building smoothly snaps to the free adjacent tile
+    for (let dist = 12; dist <= 56; dist += 10) {
+      for (let step = 0; step < 12; step++) {
+        const ang = (Math.PI * 2 * step) / 12;
+        const tx = Math.max(minCoord, Math.min(maxCoord, cx + Math.cos(ang) * dist));
+        const ty = Math.max(minCoord, Math.min(maxCoord, cy + Math.sin(ang) * dist));
+        if (!this.isPointBlockedBySolidStructure(tx, ty, heroRadius * 0.45)) {
+          return { x: tx, y: ty };
+        }
+      }
+    }
+    return null;
+  }
+
+  private deployHeroAt(uid: string, wx: number, wy: number) {
+    const h = this.defenseHeroes.find((hero) => hero.uid === uid && !hero.deployed && !hero.dead);
+    if (!h) {
+      this.deployingHeroUid = null;
+      this.emitHud();
+      return;
+    }
+
+    const freeSpot = this.findFreeDeployPoint(wx, wy, h.radius);
+    if (!freeSpot) {
+      this.notes.push({
+        x: wx,
+        y: wy - 10,
+        text: 'ЗАНЯТО — ВЫБЕРИТЕ СВОБОДНУЮ ТОЧКУ',
+        color: '#FDA4AF',
+        size: 10,
+        timer: 0,
+        duration: 0.9,
+      });
+      return;
+    }
+
+    h.deployed = true;
+    h.alive = true;
+    h.dead = false;
+    h.x = freeSpot.x;
+    h.y = freeSpot.y;
+    h.targetX = freeSpot.x;
+    h.targetY = freeSpot.y;
+    h.hasMoveOrder = false;
+    h.moveMarkerTimer = 0.5;
+    h.deployAnimTimer = 0.55;
+
+    // Face nearest enemy or breach point upon drop
+    const nearestEnemy = this.enemies[0];
+    if (nearestEnemy) {
+      h.angle = Math.atan2(nearestEnemy.y - h.y, nearestEnemy.x - h.x);
+    } else if (this.breachPoints[0]) {
+      h.angle = Math.atan2(this.breachPoints[0].y - h.y, this.breachPoints[0].x - h.x);
+    }
+
+    this.deployingHeroUid = null;
+    this.selectedHeroUid = h.uid;
+    this.shakeTimer = Math.max(this.shakeTimer, 0.14);
+
+    // Drop-pod impact animation & energy wave
+    this.effects.push({
+      kind: 'drop_pod',
+      x: h.x,
+      y: h.y,
+      radius: 26,
+      color: h.accent,
+      coreColor: '#FFFFFF',
+      timer: 0,
+      duration: 0.48,
+    });
+    this.effects.push({
+      kind: 'ring',
+      x: h.x,
+      y: h.y,
+      radius: 44,
+      color: h.accent,
+      timer: 0,
+      duration: 0.45,
+    });
+    this.spawnSparks(h.x, h.y, h.accent, 14, 96);
+    this.notes.push({
+      x: h.x,
+      y: h.y - 20,
+      text: `ВЫСАДКА: ${h.name.toUpperCase()}`,
+      color: h.accent,
+      size: 11,
+      timer: 0,
+      duration: 1.0,
+    });
+    soundEngine.skillPulseWave();
     this.emitHud();
   }
 
   public activateHeroSkill(uid: string) {
     if (this.ended || this.paused) return;
     const h = this.defenseHeroes.find((hero) => hero.uid === uid);
-    if (!h || !h.alive || h.skillCooldown > 0.05) return;
+    if (!h || !h.deployed || !h.alive || h.dead || h.skillCooldown > 0.05) return;
 
     h.skillCooldown = h.skillMaxCooldown;
 
     if (h.kind === 'titan') {
+      // Титан: «Энергощит и Таунт» — 4с щит + -60% входящего урона + отталкивание и агр врагов
       const lv3Mult = h.level >= 3 ? 1.15 : 1.0;
       const shieldBonus = Math.round(
-        (300 + h.level * 80) * lv3Mult * (h.specId === 'a' ? 1.45 : 1)
+        (260 + h.level * 70) * lv3Mult * (h.specId === 'a' ? 1.45 : 1)
       );
       h.shieldHp += shieldBonus;
       h.maxShieldHp = Math.max(h.maxShieldHp, h.shieldHp);
+      h.skillTimer = 4.0;
+      h.damageReductionTimer = 4.0;
+      h.tauntActiveTimer = 4.0;
 
-      const radius = h.specId === 'b' ? Math.round(68 * 1.35) : 68;
-      const shockDmg = Math.round((95 + h.level * 28) * (h.specId === 'b' ? 1.35 : 1));
+      const pushRadius = h.specId === 'b' ? 92 : 76;
+      const shockDmg = Math.round((78 + h.level * 22) * (h.specId === 'b' ? 1.35 : 1));
       for (const e of [...this.enemies]) {
-        if (Math.hypot(e.x - h.x, e.y - h.y) <= radius + e.radius) {
-          e.stunTimer = Math.max(e.stunTimer, e.isBoss ? 1.2 : 2.2);
+        const d = Math.hypot(e.x - h.x, e.y - h.y);
+        if (d <= pushRadius + e.radius) {
+          const ang = Math.atan2(e.y - h.y, e.x - h.x);
+          const push = e.isBoss ? 10 : 28;
+          e.x = Math.max(10, Math.min(BD_WORLD_W - 10, e.x + Math.cos(ang) * push));
+          e.y = Math.max(10, Math.min(BD_WORLD_H - 10, e.y + Math.sin(ang) * push));
+          e.stunTimer = Math.max(e.stunTimer, e.isBoss ? 0.45 : 0.9);
           this.damageEnemy(e, shockDmg, true, '#F59E0B');
         }
       }
@@ -865,113 +1096,110 @@ export class BaseDefenseEngine {
         kind: 'ring',
         x: h.x,
         y: h.y,
-        radius,
+        radius: pushRadius,
         color: '#F59E0B',
         timer: 0,
         duration: 0.55,
       });
-      this.spawnSparks(h.x, h.y, '#FDE047', 10, 88);
-      this.notes.push({
-        x: h.x,
-        y: h.y - 16,
-        text: 'ЩИТ И ВОЛНА!',
-        color: '#FCD34D',
-        size: 11,
-        timer: 0,
-        duration: 0.95,
-      });
-      soundEngine.skillPulseWave();
-    } else if (h.kind === 'valkyrie') {
-      const searchR = Math.max(h.rangePx * 1.35, 220);
-      const pickBestTarget = (): RuntimeEnemy | null => {
-        if (h.focusedEnemyId !== null) {
-          const foc = this.enemies.find((e) => e.id === h.focusedEnemyId);
-          if (foc) return foc;
-        }
-        let best: RuntimeEnemy | null = null;
-        let bestScore = -Infinity;
-        for (const e of this.enemies) {
-          const d = Math.hypot(e.x - h.x, e.y - h.y);
-          if (d > searchR && this.enemies.some((o) => Math.hypot(o.x - h.x, o.y - h.y) <= searchR)) {
-            continue;
-          }
-          const priorityBonus = e.isBoss ? 5000 : e.kind === 'juggernaut' ? 2500 : 0;
-          const score = priorityBonus + e.hp + e.shield - d * 0.2;
-          if (score > bestScore) {
-            bestScore = score;
-            best = e;
-          }
-        }
-        return best;
-      };
-
-      let firedCount = 0;
-      for (let shot = 0; shot < 3; shot++) {
-        const target = pickBestTarget();
-        if (!target) break;
-        firedCount += 1;
-        h.angle = Math.atan2(target.y - h.y, target.x - h.x);
-        h.muzzleFlash = 0.14;
-        const bossSpecBonus =
-          h.specId === 'a' && (target.isBoss || target.kind === 'juggernaut') ? 1.4 : 1.0;
-        const lv10BossBonus =
-          h.level >= 10 && (target.isBoss || target.kind === 'juggernaut') ? 1.25 : 1.0;
-        const shotDmg = Math.round(h.damage * 1.55 * bossSpecBonus * lv10BossBonus);
-
-        this.effects.push({
-          kind: 'beam',
-          x: h.x,
-          y: h.y,
-          x2: target.x,
-          y2: target.y,
-          radius: 3.1,
-          color: '#E879F9',
-          coreColor: '#FDF4FF',
-          timer: 0,
-          duration: 0.24,
-        });
-        this.damageEnemy(target, shotDmg, true, '#E879F9');
-      }
-
-      if (firedCount > 0) {
-        this.spawnSparks(h.x, h.y, '#F0ABFC', 8, 72);
-        this.notes.push({
-          x: h.x,
-          y: h.y - 16,
-          text: 'ПРИЦЕЛЬНЫЙ ЗАЛП!',
-          color: '#F5D0FE',
-          size: 11,
-          timer: 0,
-          duration: 0.95,
-        });
-        soundEngine.skillOrbitalBeam();
-      } else {
-        // No enemies present: refund cooldown cleanly
-        h.skillCooldown = 0;
-      }
-    } else {
-      // Nova: Поле восстановления (4s aura: heals structures & heroes in 3 cells + boosts turrets +30%)
-      h.skillTimer = 4.0;
-      h.novaTickCd = 0;
       this.effects.push({
         kind: 'ring',
         x: h.x,
         y: h.y,
-        radius: 72,
-        color: '#34D399',
+        radius: 124,
+        color: '#38BDF8',
         timer: 0,
         duration: 0.65,
       });
+      this.spawnSparks(h.x, h.y, '#FDE047', 12, 96);
       this.notes.push({
         x: h.x,
-        y: h.y - 16,
-        text: 'ПОЛЕ ВОССТАНОВЛЕНИЯ!',
-        color: '#6EE7B7',
+        y: h.y - 18,
+        text: 'ЭНЕРГОЩИТ И ТАУНТ!',
+        color: '#FCD34D',
+        size: 11,
+        timer: 0,
+        duration: 1.05,
+      });
+      soundEngine.skillPulseWave();
+    } else if (h.kind === 'valkyrie') {
+      // Валькирия: «Ракетный залп» — серия самонаводящихся микроракет по ближайшему скоплению врагов
+      if (this.enemies.length === 0) {
+        h.skillCooldown = 0;
+        this.notes.push({
+          x: h.x,
+          y: h.y - 16,
+          text: 'НЕТ ЦЕЛЕЙ',
+          color: '#CBD5E1',
+          size: 10,
+          timer: 0,
+          duration: 0.7,
+        });
+        this.emitHud();
+        return;
+      }
+
+      const salvoCount = h.level >= 6 ? 8 : 6;
+      h.rocketSalvoLeft = salvoCount;
+      h.rocketSalvoCd = 0;
+      h.skillTimer = salvoCount * 0.11 + 0.25;
+      this.spawnSparks(h.x, h.y, '#F0ABFC', 10, 78);
+      this.notes.push({
+        x: h.x,
+        y: h.y - 18,
+        text: 'РАКЕТНЫЙ ЗАЛП!',
+        color: '#F5D0FE',
         size: 11,
         timer: 0,
         duration: 1.0,
       });
-      soundEngine.medicHeal();
+      soundEngine.skillOrbitalBeam();
+    } else {
+      // Нова: «Крио-импульс» — замораживает и замедляет врагов вокруг себя на 4с
+      h.skillTimer = 4.0;
+      const cryoRadius = h.level >= 10 ? 124 : 108;
+      const freezeCore = cryoRadius * 0.68;
+      const cryoDmg = Math.round(58 + h.level * 18);
+
+      for (const e of [...this.enemies]) {
+        const d = Math.hypot(e.x - h.x, e.y - h.y);
+        if (d <= cryoRadius + e.radius) {
+          if (d <= freezeCore + e.radius) {
+            e.stunTimer = Math.max(e.stunTimer, e.isBoss ? 0.75 : 1.7);
+          }
+          e.slowTimer = Math.max(e.slowTimer, 4.0);
+          e.slowFactor = Math.min(e.slowFactor ?? 0.3, 0.3);
+          this.damageEnemy(e, cryoDmg, true, '#38BDF8');
+        }
+      }
+      this.effects.push({
+        kind: 'ring',
+        x: h.x,
+        y: h.y,
+        radius: cryoRadius,
+        color: '#38BDF8',
+        timer: 0,
+        duration: 0.65,
+      });
+      this.effects.push({
+        kind: 'flash',
+        x: h.x,
+        y: h.y,
+        radius: cryoRadius * 0.75,
+        color: 'rgba(56, 189, 248, 0.34)',
+        timer: 0,
+        duration: 0.45,
+      });
+      this.spawnSparks(h.x, h.y, '#7DD3FC', 14, 92);
+      this.notes.push({
+        x: h.x,
+        y: h.y - 18,
+        text: 'КРИО-ИМПУЛЬС!',
+        color: '#7DD3FC',
+        size: 11,
+        timer: 0,
+        duration: 1.05,
+      });
+      soundEngine.skillStasisStorm();
     }
 
     this.emitHud();
@@ -1113,7 +1341,7 @@ export class BaseDefenseEngine {
   }
 
   public updateAimPointer(clientX: number, clientY: number) {
-    if (!this.pendingSkillId) return;
+    if (!this.pendingSkillId && !this.deployingHeroUid) return;
     const pt = this.screenToWorld(clientX, clientY);
     this.aimWorldX = Math.max(8, Math.min(BD_WORLD_W - 8, pt.x));
     this.aimWorldY = Math.max(8, Math.min(BD_WORLD_H - 8, pt.y));
@@ -1131,6 +1359,8 @@ export class BaseDefenseEngine {
     if (!sk || sk.cooldown > 0.05) return;
 
     this.pendingSkillId = skillId;
+    this.deployingHeroUid = null;
+    this.selectedHeroUid = null;
     // Pre-aim onto focused enemy, nearest enemy cluster, or Command Center front
     const focused = this.focusedEnemyId
       ? this.enemies.find((e) => e.id === this.focusedEnemyId)
@@ -1167,13 +1397,19 @@ export class BaseDefenseEngine {
       return;
     }
 
-    // 2. Check tap on an alive Defense Hero -> toggle Hero selection!
+    // 2. If in Hero hand-deployment mode -> deploy Hero onto tapped free point!
+    if (this.deployingHeroUid) {
+      this.deployHeroAt(this.deployingHeroUid, wx, wy);
+      return;
+    }
+
+    // 3. Check tap on a deployed alive Defense Hero -> toggle Hero selection!
     let tappedHero: RuntimeDefenseHero | null = null;
     let bestHeroDist = Infinity;
     for (const h of this.defenseHeroes) {
-      if (!h.alive) continue;
+      if (!h.deployed || !h.alive) continue;
       const d = Math.hypot(h.x - wx, h.y - wy);
-      if (d <= h.radius + 11 && d < bestHeroDist) {
+      if (d <= h.radius + 13 && d < bestHeroDist) {
         bestHeroDist = d;
         tappedHero = h;
       }
@@ -1188,10 +1424,10 @@ export class BaseDefenseEngine {
     }
 
     const activeSelectedHero = this.selectedHeroUid
-      ? this.defenseHeroes.find((h) => h.uid === this.selectedHeroUid && h.alive)
+      ? this.defenseHeroes.find((h) => h.uid === this.selectedHeroUid && h.deployed && h.alive)
       : null;
 
-    // 3. Check tap on an enemy -> Hero Focus (if hero selected) or Global Focus Fire!
+    // 4. Check tap on an enemy -> Hero Focus (if hero selected) or Global Focus Fire!
     let hitEnemy: RuntimeEnemy | null = null;
     let bestEnemyDist = Infinity;
     for (const e of this.enemies) {
@@ -1214,7 +1450,7 @@ export class BaseDefenseEngine {
         x: hitEnemy.x,
         y: hitEnemy.y,
         radius: hitEnemy.radius + 16,
-        color: activeSelectedHero ? '#FACC15' : '#F43F5E',
+        color: activeSelectedHero ? '#2DD4BF' : '#F43F5E',
         timer: 0,
         duration: 0.35,
       });
@@ -1222,7 +1458,7 @@ export class BaseDefenseEngine {
         x: hitEnemy.x,
         y: hitEnemy.y - hitEnemy.radius - 10,
         text: activeSelectedHero ? `ЦЕЛЬ: ${activeSelectedHero.name.toUpperCase()}` : 'ФОКУС ОГНЯ',
-        color: activeSelectedHero ? '#FDE047' : '#FDA4AF',
+        color: activeSelectedHero ? '#5EEAD4' : '#FDA4AF',
         size: 10,
         timer: 0,
         duration: 0.75,
@@ -1232,12 +1468,13 @@ export class BaseDefenseEngine {
       return;
     }
 
-    // 4. If a Defense Hero is selected and player taps ground -> command Hero movement!
+    // 5. If a deployed Defense Hero is selected and player taps map -> command Hero relocation!
     if (activeSelectedHero) {
-      activeSelectedHero.targetX = wx;
-      activeSelectedHero.targetY = wy;
+      const dest = this.findFreeDeployPoint(wx, wy, activeSelectedHero.radius) || { x: wx, y: wy };
+      activeSelectedHero.targetX = dest.x;
+      activeSelectedHero.targetY = dest.y;
       activeSelectedHero.hasMoveOrder = true;
-      activeSelectedHero.moveMarkerTimer = 0.55;
+      activeSelectedHero.moveMarkerTimer = 1.05;
       activeSelectedHero.focusedEnemyId = null;
       this.selectedStructureUid = null;
       soundEngine.uiClick();
@@ -1245,7 +1482,7 @@ export class BaseDefenseEngine {
       return;
     }
 
-    // 5. Check tap on a defensive structure / turret -> toggle its attack range circle!
+    // 6. Check tap on a defensive structure / turret -> toggle its attack range circle!
     const tappedStructure = this.structures.find((st) => {
       if (!st.alive || (!st.isDefense && st.defId !== 'dome_generator')) return false;
       const sx = BD_OFFSET_X + st.gx * BD_CELL;
@@ -1260,56 +1497,12 @@ export class BaseDefenseEngine {
       return;
     }
 
-    // 6. Tap empty ground -> move Hero Sentinel Drone & clear turret selection
+    // 7. Tap empty ground -> move Commander Patrol Drone & clear turret selection
     this.selectedStructureUid = null;
     this.heroTargetX = wx;
     this.heroTargetY = wy;
     this.heroTapMarkerTimer = 0.45;
     this.emitHud();
-  }
-
-  public getRepairCost(): number {
-    return Math.min(120, 45 + this.repairUses * 15);
-  }
-
-  public triggerEmergencyRepair(): boolean {
-    if (this.ended || this.paused) return false;
-    const cost = this.getRepairCost();
-    const damaged = this.structures.filter((s) => s.alive && !s.isTrap && s.hp < s.maxHp);
-    if (this.battleGold < cost || damaged.length === 0) return false;
-
-    this.battleGold -= cost;
-    this.repairUses += 1;
-
-    for (const st of damaged) {
-      st.hp = Math.min(st.maxHp, st.hp + st.maxHp * 0.15);
-      this.spawnSparks(st.cx, st.cy, '#34D399', 4, 48);
-    }
-
-    const cc = this.structures.find((s) => s.defId === 'command_center');
-    const rx = cc ? cc.cx : BD_WORLD_W / 2;
-    const ry = cc ? cc.cy : BD_WORLD_H / 2;
-    this.effects.push({
-      kind: 'ring',
-      x: rx,
-      y: ry,
-      radius: 210,
-      color: '#34D399',
-      timer: 0,
-      duration: 0.7,
-    });
-    this.notes.push({
-      x: rx,
-      y: ry - 22,
-      text: `РЕМОНТ +15% (${damaged.length})`,
-      color: '#6EE7B7',
-      size: 12,
-      timer: 0,
-      duration: 1.15,
-    });
-    soundEngine.medicHeal();
-    this.emitHud();
-    return true;
   }
 
   public activateOverdrive() {
@@ -1474,12 +1667,11 @@ export class BaseDefenseEngine {
         timer: 0,
         duration: 0.6,
       });
-      // Shield & heal nearby structures AND damage nearby enemies
+      // Shield nearby structures AND damage nearby enemies (no structure HP spam)
       for (const st of this.structures) {
         if (!st.alive || st.isTrap) continue;
         if (Math.hypot(st.cx - wx, st.cy - wy) <= radius * 1.15) {
-          st.hp = Math.min(st.maxHp, st.hp + st.maxHp * 0.11);
-          const shieldAdd = Math.round(140 * powerScale);
+          const shieldAdd = Math.round(160 * powerScale);
           st.maxShieldHp = Math.max(st.maxShieldHp, st.shieldHp + shieldAdd);
           st.shieldHp += shieldAdd;
           this.spawnSparks(st.cx, st.cy, sk.accent, 4, 42);
@@ -1900,7 +2092,29 @@ export class BaseDefenseEngine {
     // Update Projectiles
     this.updateProjectiles(dt);
 
-    // Update Effects, Sparks & Floating Notes
+    // Emit light dark smoke above damaged buildings for instant battlefield readability
+    this.smokeEmitCd -= dt;
+    if (this.smokeEmitCd <= 0) {
+      this.smokeEmitCd = 0.24;
+      for (const st of this.structures) {
+        if (!st.alive || st.isTrap || st.hp >= st.maxHp * 0.88) continue;
+        const dmgRatio = 1 - st.hp / st.maxHp;
+        if (Math.random() < 0.28 + dmgRatio * 0.55 && this.smokes.length < 75) {
+          this.smokes.push({
+            x: st.cx + (Math.random() - 0.5) * Math.min(18, st.w * BD_CELL * 0.45),
+            y: st.cy - Math.min(10, st.h * BD_CELL * 0.22),
+            vx: (Math.random() - 0.35) * 8,
+            vy: -(11 + Math.random() * 10),
+            radius: 3.4 + dmgRatio * 3.6 + Math.random() * 2.2,
+            alpha: 0.28 + dmgRatio * 0.26,
+            timer: 0,
+            duration: 1.15 + Math.random() * 0.65,
+          });
+        }
+      }
+    }
+
+    // Update Effects, Sparks, Smoke & Floating Notes
     for (let i = this.effects.length - 1; i >= 0; i--) {
       this.effects[i].timer += dt;
       if (this.effects[i].timer >= this.effects[i].duration) {
@@ -1915,6 +2129,14 @@ export class BaseDefenseEngine {
       sp.vx *= 0.9;
       sp.vy *= 0.9;
       if (sp.timer >= sp.duration) this.sparks.splice(i, 1);
+    }
+    for (let i = this.smokes.length - 1; i >= 0; i--) {
+      const sm = this.smokes[i];
+      sm.timer += dt;
+      sm.x += sm.vx * dt;
+      sm.y += sm.vy * dt;
+      sm.radius += 4.2 * dt;
+      if (sm.timer >= sm.duration) this.smokes.splice(i, 1);
     }
     for (let i = this.notes.length - 1; i >= 0; i--) {
       this.notes[i].timer += dt;
@@ -2036,12 +2258,9 @@ export class BaseDefenseEngine {
 
       let novaHasteMult = 1.0;
       for (const h of this.defenseHeroes) {
-        if (!h.alive || h.kind !== 'nova') continue;
+        if (!h.deployed || !h.alive || h.kind !== 'nova') continue;
         if (Math.hypot(h.x - st.cx, h.y - st.cy) > 72) continue;
-        if (h.skillTimer > 0) {
-          novaHasteMult = Math.max(novaHasteMult, h.level >= 6 ? 1.38 : 1.3);
-        } else if (h.level >= 6) {
-          // Nova Lv.6 Perk: +18% permanent fire-rate aura for nearby turrets
+        if (h.level >= 6) {
           novaHasteMult = Math.max(novaHasteMult, 1.18);
         }
       }
@@ -2416,18 +2635,27 @@ export class BaseDefenseEngine {
     amount: number,
     attacker?: RuntimeEnemy
   ) {
-    if (!hero.alive) return;
-    hero.hitFlash = 0.12;
-    let rem = amount;
+    if (!hero.deployed || !hero.alive || hero.dead) return;
+    hero.hitFlash = 0.14;
+
+    // Titan's «Энергощит и Таунт» reduces incoming damage by 60% for 4 seconds!
+    const effectiveAmount = hero.damageReductionTimer > 0 ? amount * 0.4 : amount;
+    let rem = effectiveAmount;
     if (hero.shieldHp > 0) {
       const absorbed = Math.min(hero.shieldHp, rem);
       hero.shieldHp -= absorbed;
       rem -= absorbed;
     }
     hero.hp -= rem;
-    this.spawnSparks(hero.x, hero.y, hero.shieldHp > 0 ? '#38BDF8' : '#FB7185', 3, 48);
+    this.spawnSparks(
+      hero.x,
+      hero.y,
+      hero.shieldHp > 0 || hero.damageReductionTimer > 0 ? '#38BDF8' : '#FB7185',
+      4,
+      56
+    );
 
-    // Titan Lv.6 Perk: «Шипастый щит» — reflects 20% incoming damage back to melee attacker
+    // Titan Lv.6 Perk: «Шипастый щит» — reflects 20% incoming damage back to attacker
     if (hero.kind === 'titan' && hero.level >= 6 && attacker && attacker.hp > 0) {
       const reflectDmg = Math.max(4, Math.round(amount * 0.2));
       this.damageEnemy(attacker, reflectDmg, false, '#F59E0B', true);
@@ -2436,31 +2664,48 @@ export class BaseDefenseEngine {
     if (hero.hp <= 0) {
       hero.hp = 0;
       hero.alive = false;
-      hero.respawnTimer = 15.0;
+      hero.dead = true;
       hero.hasMoveOrder = false;
       hero.focusedEnemyId = null;
       hero.skillTimer = 0;
+      hero.damageReductionTimer = 0;
+      hero.tauntActiveTimer = 0;
+      hero.rocketSalvoLeft = 0;
       if (this.selectedHeroUid === hero.uid) {
         this.selectedHeroUid = null;
       }
+      // Dramatic emergency evacuation / shutdown animation (permanently out for this Siege!)
+      this.effects.push({
+        kind: 'evac_beam',
+        x: hero.x,
+        y: hero.y,
+        radius: 22,
+        color: '#F43F5E',
+        coreColor: '#FFE4E6',
+        timer: 0,
+        duration: 0.72,
+      });
       this.effects.push({
         kind: 'ring',
         x: hero.x,
         y: hero.y,
-        radius: 26,
-        color: hero.accent,
+        radius: 34,
+        color: '#FB7185',
         timer: 0,
-        duration: 0.45,
+        duration: 0.55,
       });
+      this.spawnSparks(hero.x, hero.y, '#FDA4AF', 14, 92);
       this.notes.push({
         x: hero.x,
-        y: hero.y - 14,
-        text: `${hero.name.toUpperCase()} ПОВЕРЖЕН (15с)`,
+        y: hero.y - 16,
+        text: `${hero.name.toUpperCase()} ВЫБЫЛ!`,
         color: '#FDA4AF',
-        size: 10,
+        size: 11,
         timer: 0,
-        duration: 1.2,
+        duration: 1.4,
       });
+      soundEngine.empBlast();
+      this.emitHud();
     }
   }
 
@@ -2480,9 +2725,9 @@ export class BaseDefenseEngine {
     }>;
   } {
     const SYN_R = 3.5 * BD_CELL; // 84px
-    const titan = this.defenseHeroes.find((h) => h.alive && h.kind === 'titan');
-    const valk = this.defenseHeroes.find((h) => h.alive && h.kind === 'valkyrie');
-    const nova = this.defenseHeroes.find((h) => h.alive && h.kind === 'nova');
+    const titan = this.defenseHeroes.find((h) => h.deployed && h.alive && h.kind === 'titan');
+    const valk = this.defenseHeroes.find((h) => h.deployed && h.alive && h.kind === 'valkyrie');
+    const nova = this.defenseHeroes.find((h) => h.deployed && h.alive && h.kind === 'nova');
 
     const titanValkyrie = Boolean(
       titan && valk && Math.hypot(titan.x - valk.x, titan.y - valk.y) <= SYN_R
@@ -2555,13 +2800,25 @@ export class BaseDefenseEngine {
   private updateDefenseHeroes(dt: number) {
     const rateMult = this.overdriveActiveTimer > 0 ? 1.45 : 1.0;
     const syn = this.getActiveHeroSynergies();
-    const cc = this.structures.find((s) => s.defId === 'command_center');
 
     for (const h of this.defenseHeroes) {
+      if (!h.deployed || !h.alive || h.dead) {
+        h.activeSynergies = [];
+        continue;
+      }
+
       if (h.hitFlash > 0) h.hitFlash = Math.max(0, h.hitFlash - dt);
       if (h.muzzleFlash > 0) h.muzzleFlash = Math.max(0, h.muzzleFlash - dt);
       if (h.moveMarkerTimer > 0) h.moveMarkerTimer = Math.max(0, h.moveMarkerTimer - dt);
+      if (h.deployAnimTimer > 0) h.deployAnimTimer = Math.max(0, h.deployAnimTimer - dt);
       if (h.skillCooldown > 0) h.skillCooldown = Math.max(0, h.skillCooldown - dt);
+      if (h.skillTimer > 0) h.skillTimer = Math.max(0, h.skillTimer - dt);
+      if (h.damageReductionTimer > 0) {
+        h.damageReductionTimer = Math.max(0, h.damageReductionTimer - dt);
+      }
+      if (h.tauntActiveTimer > 0) {
+        h.tauntActiveTimer = Math.max(0, h.tauntActiveTimer - dt);
+      }
 
       const mySyns: string[] = [];
       if (h.kind === 'titan') {
@@ -2576,43 +2833,6 @@ export class BaseDefenseEngine {
       }
       h.activeSynergies = mySyns;
 
-      if (!h.alive) {
-        h.respawnTimer -= dt;
-        if (h.respawnTimer <= 0) {
-          h.alive = true;
-          h.respawnTimer = 0;
-          h.hp = h.maxHp;
-          h.shieldHp = 0;
-          h.x = h.postX;
-          h.y = h.postY + 12;
-          h.targetX = h.x;
-          h.targetY = h.y;
-          h.hasMoveOrder = false;
-          h.focusedEnemyId = null;
-          this.effects.push({
-            kind: 'ring',
-            x: h.x,
-            y: h.y,
-            radius: 28,
-            color: '#FACC15',
-            timer: 0,
-            duration: 0.5,
-          });
-          this.spawnSparks(h.x, h.y, h.accent, 8, 70);
-          this.notes.push({
-            x: h.x,
-            y: h.y - 16,
-            text: `${h.name.toUpperCase()} В СТРОЮ!`,
-            color: '#FDE047',
-            size: 10,
-            timer: 0,
-            duration: 1.0,
-          });
-          soundEngine.uiClick();
-        }
-        continue;
-      }
-
       if (h.focusedEnemyId !== null && !this.enemies.some((e) => e.id === h.focusedEnemyId)) {
         h.focusedEnemyId = null;
       }
@@ -2626,10 +2846,10 @@ export class BaseDefenseEngine {
         }
       }
 
-      // Nova Lv.10 Perk: aura continuously restores +2% maxHP/s energy shield to allies in 3.0 cells
+      // Nova Lv.10 Perk: restores +2% maxHP/s energy shield to nearby deployed allies
       if (h.kind === 'nova' && h.level >= 10) {
         for (const ally of this.defenseHeroes) {
-          if (!ally.alive || ally.uid === h.uid) continue;
+          if (!ally.deployed || !ally.alive || ally.uid === h.uid) continue;
           if (Math.hypot(ally.x - h.x, ally.y - h.y) <= 72) {
             const allyCap = Math.max(ally.maxShieldHp, Math.round(ally.maxHp * 0.45));
             ally.maxShieldHp = allyCap;
@@ -2640,70 +2860,65 @@ export class BaseDefenseEngine {
         }
       }
 
-      // Nova healing aura (active skill + passive repair, boosted +25% at Lv.3; -5% balance pass)
-      if (h.kind === 'nova') {
-        const lv3Heal = h.level >= 3 ? 1.25 : 1.0;
-        const healMult = (h.specId === 'b' ? 1.45 : 1.0) * lv3Heal * 0.95;
-        if (h.skillTimer > 0) {
-          h.skillTimer = Math.max(0, h.skillTimer - dt);
-          h.novaTickCd -= dt;
-          if (h.novaTickCd <= 0) {
-            h.novaTickCd = 0.5;
-            for (const st of this.structures) {
-              if (!st.alive || st.isTrap || st.hp >= st.maxHp) continue;
-              if (Math.hypot(st.cx - h.x, st.cy - h.y) <= 72) {
-                const heal = (st.maxHp * 0.04 + 14 + h.level * 5) * healMult * 0.5;
-                st.hp = Math.min(st.maxHp, st.hp + heal);
-                this.spawnSparks(st.cx, st.cy, '#34D399', 2, 32);
-              }
-            }
-            for (const ally of this.defenseHeroes) {
-              if (!ally.alive || ally.hp >= ally.maxHp) continue;
-              if (Math.hypot(ally.x - h.x, ally.y - h.y) <= 72) {
-                const heal = (18 + h.level * 6) * healMult * 0.5;
-                ally.hp = Math.min(ally.maxHp, ally.hp + heal);
-                this.spawnSparks(ally.x, ally.y, '#6EE7B7', 2, 28);
-              }
-            }
-          }
-        } else {
-          h.novaTickCd -= dt;
-          if (h.novaTickCd <= 0) {
-            h.novaTickCd = 1.25;
-            let bestDamaged: RuntimeStructure | null = null;
-            let lowestRatio = 1;
-            for (const st of this.structures) {
-              if (!st.alive || st.isTrap || st.hp >= st.maxHp) continue;
-              if (Math.hypot(st.cx - h.x, st.cy - h.y) <= 72) {
-                const r = st.hp / st.maxHp;
-                if (r < lowestRatio) {
-                  lowestRatio = r;
-                  bestDamaged = st;
-                }
-              }
-            }
-            if (bestDamaged) {
-              const heal = (16 + h.level * 5) * healMult;
-              bestDamaged.hp = Math.min(bestDamaged.maxHp, bestDamaged.hp + heal);
-              this.spawnSparks(bestDamaged.cx, bestDamaged.cy, '#34D399', 3, 35);
-            }
+      // Valkyrie: active «Ракетный залп» staggered homing micro-missile launches
+      if (h.kind === 'valkyrie' && h.rocketSalvoLeft > 0) {
+        h.rocketSalvoCd -= dt;
+        if (h.rocketSalvoCd <= 0) {
+          h.rocketSalvoCd = 0.1;
+          h.rocketSalvoLeft -= 1;
+          // Pick nearest cluster enemy (spread across nearby enemies in the cluster)
+          const sortedEnemies = [...this.enemies].sort(
+            (a, b) => Math.hypot(a.x - h.x, a.y - h.y) - Math.hypot(b.x - h.x, b.y - h.y)
+          );
+          const pick = sortedEnemies[h.rocketSalvoLeft % Math.max(1, Math.min(4, sortedEnemies.length))];
+          if (pick) {
+            const baseAng = Math.atan2(pick.y - h.y, pick.x - h.x);
+            const fanOffset = ((h.rocketSalvoLeft % 2 === 0 ? 1 : -1) * (0.32 + (h.rocketSalvoLeft % 3) * 0.14));
+            const launchAng = baseAng + fanOffset;
+            const speed = 290;
+            h.angle = lerpAngle(h.angle, baseAng, 0.5);
+            h.muzzleFlash = 0.12;
+            const rocketDmg = Math.round(h.damage * 0.92 * (h.specId === 'a' ? 1.2 : 1.0));
+            this.projectiles.push({
+              x: h.x,
+              y: h.y,
+              prevX: h.x,
+              prevY: h.y,
+              vx: Math.cos(launchAng) * speed,
+              vy: Math.sin(launchAng) * speed,
+              damage: rocketDmg,
+              color: '#F472B6',
+              coreColor: '#FEF08A',
+              radius: 3.3,
+              splash: 26,
+              isCrit: true,
+              fromEnemy: false,
+              targetEnemyId: pick.id,
+              homing: true,
+              homingSpeed: 315,
+              life: 2.2,
+            });
+            this.spawnSparks(h.x, h.y, '#F0ABFC', 3, 55);
           }
         }
       }
 
-      // Movement logic: manual order > focused target pursuit > Smart Auto-AI
+      // Tactical Movement: Heroes strictly follow player's manual position/retreat orders
+      // and hold their chosen cover position behind walls instead of running out blindly!
       let moved = false;
       if (h.hasMoveOrder) {
         const dx = h.targetX - h.x;
         const dy = h.targetY - h.y;
         const dist = Math.hypot(dx, dy);
-        if (dist <= 3) {
+        if (dist <= 3.5) {
+          h.x = h.targetX;
+          h.y = h.targetY;
           h.hasMoveOrder = false;
         } else {
           const step = Math.min(dist, h.moveSpeed * dt);
           h.x += (dx / dist) * step;
           h.y += (dy / dist) * step;
-          h.angle = lerpAngle(h.angle, Math.atan2(dy, dx), dt * 11);
+          h.angle = lerpAngle(h.angle, Math.atan2(dy, dx), dt * 13);
           moved = true;
         }
       } else if (h.focusedEnemyId !== null) {
@@ -2714,95 +2929,8 @@ export class BaseDefenseEngine {
             const step = Math.min(d - h.rangePx * 0.85, h.moveSpeed * dt);
             h.x += ((foc.x - h.x) / d) * step;
             h.y += ((foc.y - h.y) / d) * step;
-            h.angle = lerpAngle(h.angle, Math.atan2(foc.y - h.y, foc.x - h.x), dt * 11);
+            h.angle = lerpAngle(h.angle, Math.atan2(foc.y - h.y, foc.x - h.x), dt * 12);
             moved = true;
-          }
-        }
-      } else if (this.enemies.length > 0) {
-        // === SMART AUTO-AI (when no manual move or focus order is active) ===
-        if (h.kind === 'titan') {
-          // Titan: scan for heavy threats (Juggernaut, Boss, Sapper) or closest breach enemy and advance to intercept
-          let interceptTarget: RuntimeEnemy | null = null;
-          let bestScore = -Infinity;
-          for (const e of this.enemies) {
-            const d = Math.hypot(e.x - h.x, e.y - h.y);
-            if (d > 175) continue;
-            const heavyBonus = e.isBoss ? 140 : e.kind === 'juggernaut' ? 110 : e.kind === 'sapper' ? 85 : 0;
-            const sc = heavyBonus - d;
-            if (sc > bestScore) {
-              bestScore = sc;
-              interceptTarget = e;
-            }
-          }
-          if (interceptTarget) {
-            const d = Math.hypot(interceptTarget.x - h.x, interceptTarget.y - h.y);
-            const desiredDist = Math.max(18, h.rangePx * 0.78);
-            if (d > desiredDist) {
-              const step = Math.min(d - desiredDist, h.moveSpeed * 0.88 * dt);
-              h.x += ((interceptTarget.x - h.x) / d) * step;
-              h.y += ((interceptTarget.y - h.y) / d) * step;
-              h.angle = lerpAngle(
-                h.angle,
-                Math.atan2(interceptTarget.y - h.y, interceptTarget.x - h.x),
-                dt * 10
-              );
-              moved = true;
-            }
-          }
-        } else if (h.kind === 'valkyrie') {
-          // Valkyrie: kite backward if any enemy gets too close (< 2.3 cells = 55px)
-          let closestEnemy: RuntimeEnemy | null = null;
-          let closestDist = Infinity;
-          for (const e of this.enemies) {
-            const d = Math.hypot(e.x - h.x, e.y - h.y);
-            if (d < closestDist) {
-              closestDist = d;
-              closestEnemy = e;
-            }
-          }
-          if (closestEnemy && closestDist < 55) {
-            const awayX = h.x - closestEnemy.x;
-            const awayY = h.y - closestEnemy.y;
-            const ccPullX = cc ? (cc.cx - h.x) * 0.35 : 0;
-            const ccPullY = cc ? (cc.cy - h.y) * 0.35 : 0;
-            const kx = awayX + ccPullX;
-            const ky = awayY + ccPullY;
-            const kLen = Math.hypot(kx, ky) || 1;
-            const step = h.moveSpeed * 0.92 * dt;
-            h.x += (kx / kLen) * step;
-            h.y += (ky / kLen) * step;
-            moved = true;
-          }
-        } else {
-          // Nova: automatically fly toward the most damaged turret/building or injured Titan if out of 3.0-cell heal aura
-          let healAnchorX: number | null = null;
-          let healAnchorY: number | null = null;
-          let lowestRatio = 0.92;
-          for (const st of this.structures) {
-            if (!st.alive || st.isTrap || st.hp >= st.maxHp) continue;
-            const r = st.hp / st.maxHp;
-            if (r < lowestRatio) {
-              lowestRatio = r;
-              healAnchorX = st.cx;
-              healAnchorY = st.cy;
-            }
-          }
-          const injuredTitan = this.defenseHeroes.find(
-            (ally) => ally.alive && ally.kind === 'titan' && ally.hp / ally.maxHp < 0.85
-          );
-          if (injuredTitan && injuredTitan.hp / injuredTitan.maxHp < lowestRatio) {
-            healAnchorX = injuredTitan.x;
-            healAnchorY = injuredTitan.y;
-          }
-          if (healAnchorX !== null && healAnchorY !== null) {
-            const d = Math.hypot(healAnchorX - h.x, healAnchorY - h.y);
-            if (d > 60) {
-              const step = Math.min(d - 48, h.moveSpeed * 0.85 * dt);
-              h.x += ((healAnchorX - h.x) / d) * step;
-              h.y += ((healAnchorY - h.y) / d) * step;
-              h.angle = lerpAngle(h.angle, Math.atan2(healAnchorY - h.y, healAnchorX - h.x), dt * 9);
-              moved = true;
-            }
           }
         }
       }
@@ -2967,6 +3095,53 @@ export class BaseDefenseEngine {
     }
   }
 
+  private segmentIntersectsRect(
+    x1: number,
+    y1: number,
+    x2: number,
+    y2: number,
+    rx: number,
+    ry: number,
+    rw: number,
+    rh: number
+  ): boolean {
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    let t0 = 0;
+    let t1 = 1;
+    const p = [-dx, dx, -dy, dy];
+    const q = [x1 - rx, rx + rw - x1, y1 - ry, ry + rh - y1];
+    for (let i = 0; i < 4; i++) {
+      if (Math.abs(p[i]) < 1e-6) {
+        if (q[i] < 0) return false;
+      } else {
+        const t = q[i] / p[i];
+        if (p[i] < 0) {
+          if (t > t1) return false;
+          if (t > t0) t0 = t;
+        } else {
+          if (t < t0) return false;
+          if (t < t1) t1 = t;
+        }
+      }
+    }
+    return t0 <= t1;
+  }
+
+  private hasStructureCoverBetween(x1: number, y1: number, x2: number, y2: number): boolean {
+    for (const st of this.structures) {
+      if (!st.alive || st.isTrap) continue;
+      const sx = BD_OFFSET_X + st.gx * BD_CELL + 2;
+      const sy = BD_OFFSET_Y + st.gy * BD_CELL + 2;
+      const sw = st.w * BD_CELL - 4;
+      const sh = st.h * BD_CELL - 4;
+      if (this.segmentIntersectsRect(x1, y1, x2, y2, sx, sy, sw, sh)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   private updateEnemies(dt: number) {
     const cc = this.structures.find((s) => s.defId === 'command_center');
     if (!cc) return;
@@ -3000,9 +3175,9 @@ export class BaseDefenseEngine {
             y: e.y,
             x2: nx,
             y2: ny,
-            radius: 2.2,
-            color: '#C084FC',
-            coreColor: '#F5D0FE',
+            radius: 2.4,
+            color: '#FB3768',
+            coreColor: '#FED7AA',
             timer: 0,
             duration: 0.25,
           });
@@ -3031,7 +3206,7 @@ export class BaseDefenseEngine {
               vx: 0,
               vy: 0,
               headingAngle: e.headingAngle,
-              radius: 6.5,
+              radius: 7.8,
               hp: Math.round(tpl.hp * lvScale * 0.72),
               maxHp: Math.round(tpl.hp * lvScale * 0.72),
               shield: 0,
@@ -3040,10 +3215,10 @@ export class BaseDefenseEngine {
               damage: Math.round(tpl.damage * 0.8),
               attackRate: 1.2,
               attackCd: 0.4,
-              rangePx: 14,
+              rangePx: 15,
               goldValue: 5,
               isBoss: false,
-              color: '#FDBA74',
+              color: '#FF6B2B',
               accent: '#FEF08A',
               hitFlash: 0,
               stunTimer: 0,
@@ -3058,40 +3233,111 @@ export class BaseDefenseEngine {
         }
       }
 
-      // Check nearby alive Defense Hero to engage (prioritize Titan!)
-      let targetHero: RuntimeDefenseHero | null = null;
-      let bestHeroScore = Infinity;
-      let tauntingTitan: RuntimeDefenseHero | null = null;
-      let bestTitanDist = Infinity;
+      // Real Enemy Hero-Aggro & Wall Cover Mechanics:
+      // Exposed heroes in front of walls draw enemy fire & pursuit;
+      // heroes pulled behind walls/buildings lose melee aggro so enemies attack walls instead!
+      const tpl = ENEMY_TEMPLATES[e.kind];
+      const rangedHeroRange = tpl.rangedHeroRange || 0;
+      let meleeTargetHero: RuntimeDefenseHero | null = null;
+      let rangedTargetHero: RuntimeDefenseHero | null = null;
+      let aggroHero: RuntimeDefenseHero | null = null;
+      let bestMeleeScore = Infinity;
+      let bestRangedScore = Infinity;
+      let bestAggroScore = Infinity;
 
       for (const h of this.defenseHeroes) {
-        if (!h.alive) continue;
+        if (!h.deployed || !h.alive || h.dead) continue;
         const hd = Math.hypot(h.x - e.x, h.y - e.y);
-        if (h.kind === 'titan' && hd <= 74 && hd < bestTitanDist) {
-          bestTitanDist = hd;
-          tauntingTitan = h;
+        const behindCover = this.hasStructureCoverBetween(e.x, e.y, h.x, h.y);
+        const isTauntingTitan = h.kind === 'titan' && h.tauntActiveTimer > 0;
+        const detectRadius = isTauntingTitan ? 142 : h.kind === 'titan' ? 128 : 118;
+
+        // If hero is behind walls/buildings, enemies cannot reach or aggro them directly
+        if (behindCover && hd > e.rangePx + e.radius + h.radius + 2) {
+          continue;
         }
-        if (hd <= e.rangePx + e.radius + h.radius + 4) {
-          const priorityScore = h.kind === 'titan' ? hd - 50 : hd;
-          if (priorityScore < bestHeroScore) {
-            bestHeroScore = priorityScore;
-            targetHero = h;
+
+        if (hd <= e.rangePx + e.radius + h.radius + 5) {
+          const score = isTauntingTitan ? hd - 90 : h.kind === 'titan' ? hd - 45 : hd;
+          if (score < bestMeleeScore) {
+            bestMeleeScore = score;
+            meleeTargetHero = h;
+          }
+        }
+
+        if (!behindCover && rangedHeroRange > 0 && hd <= rangedHeroRange + h.radius) {
+          const score = isTauntingTitan ? hd - 90 : h.kind === 'titan' ? hd - 45 : hd;
+          if (score < bestRangedScore) {
+            bestRangedScore = score;
+            rangedTargetHero = h;
+          }
+        }
+
+        if (!behindCover && hd <= detectRadius) {
+          const score = isTauntingTitan ? hd - 100 : h.kind === 'titan' ? hd - 45 : hd;
+          if (score < bestAggroScore) {
+            bestAggroScore = score;
+            aggroHero = h;
           }
         }
       }
 
-      if (targetHero) {
-        const aimToHero = Math.atan2(targetHero.y - e.y, targetHero.x - e.x);
+      // 1. Direct melee engagement with exposed Hero
+      if (meleeTargetHero) {
+        const aimToHero = Math.atan2(meleeTargetHero.y - e.y, meleeTargetHero.x - e.x);
         e.headingAngle = lerpAngle(e.headingAngle, aimToHero, dt * 12);
         e.attackCd -= dt;
         if (e.attackCd <= 0) {
           e.attackCd = 1 / e.attackRate;
-          this.damageDefenseHero(targetHero, e.damage, e);
+          this.effects.push({
+            kind: 'tracer',
+            x: e.x,
+            y: e.y,
+            x2: meleeTargetHero.x,
+            y2: meleeTargetHero.y,
+            radius: 2.1,
+            color: '#F43F5E',
+            coreColor: '#FEF08A',
+            timer: 0,
+            duration: 0.11,
+          });
+          this.damageDefenseHero(meleeTargetHero, e.damage, e);
         }
         continue;
       }
 
-      // Check adjacent structure in attack range
+      // 2. Ranged enemies shoot red plasma bolts at exposed Hero (blocked if Hero retreats behind walls!)
+      if (rangedTargetHero) {
+        const aimToHero = Math.atan2(rangedTargetHero.y - e.y, rangedTargetHero.x - e.x);
+        e.headingAngle = lerpAngle(e.headingAngle, aimToHero, dt * 12);
+        e.attackCd -= dt;
+        if (e.attackCd <= 0) {
+          e.attackCd = 1 / Math.max(0.65, e.attackRate * 0.9);
+          const dist = Math.hypot(rangedTargetHero.x - e.x, rangedTargetHero.y - e.y) || 1;
+          const speed = 235;
+          this.projectiles.push({
+            x: e.x,
+            y: e.y,
+            prevX: e.x,
+            prevY: e.y,
+            vx: ((rangedTargetHero.x - e.x) / dist) * speed,
+            vy: ((rangedTargetHero.y - e.y) / dist) * speed,
+            damage: Math.round(e.damage * 0.85),
+            color: '#FF3B30',
+            coreColor: '#FEF08A',
+            radius: e.isBoss ? 4.0 : 3.0,
+            splash: 0,
+            isCrit: false,
+            fromEnemy: true,
+            targetHeroUid: rangedTargetHero.uid,
+            life: 1.4,
+          });
+          this.spawnSparks(e.x, e.y, '#FF6B2B', 3, 44);
+        }
+        continue;
+      }
+
+      // 3. Check adjacent structure (walls / buildings) in attack range
       let blockingTarget: RuntimeStructure | null = null;
       let bestBlockDist = Infinity;
       for (const st of this.structures) {
@@ -3119,10 +3365,10 @@ export class BaseDefenseEngine {
         continue;
       }
 
-      // Follow Titan taunt if within 74px, else flow field toward Command Center
+      // 4. Move toward exposed aggroed Hero if in clear LOS, otherwise follow flow field to Command Center
       let moveAngle = Math.atan2(cc.cy - e.y, cc.cx - e.x);
-      if (tauntingTitan) {
-        moveAngle = Math.atan2(tauntingTitan.y - e.y, tauntingTitan.x - e.x);
+      if (aggroHero) {
+        moveAngle = Math.atan2(aggroHero.y - e.y, aggroHero.x - e.x);
       } else {
         const gx = Math.floor((e.x - BD_OFFSET_X) / BD_CELL);
         const gy = Math.floor((e.y - BD_OFFSET_Y) / BD_CELL);
@@ -3175,6 +3421,34 @@ export class BaseDefenseEngine {
       const p = this.projectiles[i];
       p.prevX = p.x;
       p.prevY = p.y;
+
+      // Homing steering for Valkyrie's micro-missiles
+      if (p.homing && !p.fromEnemy) {
+        let target =
+          p.targetEnemyId !== undefined
+            ? this.enemies.find((e) => e.id === p.targetEnemyId) || null
+            : null;
+        if (!target && this.enemies.length > 0) {
+          let bestD = Infinity;
+          for (const e of this.enemies) {
+            const d = Math.hypot(e.x - p.x, e.y - p.y);
+            if (d < bestD) {
+              bestD = d;
+              target = e;
+            }
+          }
+          if (target) p.targetEnemyId = target.id;
+        }
+        if (target) {
+          const desiredAng = Math.atan2(target.y - p.y, target.x - p.x);
+          const curAng = Math.atan2(p.vy, p.vx);
+          const nextAng = lerpAngle(curAng, desiredAng, Math.min(1, dt * 11));
+          const spd = p.homingSpeed || Math.hypot(p.vx, p.vy) || 300;
+          p.vx = Math.cos(nextAng) * spd;
+          p.vy = Math.sin(nextAng) * spd;
+        }
+      }
+
       p.x += p.vx * dt;
       p.y += p.vy * dt;
       p.life -= dt;
@@ -3184,52 +3458,91 @@ export class BaseDefenseEngine {
         continue;
       }
 
-      if (!p.fromEnemy) {
-        let hitEnemy: RuntimeEnemy | null = null;
-        for (const e of this.enemies) {
-          if (p.hitIds && p.hitIds.has(e.id)) continue;
-          if (Math.hypot(e.x - p.x, e.y - p.y) <= e.radius + p.radius + 3.5) {
-            hitEnemy = e;
+      if (p.fromEnemy) {
+        // Enemy projectiles are physically intercepted by walls/buildings (making cover real!)
+        let blockedByStruct: RuntimeStructure | null = null;
+        for (const st of this.structures) {
+          if (!st.alive || st.isTrap) continue;
+          const sx = BD_OFFSET_X + st.gx * BD_CELL;
+          const sy = BD_OFFSET_Y + st.gy * BD_CELL;
+          if (
+            p.x >= sx - p.radius &&
+            p.x <= sx + st.w * BD_CELL + p.radius &&
+            p.y >= sy - p.radius &&
+            p.y <= sy + st.h * BD_CELL + p.radius
+          ) {
+            blockedByStruct = st;
             break;
           }
         }
-        if (hitEnemy) {
-          if (p.hitIds) p.hitIds.add(hitEnemy.id);
-          if (p.slowDurationOnHit && p.slowDurationOnHit > 0) {
-            hitEnemy.slowTimer = Math.max(hitEnemy.slowTimer, p.slowDurationOnHit);
-            if (p.slowFactorOnHit !== undefined) {
-              hitEnemy.slowFactor = Math.min(
-                hitEnemy.slowFactor ?? p.slowFactorOnHit,
-                p.slowFactorOnHit
-              );
-            }
-          }
-          if (p.splash > 0) {
-            this.effects.push({
-              kind: 'ring',
-              x: p.x,
-              y: p.y,
-              radius: p.splash,
-              color: p.color,
-              timer: 0,
-              duration: 0.3,
-            });
-            this.spawnSparks(p.x, p.y, p.color, 6, 75);
-            for (const e of [...this.enemies]) {
-              if (Math.hypot(e.x - p.x, e.y - p.y) <= p.splash) {
-                this.damageEnemy(e, p.damage, p.isCrit, p.color);
-              }
-            }
-          } else {
-            this.damageEnemy(hitEnemy, p.damage, p.isCrit, p.color);
-          }
+        if (blockedByStruct) {
+          this.spawnSparks(p.x, p.y, '#FB923C', 4, 52);
+          blockedByStruct.hitFlash = 0.08;
+          this.projectiles.splice(i, 1);
+          continue;
+        }
 
-          if (p.pierceLeft && p.pierceLeft > 0) {
-            p.pierceLeft -= 1;
-            p.damage = Math.round(p.damage * 0.72);
-          } else {
-            this.projectiles.splice(i, 1);
+        // Hit deployed alive Hero
+        let hitHero: RuntimeDefenseHero | null = null;
+        for (const h of this.defenseHeroes) {
+          if (!h.deployed || !h.alive || h.dead) continue;
+          if (Math.hypot(h.x - p.x, h.y - p.y) <= h.radius + p.radius + 3) {
+            hitHero = h;
+            break;
           }
+        }
+        if (hitHero) {
+          this.damageDefenseHero(hitHero, p.damage);
+          this.projectiles.splice(i, 1);
+        }
+        continue;
+      }
+
+      // Friendly projectile hitting enemies
+      let hitEnemy: RuntimeEnemy | null = null;
+      for (const e of this.enemies) {
+        if (p.hitIds && p.hitIds.has(e.id)) continue;
+        if (Math.hypot(e.x - p.x, e.y - p.y) <= e.radius + p.radius + 4) {
+          hitEnemy = e;
+          break;
+        }
+      }
+      if (hitEnemy) {
+        if (p.hitIds) p.hitIds.add(hitEnemy.id);
+        if (p.slowDurationOnHit && p.slowDurationOnHit > 0) {
+          hitEnemy.slowTimer = Math.max(hitEnemy.slowTimer, p.slowDurationOnHit);
+          if (p.slowFactorOnHit !== undefined) {
+            hitEnemy.slowFactor = Math.min(
+              hitEnemy.slowFactor ?? p.slowFactorOnHit,
+              p.slowFactorOnHit
+            );
+          }
+        }
+        if (p.splash > 0) {
+          this.effects.push({
+            kind: 'ring',
+            x: p.x,
+            y: p.y,
+            radius: p.splash,
+            color: p.color,
+            timer: 0,
+            duration: 0.3,
+          });
+          this.spawnSparks(p.x, p.y, p.color, 7, 82);
+          for (const e of [...this.enemies]) {
+            if (Math.hypot(e.x - p.x, e.y - p.y) <= p.splash + e.radius * 0.5) {
+              this.damageEnemy(e, p.damage, p.isCrit, p.color);
+            }
+          }
+        } else {
+          this.damageEnemy(hitEnemy, p.damage, p.isCrit, p.color);
+        }
+
+        if (p.pierceLeft && p.pierceLeft > 0) {
+          p.pierceLeft -= 1;
+          p.damage = Math.round(p.damage * 0.72);
+        } else {
+          this.projectiles.splice(i, 1);
         }
       }
     }
@@ -3296,7 +3609,6 @@ export class BaseDefenseEngine {
       if (enemy.isBoss) this.bossDefeated = true;
       if (this.focusedEnemyId === enemy.id) this.focusedEnemyId = null;
 
-      this.battleGold += enemy.goldValue;
       this.overdriveCharge = Math.min(100, this.overdriveCharge + (enemy.isBoss ? 40 : 6.5));
 
       this.effects.push({
@@ -3428,6 +3740,13 @@ export class BaseDefenseEngine {
       ? this.structures.find((s) => s.uid === this.selectedStructureUid && s.alive)
       : null;
 
+    const breachWarningText =
+      this.breachPoints.length === 1
+        ? `⚠ Прорыв ${EDGE_FROM_LABELS[this.breachPoints[0].edge]}`
+        : this.breachPoints.length >= 2
+          ? `⚠ ${this.breachPoints.map((b) => b.label).join(' + ')}`
+          : '';
+
     this.onHud({
       siegeLevel: this.siegeLevel,
       waveIndex: Math.max(1, this.waveIndex),
@@ -3440,9 +3759,6 @@ export class BaseDefenseEngine {
       overdriveCharge: Math.round(this.overdriveCharge),
       overdriveActiveTimer: this.overdriveActiveTimer,
       overdriveAuto: this.overdriveAuto,
-      battleGold: this.battleGold,
-      repairCost: this.getRepairCost(),
-      damagedStructuresCount: nonTrap.filter((s) => s.alive && s.hp < s.maxHp).length,
       skills: this.skills.map((s) => ({
         id: s.id,
         name: s.name,
@@ -3459,13 +3775,17 @@ export class BaseDefenseEngine {
         name: h.name,
         roleTitle: h.roleTitle,
         skillName: h.skillName,
+        skillShortLabel: h.skillShortLabel,
+        skillSummary: h.skillSummary,
         accent: h.accent,
         level: h.level,
         hp: Math.max(0, Math.round(h.hp)),
         maxHp: Math.max(1, Math.round(h.maxHp)),
         shieldHp: Math.max(0, Math.round(h.shieldHp)),
+        deployed: h.deployed,
         alive: h.alive,
-        respawnRemaining: Math.max(0, h.respawnTimer),
+        dead: h.dead,
+        deploying: this.deployingHeroUid === h.uid,
         skillCooldown: h.skillCooldown,
         skillMaxCooldown: h.skillMaxCooldown,
         skillActiveTimer: h.skillTimer,
@@ -3479,8 +3799,10 @@ export class BaseDefenseEngine {
         accent: p.accent,
       })),
       selectedHeroUid: this.selectedHeroUid,
+      deployingHeroUid: this.deployingHeroUid,
       waveTelegraphSec: this.waveTelegraphActive ? Math.max(0, this.waveTelegraphTimer) : 0,
       breachDirections: this.breachPoints.map((b) => b.label),
+      breachWarningText,
       focusedEnemy: focused
         ? {
             name: focused.name,
@@ -3517,50 +3839,70 @@ export class BaseDefenseEngine {
     const flash = e.hitFlash > 0.01;
     const fill = flash ? '#FFFFFF' : e.color;
     const accent = flash ? '#FFFFFF' : e.accent;
-    const stroke = e.stunTimer > 0 ? '#FACC15' : e.slowTimer > 0 ? '#67E8F9' : '#090E1A';
+    const outline =
+      e.stunTimer > 0
+        ? '#FDE047'
+        : e.slowTimer > 0
+          ? '#67E8F9'
+          : '#04060D';
 
     ctx.save();
     ctx.translate(e.x, e.y);
 
-    // Subtle ground contact shadow
-    ctx.fillStyle = 'rgba(2, 6, 23, 0.45)';
+    // Subtle high-contrast crimson-orange underglow so enemies pop against dimmed base
+    const glowR = r * (e.isBoss ? 1.75 : 1.55);
+    const aura = ctx.createRadialGradient(0, 0, r * 0.25, 0, 0, glowR);
+    if (e.slowTimer > 0) {
+      aura.addColorStop(0, 'rgba(56, 189, 248, 0.34)');
+      aura.addColorStop(1, 'rgba(56, 189, 248, 0)');
+    } else {
+      aura.addColorStop(0, e.isBoss ? 'rgba(244, 63, 94, 0.42)' : 'rgba(255, 68, 56, 0.28)');
+      aura.addColorStop(1, 'rgba(255, 68, 56, 0)');
+    }
+    ctx.fillStyle = aura;
     ctx.beginPath();
-    ctx.ellipse(0, 2.2, r * 0.9, r * 0.65, 0, 0, Math.PI * 2);
+    ctx.arc(0, 0, glowR, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Crisp ground contact shadow
+    ctx.fillStyle = 'rgba(2, 6, 23, 0.62)';
+    ctx.beginPath();
+    ctx.ellipse(0, 2.4, r * 0.96, r * 0.68, 0, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.rotate(e.headingAngle);
 
     switch (e.kind) {
       case 'scout': {
-        // Sharp swept dart triangle with twin tail wings
+        // Sharp swept crimson dart with twin tail wings
         ctx.fillStyle = fill;
-        ctx.strokeStyle = stroke;
-        ctx.lineWidth = 1.25;
+        ctx.strokeStyle = outline;
+        ctx.lineWidth = 2.0;
         ctx.beginPath();
-        ctx.moveTo(r * 1.32, 0);
-        ctx.lineTo(-r * 0.92, -r * 0.95);
-        ctx.lineTo(-r * 0.45, 0);
-        ctx.lineTo(-r * 0.92, r * 0.95);
+        ctx.moveTo(r * 1.34, 0);
+        ctx.lineTo(-r * 0.92, -r * 0.96);
+        ctx.lineTo(-r * 0.44, 0);
+        ctx.lineTo(-r * 0.92, r * 0.96);
         ctx.closePath();
         ctx.fill();
         ctx.stroke();
 
-        // Cockpit stripe / engine glint
+        // Bright core stripe
         ctx.fillStyle = accent;
         ctx.beginPath();
-        ctx.moveTo(r * 0.62, 0);
-        ctx.lineTo(-r * 0.12, -r * 0.28);
-        ctx.lineTo(-r * 0.12, r * 0.28);
+        ctx.moveTo(r * 0.68, 0);
+        ctx.lineTo(-r * 0.14, -r * 0.3);
+        ctx.lineTo(-r * 0.14, r * 0.3);
         ctx.closePath();
         ctx.fill();
         break;
       }
 
       case 'shieldbearer': {
-        // Armored Hexagon hull
-        ctx.fillStyle = flash ? '#FFFFFF' : '#1E3A5F';
-        ctx.strokeStyle = fill;
-        ctx.lineWidth = 1.4;
+        // Armored Hexagon hull with high-contrast rim
+        ctx.fillStyle = flash ? '#FFFFFF' : '#7C2D12';
+        ctx.strokeStyle = outline;
+        ctx.lineWidth = 2.0;
         ctx.beginPath();
         for (let k = 0; k < 6; k++) {
           const a = (Math.PI / 3) * k;
@@ -3573,21 +3915,21 @@ export class BaseDefenseEngine {
         ctx.fill();
         ctx.stroke();
 
-        // Inner tactical chevron
+        // Inner fiery armor plate
         ctx.fillStyle = fill;
         ctx.beginPath();
-        ctx.moveTo(r * 0.55, 0);
-        ctx.lineTo(-r * 0.28, -r * 0.42);
+        ctx.moveTo(r * 0.62, 0);
+        ctx.lineTo(-r * 0.3, -r * 0.46);
         ctx.lineTo(-r * 0.1, 0);
-        ctx.lineTo(-r * 0.28, r * 0.42);
+        ctx.lineTo(-r * 0.3, r * 0.46);
         ctx.closePath();
         ctx.fill();
 
-        // Glowing cyan front energy shield arc (stronger when shield > 0)
-        ctx.strokeStyle = e.shield > 0 ? '#67E8F9' : 'rgba(56, 189, 248, 0.35)';
-        ctx.lineWidth = e.shield > 0 ? 2.4 : 1.2;
+        // Glowing cyan front energy shield arc
+        ctx.strokeStyle = e.shield > 0 ? '#67E8F9' : 'rgba(253, 186, 116, 0.45)';
+        ctx.lineWidth = e.shield > 0 ? 2.6 : 1.3;
         ctx.beginPath();
-        ctx.arc(0, 0, r * 1.26, -0.95, 0.95);
+        ctx.arc(0, 0, r * 1.24, -0.95, 0.95);
         ctx.stroke();
         break;
       }
@@ -3596,12 +3938,12 @@ export class BaseDefenseEngine {
         // Spiky crimson minesaw / demolition core
         const spikes = 8;
         ctx.fillStyle = fill;
-        ctx.strokeStyle = stroke;
-        ctx.lineWidth = 1.2;
+        ctx.strokeStyle = outline;
+        ctx.lineWidth = 1.9;
         ctx.beginPath();
         for (let k = 0; k < spikes * 2; k++) {
-          const a = (Math.PI * k) / spikes + this.elapsedSec * 2.2;
-          const rad = k % 2 === 0 ? r * 1.24 : r * 0.66;
+          const a = (Math.PI * k) / spikes + this.elapsedSec * 2.4;
+          const rad = k % 2 === 0 ? r * 1.25 : r * 0.66;
           const px = Math.cos(a) * rad;
           const py = Math.sin(a) * rad;
           if (k === 0) ctx.moveTo(px, py);
@@ -3612,100 +3954,108 @@ export class BaseDefenseEngine {
         ctx.stroke();
 
         // Glowing unstable inner diamond
-        const pulse = 0.72 + Math.sin(this.elapsedSec * 12) * 0.28;
+        const pulse = 0.78 + Math.sin(this.elapsedSec * 13) * 0.22;
         ctx.fillStyle = flash ? '#FFFFFF' : `rgba(254, 240, 138, ${pulse})`;
         ctx.beginPath();
-        ctx.moveTo(r * 0.48, 0);
-        ctx.lineTo(0, -r * 0.42);
-        ctx.lineTo(-r * 0.48, 0);
-        ctx.lineTo(0, r * 0.42);
+        ctx.moveTo(r * 0.5, 0);
+        ctx.lineTo(0, -r * 0.44);
+        ctx.lineTo(-r * 0.5, 0);
+        ctx.lineTo(0, r * 0.44);
         ctx.closePath();
         ctx.fill();
         break;
       }
 
       case 'phase_jumper': {
-        // Angular violet diamond / twin phase wings
+        // Angular crimson-magenta diamond / twin phase wings
         ctx.fillStyle = fill;
-        ctx.strokeStyle = accent;
-        ctx.lineWidth = 1.15;
+        ctx.strokeStyle = outline;
+        ctx.lineWidth = 2.0;
         ctx.beginPath();
-        ctx.moveTo(r * 1.35, 0);
-        ctx.lineTo(r * 0.1, -r * 0.95);
-        ctx.lineTo(-r * 1.05, -r * 0.55);
-        ctx.lineTo(-r * 0.52, 0);
-        ctx.lineTo(-r * 1.05, r * 0.55);
-        ctx.lineTo(r * 0.1, r * 0.95);
+        ctx.moveTo(r * 1.36, 0);
+        ctx.lineTo(r * 0.12, -r * 0.96);
+        ctx.lineTo(-r * 1.06, -r * 0.56);
+        ctx.lineTo(-r * 0.5, 0);
+        ctx.lineTo(-r * 1.06, r * 0.56);
+        ctx.lineTo(r * 0.12, r * 0.96);
         ctx.closePath();
         ctx.fill();
         ctx.stroke();
 
         // Phase blade spine
-        ctx.strokeStyle = '#FFFFFF';
-        ctx.lineWidth = 1.2;
+        ctx.strokeStyle = accent;
+        ctx.lineWidth = 1.6;
         ctx.beginPath();
         ctx.moveTo(-r * 0.35, 0);
-        ctx.lineTo(r * 0.85, 0);
+        ctx.lineTo(r * 0.9, 0);
         ctx.stroke();
         break;
       }
 
       case 'juggernaut': {
         // Heavy armored trapezoidal dreadnought with twin forward cannons
-        ctx.fillStyle = '#334155';
-        ctx.fillRect(r * 0.35, -r * 0.65, r * 0.75, r * 0.28);
-        ctx.fillRect(r * 0.35, r * 0.37, r * 0.75, r * 0.28);
+        ctx.fillStyle = '#1E293B';
+        ctx.strokeStyle = outline;
+        ctx.lineWidth = 1.4;
+        ctx.fillRect(r * 0.34, -r * 0.68, r * 0.78, r * 0.3);
+        ctx.strokeRect(r * 0.34, -r * 0.68, r * 0.78, r * 0.3);
+        ctx.fillRect(r * 0.34, r * 0.38, r * 0.78, r * 0.3);
+        ctx.strokeRect(r * 0.34, r * 0.38, r * 0.78, r * 0.3);
 
         ctx.fillStyle = fill;
-        ctx.strokeStyle = stroke;
-        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = outline;
+        ctx.lineWidth = 2.1;
         ctx.beginPath();
-        ctx.moveTo(r * 1.05, -r * 0.55);
-        ctx.lineTo(r * 1.05, r * 0.55);
-        ctx.lineTo(-r * 0.88, r * 0.95);
-        ctx.lineTo(-r * 1.08, r * 0.45);
-        ctx.lineTo(-r * 1.08, -r * 0.45);
-        ctx.lineTo(-r * 0.88, -r * 0.95);
+        ctx.moveTo(r * 1.06, -r * 0.56);
+        ctx.lineTo(r * 1.06, r * 0.56);
+        ctx.lineTo(-r * 0.88, r * 0.96);
+        ctx.lineTo(-r * 1.08, r * 0.46);
+        ctx.lineTo(-r * 1.08, -r * 0.46);
+        ctx.lineTo(-r * 0.88, -r * 0.96);
         ctx.closePath();
         ctx.fill();
         ctx.stroke();
 
-        // Heavy armor ridge + crimson visor
+        // Heavy armor ridge + bright amber visor
         ctx.fillStyle = flash ? '#FFFFFF' : '#7F1D1D';
         ctx.fillRect(-r * 0.5, -r * 0.48, r * 0.9, r * 0.96);
         ctx.fillStyle = accent;
-        ctx.fillRect(r * 0.45, -r * 0.36, r * 0.22, r * 0.72);
+        ctx.fillRect(r * 0.44, -r * 0.38, r * 0.24, r * 0.76);
         break;
       }
 
       case 'boss': {
         // Imposing multi-layered Siege Titan hull
-        // Outer swept battle wings
         ctx.fillStyle = flash ? '#FFFFFF' : '#4C0519';
-        ctx.strokeStyle = fill;
-        ctx.lineWidth = 1.8;
+        ctx.strokeStyle = outline;
+        ctx.lineWidth = 2.6;
         ctx.beginPath();
-        ctx.moveTo(r * 1.25, 0);
-        ctx.lineTo(r * 0.42, -r * 0.88);
-        ctx.lineTo(-r * 0.55, -r * 1.18);
-        ctx.lineTo(-r * 1.12, -r * 0.65);
-        ctx.lineTo(-r * 0.82, 0);
-        ctx.lineTo(-r * 1.12, r * 0.65);
-        ctx.lineTo(-r * 0.55, r * 1.18);
-        ctx.lineTo(r * 0.42, r * 0.88);
+        ctx.moveTo(r * 1.26, 0);
+        ctx.lineTo(r * 0.42, -r * 0.9);
+        ctx.lineTo(-r * 0.56, -r * 1.2);
+        ctx.lineTo(-r * 1.14, -r * 0.66);
+        ctx.lineTo(-r * 0.84, 0);
+        ctx.lineTo(-r * 1.14, r * 0.66);
+        ctx.lineTo(-r * 0.56, r * 1.2);
+        ctx.lineTo(r * 0.42, r * 0.9);
         ctx.closePath();
         ctx.fill();
+        ctx.stroke();
+
+        // Glowing outer crimson trim
+        ctx.strokeStyle = fill;
+        ctx.lineWidth = 1.6;
         ctx.stroke();
 
         // Second armored octagonal deck
         ctx.fillStyle = fill;
         ctx.strokeStyle = accent;
-        ctx.lineWidth = 1.3;
+        ctx.lineWidth = 1.6;
         ctx.beginPath();
         for (let k = 0; k < 8; k++) {
           const a = (Math.PI * 2 * k) / 8 + Math.PI / 8;
-          const px = Math.cos(a) * r * 0.64;
-          const py = Math.sin(a) * r * 0.64;
+          const px = Math.cos(a) * r * 0.65;
+          const py = Math.sin(a) * r * 0.65;
           if (k === 0) ctx.moveTo(px, py);
           else ctx.lineTo(px, py);
         }
@@ -3718,20 +4068,20 @@ export class BaseDefenseEngine {
         ctx.rotate(this.elapsedSec * 2.5);
         ctx.fillStyle = accent;
         ctx.beginPath();
-        ctx.moveTo(r * 0.38, 0);
-        ctx.lineTo(0, -r * 0.38);
-        ctx.lineTo(-r * 0.38, 0);
-        ctx.lineTo(0, r * 0.38);
+        ctx.moveTo(r * 0.4, 0);
+        ctx.lineTo(0, -r * 0.4);
+        ctx.lineTo(-r * 0.4, 0);
+        ctx.lineTo(0, r * 0.4);
         ctx.closePath();
         ctx.fill();
         ctx.restore();
 
         // Boss shield arc when active
         if (e.shield > 0) {
-          ctx.strokeStyle = 'rgba(103, 232, 249, 0.88)';
-          ctx.lineWidth = 2.4;
+          ctx.strokeStyle = 'rgba(103, 232, 249, 0.92)';
+          ctx.lineWidth = 2.8;
           ctx.beginPath();
-          ctx.arc(0, 0, r * 1.25, -1.15, 1.15);
+          ctx.arc(0, 0, r * 1.26, -1.15, 1.15);
           ctx.stroke();
         }
         break;
@@ -3740,25 +4090,36 @@ export class BaseDefenseEngine {
 
     ctx.restore();
 
-    // Status cue rings (stun / vulnerability)
+    // Cryo-slow frost ring (Nova's Cryo-Impulse)
+    if (e.slowTimer > 0) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(103, 232, 249, 0.85)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(e.x, e.y, r + 2.8, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Stun cue ring
     if (e.stunTimer > 0) {
-      ctx.strokeStyle = 'rgba(250, 204, 21, 0.85)';
-      ctx.lineWidth = 1.4;
+      ctx.strokeStyle = 'rgba(250, 204, 21, 0.9)';
+      ctx.lineWidth = 1.6;
       ctx.setLineDash([3, 2]);
       ctx.beginPath();
-      ctx.arc(e.x, e.y, r + 3.5, this.elapsedSec * 4, this.elapsedSec * 4 + Math.PI * 2);
+      ctx.arc(e.x, e.y, r + 4.2, this.elapsedSec * 4, this.elapsedSec * 4 + Math.PI * 2);
       ctx.stroke();
       ctx.setLineDash([]);
     }
 
-    // Focus Fire animated lock-on reticle!
+    // Focus Fire animated lock-on reticle
     if (this.focusedEnemyId === e.id) {
       const lockR = r + 7 + Math.sin(this.elapsedSec * 10) * 1.4;
       ctx.save();
       ctx.translate(e.x, e.y);
       ctx.rotate(this.elapsedSec * 2.2);
       ctx.strokeStyle = '#FB7185';
-      ctx.lineWidth = 1.8;
+      ctx.lineWidth = 2.0;
       for (let q = 0; q < 4; q++) {
         const a = (Math.PI / 2) * q;
         ctx.beginPath();
@@ -3766,24 +4127,24 @@ export class BaseDefenseEngine {
         ctx.stroke();
         ctx.beginPath();
         ctx.moveTo(Math.cos(a) * (lockR - 3), Math.sin(a) * (lockR - 3));
-        ctx.lineTo(Math.cos(a) * (lockR + 3.5), Math.sin(a) * (lockR + 3.5));
+        ctx.lineTo(Math.cos(a) * (lockR + 3.8), Math.sin(a) * (lockR + 3.8));
         ctx.stroke();
       }
       ctx.restore();
     }
 
-    // Conditional HP bar: strictly hidden at 100% HP!
+    // Smart HP bar: strictly hidden at 100% HP!
     if (e.hp < e.maxHp || (e.maxShield > 0 && e.shield < e.maxShield)) {
-      const bw = Math.max(18, r * 2.25);
+      const bw = Math.max(20, r * 2.3);
       const bx = e.x - bw / 2;
-      const by = e.y - r - 8;
-      ctx.fillStyle = 'rgba(2, 6, 23, 0.88)';
-      ctx.fillRect(bx - 0.5, by - 0.5, bw + 1, 3.6);
-      ctx.fillStyle = e.isBoss ? '#F43F5E' : '#FB7185';
+      const by = e.y - r - 8.5;
+      ctx.fillStyle = 'rgba(2, 6, 23, 0.92)';
+      ctx.fillRect(bx - 0.7, by - 0.7, bw + 1.4, 4.0);
+      ctx.fillStyle = e.isBoss ? '#FF2E4D' : '#FB7185';
       ctx.fillRect(bx, by, bw * Math.max(0, e.hp / e.maxHp), 2.6);
       if (e.shield > 0 && e.maxShield > 0) {
         ctx.fillStyle = '#38BDF8';
-        ctx.fillRect(bx, by - 2.2, bw * Math.min(1, e.shield / e.maxShield), 1.6);
+        ctx.fillRect(bx, by - 2.3, bw * Math.min(1, e.shield / e.maxShield), 1.6);
       }
     }
   }
@@ -3792,9 +4153,9 @@ export class BaseDefenseEngine {
     if (this.breachPoints.length === 0) return;
     let alpha = 0;
     if (this.waveTelegraphActive) {
-      alpha = 0.72 + Math.sin(this.elapsedSec * 9) * 0.25;
+      alpha = 0.76 + Math.sin(this.elapsedSec * 10) * 0.24;
     } else if (this.wavePathFadeTimer > 0) {
-      alpha = (this.wavePathFadeTimer / 3.2) * 0.45;
+      alpha = (this.wavePathFadeTimer / 3.2) * 0.42;
     }
     if (alpha <= 0.02) return;
 
@@ -3804,10 +4165,10 @@ export class BaseDefenseEngine {
       if (bp.path.length >= 2) {
         ctx.save();
         ctx.globalAlpha = alpha;
-        ctx.strokeStyle = '#F43F5E';
-        ctx.lineWidth = 2.4;
+        ctx.strokeStyle = '#FF3B4E';
+        ctx.lineWidth = 2.6;
         ctx.setLineDash([7, 6]);
-        ctx.lineDashOffset = -this.elapsedSec * 36;
+        ctx.lineDashOffset = -this.elapsedSec * 40;
         ctx.beginPath();
         ctx.moveTo(bp.path[0].x, bp.path[0].y);
         for (let k = 1; k < bp.path.length; k++) {
@@ -3828,10 +4189,10 @@ export class BaseDefenseEngine {
           ctx.rotate(ang);
           ctx.fillStyle = '#FDA4AF';
           ctx.beginPath();
-          ctx.moveTo(5.5, 0);
-          ctx.lineTo(-3.5, -3.8);
-          ctx.lineTo(-1.5, 0);
-          ctx.lineTo(-3.5, 3.8);
+          ctx.moveTo(6.2, 0);
+          ctx.lineTo(-3.8, -4.2);
+          ctx.lineTo(-1.6, 0);
+          ctx.lineTo(-3.8, 4.2);
           ctx.closePath();
           ctx.fill();
           ctx.restore();
@@ -3839,44 +4200,125 @@ export class BaseDefenseEngine {
         ctx.restore();
       }
 
-      // Glowing Breach Point Portal Marker
+      // Glowing Breach Point Portal Marker + bold inward arrow
       ctx.save();
       ctx.globalAlpha = Math.min(1, alpha * 1.15);
-      const pulseR = 11 + Math.sin(this.elapsedSec * 8) * 2.5;
-      const g = ctx.createRadialGradient(bp.x, bp.y, 1, bp.x, bp.y, pulseR * 1.7);
-      g.addColorStop(0, 'rgba(251, 113, 133, 0.92)');
-      g.addColorStop(0.5, 'rgba(244, 63, 94, 0.35)');
+      const pulseR = 12 + Math.sin(this.elapsedSec * 9) * 2.8;
+      const g = ctx.createRadialGradient(bp.x, bp.y, 1, bp.x, bp.y, pulseR * 1.85);
+      g.addColorStop(0, 'rgba(255, 68, 88, 0.95)');
+      g.addColorStop(0.5, 'rgba(244, 63, 94, 0.38)');
       g.addColorStop(1, 'rgba(244, 63, 94, 0)');
       ctx.fillStyle = g;
       ctx.beginPath();
-      ctx.arc(bp.x, bp.y, pulseR * 1.7, 0, Math.PI * 2);
+      ctx.arc(bp.x, bp.y, pulseR * 1.85, 0, Math.PI * 2);
       ctx.fill();
 
       ctx.strokeStyle = '#FDA4AF';
-      ctx.lineWidth = 1.8;
+      ctx.lineWidth = 2.0;
       ctx.beginPath();
       ctx.arc(bp.x, bp.y, pulseR, 0, Math.PI * 2);
       ctx.stroke();
 
-      // Exclamation / Breach diamond core
+      // Inward-pointing red arrow right at the breach point
+      const inwardAngle =
+        bp.edge === 'N'
+          ? Math.PI / 2
+          : bp.edge === 'S'
+            ? -Math.PI / 2
+            : bp.edge === 'W'
+              ? 0
+              : Math.PI;
+      ctx.save();
+      ctx.translate(bp.x, bp.y);
+      ctx.rotate(inwardAngle);
       ctx.fillStyle = '#FFF1F2';
       ctx.beginPath();
-      ctx.moveTo(bp.x, bp.y - 5);
-      ctx.lineTo(bp.x + 5, bp.y);
-      ctx.lineTo(bp.x, bp.y + 5);
-      ctx.lineTo(bp.x - 5, bp.y);
+      ctx.moveTo(8, 0);
+      ctx.lineTo(-4, -6);
+      ctx.lineTo(-1.5, 0);
+      ctx.lineTo(-4, 6);
       ctx.closePath();
       ctx.fill();
+      ctx.restore();
 
       if (this.waveTelegraphActive) {
-        ctx.font = '700 9px "JetBrains Mono", monospace';
+        const tag = `⚠ Прорыв ${EDGE_FROM_LABELS[bp.edge]}`;
+        ctx.font = '800 9.5px "JetBrains Mono", sans-serif';
         ctx.textAlign = 'center';
+        const tw = ctx.measureText(tag).width + 10;
+        const tx = bp.x;
+        const ty = bp.y - pulseR - 14;
+        ctx.fillStyle = 'rgba(76, 5, 25, 0.9)';
+        ctx.strokeStyle = 'rgba(251, 113, 133, 0.8)';
+        ctx.lineWidth = 1;
+        ctx.fillRect(tx - tw / 2, ty - 8, tw, 13);
+        ctx.strokeRect(tx - tw / 2, ty - 8, tw, 13);
         ctx.fillStyle = '#FFE4E6';
-        ctx.fillText(
-          `ПРОРЫВ ${this.waveTelegraphTimer.toFixed(1)}с`,
-          bp.x,
-          bp.y - pulseR - 5
-        );
+        ctx.fillText(tag, tx, ty + 1.5);
+      }
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  private drawScreenEdgeBreachWarnings(ctx: CanvasRenderingContext2D) {
+    if (!this.waveTelegraphActive || this.breachPoints.length === 0) return;
+
+    const edges = Array.from(new Set(this.breachPoints.map((b) => b.edge)));
+    const pulse = 0.55 + Math.abs(Math.sin(this.elapsedSec * 7.5)) * 0.45;
+    const bounce = Math.sin(this.elapsedSec * 10) * 5;
+
+    ctx.save();
+    for (const edge of edges) {
+      let cx = this.viewW / 2;
+      let cy = this.viewH / 2;
+      let ang = 0;
+
+      if (edge === 'N') {
+        cx = this.viewW / 2;
+        cy = 24 + bounce;
+        ang = Math.PI / 2;
+      } else if (edge === 'S') {
+        cx = this.viewW / 2;
+        cy = this.viewH - 24 - bounce;
+        ang = -Math.PI / 2;
+      } else if (edge === 'W') {
+        cx = 24 + bounce;
+        cy = this.viewH / 2;
+        ang = 0;
+      } else {
+        cx = this.viewW - 24 - bounce;
+        cy = this.viewH / 2;
+        ang = Math.PI;
+      }
+
+      // Edge crimson glow bar
+      ctx.save();
+      ctx.globalAlpha = pulse * 0.32;
+      ctx.fillStyle = '#F43F5E';
+      if (edge === 'N') ctx.fillRect(0, 0, this.viewW, 6);
+      else if (edge === 'S') ctx.fillRect(0, this.viewH - 6, this.viewW, 6);
+      else if (edge === 'W') ctx.fillRect(0, 0, 6, this.viewH);
+      else ctx.fillRect(this.viewW - 6, 0, 6, this.viewH);
+      ctx.restore();
+
+      // Pulsing double red chevron arrows pointing inward
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(ang);
+      ctx.globalAlpha = pulse;
+      for (const ox of [-7, 5]) {
+        ctx.fillStyle = '#FF3B4E';
+        ctx.strokeStyle = '#FFF1F2';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(ox + 9, 0);
+        ctx.lineTo(ox - 5, -9);
+        ctx.lineTo(ox - 1.5, 0);
+        ctx.lineTo(ox - 5, 9);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
       }
       ctx.restore();
     }
@@ -3893,7 +4335,7 @@ export class BaseDefenseEngine {
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
 
     // Deep space-slate backdrop filling entire viewport cleanly
-    ctx.fillStyle = '#060A14';
+    ctx.fillStyle = '#050811';
     ctx.fillRect(0, 0, this.viewW, this.viewH);
 
     // Subtle radial arena depth glow
@@ -3905,8 +4347,8 @@ export class BaseDefenseEngine {
       this.viewH / 2,
       Math.max(this.viewW, this.viewH) * 0.65
     );
-    bgGrad.addColorStop(0, '#0C1628');
-    bgGrad.addColorStop(1, '#050912');
+    bgGrad.addColorStop(0, '#0B1324');
+    bgGrad.addColorStop(1, '#04070F');
     ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, this.viewW, this.viewH);
 
@@ -3959,7 +4401,7 @@ export class BaseDefenseEngine {
       }
     }
 
-    // 3. Selected Turret / Aura Tower Range Highlight Ring (tap any tower!)
+    // 3. Selected Turret / Aura Tower Range Highlight Ring
     if (this.selectedStructureUid) {
       const sel = this.structures.find((s) => s.uid === this.selectedStructureUid && s.alive);
       if (sel) {
@@ -3988,9 +4430,10 @@ export class BaseDefenseEngine {
     // 4. Directional Breach Point Routes & Portals
     this.drawBreachTelegraphs(ctx);
 
-    // 5. Structures (traps -> walls -> infrastructure -> defense turrets/CC on top!)
+    // 5. Structures (traps -> dimmed peaceful buildings -> walls -> bright turrets & Command Center!)
     const orderedStructures = [...this.structures].sort((a, b) => {
-      const rank = (s: RuntimeStructure) => (s.isTrap ? 0 : s.isWall ? 1 : s.isDefense ? 3 : 2);
+      const rank = (s: RuntimeStructure) =>
+        s.isTrap ? 0 : s.defId === 'command_center' ? 4 : s.isDefense ? 3 : s.isWall ? 2 : 1;
       return rank(a) - rank(b);
     });
 
@@ -4001,7 +4444,7 @@ export class BaseDefenseEngine {
       const ph = st.h * BD_CELL;
 
       if (!st.alive) {
-        ctx.fillStyle = 'rgba(30, 41, 59, 0.28)';
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.36)';
         ctx.fillRect(px + 3, py + 3, pw - 6, ph - 6);
         continue;
       }
@@ -4018,12 +4461,22 @@ export class BaseDefenseEngine {
       // Golden overdrive aura around firing turrets
       if (this.overdriveActiveTimer > 0 && st.isDefense) {
         ctx.save();
-        ctx.strokeStyle = 'rgba(250, 204, 21, 0.65)';
-        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = 'rgba(250, 204, 21, 0.72)';
+        ctx.lineWidth = 1.6;
         ctx.beginPath();
         ctx.arc(st.cx, st.cy, Math.max(pw, ph) * 0.56, 0, Math.PI * 2);
         ctx.stroke();
         ctx.restore();
+      }
+
+      // Dim peaceful economic/support structures by ~40% darkness & lower saturation during siege
+      const isCombatPriority = st.isDefense || st.defId === 'command_center';
+      const isTacticalWall = st.isWall || st.isTrap;
+      const isPeaceful = !isCombatPriority && !isTacticalWall;
+
+      ctx.save();
+      if (isPeaceful) {
+        ctx.filter = 'brightness(0.58) saturate(0.45)';
       }
 
       drawBaseStructureCanvas(ctx, {
@@ -4046,13 +4499,52 @@ export class BaseDefenseEngine {
         defenseMode: true,
       });
 
-      // Conditional HP bar: strictly shown ONLY when structure is damaged (hp < maxHp)!
+      ctx.restore();
+
+      // Extra subtle dusk veil on dimmed peaceful buildings for crisp foreground separation
+      if (isPeaceful && st.hitFlash <= 0.01) {
+        ctx.fillStyle = 'rgba(5, 9, 18, 0.24)';
+        ctx.fillRect(px + 1, py + 1, pw - 2, ph - 2);
+      }
+
+      // Juicy turret muzzle flash starburst at barrel tip
+      if (st.isDefense && st.muzzleFlash > 0.01) {
+        const mf = Math.min(1, st.muzzleFlash / 0.09);
+        const dist = Math.max(pw, ph) * 0.44;
+        const mx = st.cx + Math.cos(st.aimAngle) * dist;
+        const my = st.cy + Math.sin(st.aimAngle) * dist;
+        ctx.save();
+        ctx.translate(mx, my);
+        ctx.rotate(st.aimAngle);
+        ctx.globalAlpha = mf;
+        const fg = ctx.createRadialGradient(0, 0, 0.5, 0, 0, 8.5 * mf);
+        fg.addColorStop(0, '#FFFFFF');
+        fg.addColorStop(0.45, '#FDE047');
+        fg.addColorStop(1, 'rgba(251, 146, 60, 0)');
+        ctx.fillStyle = fg;
+        ctx.beginPath();
+        ctx.arc(0, 0, 8.5 * mf, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Directional muzzle spike
+        ctx.fillStyle = '#FEF9C3';
+        ctx.beginPath();
+        ctx.moveTo(9 * mf, 0);
+        ctx.lineTo(0, -2.5 * mf);
+        ctx.lineTo(-2 * mf, 0);
+        ctx.lineTo(0, 2.5 * mf);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // Smart HP bar: strictly shown ONLY when structure is damaged (hp < maxHp)!
       if (!st.isTrap && st.hp < st.maxHp) {
-        const bw = Math.max(14, pw - 4);
+        const bw = Math.max(16, pw - 4);
         const bx = st.cx - bw / 2;
-        const by = py - 4;
-        ctx.fillStyle = 'rgba(2, 6, 23, 0.9)';
-        ctx.fillRect(bx - 0.5, by - 0.5, bw + 1, 3.6);
+        const by = py - 4.5;
+        ctx.fillStyle = 'rgba(2, 6, 23, 0.92)';
+        ctx.fillRect(bx - 0.6, by - 0.6, bw + 1.2, 3.8);
         const ratio = Math.max(0, st.hp / st.maxHp);
         ctx.fillStyle =
           st.defId === 'command_center'
@@ -4064,15 +4556,28 @@ export class BaseDefenseEngine {
       }
     }
 
-    // 6. Enemies (Stylized geometric models, nose-oriented!)
+    // 5b. Light dark smoke puffs drifting above damaged buildings
+    for (const sm of this.smokes) {
+      const p = Math.min(1, sm.timer / sm.duration);
+      const alpha = (1 - p) * 0.42;
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = '#1E293B';
+      ctx.beginPath();
+      ctx.arc(sm.x, sm.y, sm.radius * (0.75 + p * 0.95), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // 6. Enemies (High-contrast geometric silhouettes, nose-oriented!)
     for (const e of this.enemies) {
       this.drawGeometricEnemy(ctx, e);
     }
 
     // 7. Guardian Exo-Unit (Commander Patrol Unit)
     if (this.heroTapMarkerTimer > 0) {
-      ctx.strokeStyle = 'rgba(45, 212, 191, 0.72)';
-      ctx.lineWidth = 1.4;
+      ctx.strokeStyle = 'rgba(45, 212, 191, 0.78)';
+      ctx.lineWidth = 1.5;
       ctx.beginPath();
       ctx.arc(
         this.heroTargetX,
@@ -4100,7 +4605,7 @@ export class BaseDefenseEngine {
     });
     ctx.restore();
 
-    // 7a. Hero Synergy Link Beams (<= 3.5 cells)
+    // 7a. Hero Synergy Link Beams (<= 3.5 cells, deployed & alive only)
     const synRender = this.getActiveHeroSynergies();
     for (const pair of synRender.pairs) {
       ctx.save();
@@ -4108,8 +4613,8 @@ export class BaseDefenseEngine {
       grad.addColorStop(0, pair.colorA);
       grad.addColorStop(1, pair.colorB);
       ctx.strokeStyle = grad;
-      ctx.globalAlpha = 0.58 + Math.sin(this.elapsedSec * 6) * 0.22;
-      ctx.lineWidth = 1.8;
+      ctx.globalAlpha = 0.6 + Math.sin(this.elapsedSec * 6) * 0.22;
+      ctx.lineWidth = 1.9;
       ctx.setLineDash([5, 4]);
       ctx.lineDashOffset = -this.elapsedSec * 24;
       ctx.beginPath();
@@ -4120,66 +4625,89 @@ export class BaseDefenseEngine {
       ctx.restore();
     }
 
-    // 7b. Citadel Defense Heroes (Titan, Valkyrie, Nova) + move markers + HP bars
+    // 7b. Hand-Deployed Citadel Heroes (Titan, Valkyrie, Nova) + turquoise move markers + HP bars
     for (const h of this.defenseHeroes) {
-      if (!h.alive) {
-        // Respawn countdown ring on Hero Post
-        const pct = Math.max(0, Math.min(1, 1 - h.respawnTimer / 15));
-        ctx.save();
-        ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
-        ctx.lineWidth = 2.2;
-        ctx.beginPath();
-        ctx.arc(h.postX, h.postY, 12, 0, Math.PI * 2);
-        ctx.stroke();
+      if (!h.deployed || !h.alive || h.dead) continue;
 
-        ctx.strokeStyle = h.accent;
-        ctx.lineWidth = 2.4;
-        ctx.beginPath();
-        ctx.arc(h.postX, h.postY, 12, -Math.PI / 2, -Math.PI / 2 + pct * Math.PI * 2);
-        ctx.stroke();
-
-        ctx.font = '800 8px "JetBrains Mono", sans-serif';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillStyle = '#F8FAFC';
-        ctx.fillText(`${Math.ceil(h.respawnTimer)}с`, h.postX, h.postY);
-        ctx.restore();
-        continue;
-      }
-
-      // Dashed green route line & target marker when Hero has a move order
+      // Turquoise dashed movement path & pulsing destination marker
       if (h.hasMoveOrder || h.moveMarkerTimer > 0) {
         ctx.save();
-        ctx.strokeStyle = 'rgba(52, 211, 153, 0.78)';
-        ctx.lineWidth = 1.6;
+        ctx.strokeStyle = 'rgba(45, 212, 191, 0.88)';
+        ctx.lineWidth = 1.8;
         if (h.hasMoveOrder) {
           ctx.setLineDash([4, 4]);
-          ctx.lineDashOffset = -this.elapsedSec * 22;
+          ctx.lineDashOffset = -this.elapsedSec * 26;
           ctx.beginPath();
           ctx.moveTo(h.x, h.y);
           ctx.lineTo(h.targetX, h.targetY);
           ctx.stroke();
           ctx.setLineDash([]);
         }
-        const markerR = 5.5 + Math.sin(this.elapsedSec * 9) * 1.2;
-        ctx.fillStyle = 'rgba(52, 211, 153, 0.18)';
+        const markerR = 5.5 + Math.sin(this.elapsedSec * 10) * 1.4;
+        ctx.fillStyle = 'rgba(34, 211, 238, 0.22)';
         ctx.beginPath();
         ctx.arc(h.targetX, h.targetY, markerR, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
+
+        // Crisp turquoise center dot
+        ctx.fillStyle = '#5EEAD4';
+        ctx.beginPath();
+        ctx.arc(h.targetX, h.targetY, 1.8, 0, Math.PI * 2);
+        ctx.fill();
         ctx.restore();
       }
 
       // Show hero attack range faintly when selected
       if (this.selectedHeroUid === h.uid) {
         ctx.save();
-        ctx.strokeStyle = 'rgba(250, 204, 21, 0.28)';
-        ctx.lineWidth = 1;
+        ctx.strokeStyle = 'rgba(45, 212, 191, 0.35)';
+        ctx.lineWidth = 1.1;
         ctx.setLineDash([4, 4]);
         ctx.beginPath();
         ctx.arc(h.x, h.y, h.rangePx, 0, Math.PI * 2);
         ctx.stroke();
         ctx.restore();
+      }
+
+      // Titan's active Energy Shield & Taunt protective dome
+      if (h.kind === 'titan' && (h.damageReductionTimer > 0 || h.tauntActiveTimer > 0)) {
+        ctx.save();
+        const shieldPulse = 0.72 + Math.sin(this.elapsedSec * 11) * 0.22;
+        ctx.strokeStyle = `rgba(251, 191, 36, ${shieldPulse})`;
+        ctx.fillStyle = 'rgba(56, 189, 248, 0.14)';
+        ctx.lineWidth = 2.0;
+        ctx.beginPath();
+        ctx.arc(h.x, h.y, h.radius + 5.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Nova's active Cryo-Impulse frosty AoE ring
+      if (h.kind === 'nova' && h.skillTimer > 0) {
+        ctx.save();
+        const cryoPulse = 0.55 + Math.sin(this.elapsedSec * 9) * 0.25;
+        ctx.strokeStyle = `rgba(103, 232, 249, ${cryoPulse})`;
+        ctx.fillStyle = 'rgba(56, 189, 248, 0.1)';
+        ctx.lineWidth = 1.6;
+        ctx.setLineDash([5, 4]);
+        ctx.lineDashOffset = -this.elapsedSec * 20;
+        ctx.beginPath();
+        ctx.arc(h.x, h.y, 4.2 * BD_CELL, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+      }
+
+      // Brief landing scale pop right after drop-pod deployment
+      ctx.save();
+      if (h.deployAnimTimer > 0) {
+        const pop = 1 + (h.deployAnimTimer / 0.55) * 0.32;
+        ctx.translate(h.x, h.y);
+        ctx.scale(pop, pop);
+        ctx.translate(-h.x, -h.y);
       }
 
       drawCitadelHeroUnit(ctx, {
@@ -4192,45 +4720,47 @@ export class BaseDefenseEngine {
         hitFlash: h.hitFlash,
         shieldHp: h.shieldHp,
         selected: this.selectedHeroUid === h.uid,
-        novaAuraTimer: h.kind === 'nova' ? h.skillTimer : 0,
+        novaAuraTimer: 0,
         muzzleFlash: h.muzzleFlash,
       });
+      ctx.restore();
 
-      // Hero HP & Shield Bar (always cleanly visible below hero sprite)
-      const bw = 24;
+      // Hero HP & Shield Bar (always cleanly visible below deployed hero)
+      const bw = 26;
       const bx = h.x - bw / 2;
       const by = h.y + h.radius + 4;
-      ctx.fillStyle = 'rgba(2, 6, 23, 0.9)';
-      ctx.fillRect(bx - 0.5, by - 0.5, bw + 1, 3.8);
+      ctx.fillStyle = 'rgba(2, 6, 23, 0.92)';
+      ctx.fillRect(bx - 0.6, by - 0.6, bw + 1.2, 4.0);
       ctx.fillStyle = h.hp / h.maxHp < 0.35 ? '#FB7185' : '#34D399';
       ctx.fillRect(bx, by, bw * Math.max(0, h.hp / h.maxHp), 2.8);
       if (h.shieldHp > 0 && h.maxShieldHp > 0) {
         ctx.fillStyle = '#38BDF8';
-        ctx.fillRect(bx, by - 2.2, bw * Math.min(1, h.shieldHp / h.maxShieldHp), 1.6);
+        ctx.fillRect(bx, by - 2.3, bw * Math.min(1, h.shieldHp / h.maxShieldHp), 1.6);
       }
     }
 
-    // 8. Glowing Projectiles with Motion Trails
+    // 8. Juicy Glowing Projectiles with Crisp Tracers
     for (const p of this.projectiles) {
       ctx.save();
+      const trailMult = p.homing ? 0.036 : p.fromEnemy ? 0.028 : 0.024;
       ctx.strokeStyle = p.color;
-      ctx.lineWidth = p.radius * 1.45;
+      ctx.lineWidth = p.radius * (p.homing ? 1.85 : 1.65);
       ctx.lineCap = 'round';
-      ctx.globalAlpha = 0.75;
+      ctx.globalAlpha = 0.85;
       ctx.beginPath();
-      ctx.moveTo(p.prevX - p.vx * 0.015, p.prevY - p.vy * 0.015);
+      ctx.moveTo(p.prevX - p.vx * trailMult, p.prevY - p.vy * trailMult);
       ctx.lineTo(p.x, p.y);
       ctx.stroke();
 
       ctx.globalAlpha = 1;
       ctx.fillStyle = p.coreColor;
       ctx.beginPath();
-      ctx.arc(p.x, p.y, p.radius * 0.78, 0, Math.PI * 2);
+      ctx.arc(p.x, p.y, p.radius * 0.85, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     }
 
-    // 9. Combat Effects (Tracers, Beams, Orbital Pillars, Shockwave Rings, Vortexes)
+    // 9. Combat Effects (Tracers, Beams, Drop-Pods, Evac Beams, Orbital Pillars, Shockwaves)
     for (const ef of this.effects) {
       const progress = Math.min(1, ef.timer / ef.duration);
       const alpha = Math.max(0, 1 - progress);
@@ -4238,13 +4768,13 @@ export class BaseDefenseEngine {
       ctx.globalAlpha = alpha;
       if (ef.kind === 'ring') {
         ctx.strokeStyle = ef.color;
-        ctx.lineWidth = 2.2;
+        ctx.lineWidth = 2.4;
         ctx.beginPath();
-        ctx.arc(ef.x, ef.y, ef.radius * (0.28 + 0.72 * progress), 0, Math.PI * 2);
+        ctx.arc(ef.x, ef.y, ef.radius * (0.25 + 0.75 * progress), 0, Math.PI * 2);
         ctx.stroke();
       } else if (ef.kind === 'vortex') {
         ctx.strokeStyle = ef.color;
-        ctx.lineWidth = 2.4;
+        ctx.lineWidth = 2.5;
         ctx.beginPath();
         ctx.arc(ef.x, ef.y, ef.radius * (1 - progress * 0.72), 0, Math.PI * 2);
         ctx.stroke();
@@ -4252,6 +4782,33 @@ export class BaseDefenseEngine {
         ctx.beginPath();
         ctx.arc(ef.x, ef.y, ef.radius * (1 - progress * 0.65), 0, Math.PI * 2);
         ctx.fill();
+      } else if (ef.kind === 'drop_pod') {
+        // High-impact orbital drop beam + landing energy flare
+        const colW = ef.radius * 0.48 * (1 - progress * 0.55);
+        const grad = ctx.createLinearGradient(ef.x - colW, ef.y, ef.x + colW, ef.y);
+        grad.addColorStop(0, 'rgba(0,0,0,0)');
+        grad.addColorStop(0.5, ef.color);
+        grad.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = grad;
+        ctx.fillRect(ef.x - colW, ef.y - 240, colW * 2, 244);
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(ef.x - colW * 0.28, ef.y - 240, colW * 0.56, 244);
+        ctx.strokeStyle = ef.color;
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.arc(ef.x, ef.y, ef.radius * (0.3 + progress * 1.1), 0, Math.PI * 2);
+        ctx.stroke();
+      } else if (ef.kind === 'evac_beam') {
+        // Crimson emergency extraction pillar when a Hero falls permanently
+        const w = ef.radius * 0.55 * (1 - progress * 0.45);
+        const grad = ctx.createLinearGradient(ef.x - w, ef.y, ef.x + w, ef.y);
+        grad.addColorStop(0, 'rgba(244,63,94,0)');
+        grad.addColorStop(0.5, '#FB7185');
+        grad.addColorStop(1, 'rgba(244,63,94,0)');
+        ctx.fillStyle = grad;
+        ctx.fillRect(ef.x - w, ef.y - 220, w * 2, 224);
+        ctx.fillStyle = '#FFE4E6';
+        ctx.fillRect(ef.x - w * 0.22, ef.y - 220, w * 0.44, 224);
       } else if (ef.kind === 'pillar') {
         const w = ef.radius * (1 - progress * 0.35);
         const grad = ctx.createLinearGradient(ef.x - w, ef.y, ef.x + w, ef.y);
@@ -4265,15 +4822,15 @@ export class BaseDefenseEngine {
       } else if ((ef.kind === 'beam' || ef.kind === 'tracer') && ef.x2 !== undefined && ef.y2 !== undefined) {
         ctx.lineCap = 'round';
         ctx.strokeStyle = ef.color;
-        ctx.lineWidth = ef.radius * 2.1;
-        ctx.globalAlpha = alpha * 0.42;
+        ctx.lineWidth = ef.radius * 2.3;
+        ctx.globalAlpha = alpha * 0.48;
         ctx.beginPath();
         ctx.moveTo(ef.x, ef.y);
         ctx.lineTo(ef.x2, ef.y2);
         ctx.stroke();
 
         ctx.strokeStyle = ef.coreColor || ef.color;
-        ctx.lineWidth = ef.radius;
+        ctx.lineWidth = ef.radius * 1.1;
         ctx.globalAlpha = alpha;
         ctx.beginPath();
         ctx.moveTo(ef.x, ef.y);
@@ -4294,11 +4851,11 @@ export class BaseDefenseEngine {
       ctx.save();
       ctx.globalAlpha = alpha;
       ctx.strokeStyle = sp.color;
-      ctx.lineWidth = sp.size;
+      ctx.lineWidth = sp.size * 1.15;
       ctx.lineCap = 'round';
       ctx.beginPath();
       ctx.moveTo(sp.x, sp.y);
-      ctx.lineTo(sp.x - sp.vx * 0.032, sp.y - sp.vy * 0.032);
+      ctx.lineTo(sp.x - sp.vx * 0.036, sp.y - sp.vy * 0.036);
       ctx.stroke();
       ctx.restore();
     }
@@ -4331,6 +4888,35 @@ export class BaseDefenseEngine {
         ctx.stroke();
         ctx.restore();
       }
+    } else if (this.deployingHeroUid) {
+      // 11b. Hero Hand-Deployment Drop-Zone Preview Reticle
+      const dh = this.defenseHeroes.find((h) => h.uid === this.deployingHeroUid);
+      if (dh) {
+        const blocked = this.isPointBlockedBySolidStructure(this.aimWorldX, this.aimWorldY, 10);
+        const col = blocked ? '#FB7185' : dh.accent;
+        const pulseR = 14 + Math.sin(performance.now() * 0.008) * 2.5;
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(this.aimWorldX, this.aimWorldY, pulseR, 0, Math.PI * 2);
+        ctx.fillStyle = blocked ? 'rgba(251, 113, 133, 0.18)' : `${dh.accent}26`;
+        ctx.fill();
+        ctx.strokeStyle = col;
+        ctx.lineWidth = 2;
+        ctx.setLineDash([5, 4]);
+        ctx.lineDashOffset = -performance.now() * 0.025;
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        ctx.moveTo(this.aimWorldX - 7, this.aimWorldY);
+        ctx.lineTo(this.aimWorldX + 7, this.aimWorldY);
+        ctx.moveTo(this.aimWorldX, this.aimWorldY - 7);
+        ctx.lineTo(this.aimWorldX, this.aimWorldY + 7);
+        ctx.stroke();
+        ctx.restore();
+      }
     }
 
     // 12. Floating Crits, Skill Impacts & Wave Announcements
@@ -4339,7 +4925,7 @@ export class BaseDefenseEngine {
       ctx.save();
       ctx.globalAlpha = Math.max(0, 1 - n.timer / n.duration);
       ctx.font = `800 ${n.size}px "JetBrains Mono", sans-serif`;
-      ctx.fillStyle = 'rgba(2, 6, 23, 0.85)';
+      ctx.fillStyle = 'rgba(2, 6, 23, 0.88)';
       ctx.fillText(n.text, n.x + 0.8, n.y + 0.8);
       ctx.fillStyle = n.color;
       ctx.fillText(n.text, n.x, n.y);
@@ -4347,6 +4933,9 @@ export class BaseDefenseEngine {
     }
 
     ctx.restore(); // end camera transform
+
+    // Screen-space pulsing red edge arrows for pre-wave breach warnings
+    this.drawScreenEdgeBreachWarnings(ctx);
 
     // Screen-space slow-mo tactical vignette when aiming a skill
     if (this.pendingSkillId) {

@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { soundEngine } from '../audio/soundEngine';
 import { SECTORS } from '../data/campaign';
+import { getActForSector, getLocalSectorRoman } from '../data/campaignActs';
 import {
   CombatBoosterId,
   DeepRaidMutatorDef,
@@ -100,6 +101,7 @@ export const DEEP_RAID_RATING_MILESTONES: DeepRaidRatingMilestone[] = [
 interface HourlyRotation {
   hourKey: number;
   sectorId: SectorId;
+  actShortLabel: string;
   sectorName: string;
   sectorRoman: string;
   modifierName: string;
@@ -155,8 +157,9 @@ export function getHourlyDeepRaidRotation(nowMs = Date.now()): HourlyRotation {
   return {
     hourKey,
     sectorId: sector.id,
+    actShortLabel: getActForSector(sector.id).shortLabel,
     sectorName: sector.name,
-    sectorRoman: sector.roman,
+    sectorRoman: getLocalSectorRoman(sector.id),
     modifierName: sector.modifierName,
     modifierDescription: sector.modifierDescription,
     accentHex: sector.palette.accentHex,
@@ -368,7 +371,7 @@ export const DeepRaidView: React.FC<DeepRaidViewProps> = ({
           <div>
             <div className="flex items-center gap-1.5 text-[11px] font-semibold" style={{ color: rotation.accentHex }}>
               <Flame className="h-3.5 w-3.5" />
-              <span>Часовая ротация · Сектор {rotation.sectorRoman}</span>
+              <span>Часовая ротация · {rotation.actShortLabel} · Сектор {rotation.sectorRoman}</span>
             </div>
             <h2 className="font-display mt-0.5 text-base font-bold text-slate-100">
               {rotation.sectorName}

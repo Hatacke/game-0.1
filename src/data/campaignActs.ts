@@ -69,7 +69,7 @@ export const CAMPAIGN_ACTS: CampaignActDef[] = [
     title: 'Внешний Рубеж',
     sectorStart: 11,
     sectorEnd: 20,
-    romanRange: 'XI–XX',
+    romanRange: 'I–X',
     accentColor: '#F59E0B',
     accentBgClass: 'bg-amber-500/15',
     accentTextClass: 'text-amber-300',
@@ -79,7 +79,7 @@ export const CAMPAIGN_ACTS: CampaignActDef[] = [
     missionsPerSector: 4,
     missionsPerAct: 40,
     unlockSectorRequired: 10,
-    unlockRequirementLabel: 'Пройдите 10-го Босса Акта I (Сектор X · 10.4)',
+    unlockRequirementLabel: 'Пройдите 10-го Босса Акта I (Сектор X)',
     epilogue: {
       title: 'Акт II завершён: Внешний Рубеж Прорван',
       subtitle: 'Хроники Разлома · Двадцать секторов позади',
@@ -98,7 +98,7 @@ export const CAMPAIGN_ACTS: CampaignActDef[] = [
     title: 'Осада Монолита',
     sectorStart: 21,
     sectorEnd: 30,
-    romanRange: 'XXI–XXX',
+    romanRange: 'I–X',
     accentColor: '#FB7185',
     accentBgClass: 'bg-rose-500/15',
     accentTextClass: 'text-rose-300',
@@ -108,13 +108,13 @@ export const CAMPAIGN_ACTS: CampaignActDef[] = [
     missionsPerSector: 4,
     missionsPerAct: 40,
     unlockSectorRequired: 20,
-    unlockRequirementLabel: 'Пройдите 10-го Босса Акта II (Сектор XX · 20.4)',
+    unlockRequirementLabel: 'Пройдите 10-го Босса Акта II (Сектор X)',
     epilogue: {
       title: 'Акт III завершён: Стены Монолита Пали',
       subtitle: 'Хроники Разлома · Тридцать секторов освобождены',
       paragraphs: [
         'Внешний бастион Монолита сокрушён! Омега-флагман тридцатого сектора обращён в прах, открывая прямой коридор в глубинную аномалию.',
-        'Впереди пульсирует Сердце Разлома — секторы XXXI–XL, где уже абсолютно все бои и все 50 уровней каждого Акта проходят на расширенном четырёхлинейном поле.',
+        'Впереди пульсирует Сердце Разлома — новые десять секторов, где уже абсолютно все бои и все 50 уровней каждого Акта проходят на расширенном четырёхлинейном поле.',
       ],
       footer: 'Акт III «Осада Монолита» завершён · Открыт Акт IV «Сердце Разлома»',
       buttonLabel: 'Войти в Сердце Разлома',
@@ -127,7 +127,7 @@ export const CAMPAIGN_ACTS: CampaignActDef[] = [
     title: 'Сердце Разлома',
     sectorStart: 31,
     sectorEnd: 40,
-    romanRange: 'XXXI–XL',
+    romanRange: 'I–X',
     accentColor: '#A855F7',
     accentBgClass: 'bg-purple-500/15',
     accentTextClass: 'text-purple-300',
@@ -137,13 +137,13 @@ export const CAMPAIGN_ACTS: CampaignActDef[] = [
     missionsPerSector: 5,
     missionsPerAct: 50,
     unlockSectorRequired: 30,
-    unlockRequirementLabel: 'Пройдите 10-го Босса Акта III (Сектор XXX · 30.4)',
+    unlockRequirementLabel: 'Пройдите 10-го Босса Акта III (Сектор X)',
     epilogue: {
       title: 'Акт IV завершён: Сердце Разлома Пробито',
       subtitle: 'Хроники Разлома · Сорок секторов покорены',
       paragraphs: [
         'Квантовая Гидра сорокового сектора пала под шквальным огнём «Бастиона». Внутренние кольца Сердца Разлома стабилизированы, а трофейные технологии укрепили Арсенал.',
-        'За разрушенным ядром открылся проход в пространство За Пределом — десяток запредельных секторов XLI–L под властью древних архитекторов.',
+        'За разрушенным ядром открылся проход в пространство За Пределом — десяток запредельных секторов под властью древних архитекторов.',
       ],
       footer: 'Акт IV «Сердце Разлома» завершён · Открыт Акт V «За Пределом»',
       buttonLabel: 'Шагнуть За Предел',
@@ -156,7 +156,7 @@ export const CAMPAIGN_ACTS: CampaignActDef[] = [
     title: 'За Пределом',
     sectorStart: 41,
     sectorEnd: 50,
-    romanRange: 'XLI–L',
+    romanRange: 'I–X',
     accentColor: '#E879F9',
     accentBgClass: 'bg-fuchsia-500/15',
     accentTextClass: 'text-fuchsia-300',
@@ -166,13 +166,13 @@ export const CAMPAIGN_ACTS: CampaignActDef[] = [
     missionsPerSector: 5,
     missionsPerAct: 50,
     unlockSectorRequired: 40,
-    unlockRequirementLabel: 'Пройдите 10-го Босса Акта IV (Сектор XL · 40.5)',
+    unlockRequirementLabel: 'Пройдите 10-го Босса Акта IV (Сектор X)',
     epilogue: {
       title: 'Акт V завершён: Предел Преодолён',
       subtitle: 'Хроники Разлома · Пятьдесят секторов позади',
       paragraphs: [
         'Астральный Серафим пятидесятого сектора повержен! Энергетический барьер За Пределом разрушен, и перед «Бастионом» открылись глубины Звёздной Бездны.',
-        'Впереди финальные десять глав — секторы LI–LX. Соберите лучшие экзотические пушки, закалите героев Цитадели и поставьте точку в Хрониках Разлома.',
+        'Впереди финальные десять глав кампании. Соберите лучшие экзотические пушки, закалите героев Цитадели и поставьте точку в Хрониках Разлома.',
       ],
       footer: 'Акт V «За Пределом» завершён · Открыт Акт VI «Звёздная Бездна»',
       buttonLabel: 'Войти в Звёздную Бездну',
@@ -185,7 +185,7 @@ export const CAMPAIGN_ACTS: CampaignActDef[] = [
     title: 'Звёздная Бездна',
     sectorStart: 51,
     sectorEnd: 60,
-    romanRange: 'LI–LX',
+    romanRange: 'I–X',
     accentColor: '#38BDF8',
     accentBgClass: 'bg-sky-500/15',
     accentTextClass: 'text-sky-300',
@@ -195,7 +195,7 @@ export const CAMPAIGN_ACTS: CampaignActDef[] = [
     missionsPerSector: 5,
     missionsPerAct: 50,
     unlockSectorRequired: 50,
-    unlockRequirementLabel: 'Пройдите 10-го Босса Акта V (Сектор L · 50.5)',
+    unlockRequirementLabel: 'Пройдите 10-го Босса Акта V (Сектор X)',
     epilogue: {
       title: 'Финал кампании: Владыка Сердца Разлома Повержен',
       subtitle: 'Все 6 Актов и 60 Секторов Хроник Разлома завершены',
@@ -234,8 +234,19 @@ export function getActForSector(sectorId: number): CampaignActDef {
   return CAMPAIGN_ACTS[actIdx] || CAMPAIGN_ACTS[0];
 }
 
-export function getBossNumberInAct(sectorId: number): number {
+export function getLocalSectorNumber(sectorId: number): number {
   return ((Math.max(1, Math.floor(sectorId)) - 1) % SECTORS_PER_ACT) + 1;
+}
+
+/**
+ * Локальный римский номер сектора внутри своего Акта (всегда I..X).
+ */
+export function getLocalSectorRoman(sectorId: number): string {
+  return toRoman(getLocalSectorNumber(sectorId));
+}
+
+export function getBossNumberInAct(sectorId: number): number {
+  return getLocalSectorNumber(sectorId);
 }
 
 export function getGlobalBossNumber(sectorId: number): number {
@@ -252,26 +263,27 @@ export function getLevelNumberInAct(mission: Pick<MissionConfig, 'sectorId' | 'n
 }
 
 /**
- * Римский номер уровня внутри его Акта (I, II, III, ..., XL / L).
+ * Римский номер уровня внутри сектора (I..V) — сохранён для обратной совместимости импортов.
  */
 export function getRomanLevelInAct(mission: Pick<MissionConfig, 'sectorId' | 'numberInSector'>): string {
-  return toRoman(getLevelNumberInAct(mission));
+  return toRoman(Math.max(1, mission.numberInSector));
 }
 
 /**
- * Форматированная строка для UI: например, «Акт II • Уровень I» или «Акт II • Уровень IV (Босс)».
+ * Компактная строка для UI с арабским номером уровня внутри Акта (римские цифры — только для Актов и Секторов):
+ * например, «Акт II • Уровень 18» или «Акт II · Ур. 4 (Босс)».
  */
 export function formatActLevelLabel(
   mission: Pick<MissionConfig, 'sectorId' | 'numberInSector' | 'objectiveType'>,
   compact = false
 ): string {
   const act = getActForSector(mission.sectorId);
-  const romanLevel = getRomanLevelInAct(mission);
+  const levelNum = getLevelNumberInAct(mission);
   const isBoss = mission.objectiveType === 'defeat_boss';
   if (compact) {
-    return `${act.shortLabel} · Ур. ${romanLevel}${isBoss ? ' (Босс)' : ''}`;
+    return `${act.shortLabel} · Ур. ${levelNum}${isBoss ? ' (Босс)' : ''}`;
   }
-  return `${act.shortLabel} • Уровень ${romanLevel}${isBoss ? ' (Босс)' : ''}`;
+  return `${act.shortLabel} • Уровень ${levelNum}${isBoss ? ' (Босс)' : ''}`;
 }
 
 export function isActFinaleMission(missionId: string): CampaignActDef | undefined {

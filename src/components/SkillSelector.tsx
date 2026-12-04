@@ -12,6 +12,7 @@ import {
 } from '../data/campaign';
 import { SKILL_BRANCHES } from '../data/skillsExpansion';
 import { PlayerProgress, SkillBranch, SkillDef, SkillId } from '../types/game';
+import { HorizontalScrollStrip } from './HorizontalScrollStrip';
 
 const SLOT_KEYS = ['Q', 'W', 'E'] as const;
 
@@ -374,7 +375,7 @@ export const SkillSelector: React.FC<SkillSelectorProps> = ({
       </div>
 
       {/* Branch Filter Row */}
-      <div className="flex gap-1.5 overflow-x-auto pb-1">
+      <HorizontalScrollStrip className="flex gap-1.5 pb-1 pr-3">
         <button
           type="button"
           onClick={() => setBranchFilter('all')}
@@ -403,7 +404,7 @@ export const SkillSelector: React.FC<SkillSelectorProps> = ({
             {b.name}
           </button>
         ))}
-      </div>
+      </HorizontalScrollStrip>
 
       {/* Filtered Skills */}
       <div className="space-y-2.5">

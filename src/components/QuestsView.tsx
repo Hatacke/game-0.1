@@ -47,6 +47,7 @@ import {
   PlayerProgress,
 } from '../types/game';
 import { ArchiveView } from './ArchiveView';
+import { HorizontalScrollStrip } from './HorizontalScrollStrip';
 
 interface QuestsViewProps {
   progress: PlayerProgress;
@@ -278,7 +279,7 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
           </div>
 
           {/* Category Filter Tabs */}
-          <div className="mb-3.5 flex gap-1.5 overflow-x-auto pb-1">
+          <HorizontalScrollStrip className="mb-3.5 flex gap-1.5 pb-1 pr-3">
             {MISSION100_CATEGORIES.map((cat) => {
               const catUnclaimed =
                 cat.id === 'all'
@@ -310,7 +311,7 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
                 </button>
               );
             })}
-          </div>
+          </HorizontalScrollStrip>
 
           {/* Missions List */}
           <div className="space-y-2.5">
@@ -458,7 +459,7 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
           </div>
 
           {/* 10 Category Filter Tabs */}
-          <div className="mb-3.5 flex gap-1.5 overflow-x-auto pb-1">
+          <HorizontalScrollStrip className="mb-3.5 flex gap-1.5 pb-1 pr-3">
             <button
               type="button"
               onClick={() => setCategoryFilter('all')}
@@ -494,7 +495,7 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
                 </button>
               );
             })}
-          </div>
+          </HorizontalScrollStrip>
 
           {/* Achievement List */}
           <div className="space-y-2.5">

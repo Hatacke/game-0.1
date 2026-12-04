@@ -16,6 +16,7 @@ import { HERO_SYNERGIES, getGridStructureById } from '../data/baseGridConfig';
 import { BD_CELL } from '../game/BaseDefenseEngine';
 import { drawCitadelHeroUnit } from '../render/baseBuildingsRenderer';
 import { BaseGridItem, GridStructureId, PlayerProgress } from '../types/game';
+import { HorizontalScrollStrip } from './HorizontalScrollStrip';
 
 type HeroKind = 'titan' | 'valkyrie' | 'nova';
 type HeroFilter = 'all' | HeroKind;
@@ -659,7 +660,7 @@ export const TacticalCodexView: React.FC<TacticalCodexViewProps> = ({ progress }
             <Swords className="h-3.5 w-3.5 text-teal-300" />
             <span>Сравнительная сводка героев</span>
           </div>
-          <div className="overflow-x-auto">
+          <HorizontalScrollStrip>
             <table className="w-full text-left font-mono-num text-[11px]">
               <thead>
                 <tr className="border-b border-slate-800 text-[10px] text-slate-400">
@@ -693,7 +694,7 @@ export const TacticalCodexView: React.FC<TacticalCodexViewProps> = ({ progress }
                 ))}
               </tbody>
             </table>
-          </div>
+          </HorizontalScrollStrip>
         </div>
       )}
 
