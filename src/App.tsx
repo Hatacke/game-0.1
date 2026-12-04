@@ -58,6 +58,16 @@ import {
   getDiamondSkipCost,
 } from './data/diamondContent';
 import {
+  GARRISON_MAX_LEVEL,
+  PLASMA_DRONE_BOOST_COST,
+  PLASMA_DRONE_BOOST_MAX_USES,
+  PLASMA_DRONE_BOOST_REDUCE_SEC,
+  SURPLUS_RECIPES,
+  SurplusRecipeId,
+  getCombatBoostersTotalCost,
+  getGarrisonUpgradeCost,
+} from './data/resourceSinks';
+import {
   ALLOY_TO_PLASMA_COST,
   ALLOY_TO_PLASMA_YIELD,
   EXPANSION_STAGES,
@@ -136,6 +146,7 @@ import {
   AchievementId,
   BaseDefenseOutcome,
   BaseGridItem,
+  CombatBoosterId,
   ConsumableId,
   DailyQuestId,
   DeepRaidMutatorId,
@@ -145,6 +156,7 @@ import {
   EnemyType,
   ExpeditionId,
   FieldObjectKind,
+  GarrisonBranch,
   GridStructureId,
   HeroSkinId,
   MetaUpgradeKey,
@@ -304,6 +316,7 @@ export default function App() {
   const [briefingMission, setBriefingMission] = useState<MissionConfig | null>(null);
   const [activeMission, setActiveMission] = useState<MissionConfig | null>(null);
   const [activeBaseDefense, setActiveBaseDefense] = useState(false);
+  const [activeSiegeBoosters, setActiveSiegeBoosters] = useState<CombatBoosterId[]>([]);
   const [baseDefenseRunKey, setBaseDefenseRunKey] = useState(0);
   const [showSettings, setShowSettings] = useState(false);
   const [showDiamondShop, setShowDiamondShop] = useState(false);
@@ -1489,13 +1502,177 @@ export default function App() {
     });
   };
 
-  const handleStartBaseSiege = () => {
+  const deductCombatBoosters = (boosters?: CombatBoosterId[]): CombatBoosterId[] => {
+    const uniq = Array.from(new Set(boosters || []));
+    if (uniq.length === 0) return [];
+    const cost = getCombatBoostersTotalCost(uniq);
+    if (progress.alloy < cost.alloy || (progress.plasma || 0) < cost.plasma) {
+      showLockedNotice('Недостаточно ресурсов для выбранных бустеров');
+      return [];
+    }
+    setProgress((prev) => {
+      if (prev.alloy < cost.alloy || (prev.plasma || 0) < cost.plasma) return prev;
+      return {
+        ...prev,
+        alloy: prev.alloy - cost.alloy,
+        plasma: (prev.plasma || 0) - cost.plasma,
+      };
+    });
+    return uniq;
+  };
+
+  const handleUpgradeAllWallsOfLevel = (wallLevel: number) => {
+    setProgress((prev) => {
+      const ccItem = prev.base.gridItems.find((i) => i.defId === 'command_center');
+      const ccLv = ccItem?.level || 1;
+      const wallDef = getGridStructureById('energy_wall');
+      if (wallLevel >= wallDef.maxLevel || wallLevel >= ccLv) return prev;
+
+      const targets = prev.base.gridItems.filter(
+        (i) => i.defId === 'energy_wall' && i.level === wallLevel
+      );
+      if (targets.length === 0) return prev;
+
+      const single = getGridUpgradeCost(wallDef, wallLevel);
+      const totalAlloy = single.alloy * targets.length;
+      const totalCrystals = single.crystals * targets.length;
+      const totalPlasma = single.plasma * targets.length;
+      if (
+        prev.alloy < totalAlloy ||
+        prev.crystals < totalCrystals ||
+        (prev.plasma || 0) < totalPlasma
+      ) {
+        return prev;
+      }
+
+      const nextItems = prev.base.gridItems.map((i) =>
+        i.defId === 'energy_wall' && i.level === wallLevel
+          ? { ...i, level: i.level + 1, constructionEndTime: null }
+          : i
+      );
+      return {
+        ...prev,
+        alloy: prev.alloy - totalAlloy,
+        crystals: prev.crystals - totalCrystals,
+        plasma: (prev.plasma || 0) - totalPlasma,
+        base: {
+          ...prev.base,
+          gridItems: nextItems,
+          buildings: syncBuildingsSummary(nextItems, prev.base.buildings),
+        },
+      };
+    });
+  };
+
+  const handlePlasmaBoostStructure = (uid: string) => {
+    const now = Date.now();
+    setProgress((prev) => {
+      const target = prev.base.gridItems.find((i) => i.uid === uid);
+      if (!target || !isItemUnderConstruction(target, now)) return prev;
+      const used = target.plasmaBoostsUsed || 0;
+      if (used >= PLASMA_DRONE_BOOST_MAX_USES) return prev;
+      if ((prev.plasma || 0) < PLASMA_DRONE_BOOST_COST) return prev;
+
+      const def = getGridStructureById(target.defId);
+      const newEnd = (target.constructionEndTime || now) - PLASMA_DRONE_BOOST_REDUCE_SEC * 1000;
+      const finishedNow = newEnd <= now;
+      const targetLv = Math.max(
+        1,
+        Math.min(def.maxLevel, target.constructionTargetLevel ?? target.level + 1)
+      );
+
+      const nextItems = prev.base.gridItems.map((i) => {
+        if (i.uid !== uid) return i;
+        if (finishedNow) {
+          const {
+            constructionEndTime: _end,
+            constructionDuration: _dur,
+            constructionTargetLevel: _tgt,
+            constructionSpent: _spent,
+            plasmaBoostsUsed: _used,
+            ...clean
+          } = i;
+          return { ...clean, level: targetLv, constructionEndTime: null };
+        }
+        return {
+          ...i,
+          constructionEndTime: newEnd,
+          plasmaBoostsUsed: used + 1,
+        };
+      });
+
+      return {
+        ...prev,
+        plasma: (prev.plasma || 0) - PLASMA_DRONE_BOOST_COST,
+        base: {
+          ...prev.base,
+          gridItems: nextItems,
+          buildings: syncBuildingsSummary(nextItems, prev.base.buildings),
+        },
+      };
+    });
+  };
+
+  const handleConvertSurplus = (recipeId: SurplusRecipeId, times: 1 | 5) => {
+    const rec = SURPLUS_RECIPES.find((r) => r.id === recipeId);
+    if (!rec) return;
+    const costAlloy = rec.costAlloy * times;
+    const costPlasma = rec.costPlasma * times;
+    const gain = rec.rewardAmount * times;
+
+    setProgress((prev) => {
+      if (prev.alloy < costAlloy || (prev.plasma || 0) < costPlasma) return prev;
+      return {
+        ...prev,
+        alloy: prev.alloy - costAlloy,
+        plasma:
+          (prev.plasma || 0) - costPlasma + (rec.rewardKind === 'plasma' ? gain : 0),
+        nanites: (prev.nanites || 0) + (rec.rewardKind === 'nanites' ? gain : 0),
+        techData: prev.techData + (rec.rewardKind === 'techData' ? gain : 0),
+        swarmCores: (prev.swarmCores || 0) + (rec.rewardKind === 'swarmCores' ? gain : 0),
+        stats: {
+          ...prev.stats,
+          plasmaCollectedTotal:
+            (prev.stats.plasmaCollectedTotal || 0) + (rec.rewardKind === 'plasma' ? gain : 0),
+          nanitesCollectedTotal:
+            (prev.stats.nanitesCollectedTotal || 0) + (rec.rewardKind === 'nanites' ? gain : 0),
+          techDataCollectedTotal:
+            prev.stats.techDataCollectedTotal + (rec.rewardKind === 'techData' ? gain : 0),
+        },
+      };
+    });
+  };
+
+  const handleUpgradeGarrison = (branch: GarrisonBranch) => {
+    setProgress((prev) => {
+      const curGarrison = prev.garrison || { firepowerLevel: 0, armorLevel: 0 };
+      const curLv = branch === 'firepower' ? curGarrison.firepowerLevel : curGarrison.armorLevel;
+      if (curLv >= GARRISON_MAX_LEVEL) return prev;
+      const cost = getGarrisonUpgradeCost(curLv);
+      if (prev.alloy < cost.alloy || (prev.plasma || 0) < cost.plasma) return prev;
+      return {
+        ...prev,
+        alloy: prev.alloy - cost.alloy,
+        plasma: (prev.plasma || 0) - cost.plasma,
+        garrison: {
+          ...curGarrison,
+          firepowerLevel:
+            branch === 'firepower' ? curGarrison.firepowerLevel + 1 : curGarrison.firepowerLevel,
+          armorLevel: branch === 'armor' ? curGarrison.armorLevel + 1 : curGarrison.armorLevel,
+        },
+      };
+    });
+  };
+
+  const handleStartBaseSiege = (boosters?: CombatBoosterId[]) => {
     if (!unlocks.citadelDefenseUnlocked) {
       showLockedNotice(UNLOCK_MESSAGES.citadelDefense);
       return;
     }
+    const paidBoosters = deductCombatBoosters(boosters);
     soundEngine.uiClick();
     handleMarkTutorialFlag('citadelDefenseSeen');
+    setActiveSiegeBoosters(paidBoosters);
     setBaseDefenseRunKey((k) => k + 1);
     setActiveBaseDefense(true);
   };
@@ -1735,8 +1912,16 @@ export default function App() {
     setActiveMission(createEndlessMissionConfig());
   };
 
-  const handleStartDeepRaid = (depth: number, mutators: DeepRaidMutatorId[]) => {
-    setActiveMission(createDeepRaidMissionConfig(depth, mutators));
+  const handleStartDeepRaid = (
+    depth: number,
+    mutators: DeepRaidMutatorId[],
+    boosters?: CombatBoosterId[]
+  ) => {
+    const paidBoosters = deductCombatBoosters(boosters);
+    setActiveMission({
+      ...createDeepRaidMissionConfig(depth, mutators),
+      activeBoosters: paidBoosters,
+    });
   };
 
   const handleClaimDeepRaidMilestone = (rating: number) => {
@@ -2073,11 +2258,18 @@ export default function App() {
           <BaseDefenseView
             key={`bd_${baseDefenseRunKey}`}
             progress={progress}
+            activeBoosters={activeSiegeBoosters}
             muted={progress.muted}
             onToggleMute={handleToggleMute}
             onComplete={handleBaseDefenseComplete}
-            onExit={() => setActiveBaseDefense(false)}
-            onNextSiege={() => setBaseDefenseRunKey((k) => k + 1)}
+            onExit={() => {
+              setActiveSiegeBoosters([]);
+              setActiveBaseDefense(false);
+            }}
+            onNextSiege={() => {
+              setActiveSiegeBoosters([]);
+              setBaseDefenseRunKey((k) => k + 1);
+            }}
           />
         ) : activeMission ? (
           <CombatScreen
@@ -2302,7 +2494,9 @@ export default function App() {
                 onPlaceStructure={handlePlaceStructure}
                 onMoveStructure={handleMoveStructure}
                 onUpgradeStructure={handleUpgradeStructure}
+                onUpgradeAllWallsOfLevel={handleUpgradeAllWallsOfLevel}
                 onSpeedupStructure={handleSpeedupStructure}
+                onPlasmaBoostStructure={handlePlasmaBoostStructure}
                 onCancelStructure={handleCancelStructure}
                 onRemoveStructure={handleRemoveStructure}
                 onOverclockStructure={handleOverclockStructure}
@@ -2321,6 +2515,8 @@ export default function App() {
                 onUpgradeSkill={handleUpgradeSkill}
                 onEquipSkill={handleEquipSkill}
                 onSelectSupportHero={handleSelectSupportHero}
+                onConvertSurplus={handleConvertSurplus}
+                onUpgradeGarrison={handleUpgradeGarrison}
                 onStartBaseSiege={handleStartBaseSiege}
                 onSubTabChange={setBaseSubTab}
                 onLockedNotice={showLockedNotice}
@@ -2510,9 +2706,13 @@ export default function App() {
                   soundEngine.uiClick();
                   setBriefingMission(null);
                 }}
-                onStart={() => {
+                onStart={(boosters) => {
                   soundEngine.uiClick();
-                  const target = briefingMission;
+                  const paidBoosters = deductCombatBoosters(boosters);
+                  const target: MissionConfig = {
+                    ...briefingMission,
+                    activeBoosters: paidBoosters,
+                  };
                   setFocusMissionId(target.id);
                   mapScrollTopRef.current = null;
                   setBriefingMission(null);

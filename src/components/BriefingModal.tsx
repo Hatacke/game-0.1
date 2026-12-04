@@ -1,9 +1,17 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Crosshair, Database, Gem, Play, Sparkles, Star, Wrench, X } from 'lucide-react';
 import { getSectorById, getWeaponForMission } from '../data/campaign';
 import { formatActLevelLabel } from '../data/campaignActs';
 import { getBossDiamondKey, getBossDiamondReward } from '../data/diamondContent';
-import { MissionConfig, PlayerProgress, SkillId, SupportHeroKind, WeaponId } from '../types/game';
+import {
+  CombatBoosterId,
+  MissionConfig,
+  PlayerProgress,
+  SkillId,
+  SupportHeroKind,
+  WeaponId,
+} from '../types/game';
+import { CombatBoostersPanel } from './CombatBoostersPanel';
 import { SupportHeroSelector } from './HeroPortraitSvg';
 import { IskraAvatar } from './IskraAvatar';
 import { SkillSelector } from './SkillSelector';
@@ -17,7 +25,7 @@ interface BriefingModalProps {
   onSelectWeapon: (weaponId: WeaponId) => void;
   onEquipSkill: (skillId: SkillId, targetSlotIndex?: number) => void;
   onSelectSupportHero?: (kind: SupportHeroKind | null) => void;
-  onStart: () => void;
+  onStart: (boosters?: CombatBoosterId[]) => void;
   onClose: () => void;
 }
 
@@ -32,6 +40,7 @@ export const BriefingModal: React.FC<BriefingModalProps> = ({
   onClose,
 }) => {
   const sector = getSectorById(mission.sectorId);
+  const [selectedBoosters, setSelectedBoosters] = useState<CombatBoosterId[]>([]);
   const bossTrophyWeapon = getWeaponForMission(mission);
   const hasUncollectedTrophy = Boolean(
     bossTrophyWeapon && !progress.unlockedWeapons.includes(bossTrophyWeapon.id)
@@ -196,6 +205,11 @@ export const BriefingModal: React.FC<BriefingModalProps> = ({
             progress={progress}
             onSelectSupportHero={onSelectSupportHero}
           />
+          <CombatBoostersPanel
+            progress={progress}
+            selected={selectedBoosters}
+            onChange={setSelectedBoosters}
+          />
         </div>
 
         {/* Actions */}
@@ -209,7 +223,7 @@ export const BriefingModal: React.FC<BriefingModalProps> = ({
           </button>
           <button
             type="button"
-            onClick={onStart}
+            onClick={() => onStart(selectedBoosters)}
             className="flex flex-[1.7] items-center justify-center gap-2 rounded-xl py-3 text-sm font-semibold text-slate-950 whitespace-nowrap transition-transform active:scale-[0.98]"
             style={{ backgroundColor: sector.palette.accentHex }}
           >

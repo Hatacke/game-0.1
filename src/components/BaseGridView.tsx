@@ -87,6 +87,10 @@ import {
   getDiamondMineUpgradeCost,
   getDiamondSkipCost,
 } from '../data/diamondContent';
+import {
+  PLASMA_DRONE_BOOST_COST,
+  PLASMA_DRONE_BOOST_MAX_USES,
+} from '../data/resourceSinks';
 import { DefenseHeroCanvasPreview } from './HeroPortraitSvg';
 import { WeaponArtwork } from './WeaponArtwork';
 
@@ -98,7 +102,9 @@ interface BaseGridViewProps {
   onPlaceStructure: (defId: GridStructureId, x: number, y: number) => boolean;
   onMoveStructure: (uid: string, x: number, y: number) => boolean;
   onUpgradeStructure: (uid: string) => void;
+  onUpgradeAllWallsOfLevel?: (level: number) => void;
   onSpeedupStructure: (uid: string) => void;
+  onPlasmaBoostStructure?: (uid: string) => void;
   onCancelStructure: (uid: string) => void;
   onRemoveStructure: (uid: string) => void;
   onOverclockStructure: (uid: string) => void;
@@ -229,7 +235,9 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
   onPlaceStructure,
   onMoveStructure,
   onUpgradeStructure,
+  onUpgradeAllWallsOfLevel,
   onSpeedupStructure,
+  onPlasmaBoostStructure,
   onCancelStructure,
   onRemoveStructure,
   onOverclockStructure,
@@ -2006,6 +2014,54 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                 </button>
               </div>
 
+              {/* Частичный разгон дронов-строителей за Плазму (-15 мин, макс. 2 раза) */}
+              {onPlasmaBoostStructure && !isFreeSpeedup && (() => {
+                const usedBoosts = selectedItem.plasmaBoostsUsed || 0;
+                const boostLimitReached = usedBoosts >= PLASMA_DRONE_BOOST_MAX_USES;
+                const canAffordBoost =
+                  !boostLimitReached && (progress.plasma || 0) >= PLASMA_DRONE_BOOST_COST;
+                return (
+                  <button
+                    type="button"
+                    disabled={!canAffordBoost}
+                    onClick={() => {
+                      soundEngine.skillCoreOvercharge();
+                      onPlasmaBoostStructure(selectedItem.uid);
+                    }}
+                    className={`mt-2 flex w-full items-center justify-between rounded-xl border px-3 py-2 text-[11px] font-bold transition-all ${
+                      boostLimitReached
+                        ? 'border-slate-800 bg-slate-900/60 text-slate-500 cursor-not-allowed'
+                        : canAffordBoost
+                          ? 'border-fuchsia-400/50 bg-fuchsia-950/35 text-fuchsia-200 hover:border-fuchsia-300 active:scale-[0.99]'
+                          : 'border-slate-800 bg-slate-900/70 text-slate-500 cursor-not-allowed'
+                    }`}
+                  >
+                    <span className="flex items-center gap-1.5">
+                      <Zap className="h-3.5 w-3.5 shrink-0 text-fuchsia-300" />
+                      <span>
+                        {boostLimitReached ? 'Лимит разгона' : 'Разгон дронов (-15 мин)'}
+                      </span>
+                    </span>
+                    <span className="flex items-center gap-1.5 font-mono-num">
+                      {!boostLimitReached && (
+                        <span
+                          className={
+                            (progress.plasma || 0) >= PLASMA_DRONE_BOOST_COST
+                              ? 'text-sky-300'
+                              : 'text-rose-400'
+                          }
+                        >
+                          ⚡ {PLASMA_DRONE_BOOST_COST}
+                        </span>
+                      )}
+                      <span className="rounded bg-slate-950/70 px-1.5 py-0.5 text-[10px] text-slate-300">
+                        {usedBoosts}/{PLASMA_DRONE_BOOST_MAX_USES}
+                      </span>
+                    </span>
+                  </button>
+                );
+              })()}
+
               {cancelRefund &&
                 (cancelRefund.alloy > 0 || cancelRefund.crystals > 0 || cancelRefund.plasma > 0) && (
                   <div className="mt-1.5 flex flex-wrap items-center justify-end gap-2 font-mono-num text-[10px] text-slate-400">
@@ -2189,6 +2245,46 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                   </button>
                 )}
               </div>
+
+              {/* Массовый мгновенный апгрейд всех стен этого уровня (без строителей) */}
+              {selectedDef.isWall && !isMax && onUpgradeAllWallsOfLevel && (() => {
+                const sameLevelWalls = gridItems.filter(
+                  (i) => i.defId === selectedItem.defId && i.level === selectedItem.level
+                );
+                if (sameLevelWalls.length <= 1) return null;
+                const totalAlloy = upCost.alloy * sameLevelWalls.length;
+                const totalCrystals = upCost.crystals * sameLevelWalls.length;
+                const totalPlasma = upCost.plasma * sameLevelWalls.length;
+                const canAffordAll =
+                  !needsCc &&
+                  progress.alloy >= totalAlloy &&
+                  progress.crystals >= totalCrystals &&
+                  (progress.plasma || 0) >= totalPlasma;
+                return (
+                  <button
+                    type="button"
+                    disabled={!canAffordAll}
+                    onClick={() => {
+                      soundEngine.victory();
+                      onUpgradeAllWallsOfLevel(selectedItem.level);
+                    }}
+                    className={`mt-2 flex w-full items-center justify-between gap-2 rounded-xl border px-3 py-2 text-[11px] font-bold transition-all ${
+                      canAffordAll
+                        ? 'border-cyan-400/50 bg-cyan-950/35 text-cyan-200 hover:border-cyan-300 active:scale-[0.99]'
+                        : 'border-slate-800 bg-slate-900/70 text-slate-500 cursor-not-allowed'
+                    }`}
+                  >
+                    <span className="truncate">
+                      Улучшить все стены Ур.{selectedItem.level} ({sameLevelWalls.length} шт.)
+                    </span>
+                    <span className="shrink-0 font-mono-num text-[10.5px]">
+                      {totalAlloy > 0 && <span className="mr-1.5 text-amber-300">⚙{totalAlloy}</span>}
+                      {totalPlasma > 0 && <span className="mr-1.5 text-purple-300">⚡{totalPlasma}</span>}
+                      {totalCrystals > 0 && <span className="text-cyan-300">Кр.{totalCrystals}</span>}
+                    </span>
+                  </button>
+                );
+              })()}
 
               {canDemolish && (
                 <div className="mt-1.5 flex items-center justify-between text-[10px] text-slate-500">

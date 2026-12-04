@@ -33,12 +33,13 @@ import {
   BaseDefenseHud,
   BaseDefenseOutcome,
 } from '../game/BaseDefenseEngine';
-import { PlayerProgress, SkillId } from '../types/game';
+import { CombatBoosterId, PlayerProgress, SkillId } from '../types/game';
 import { DefenseHeroPortraitSvg } from './HeroPortraitSvg';
 import { SkillEmblem } from './SkillSelector';
 
 interface BaseDefenseViewProps {
   progress: PlayerProgress;
+  activeBoosters?: CombatBoosterId[];
   muted: boolean;
   onToggleMute: () => void;
   onComplete: (outcome: BaseDefenseOutcome) => void;
@@ -50,6 +51,7 @@ const SLOT_KEYS = ['Q', 'W', 'E'] as const;
 
 export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
   progress,
+  activeBoosters = [],
   muted,
   onToggleMute,
   onComplete,
@@ -126,7 +128,8 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
       (res) => {
         setOutcome(res);
         onCompleteRef.current(res);
-      }
+      },
+      activeBoosters
     );
     engineRef.current = engine;
 
@@ -331,6 +334,13 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
         {/* Command Center Integrity Bar */}
         <div className="mt-1.5 flex items-center gap-2">
           <span className="text-[10px] font-bold text-teal-300 whitespace-nowrap">КЦ</span>
+          {activeBoosters.length > 0 && (
+            <span className="flex shrink-0 items-center gap-0.5 rounded border border-teal-400/40 bg-teal-500/15 px-1 py-px text-[9.5px]">
+              {activeBoosters.includes('ammo') && <span title="+15% урон">🔥</span>}
+              {activeBoosters.includes('armor') && <span title="+25% прочность КЦ">🛡</span>}
+              {activeBoosters.includes('beacon') && <span title="-20% КД">⚡</span>}
+            </span>
+          )}
           <div className="flex-1 h-2 rounded-full bg-slate-900 overflow-hidden border border-slate-800">
             <div
               className={`h-full transition-all duration-150 ${

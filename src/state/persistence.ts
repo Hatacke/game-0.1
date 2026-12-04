@@ -133,6 +133,7 @@ export const DEFAULT_PROGRESS: PlayerProgress = {
   swarmCores: 0,
   diamonds: 0,
   claimedBossDiamondIds: [],
+  garrison: { firepowerLevel: 0, armorLevel: 0 },
   base: createDefaultBaseState(),
   metaUpgrades: {
     attack: 0,
@@ -357,6 +358,10 @@ function sanitizeBaseState(rawBase: Partial<BaseState> | undefined, now = Date.n
         buildEndsAt:
           typeof rawItem.buildEndsAt === 'number' && Number.isFinite(rawItem.buildEndsAt)
             ? rawItem.buildEndsAt
+            : undefined,
+        plasmaBoostsUsed:
+          typeof rawItem.plasmaBoostsUsed === 'number' && Number.isFinite(rawItem.plasmaBoostsUsed)
+            ? Math.max(0, Math.min(2, Math.floor(rawItem.plasmaBoostsUsed)))
             : undefined,
         priority: validPriority(rawItem.priority),
         constructionEndTime: rawConstructionEnd,
@@ -995,6 +1000,18 @@ export function loadProgress(): PlayerProgress {
           : DEFAULT_PROGRESS.swarmCores,
       diamonds: diamondsBalance,
       claimedBossDiamondIds: Array.from(claimedBossDiamondSet),
+      garrison: {
+        firepowerLevel:
+          typeof parsed.garrison?.firepowerLevel === 'number' &&
+          Number.isFinite(parsed.garrison.firepowerLevel)
+            ? Math.max(0, Math.min(50, Math.floor(parsed.garrison.firepowerLevel)))
+            : 0,
+        armorLevel:
+          typeof parsed.garrison?.armorLevel === 'number' &&
+          Number.isFinite(parsed.garrison.armorLevel)
+            ? Math.max(0, Math.min(50, Math.floor(parsed.garrison.armorLevel)))
+            : 0,
+      },
       base,
       metaUpgrades: {
         attack: Math.max(0, Math.min(40, Math.floor(parsed.metaUpgrades?.attack ?? 0))),

@@ -1,6 +1,7 @@
 import { soundEngine } from '../audio/soundEngine';
 import { getSkillById, getSkillCooldownForLevel } from '../data/campaign';
 import { getHeroSkinById } from '../data/exoticWeaponsAndSkins';
+import { getGarrisonBonuses } from '../data/resourceSinks';
 import {
   getGridStructureById,
   getUnlockedBounds,
@@ -10,6 +11,7 @@ import {
 import {
   BaseDefenseOutcome,
   BaseGridItem,
+  CombatBoosterId,
   GridStructureId,
   PlayerProgress,
   SkillId,
@@ -503,12 +505,14 @@ export class BaseDefenseEngine {
   private bossDefeated = false;
   private wallsDamagedToZero = false;
   private shakeTimer = 0;
+  private activeBoosters: CombatBoosterId[] = [];
 
   constructor(
     canvas: HTMLCanvasElement,
     progress: PlayerProgress,
     onHud: (hud: BaseDefenseHud) => void,
-    onFinish: (outcome: BaseDefenseOutcome) => void
+    onFinish: (outcome: BaseDefenseOutcome) => void,
+    activeBoosters: CombatBoosterId[] = []
   ) {
     this.canvas = canvas;
     const ctx = canvas.getContext('2d');
@@ -517,6 +521,7 @@ export class BaseDefenseEngine {
     this.progress = progress;
     this.onHud = onHud;
     this.onFinish = onFinish;
+    this.activeBoosters = activeBoosters;
 
     this.siegeLevel = Math.max(1, progress.base?.siegeLevel || 1);
     this.expansionStage = Math.max(0, Math.min(4, progress.base?.expansionStage ?? 0));
@@ -541,7 +546,11 @@ export class BaseDefenseEngine {
 
     const attackLv = progress.metaUpgrades?.attack || 0;
     const weaponForgeLv = progress.base.buildings.weapon_forge || 0;
-    this.heroDamage = Math.round(28 * (1 + attackLv * 0.14 + weaponForgeLv * 0.08));
+    const garrisonBonuses = getGarrisonBonuses(progress.garrison);
+    const ammoBoosterMult = this.activeBoosters.includes('ammo') ? 1.15 : 1.0;
+    this.heroDamage = Math.round(
+      28 * (1 + attackLv * 0.14 + weaponForgeLv * 0.08) * garrisonBonuses.defenseDamageMult * ammoBoosterMult
+    );
 
     // Initial sizing fallback before ResizeObserver fires
     const rect = canvas.getBoundingClientRect();
@@ -559,7 +568,8 @@ export class BaseDefenseEngine {
     this.skills = equipped.map((id) => {
       const def = getSkillById(id);
       const level = Math.max(1, this.progress.skillLevels?.[id] || 1);
-      const maxCd = Math.max(4, getSkillCooldownForLevel(def, level));
+      const beaconCdMult = this.activeBoosters.includes('beacon') ? 0.8 : 1.0;
+      const maxCd = Math.max(4, Number((getSkillCooldownForLevel(def, level) * beaconCdMult).toFixed(1)));
       return {
         id: def.id,
         name: def.name,
@@ -604,8 +614,19 @@ export class BaseDefenseEngine {
       const overclocked = isItemOverclocked(ps) || nearReactor;
 
       const levelScale = 1 + (ps.level - 1) * 0.28;
-      let hp = Math.round((def.hpBase + (ps.level - 1) * def.hpPerLevel) * hpUpgradeBonus);
-      let damage = def.attackDamage ? Math.round(def.attackDamage * levelScale) : 0;
+      const garrisonBonuses = getGarrisonBonuses(this.progress.garrison);
+      const ccArmorBoosterMult =
+        ps.defId === 'command_center' && this.activeBoosters.includes('armor') ? 1.25 : 1.0;
+      const ammoBoosterMult = this.activeBoosters.includes('ammo') ? 1.15 : 1.0;
+      let hp = Math.round(
+        (def.hpBase + (ps.level - 1) * def.hpPerLevel) *
+          hpUpgradeBonus *
+          garrisonBonuses.fortificationHpMult *
+          ccArmorBoosterMult
+      );
+      let damage = def.attackDamage
+        ? Math.round(def.attackDamage * levelScale * garrisonBonuses.defenseDamageMult * ammoBoosterMult)
+        : 0;
       let fireRate = def.attackRate || 0;
       let rangeCells = def.attackRange || 0;
       let splashRadius = def.splashRadius ? def.splashRadius * BD_CELL : ps.defId === 'mortar_battery' ? 40 : 0;

@@ -520,6 +520,13 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
                   </span>
                 </>
               )}
+              {(mission.activeBoosters?.length || 0) > 0 && (
+                <span className="flex shrink-0 items-center gap-1 rounded border border-teal-400/40 bg-teal-500/15 px-1 py-px text-[9.5px] font-bold text-teal-200">
+                  {mission.activeBoosters?.includes('ammo') && <span title="+15% урон">🔥</span>}
+                  {mission.activeBoosters?.includes('armor') && <span title="+25% прочность">🛡</span>}
+                  {mission.activeBoosters?.includes('beacon') && <span title="-20% КД / +1 удар">⚡</span>}
+                </span>
+              )}
             </div>
           </div>
 

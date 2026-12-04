@@ -32,6 +32,7 @@ import {
 } from '../data/campaignActs';
 import { getHeroSkinById } from '../data/exoticWeaponsAndSkins';
 import { getBossDiamondKey, getBossDiamondReward } from '../data/diamondContent';
+import { getGarrisonBonuses } from '../data/resourceSinks';
 import { FrameBudgetMonitor, ObjectPool } from '../game/ObjectPool';
 import { drawCitadelHeroUnit } from '../render/baseBuildingsRenderer';
 import { drawGuardianHeroUnit } from '../render/heroRenderer';
@@ -411,7 +412,7 @@ export class CombatEngine {
   private supportHeroKind: SupportHeroKind | null = null;
   private supportHeroLevel = 1;
   private supportHeroCharges = 1;
-  private readonly supportHeroMaxCharges = 1;
+  private supportHeroMaxCharges = 1;
   private supportHeroActiveTimer = 0;
   private readonly supportHeroDuration = 7.0;
   private supportHeroEvacTimer = 0;
@@ -813,6 +814,9 @@ export class CombatEngine {
       this.supportHeroKind = null;
       this.supportHeroLevel = 1;
     }
+    const activeBoosters = this.mission.activeBoosters || [];
+    const garrisonBonuses = getGarrisonBonuses(this.progress.garrison);
+    this.supportHeroMaxCharges = 1 + (activeBoosters.includes('beacon') ? 1 : 0);
     this.supportHeroCharges = this.supportHeroMaxCharges;
     this.supportHeroActiveTimer = 0;
     this.supportHeroEvacTimer = 0;
@@ -831,7 +835,15 @@ export class CombatEngine {
 
     const fragileRaid = Boolean(this.mission.deepRaidMutators?.includes('fragile_shield'));
     const hpPenalty = fragileRaid ? 0.75 : 1.0;
-    this.bastionMaxHp = Math.round(120 * (1 + hpMeta * 0.18) * (1 + ccLv * 0.05) * hpPenalty);
+    const armorBoosterMult = activeBoosters.includes('armor') ? 1.25 : 1.0;
+    this.bastionMaxHp = Math.round(
+      120 *
+        (1 + hpMeta * 0.18) *
+        (1 + ccLv * 0.05) *
+        hpPenalty *
+        garrisonBonuses.fortificationHpMult *
+        armorBoosterMult
+    );
     this.bastionHp = this.bastionMaxHp;
     this.bastionMaxShield = Math.round(this.bastionMaxHp * 0.5 * (1 + domeLv * 0.08));
     this.bastionShield = this.isBaseSiege && domeLv > 0 ? Math.round(this.bastionMaxShield * 0.45) : 0;
@@ -1565,7 +1577,8 @@ export class CombatEngine {
   private getSkillMaxCooldown(skillId: SkillId): number {
     const def = getSkillById(skillId);
     const baseCd = getSkillCooldownForLevel(def, this.getSkillLevel(skillId));
-    return Math.max(8, Number((baseCd * this.getCooldownMultiplier()).toFixed(1)));
+    const beaconCdMult = this.mission.activeBoosters?.includes('beacon') ? 0.8 : 1.0;
+    return Math.max(8, Number((baseCd * this.getCooldownMultiplier() * beaconCdMult).toFixed(1)));
   }
 
   private getSkillPowerMultiplier(): number {
@@ -1590,7 +1603,9 @@ export class CombatEngine {
 
   private getHeroBaseDamage(): number {
     const metaLv = this.progress.metaUpgrades.attack || 0;
-    const base = 18 * (1 + metaLv * 0.14);
+    const garrisonDmgMult = getGarrisonBonuses(this.progress.garrison).campaignDamageMult;
+    const ammoBoosterMult = this.mission.activeBoosters?.includes('ammo') ? 1.15 : 1.0;
+    const base = 18 * (1 + metaLv * 0.14) * garrisonDmgMult * ammoBoosterMult;
     const singularityBonus = this.singularitySurgeActive ? 1.3 : 1.0;
     const crimsonBonus = this.crimsonOverdriveActive ? 1.4 : 1.0;
     const eternityBonus = this.eternityCollapseActive ? 1.35 : 1.0;

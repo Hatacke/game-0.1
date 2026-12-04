@@ -1191,21 +1191,21 @@ export const GRID_STRUCTURES: GridStructureDef[] = [
     shortName: 'Стена',
     role: 'Оборонительный барьер периметра',
     description:
-      'Преграждает путь отрядам Роя и перенаправляет их в коридоры огня турелей. Поддерживает быструю прокладку по клеткам.',
-    bonusPerLevelLabel: '+95 ОЗ стены за уровень',
+      'Преграждает путь отрядам Роя и перенаправляет их в коридоры огня турелей. Постройка и апгрейд всегда мгновенны (0с) и не занимают строителей.',
+    bonusPerLevelLabel: '+145 ОЗ стены за уровень',
     accent: '#06B6D4',
     size: 1,
     maxLevel: 15,
     baseAlloyCost: 6,
-    alloyCostStep: 5,
+    alloyCostStep: 6,
     baseCrystalCost: 2,
     crystalCostStep: 2,
-    plasmaCostFromLevel: 7,
-    basePlasmaCost: 2,
-    plasmaCostStep: 2,
+    plasmaCostFromLevel: 5,
+    basePlasmaCost: 15,
+    plasmaCostStep: 12,
     energyPerLevel: 0,
-    hpBase: 210,
-    hpPerLevel: 95,
+    hpBase: 220,
+    hpPerLevel: 145,
     isWall: true,
     overclockPlasmaCost: 4,
     specializations: [
@@ -1627,10 +1627,17 @@ export function getGridUpgradeCost(
   def: GridStructureDef,
   currentLevel: number
 ): { alloy: number; crystals: number; plasma: number } {
+  const nextLv = currentLevel + 1;
+  if (def.isWall && nextLv >= 5) {
+    // Прогрессивная цена стен на Ур. 5–15: главный слив Сплава и Квантовой плазмы без траты кристаллов
+    const tier = nextLv - 5; // 0..10
+    const alloy = Math.round(45 * Math.pow(1.25, tier));
+    const plasma = Math.round(15 * Math.pow(1.25, tier));
+    return { alloy, crystals: 0, plasma };
+  }
   const alloy = def.baseAlloyCost + currentLevel * def.alloyCostStep;
   const crystals = def.baseCrystalCost + currentLevel * def.crystalCostStep;
   const plasmaFrom = def.plasmaCostFromLevel ?? 99;
-  const nextLv = currentLevel + 1;
   const plasma =
     nextLv >= plasmaFrom
       ? (def.basePlasmaCost ?? 4) + (nextLv - plasmaFrom) * (def.plasmaCostStep ?? 3)

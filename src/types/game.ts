@@ -348,6 +348,7 @@ export interface BaseGridItem {
   specId?: 'a' | 'b';
   overclockUntil?: number;
   buildEndsAt?: number;
+  plasmaBoostsUsed?: number;
   priority?: TurretFirePriority;
   constructionEndTime?: number | null;
   constructionDuration?: number;
@@ -838,6 +839,16 @@ export interface MissionConfig {
   deepRaidRewardMult?: number;
   deepRaidSectorName?: string;
   laneCount?: 3 | 4;
+  activeBoosters?: CombatBoosterId[];
+}
+
+export type CombatBoosterId = 'ammo' | 'armor' | 'beacon';
+
+export type GarrisonBranch = 'firepower' | 'armor';
+
+export interface GarrisonUpgradesState {
+  firepowerLevel: number;
+  armorLevel: number;
 }
 
 export interface EnemyArchiveEntry {
@@ -1026,6 +1037,7 @@ export interface PlayerProgress {
   swarmCores: number;
   diamonds: number;
   claimedBossDiamondIds: string[];
+  garrison?: GarrisonUpgradesState;
   base: BaseState;
   metaUpgrades: Record<MetaUpgradeKey, number>;
   discoveredEnemies: EnemyType[];
