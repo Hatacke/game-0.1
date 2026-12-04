@@ -15,6 +15,7 @@ import {
   CAMPAIGN_ACTS,
   getCampaignBossHpMult,
   getCampaignEnemyHpScale,
+  getMissionsPerSector,
 } from './campaignActs';
 import { createDefaultBaseState } from './baseConfig';
 import { BaseGridItem } from '../types/game';
@@ -105,7 +106,7 @@ export function runBalanceDiagnostics(): DiagnosticCheckResult[] {
     ],
   };
 
-  // 3. CAMPAIGN PROGRESSION & BOSSES (6 Acts × 10 Bosses × 50 Levels = 300 Missions)
+  // 3. CAMPAIGN PROGRESSION & BOSSES (Acts I–III: 40 lvls, Acts IV–VI: 50 lvls; 10 bosses/act = 270 Missions)
   const boundaryPairs: Array<[number, number]> = [
     [10, 11],
     [20, 21],
@@ -114,7 +115,7 @@ export function runBalanceDiagnostics(): DiagnosticCheckResult[] {
     [50, 51],
   ];
   const boundaryChecks = boundaryPairs.map(([endSec, startSec]) => {
-    const endScale = getCampaignEnemyHpScale(endSec, 5);
+    const endScale = getCampaignEnemyHpScale(endSec, getMissionsPerSector(endSec));
     const startScale = getCampaignEnemyHpScale(startSec, 1);
     const ratio = startScale / endScale;
     return {
@@ -125,13 +126,13 @@ export function runBalanceDiagnostics(): DiagnosticCheckResult[] {
       smooth: startScale >= endScale && ratio <= 1.08,
     };
   });
-  const s60End = getCampaignEnemyHpScale(60, 5);
+  const s60End = getCampaignEnemyHpScale(60, getMissionsPerSector(60));
   const actsValid = CAMPAIGN_ACTS.every((act) => {
     const actMissions = MISSIONS.filter(
       (m) => m.sectorId >= act.sectorStart && m.sectorId <= act.sectorEnd
     );
     const actBosses = actMissions.filter((m) => m.objectiveType === 'defeat_boss');
-    return actMissions.length === 50 && actBosses.length === 10;
+    return actMissions.length === act.missionsPerAct && actBosses.length === 10;
   });
 
   const timedMissions = MISSIONS.filter((m) => m.objectiveType === 'timed_elimination');
@@ -152,7 +153,7 @@ export function runBalanceDiagnostics(): DiagnosticCheckResult[] {
     status: smoothTransitions && brokenTimed.length === 0 ? 'ok' : 'fail',
     summary:
       smoothTransitions && brokenTimed.length === 0
-        ? 'Ровно 10 боссов и 50 уровней в каждом из 6 Актов; плавный рост HP без обрывов на стыках.'
+        ? 'Ровно 10 боссов в каждом из 6 Актов (40 уровней в I–III, 50 в IV–VI); плавный рост HP без обрывов.'
         : 'Обнаружен скачок сложности, нарушение сетки Актов или невыполнимая timed-миссия.',
     metrics: [
       `Стыки Актов I–III: 10→11 (×${boundaryChecks[0].endScale}→×${boundaryChecks[0].startScale}) | 20→21 (×${boundaryChecks[1].endScale}→×${boundaryChecks[1].startScale})`,

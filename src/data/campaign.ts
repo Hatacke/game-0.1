@@ -2290,168 +2290,63 @@ const RAW_MISSIONS: MissionConfig[] = [
   },
 ];
 
-const BASE_SECTOR_FOURTH_MISSION_META: Record<
-  number,
-  { name: string; briefing: string; iskraHint: string }
-> = {
-  1: {
-    name: 'Внешний кордон',
-    briefing:
-      'Передовые эшелоны Роя стягиваются перед шлюзом Стража Периметра. Удержите все три линии под нарастающим натиском, прежде чем выйти на схватку с Боссом сектора.',
-    iskraHint: 'Копите Овердрайв и сбивайте энергокристаллы — на четвёртом рубеже темп волн выше!',
-  },
-  2: {
-    name: 'Высоковольтный заслон',
-    briefing:
-      'Инженер Разлома бросает в бой плотные отряды Щитоносцев и Сапёров под прикрытием Ионной бури. Переживите заслон, чтобы открыть путь к логову босса.',
-    iskraHint: 'Используйте ускорение откатов в Ионную бурю для зачистки Сапёров.',
-  },
-  3: {
-    name: 'Жар Реактора',
-    briefing:
-      'Внутренний мост перед Ядром Роя раскалён до предела. Выдержите финальный штурм охраны Реактора, используя перегретые линии для быстрого прорыва.',
-    iskraHint: 'На раскалённой линии враги падают быстрее, но и их выстрелы опаснее — работайте навыками!',
-  },
-  4: {
-    name: 'Ледяной рубеж',
-    briefing:
-      'Крио-Монолит активировал охранный протокол серверных залов. Продержитесь против смешанных волн Прыгунов, Ремонтников и Снайперов перед финальной схваткой сектора.',
-    iskraHint: 'Снимайте Дронов-ремонтников первыми, иначе Джаггернауты восстановят броню.',
-  },
-  5: {
-    name: 'Гравитационный шторм',
-    briefing:
-      'Под самым куполом Орбитального Шпиля гравитационные сдвиги достигают пика. Отразите массированное наступление элитной охраны Архитектора Роя.',
-    iskraHint: 'После каждого гравитационного сдвига урон навыков выше на 40% — бейте по скоплениям!',
-  },
-  6: {
-    name: 'Хроно-коридор',
-    briefing:
-      'Аномалия времени на подступах к Владыке Разлома ускоряет маневры Роя. Удержите строй под натиском Носителей, Снайперов и Сапёров.',
-    iskraHint: 'В окне Аномалии времени Овердрайв заряжается быстрее — держите его под плотные волны.',
-  },
-  7: {
-    name: 'Корона Пепельной Звезды',
-    briefing:
-      'Солнечные вспышки обжигают подступы к Гелиос-Титану. Пробейте последний кордон Джаггернаутов и Щитоносцев, чтобы выйти на дуэль с титаном.',
-    iskraHint: 'Комбинируйте «Орбитальный луч» с Солнечной вспышкой, чтобы сжигать бронированные цели.',
-  },
-  8: {
-    name: 'Врата Нексуса',
-    briefing:
-      'Последний трёхосевой заслон перед Омега-Конструктом. Удержите напор квантовой гвардии — сразу за этими вратами активируется расширенное 4-линейное поле боя Босса №8!',
-    iskraHint: 'Готовьтесь к следующему бою: Боссы №8, №9 и №10 Акта I сражаются уже на 4 линиях!',
-  },
-};
+const BASE_MISSIONS_SCALED: MissionConfig[] = RAW_MISSIONS.map((m) => {
+  const scaledFirst = Math.max(20, Math.round(m.crystalRewardFirst * 0.65));
+  const scaledReplay = Math.max(8, Math.round(m.crystalRewardReplay * 0.65));
+  const briefing =
+    m.id === '8-4'
+      ? 'Переломный рубеж Акта I: впервые в кампании поле расширяется до 4 тактических линий! Выдержите волны охраны и сокрушите двухфазный Омега-Конструкт!'
+      : m.briefing;
 
-function expandBaseSectorToFiveMissions(baseScaled: MissionConfig[]): MissionConfig[] {
-  const expanded: MissionConfig[] = [];
-  for (let sectorId = 1; sectorId <= 8; sectorId++) {
-    const sectorMissions = baseScaled
-      .filter((m) => m.sectorId === sectorId)
-      .sort((a, b) => a.numberInSector - b.numberInSector);
-    const m1 = sectorMissions[0];
-    const m2 = sectorMissions[1];
-    const m3 = sectorMissions[2];
-    const boss = sectorMissions[3];
-    if (!m1 || !m2 || !m3 || !boss) continue;
-
-    const meta4 = BASE_SECTOR_FOURTH_MISSION_META[sectorId];
-    const waves4 = m3.waves.map((w, wIdx) => ({
-      ...w,
-      iskraHint: wIdx === 0 ? meta4.iskraHint : w.iskraHint,
-      spawns: w.spawns.map((s) => ({
-        ...s,
-        elite: false,
-        count: Math.max(s.count + 1, Math.round(s.count * 1.12)),
-        interval: Number(Math.max(0.45, s.interval * 0.94).toFixed(2)),
-      })),
-    }));
-
-    const mission4: MissionConfig = {
-      id: `${sectorId}-4`,
-      index: 0,
-      sectorId: m3.sectorId,
-      numberInSector: 4,
-      name: meta4.name,
-      objectiveType: 'survive_waves',
-      objectiveLabel: `Выдержать ${waves4.length} усиленных волн`,
-      targetCount: waves4.length,
-      crystalRewardFirst: Math.round((m3.crystalRewardFirst + boss.crystalRewardFirst) * 0.48),
-      crystalRewardReplay: Math.round((m3.crystalRewardReplay + boss.crystalRewardReplay) * 0.48),
-      alloyReward: m3.alloyReward,
-      techDataReward: m3.techDataReward,
-      briefing: meta4.briefing,
-      waves: waves4,
-    };
-
-    const bossAs5: MissionConfig = {
-      ...boss,
-      id: `${sectorId}-5`,
-      numberInSector: 5,
-      briefing:
-        sectorId === 8
-          ? 'Переломный рубеж Акта I: впервые в кампании поле расширяется до 4 тактических линий! Выдержите волны охраны и сокрушите двухфазный Омега-Конструкт!'
-          : boss.briefing,
-    };
-
-    expanded.push(m1, m2, m3, mission4, bossAs5);
-  }
-  return expanded;
-}
-
-const BASE_MISSIONS_SCALED: MissionConfig[] = expandBaseSectorToFiveMissions(
-  RAW_MISSIONS.map((m) => {
-    const scaledFirst = Math.max(20, Math.round(m.crystalRewardFirst * 0.65));
-    const scaledReplay = Math.max(8, Math.round(m.crystalRewardReplay * 0.65));
-
-    if (m.sectorId >= 7) {
-      return {
-        ...m,
-        crystalRewardFirst: scaledFirst,
-        crystalRewardReplay: scaledReplay,
-      };
-    }
-
-    const waves = m.waves.map((w) => ({
-      ...w,
-      spawns: w.spawns.map((s) => {
-        if (s.type.startsWith('boss_')) return s;
-        const boostedCount = Math.max(s.count, Math.round(s.count * 1.15));
-        const tightenedInterval = Number(Math.max(0.45, s.interval * 0.95).toFixed(2));
-        return {
-          ...s,
-          count: boostedCount,
-          interval: tightenedInterval,
-        };
-      }),
-    }));
-
-    if (m.objectiveType === 'timed_elimination') {
-      const totalElites = waves.reduce(
-        (acc, w) =>
-          acc +
-          w.spawns.reduce((wAcc, s) => wAcc + (s.elite ? s.count : 0), 0),
-        0
-      );
-      return {
-        ...m,
-        waves,
-        crystalRewardFirst: scaledFirst,
-        crystalRewardReplay: scaledReplay,
-        targetCount: totalElites,
-        objectiveLabel: `Уничтожить ${totalElites} элитных врагов за ${m.timeLimitSec} сек.`,
-      };
-    }
-
+  if (m.sectorId >= 7) {
     return {
       ...m,
-      waves,
+      briefing,
       crystalRewardFirst: scaledFirst,
       crystalRewardReplay: scaledReplay,
     };
-  })
-);
+  }
+
+  const waves = m.waves.map((w) => ({
+    ...w,
+    spawns: w.spawns.map((s) => {
+      if (s.type.startsWith('boss_')) return s;
+      const boostedCount = Math.max(s.count, Math.round(s.count * 1.15));
+      const tightenedInterval = Number(Math.max(0.45, s.interval * 0.95).toFixed(2));
+      return {
+        ...s,
+        count: boostedCount,
+        interval: tightenedInterval,
+      };
+    }),
+  }));
+
+  if (m.objectiveType === 'timed_elimination') {
+    const totalElites = waves.reduce(
+      (acc, w) =>
+        acc +
+        w.spawns.reduce((wAcc, s) => wAcc + (s.elite ? s.count : 0), 0),
+      0
+    );
+    return {
+      ...m,
+      briefing,
+      waves,
+      crystalRewardFirst: scaledFirst,
+      crystalRewardReplay: scaledReplay,
+      targetCount: totalElites,
+      objectiveLabel: `Уничтожить ${totalElites} элитных врагов за ${m.timeLimitSec} сек.`,
+    };
+  }
+
+  return {
+    ...m,
+    briefing,
+    waves,
+    crystalRewardFirst: scaledFirst,
+    crystalRewardReplay: scaledReplay,
+  };
+});
 
 export const MISSIONS: MissionConfig[] = [
   ...BASE_MISSIONS_SCALED,
@@ -2875,7 +2770,7 @@ export const WEAPONS: WeaponDef[] = [
     unlockBossId: 'boss_core',
     unlockBossName: 'Ядро Роя',
     unlockSectorId: 3,
-    unlockMissionId: '3-5',
+    unlockMissionId: '3-4',
     unlockLabel: 'Босс: Ядро Роя (Акт I · Сектор III)',
     damageMult: 0.65,
     fireRateMult: 1.70,
@@ -2897,7 +2792,7 @@ export const WEAPONS: WeaponDef[] = [
     unlockBossId: 'boss_stormbird',
     unlockBossName: 'Буревестник Разлома',
     unlockSectorId: 10,
-    unlockMissionId: '10-5',
+    unlockMissionId: '10-4',
     unlockLabel: 'Босс: Буревестник Разлома (Акт I · Сектор X)',
     damageMult: 0.99,
     fireRateMult: 1.0,

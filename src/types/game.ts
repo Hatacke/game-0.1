@@ -964,6 +964,7 @@ export interface PlayerProgress {
   deepRaid: DeepRaidProgress;
   selectedSupportHero?: SupportHeroKind | null;
   campaignGridV2?: boolean;
+  campaignGridV3?: boolean;
 }
 
 export interface HudSnapshot {

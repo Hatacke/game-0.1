@@ -1123,8 +1123,7 @@ export default function App() {
       );
 
       const clearedSectors =
-        outcome.victory &&
-        (mission.numberInSector === 5 || mission.objectiveType === 'defeat_boss')
+        outcome.victory && mission.objectiveType === 'defeat_boss'
           ? Array.from(new Set([...prev.clearedSectors, mission.sectorId]))
           : prev.clearedSectors;
 

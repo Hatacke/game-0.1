@@ -24,7 +24,8 @@ export interface CampaignActDef {
   accentBorderClass: string;
   bossStartNumber: number;
   bossCount: 10;
-  missionsPerAct: 50;
+  missionsPerSector: 4 | 5;
+  missionsPerAct: 40 | 50;
   unlockSectorRequired: SectorId | null;
   unlockRequirementLabel: string;
   epilogue: ActEpilogueStory;
@@ -45,7 +46,8 @@ export const CAMPAIGN_ACTS: CampaignActDef[] = [
     accentBorderClass: 'border-teal-500/40',
     bossStartNumber: 1,
     bossCount: 10,
-    missionsPerAct: 50,
+    missionsPerSector: 4,
+    missionsPerAct: 40,
     unlockSectorRequired: null,
     unlockRequirementLabel: 'Доступен со старта кампании',
     epilogue: {
@@ -53,7 +55,7 @@ export const CAMPAIGN_ACTS: CampaignActDef[] = [
       subtitle: 'Хроники Разлома · Десять секторов освобождены',
       paragraphs: [
         'Буревестник Разлома повержен на границе десятого сектора. Кольцо обороны «Бастиона» выстояло, а первые десять глав кампании принесли Цитадели ключевые чертежи и боевой опыт.',
-        'Впереди лежит Внешний Рубеж — зона четырёхлинейных прорывов, где Рой наращивает темп и применяет экспериментальные модули. Все контуры обороны переведены в расширенный боевой режим.',
+        'Впереди лежит Внешний Рубеж — зона ускоренных прорывов, где каждый Босс разворачивает расширенную четырёхлинейную арену и применяет экспериментальные модули.',
       ],
       footer: 'Акт I «Оборона Периметра» завершён · Открыт Акт II «Внешний Рубеж»',
       buttonLabel: 'Открыть Внешний Рубеж',
@@ -73,14 +75,15 @@ export const CAMPAIGN_ACTS: CampaignActDef[] = [
     accentBorderClass: 'border-amber-500/40',
     bossStartNumber: 11,
     bossCount: 10,
-    missionsPerAct: 50,
+    missionsPerSector: 4,
+    missionsPerAct: 40,
     unlockSectorRequired: 10,
-    unlockRequirementLabel: 'Пройдите 10-го Босса Акта I (Сектор X · 10.5)',
+    unlockRequirementLabel: 'Пройдите 10-го Босса Акта I (Сектор X · 10.4)',
     epilogue: {
       title: 'Акт II завершён: Внешний Рубеж Прорван',
       subtitle: 'Хроники Разлома · Двадцать секторов позади',
       paragraphs: [
-        'Фантомный Дредноут уничтожен на двадцатом рубеже. Вся промышленная дуга Внешнего Рубежа вновь под контролем Цитадели, а четырёхлинейная тактика «Бастиона» отточена до совершенства.',
+        'Фантомный Дредноут уничтожен на двадцатом рубеже. Вся промышленная дуга Внешнего Рубежа вновь под контролем Цитадели, а четырёхлинейная тактика против боссов отточена до совершенства.',
         'Сканеры Искры фиксируют исполинскую тень за орбитальным горизонтом — цитадель Роя под названием Монолит. Приготовьтесь к штурму Акта III.',
       ],
       footer: 'Акт II «Внешний Рубеж» завершён · Открыт Акт III «Осада Монолита»',
@@ -101,15 +104,16 @@ export const CAMPAIGN_ACTS: CampaignActDef[] = [
     accentBorderClass: 'border-rose-500/40',
     bossStartNumber: 21,
     bossCount: 10,
-    missionsPerAct: 50,
+    missionsPerSector: 4,
+    missionsPerAct: 40,
     unlockSectorRequired: 20,
-    unlockRequirementLabel: 'Пройдите 10-го Босса Акта II (Сектор XX · 20.5)',
+    unlockRequirementLabel: 'Пройдите 10-го Босса Акта II (Сектор XX · 20.4)',
     epilogue: {
       title: 'Акт III завершён: Стены Монолита Пали',
       subtitle: 'Хроники Разлома · Тридцать секторов освобождены',
       paragraphs: [
         'Внешний бастион Монолита сокрушён! Омега-флагман тридцатого сектора обращён в прах, открывая прямой коридор в глубинную аномалию.',
-        'Впереди пульсирует Сердце Разлома — секторы XXXI–XL, где Омега-архонты и первородные конструкции Роя защищают ядро вторжения.',
+        'Впереди пульсирует Сердце Разлома — секторы XXXI–XL, где уже абсолютно все бои и все 50 уровней каждого Акта проходят на расширенном четырёхлинейном поле.',
       ],
       footer: 'Акт III «Осада Монолита» завершён · Открыт Акт IV «Сердце Разлома»',
       buttonLabel: 'Войти в Сердце Разлома',
@@ -129,9 +133,10 @@ export const CAMPAIGN_ACTS: CampaignActDef[] = [
     accentBorderClass: 'border-purple-500/40',
     bossStartNumber: 31,
     bossCount: 10,
+    missionsPerSector: 5,
     missionsPerAct: 50,
     unlockSectorRequired: 30,
-    unlockRequirementLabel: 'Пройдите 10-го Босса Акта III (Сектор XXX · 30.5)',
+    unlockRequirementLabel: 'Пройдите 10-го Босса Акта III (Сектор XXX · 30.4)',
     epilogue: {
       title: 'Акт IV завершён: Сердце Разлома Пробито',
       subtitle: 'Хроники Разлома · Сорок секторов покорены',
@@ -157,6 +162,7 @@ export const CAMPAIGN_ACTS: CampaignActDef[] = [
     accentBorderClass: 'border-fuchsia-500/40',
     bossStartNumber: 41,
     bossCount: 10,
+    missionsPerSector: 5,
     missionsPerAct: 50,
     unlockSectorRequired: 40,
     unlockRequirementLabel: 'Пройдите 10-го Босса Акта IV (Сектор XL · 40.5)',
@@ -185,6 +191,7 @@ export const CAMPAIGN_ACTS: CampaignActDef[] = [
     accentBorderClass: 'border-sky-500/40',
     bossStartNumber: 51,
     bossCount: 10,
+    missionsPerSector: 5,
     missionsPerAct: 50,
     unlockSectorRequired: 50,
     unlockRequirementLabel: 'Пройдите 10-го Босса Акта V (Сектор L · 50.5)',
@@ -203,8 +210,22 @@ export const CAMPAIGN_ACTS: CampaignActDef[] = [
 ];
 
 export const TOTAL_CAMPAIGN_SECTORS = 60;
-export const MISSIONS_PER_SECTOR = 5;
 export const SECTORS_PER_ACT = 10;
+
+export function getMissionsPerSector(sectorId: number): 4 | 5 {
+  return sectorId <= 30 ? 4 : 5;
+}
+
+export function getSectorFirstMissionIndex(sectorId: number): number {
+  const s = Math.max(1, Math.floor(sectorId));
+  if (s <= 31) return (s - 1) * 4;
+  return 30 * 4 + (s - 31) * 5;
+}
+
+export function getSectorBossMissionId(sectorId: number): string {
+  const s = Math.max(1, Math.min(TOTAL_CAMPAIGN_SECTORS, Math.floor(sectorId)));
+  return `${s}-${getMissionsPerSector(s)}`;
+}
 
 export function getActForSector(sectorId: number): CampaignActDef {
   const clamped = Math.max(1, Math.min(TOTAL_CAMPAIGN_SECTORS, Math.floor(sectorId)));
@@ -221,13 +242,13 @@ export function getGlobalBossNumber(sectorId: number): number {
 }
 
 export function isActFinaleMission(missionId: string): CampaignActDef | undefined {
-  return CAMPAIGN_ACTS.find((act) => `${act.sectorEnd}-5` === missionId);
+  return CAMPAIGN_ACTS.find((act) => getSectorBossMissionId(act.sectorEnd) === missionId);
 }
 
 export function isActUnlocked(actId: CampaignActId, progress: PlayerProgress): boolean {
   const act = CAMPAIGN_ACTS.find((a) => a.id === actId);
   if (!act || act.unlockSectorRequired === null) return true;
-  const firstMissionIndex = (act.sectorStart - 1) * MISSIONS_PER_SECTOR;
+  const firstMissionIndex = getSectorFirstMissionIndex(act.sectorStart);
   return (
     progress.unlockedMissionIndex >= firstMissionIndex ||
     progress.clearedSectors.includes(act.unlockSectorRequired)
@@ -236,20 +257,21 @@ export function isActUnlocked(actId: CampaignActId, progress: PlayerProgress): b
 
 /**
  * Единое правило количества линий (`laneCount`) для всей кампании:
- * - Акт I (Секторы 1–10): обычные уровни и Боссы №1–7 — 3 линии; Боссы №8, №9, №10 (Секторы 8, 9, 10) — 4 линии.
- * - Акты II–VI (Секторы 11–60): абсолютно все уровни и все боссы — 4 линии.
+ * - Акты I–III (Секторы 1–30, по 40 уровней): обычные уровни — 3 линии; 4 линии только на боссах
+ *   (в Акте I — Боссы №8, №9, №10; в Актах II–III — все Боссы №11–30).
+ * - Акты IV–VI (Секторы 31–60, по 50 уровней): абсолютно все уровни и все боссы — 4 линии.
  */
 export function getCampaignMissionLaneCount(
   sectorId: number,
   isBoss: boolean
 ): 3 | 4 {
-  if (sectorId >= 11) return 4;
-  if (sectorId >= 8 && sectorId <= 10 && isBoss) return 4;
-  return 3;
+  if (sectorId >= 31) return 4;
+  if (!isBoss) return 3;
+  return sectorId >= 8 ? 4 : 3;
 }
 
 /**
- * Плавная, строго монотонная кривая роста ОЗ врагов по 60 секторам (300 уровням)
+ * Плавная, строго монотонная кривая роста ОЗ врагов по 60 секторам (270 уровням)
  * без скачков и «обрывов» на стыках между Актами.
  */
 export function getCampaignEnemyHpScale(
@@ -257,7 +279,8 @@ export function getCampaignEnemyHpScale(
   numberInSector = 1
 ): number {
   const s = Math.max(1, Math.min(TOTAL_CAMPAIGN_SECTORS, sectorId));
-  const step = Math.max(0, Math.min(4, numberInSector - 1)) / 4; // 0..1
+  const maxStep = getMissionsPerSector(s) - 1; // 3 for Acts I-III, 4 for Acts IV-VI
+  const step = Math.max(0, Math.min(maxStep, numberInSector - 1)) / maxStep; // 0..1
   const u = s - 1 + step * 0.8; // 0 .. 59.8
   return Number((1 + 0.36 * u + 0.0085 * u * u).toFixed(3));
 }
@@ -270,7 +293,8 @@ export function getCampaignEnemyDmgScale(
   numberInSector = 1
 ): number {
   const s = Math.max(1, Math.min(TOTAL_CAMPAIGN_SECTORS, sectorId));
-  const step = Math.max(0, Math.min(4, numberInSector - 1)) / 4;
+  const maxStep = getMissionsPerSector(s) - 1;
+  const step = Math.max(0, Math.min(maxStep, numberInSector - 1)) / maxStep;
   const u = s - 1 + step * 0.8;
   return Number((1 + 0.145 * u + 0.0005 * u * u).toFixed(3));
 }

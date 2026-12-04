@@ -241,7 +241,9 @@ export const CampaignMap: React.FC<CampaignMapProps> = ({
             <span>
               {activeAct.id === 1
                 ? '3 линии · Боссы №8–10 на 4 линиях'
-                : 'Расширенное поле · Все уровни и боссы на 4 линиях'}
+                : activeAct.id <= 3
+                  ? '3 линии · Все боссы на 4 линиях'
+                  : 'Расширенное поле · Все уровни и боссы на 4 линиях'}
             </span>
             <span className="font-mono-num font-semibold" style={{ color: activeAct.accentColor }}>
               {actCompletionPct}%

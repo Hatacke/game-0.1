@@ -737,13 +737,15 @@ export const ACT2_SECTORS: SectorConfig[] = ACT2_BLUEPRINTS.map((bp) => ({
 function buildAct2Mission(
   bp: Act2SectorBlueprint,
   numberInSector: 1 | 2 | 3 | 4 | 5,
-  globalIndex: number
+  globalIndex: number,
+  missionsInSector: 4 | 5
 ): MissionConfig {
   const sIdx = bp.sectorId - 18; // 1..20
   const id = `${bp.sectorId}-${numberInSector}`;
-  const name = bp.missionNames[numberInSector - 1];
-  const objectiveType = bp.objectives[numberInSector - 1];
-  const waveCount = numberInSector === 5 ? 3 : numberInSector >= 3 ? 4 : 3;
+  const isBoss = numberInSector === missionsInSector;
+  const name = isBoss ? bp.missionNames[4] : bp.missionNames[numberInSector - 1];
+  const objectiveType = isBoss ? 'defeat_boss' : bp.objectives[numberInSector - 1];
+  const waveCount = isBoss ? 3 : numberInSector >= 3 ? 4 : 3;
 
   const [uA, uB, uC, uD] = bp.roster;
   const waves: WaveConfig[] = [];
@@ -752,7 +754,7 @@ function buildAct2Mission(
     const isFinalWave = w === waveCount - 1;
     const spawns: WaveSpawnEntry[] = [];
 
-    if (numberInSector === 5 && isFinalWave) {
+    if (isBoss && isFinalWave) {
       spawns.push({
         type: uA,
         count: 4 + Math.min(4, Math.floor(sIdx / 4)),
@@ -817,7 +819,7 @@ function buildAct2Mission(
       fieldItems,
       iskraHint:
         w === 0
-          ? numberInSector === 5
+          ? isBoss
             ? `Босс сектора ${bp.roman}: ${bp.bossName}. Используйте «Перехват» и навыки!`
             : `Сектор ${bp.roman} («${bp.name}»): фиксирую новые угрозы Внешнего Рубежа.`
           : undefined,
@@ -850,29 +852,34 @@ function buildAct2Mission(
     objectiveLabel,
     targetCount,
     timeLimitSec,
-    bossType: numberInSector === 5 ? bp.bossType : undefined,
-    bossIsOmega: numberInSector === 5 ? bp.bossIsOmega : undefined,
-    crystalRewardFirst: 42 + sIdx * 3 + (numberInSector === 5 ? 28 : 0),
-    crystalRewardReplay: 18 + Math.floor(sIdx * 1.4) + (numberInSector === 5 ? 10 : 0),
-    alloyReward: 32 + sIdx * 3 + (numberInSector === 5 ? 25 : 0),
-    techDataReward: 18 + sIdx * 2 + (numberInSector === 5 ? 16 : 0),
+    bossType: isBoss ? bp.bossType : undefined,
+    bossIsOmega: isBoss ? bp.bossIsOmega : undefined,
+    crystalRewardFirst: 42 + sIdx * 3 + (isBoss ? 28 : 0),
+    crystalRewardReplay: 18 + Math.floor(sIdx * 1.4) + (isBoss ? 10 : 0),
+    alloyReward: 32 + sIdx * 3 + (isBoss ? 25 : 0),
+    techDataReward: 18 + sIdx * 2 + (isBoss ? 16 : 0),
     briefing:
-      numberInSector === 5
+      isBoss
         ? `Решающий штурм сектора ${bp.roman}. Одолейте ${bp.bossName} и закрепите контроль над Внешним Рубежом.`
         : `Вылазка во Внешний Рубеж (Сектор ${bp.roman}, «${name}»). Своевременно меняйте линии ради усиленного «Перехвата».`,
-    bossIntroLine: numberInSector === 5 ? bp.bossIntro : undefined,
-    bossPhaseTwoLine: numberInSector === 5 ? bp.bossPhase2 : undefined,
+    bossIntroLine: isBoss ? bp.bossIntro : undefined,
+    bossPhaseTwoLine: isBoss ? bp.bossPhase2 : undefined,
     waves,
   };
 }
 
-// Explicitly generate all 100 Act II missions (20 sectors 19..38 × 5 missions = indices 82..181)
+// Sectors 19..30 (Acts II–III) have 4 missions each; sectors 31..38 (Act IV) have 5 missions each.
 export const ACT2_MISSIONS: MissionConfig[] = (() => {
   const list: MissionConfig[] = [];
-  let idx = 82; // Strictly follows Act I (indices 0..81)
+  let idx = 72; // Follows Sectors I–XVIII (18 × 4 = 72 missions: indices 0..71)
   for (const bp of ACT2_BLUEPRINTS) {
-    for (const num of [1, 2, 3, 4, 5] as const) {
-      list.push(buildAct2Mission(bp, num, idx));
+    const missionsInSector: 4 | 5 = bp.sectorId <= 30 ? 4 : 5;
+    const nums =
+      missionsInSector === 4
+        ? ([1, 2, 3, 4] as const)
+        : ([1, 2, 3, 4, 5] as const);
+    for (const num of nums) {
+      list.push(buildAct2Mission(bp, num, idx, missionsInSector));
       idx += 1;
     }
   }

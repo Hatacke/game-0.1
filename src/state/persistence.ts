@@ -24,6 +24,7 @@ import {
   SKILLS_CATALOG,
   WEAPONS,
 } from '../data/campaign';
+import { getSectorFirstMissionIndex } from '../data/campaignActs';
 import { generateDailyQuestsForDate, getTodayDateKey, syncDailyQuests } from '../data/dailyQuests';
 import { evaluateUnlockedSkins, HERO_SKINS } from '../data/exoticWeaponsAndSkins';
 import {
@@ -153,6 +154,7 @@ export const DEFAULT_PROGRESS: PlayerProgress = {
   deepRaid: createFreshDeepRaid(),
   selectedSupportHero: undefined,
   campaignGridV2: true,
+  campaignGridV3: true,
 };
 
 function sanitizeCountRecord<K extends string>(
@@ -496,6 +498,7 @@ export function loadProgress(): PlayerProgress {
       parsed.missionStars && typeof parsed.missionStars === 'object' ? parsed.missionStars : {};
     const missionStars: Record<string, number> = { ...rawMissionStars };
     const alreadyMigratedCampaignV2 = Boolean(parsed.campaignGridV2);
+    const alreadyMigratedCampaignV3 = Boolean(parsed.campaignGridV3);
 
     const rawUnlocked =
       typeof parsed.unlockedMissionIndex === 'number' && Number.isFinite(parsed.unlockedMissionIndex)
@@ -504,40 +507,49 @@ export function loadProgress(): PlayerProgress {
 
     let migratedUnlocked = Math.min(maxIdx, rawUnlocked);
 
-    if (!alreadyMigratedCampaignV2) {
-      // Old layout: sectors 1..8 had 4 missions each (indices 0..31); sectors 9+ had 5 missions each (indices 32+).
-      // New layout: every sector 1..60 has strictly 5 missions (indices 0..299).
-      // 1) Remap boss stars in sectors 1..8 from `${s}-4` -> `${s}-5`, keeping `${s}-4` >= 1 so cleared sectors remain 5/5.
-      for (let s = 1; s <= 8; s++) {
-        const oldBossStars = missionStars[`${s}-4`] || 0;
+    if (!alreadyMigratedCampaignV3) {
+      // Target layout (V3): Acts I–III (sectors 1..30) have 4 missions/sector (indices 0..119),
+      // Acts IV–VI (sectors 31..60) have 5 missions/sector (indices 120..269).
+      // 1) Remap boss stars in sectors 1..30 from `${s}-5` -> `${s}-4` and drop stale `${s}-5` keys.
+      for (let s = 1; s <= 30; s++) {
+        const old5 = missionStars[`${s}-5`] || 0;
+        const old4 = missionStars[`${s}-4`] || 0;
         const sectorWasCleared = clearedSectors.includes(s as SectorId);
-        if (oldBossStars > 0 || sectorWasCleared) {
-          const bossStars = Math.max(1, oldBossStars, missionStars[`${s}-5`] || 0);
-          missionStars[`${s}-5`] = bossStars;
-          missionStars[`${s}-4`] = Math.max(1, missionStars[`${s}-3`] || oldBossStars);
+        if (old5 > 0 || sectorWasCleared) {
+          missionStars[`${s}-4`] = Math.max(1, old4, old5);
+        }
+        if (`${s}-5` in missionStars) {
+          delete missionStars[`${s}-5`];
         }
       }
 
-      // 2) Shift unlockedMissionIndex cleanly across the +1 mission inserted per sector in sectors 1..8.
-      if (rawUnlocked >= 32) {
-        migratedUnlocked = Math.min(maxIdx, rawUnlocked + 8);
+      // 2) Map unlockedMissionIndex cleanly to V3 grid from either V2 (60×5) or V1 (8×4 + 50×5).
+      if (alreadyMigratedCampaignV2) {
+        const oldSector = Math.floor(rawUnlocked / 5) + 1; // 1..60
+        const oldPos = rawUnlocked % 5; // 0..4
+        const newPos = oldSector <= 30 ? Math.min(3, oldPos) : oldPos;
+        migratedUnlocked = Math.min(maxIdx, getSectorFirstMissionIndex(oldSector) + newPos);
+      } else if (rawUnlocked < 32) {
+        // V1 sectors 1..8 already had 4 missions each — 1:1 mapping
+        migratedUnlocked = Math.min(maxIdx, rawUnlocked);
       } else {
-        const oldSectorIdx = Math.floor(rawUnlocked / 4); // 0..7
-        const oldPosInSector = rawUnlocked % 4; // 0..3 (3 was the boss)
-        const newPosInSector = oldPosInSector === 3 ? 4 : oldPosInSector;
-        migratedUnlocked = Math.min(maxIdx, oldSectorIdx * 5 + newPosInSector);
+        // V1 sectors 9+ had 5 missions each starting at index 32
+        const oldSector = 9 + Math.floor((rawUnlocked - 32) / 5);
+        const oldPos = (rawUnlocked - 32) % 5;
+        const newPos = oldSector <= 30 ? Math.min(3, oldPos) : oldPos;
+        migratedUnlocked = Math.min(maxIdx, getSectorFirstMissionIndex(oldSector) + newPos);
       }
     }
 
     // 3) Guarantee every cleared sector unlocks at least the first mission of the next sector.
     for (const s of clearedSectors) {
-      const nextSectorStart = Math.min(maxIdx, s * 5);
+      const nextSectorStart = Math.min(maxIdx, getSectorFirstMissionIndex(s + 1));
       if (migratedUnlocked < nextSectorStart) {
         migratedUnlocked = nextSectorStart;
       }
     }
-    if ((missionStars['8-5'] || 0) > 0 && migratedUnlocked < 40) {
-      migratedUnlocked = Math.min(maxIdx, 40);
+    if ((missionStars['8-4'] || 0) > 0 && migratedUnlocked < getSectorFirstMissionIndex(9)) {
+      migratedUnlocked = Math.min(maxIdx, getSectorFirstMissionIndex(9));
     }
 
     const base = sanitizeBaseState(parsed.base);
@@ -828,6 +840,7 @@ export function loadProgress(): PlayerProgress {
         return Array.from(builtKinds)[0] ?? undefined;
       })(),
       campaignGridV2: true,
+      campaignGridV3: true,
     };
 
     const evaluatedSkins = evaluateUnlockedSkins(assembled);

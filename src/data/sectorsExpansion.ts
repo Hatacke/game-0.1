@@ -470,23 +470,23 @@ const SECTOR_BLUEPRINTS: SectorBlueprint[] = [
 
 function buildMissionForSector(
   bp: SectorBlueprint,
-  numberInSector: 1 | 2 | 3 | 4 | 5,
+  numberInSector: 1 | 2 | 3 | 4,
   globalIndex: number
 ): MissionConfig {
   const sIdx = bp.sectorId - 8; // 1..10
   const id = `${bp.sectorId}-${numberInSector}`;
-  const name = bp.names[numberInSector - 1];
+  const isBoss = numberInSector === 4;
+  const name = isBoss ? bp.names[4] : bp.names[numberInSector - 1];
 
   const objectiveCycle: MissionObjectiveType[] = [
     'survive_waves',
     'collect_crystals',
     'timed_elimination',
-    'survive_waves',
     'defeat_boss',
   ];
   const objectiveType = objectiveCycle[numberInSector - 1];
 
-  const waveCount = numberInSector === 5 ? 3 : numberInSector >= 3 ? 4 : 3;
+  const waveCount = isBoss ? 3 : numberInSector >= 3 ? 4 : 3;
   const waves: WaveConfig[] = [];
 
   for (let w = 0; w < waveCount; w++) {
@@ -497,7 +497,7 @@ function buildMissionForSector(
     const unitB = bp.secondaryPool[(w + numberInSector) % bp.secondaryPool.length];
     const unitC = bp.elitePool[(w + numberInSector) % bp.elitePool.length];
 
-    if (numberInSector === 5 && isFinalWave) {
+    if (isBoss && isFinalWave) {
       // Boss mission final wave
       spawns.push({
         type: unitA,
@@ -563,7 +563,7 @@ function buildMissionForSector(
       fieldItems,
       iskraHint:
         w === 0
-          ? numberInSector === 5
+          ? isBoss
             ? `Финал сектора ${bp.sectorId}: приближается ${bp.bossName}. Используйте навыки Цитадели!`
             : `Сектор ${bp.sectorId}: зафиксированы новые сигнатуры Роя. Меняйте линии и ловите объекты.`
           : undefined,
@@ -596,27 +596,27 @@ function buildMissionForSector(
     objectiveLabel,
     targetCount,
     timeLimitSec,
-    bossType: numberInSector === 5 ? bp.bossType : undefined,
-    crystalRewardFirst: 26 + sIdx * 3 + (numberInSector === 5 ? 20 : 0),
-    crystalRewardReplay: 12 + Math.floor(sIdx * 1.5) + (numberInSector === 5 ? 8 : 0),
-    alloyReward: 16 + sIdx * 4 + (numberInSector === 5 ? 20 : 0),
-    techDataReward: 8 + sIdx * 2 + (numberInSector === 5 ? 12 : 0),
+    bossType: isBoss ? bp.bossType : undefined,
+    crystalRewardFirst: 26 + sIdx * 3 + (isBoss ? 20 : 0),
+    crystalRewardReplay: 12 + Math.floor(sIdx * 1.5) + (isBoss ? 8 : 0),
+    alloyReward: 16 + sIdx * 4 + (isBoss ? 20 : 0),
+    techDataReward: 8 + sIdx * 2 + (isBoss ? 12 : 0),
     briefing:
-      numberInSector === 5
+      isBoss
         ? `Решающий штурм сектора ${bp.sectorId}. Уничтожьте ${bp.bossName}, чтобы открыть новое орудие и продвинуться к Сердцу Нексуса.`
         : `Вылазка в сектор ${bp.sectorId} («${name}»). Сбивайте капсулы данных и используйте особенности локации в свою пользу.`,
-    bossIntroLine: numberInSector === 5 ? bp.bossIntro : undefined,
-    bossPhaseTwoLine: numberInSector === 5 ? bp.bossPhase2 : undefined,
+    bossIntroLine: isBoss ? bp.bossIntro : undefined,
+    bossPhaseTwoLine: isBoss ? bp.bossPhase2 : undefined,
     waves,
   };
 }
 
-// Explicitly generate all 50 levels (10 sectors × 5 missions = indices 32..81)
+// Explicitly generate all 40 levels (10 sectors 9..18 × 4 missions = indices 32..71)
 export const EXPANSION_MISSIONS: MissionConfig[] = (() => {
   const list: MissionConfig[] = [];
   let idx = 32; // Follows Sectors I–VIII (32 missions: indices 0..31)
   for (const bp of SECTOR_BLUEPRINTS) {
-    for (const num of [1, 2, 3, 4, 5] as const) {
+    for (const num of [1, 2, 3, 4] as const) {
       list.push(buildMissionForSector(bp, num, idx));
       idx += 1;
     }
