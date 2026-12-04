@@ -1569,55 +1569,55 @@ export const EXPEDITIONS: ExpeditionDef[] = [
   {
     id: 'perimeter_scout',
     name: 'Разведка периметра',
-    description: 'Быстрый вылет лёгких дронов за ближайшими залежами Сплава и Квантовой плазмы.',
+    description: 'Быстрый вылет лёгких дронов за Кристаллами, Сплавом и Квантовой плазмой.',
     durationSec: 900, // 15 мин
     durationLabel: '15 мин',
     hangarLevelReq: 1,
     accent: '#2DD4BF',
-    rewards: { alloy: 85, techData: 0, plasma: 24, nanites: 0, swarmCores: 0, diamonds: 0 },
+    rewards: { crystals: 12, alloy: 85, techData: 0, plasma: 24, nanites: 0, swarmCores: 0, diamonds: 0 },
   },
   {
     id: 'debris_salvage',
     name: 'Сбор обломков',
-    description: 'Средний вылет на поля сражений: солидный запас Сплава, Плазмы и немного Нанитов.',
+    description: 'Средний вылет на поля сражений: Кристаллы, солидный запас Сплава, Плазмы и Нанитов.',
     durationSec: 3600, // 1 час
     durationLabel: '1 ч',
     hangarLevelReq: 2,
     accent: '#F59E0B',
-    rewards: { alloy: 240, techData: 0, plasma: 75, nanites: 30, swarmCores: 0, diamonds: 0 },
+    rewards: { crystals: 40, alloy: 240, techData: 0, plasma: 75, nanites: 30, swarmCores: 0, diamonds: 0 },
   },
   {
     id: 'deep_scan',
     name: 'Глубокое сканирование',
-    description: 'Долгий вылет разведывательных дронов: много Плазмы, Нанитов и ценные Техноданные.',
+    description: 'Долгий вылет разведывательных дронов: Кристаллы, много Плазмы, Нанитов и Техноданные.',
     durationSec: 10800, // 3 часа
     durationLabel: '3 ч',
     hangarLevelReq: 4,
     accent: '#38BDF8',
-    rewards: { alloy: 0, techData: 45, plasma: 210, nanites: 95, swarmCores: 0, diamonds: 0 },
+    rewards: { crystals: 100, alloy: 0, techData: 45, plasma: 210, nanites: 95, swarmCores: 0, diamonds: 0 },
   },
   {
     id: 'rift_sweep',
     name: 'Зачистка Разлома',
-    description: 'Тяжёлый вылет ударных дронов: крупная партия Нанитов, Техноданных и Ядра Роя.',
+    description: 'Тяжёлый вылет ударных дронов: крупная партия Кристаллов, Нанитов, Техноданных и Ядра Роя.',
     durationSec: 21600, // 6 часов
     durationLabel: '6 ч',
     hangarLevelReq: 7,
     accent: '#F43F5E',
-    rewards: { alloy: 0, techData: 110, plasma: 0, nanites: 220, swarmCores: 3, diamonds: 0 },
+    rewards: { crystals: 200, alloy: 0, techData: 110, plasma: 0, nanites: 220, swarmCores: 3, diamonds: 0 },
   },
   {
     id: 'void_crystal_search',
     name: 'Поиск Кристаллов Пустоты',
     description:
-      'Эндгейм-экспедиция в глубины Разлома: гарантированный Алмаз, а также бонус Нанитами и Техноданными.',
+      'Эндгейм-экспедиция в глубины Разлома: гарантированный Алмаз, крупный запас Кристаллов, Наниты и Техноданные.',
     durationSec: 43200, // 12 часов
     durationLabel: '12 ч',
     hangarLevelReq: EXPEDITION_HANGAR_MAX_LEVEL,
     accent: '#A855F7',
     maxConcurrent: 1,
     isDiamondExpedition: true,
-    rewards: { alloy: 0, techData: 90, plasma: 0, nanites: 160, swarmCores: 0, diamonds: 1 },
+    rewards: { crystals: 300, alloy: 0, techData: 90, plasma: 0, nanites: 160, swarmCores: 0, diamonds: 1 },
   },
 ];
 

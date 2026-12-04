@@ -396,6 +396,7 @@ export interface ExpeditionDef {
   maxConcurrent?: number;
   isDiamondExpedition?: boolean;
   rewards: {
+    crystals: number;
     alloy: number;
     techData: number;
     plasma: number;

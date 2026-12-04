@@ -299,7 +299,7 @@ export const CampaignMap: React.FC<CampaignMapProps> = ({
                   : undefined
               }
             >
-              {s.roman}
+              {s.id}
             </button>
           );
         })}
@@ -331,7 +331,7 @@ export const CampaignMap: React.FC<CampaignMapProps> = ({
                 <div>
                   <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-400">
                     <span style={{ color: sector.palette.accentHex }} className="font-semibold">
-                      Сектор {sector.roman}
+                      Сектор {sector.id}
                     </span>
                     <span aria-hidden="true">·</span>
                     <span>Глава {bossInAct}/10</span>

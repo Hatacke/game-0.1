@@ -61,7 +61,7 @@ export const BriefingModal: React.FC<BriefingModalProps> = ({
                 {formatActLevelLabel(mission)}
               </span>
               <span aria-hidden="true">·</span>
-              <span>Сектор {sector.roman} ({sector.name})</span>
+              <span>Сектор {sector.id} ({sector.name})</span>
             </div>
             <h2 className="font-display mt-1 text-base font-semibold text-slate-100">
               {mission.name}

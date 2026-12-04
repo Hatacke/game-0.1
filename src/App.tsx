@@ -1437,27 +1437,55 @@ export default function App() {
     });
   };
 
+  const formatExpeditionRewardToast = (
+    prefix: string,
+    r: {
+      crystals: number;
+      alloy: number;
+      plasma: number;
+      nanites: number;
+      techData: number;
+      swarmCores: number;
+      diamonds: number;
+    }
+  ): string => {
+    const parts: string[] = [];
+    if (r.diamonds > 0) parts.push(`💎 +${r.diamonds} Алмаз`);
+    if (r.crystals > 0) parts.push(`✦ +${r.crystals} Кристаллов`);
+    if (r.alloy > 0) parts.push(`⚙ +${r.alloy} Сплава`);
+    if (r.plasma > 0) parts.push(`⚡ +${r.plasma} Плазмы`);
+    if (r.nanites > 0) parts.push(`🧬 +${r.nanites} Нанитов`);
+    if (r.techData > 0) parts.push(`🔷 +${r.techData} Данных`);
+    if (r.swarmCores > 0) parts.push(`🔥 +${r.swarmCores} Ядер`);
+    return `${prefix}: ${parts.join(' · ')}`;
+  };
+
   const handleClaimExpedition = (uid: string) => {
     const now = Date.now();
+    const act = (progress.base.expeditions || []).find((e) => e.uid === uid);
+    if (!act || act.endsAt > now) return;
+    const def = getExpeditionById(act.expeditionId);
+    const hangar = progress.base.gridItems.find((i) => i.defId === 'expedition_hangar');
+    const techBonuses = getTechProtocolBonuses(progress.techProtocols);
+    const hangarRewardMult = hangar?.specId === 'a' ? 1.3 : 1.0;
+    const crystalMult = hangarRewardMult * techBonuses.expeditionYieldMult;
+    const resourceMult =
+      hangarRewardMult * (def.isDiamondExpedition ? 1.0 : techBonuses.expeditionYieldMult);
+
+    const crystalsAdd = Math.round(def.rewards.crystals * crystalMult);
+    const alloyAdd = Math.round(def.rewards.alloy * resourceMult);
+    const techAdd = Math.round(def.rewards.techData * resourceMult);
+    const plasmaAdd = Math.round(def.rewards.plasma * resourceMult);
+    const nanitesAdd = Math.round(def.rewards.nanites * resourceMult);
+    const coresAdd = def.rewards.swarmCores;
+    const diamondsAdd = def.rewards.diamonds || 0;
+
     setProgress((prev) => {
-      const act = (prev.base.expeditions || []).find((e) => e.uid === uid);
-      if (!act || act.endsAt > now) return prev;
-      const def = getExpeditionById(act.expeditionId);
-      const hangar = prev.base.gridItems.find((i) => i.defId === 'expedition_hangar');
-      const techBonuses = getTechProtocolBonuses(prev.techProtocols);
-      const rewardMult =
-        (hangar?.specId === 'a' ? 1.3 : 1.0) *
-        (def.isDiamondExpedition ? 1.0 : techBonuses.expeditionYieldMult);
-
-      const alloyAdd = Math.round(def.rewards.alloy * rewardMult);
-      const techAdd = Math.round(def.rewards.techData * rewardMult);
-      const plasmaAdd = Math.round(def.rewards.plasma * rewardMult);
-      const nanitesAdd = Math.round(def.rewards.nanites * rewardMult);
-      const coresAdd = def.rewards.swarmCores;
-      const diamondsAdd = def.rewards.diamonds || 0;
-
+      const prevAct = (prev.base.expeditions || []).find((e) => e.uid === uid);
+      if (!prevAct || prevAct.endsAt > now) return prev;
       return {
         ...prev,
+        crystals: prev.crystals + crystalsAdd,
         alloy: prev.alloy + alloyAdd,
         techData: prev.techData + techAdd,
         plasma: (prev.plasma || 0) + plasmaAdd,
@@ -1477,41 +1505,58 @@ export default function App() {
         },
       };
     });
+    showLockedNotice(
+      formatExpeditionRewardToast('Добыча экспедиции', {
+        crystals: crystalsAdd,
+        alloy: alloyAdd,
+        plasma: plasmaAdd,
+        nanites: nanitesAdd,
+        techData: techAdd,
+        swarmCores: coresAdd,
+        diamonds: diamondsAdd,
+      })
+    );
   };
 
   const handleClaimAllExpeditions = () => {
     const now = Date.now();
+    const all = progress.base.expeditions || [];
+    const ready = all.filter((e) => e.endsAt <= now);
+    if (ready.length === 0) return;
+
+    const hangar = progress.base.gridItems.find((i) => i.defId === 'expedition_hangar');
+    const hangarRewardMult = hangar?.specId === 'a' ? 1.3 : 1.0;
+    const techBonuses = getTechProtocolBonuses(progress.techProtocols);
+    const crystalMult = hangarRewardMult * techBonuses.expeditionYieldMult;
+
+    let crystalsAdd = 0;
+    let alloyAdd = 0;
+    let techAdd = 0;
+    let plasmaAdd = 0;
+    let nanitesAdd = 0;
+    let coresAdd = 0;
+    let diamondsAdd = 0;
+
+    for (const act of ready) {
+      const def = getExpeditionById(act.expeditionId);
+      const mult =
+        hangarRewardMult * (def.isDiamondExpedition ? 1.0 : techBonuses.expeditionYieldMult);
+      crystalsAdd += Math.round(def.rewards.crystals * crystalMult);
+      alloyAdd += Math.round(def.rewards.alloy * mult);
+      techAdd += Math.round(def.rewards.techData * mult);
+      plasmaAdd += Math.round(def.rewards.plasma * mult);
+      nanitesAdd += Math.round(def.rewards.nanites * mult);
+      coresAdd += def.rewards.swarmCores;
+      diamondsAdd += def.rewards.diamonds || 0;
+    }
+
+    const readyUids = new Set(ready.map((e) => e.uid));
     setProgress((prev) => {
-      const all = prev.base.expeditions || [];
-      const ready = all.filter((e) => e.endsAt <= now);
-      if (ready.length === 0) return prev;
-
-      const hangar = prev.base.gridItems.find((i) => i.defId === 'expedition_hangar');
-      const hangarRewardMult = hangar?.specId === 'a' ? 1.3 : 1.0;
-      const techBonuses = getTechProtocolBonuses(prev.techProtocols);
-
-      let alloyAdd = 0;
-      let techAdd = 0;
-      let plasmaAdd = 0;
-      let nanitesAdd = 0;
-      let coresAdd = 0;
-      let diamondsAdd = 0;
-
-      for (const act of ready) {
-        const def = getExpeditionById(act.expeditionId);
-        const mult =
-          hangarRewardMult * (def.isDiamondExpedition ? 1.0 : techBonuses.expeditionYieldMult);
-        alloyAdd += Math.round(def.rewards.alloy * mult);
-        techAdd += Math.round(def.rewards.techData * mult);
-        plasmaAdd += Math.round(def.rewards.plasma * mult);
-        nanitesAdd += Math.round(def.rewards.nanites * mult);
-        coresAdd += def.rewards.swarmCores;
-        diamondsAdd += def.rewards.diamonds || 0;
-      }
-
-      const readyUids = new Set(ready.map((e) => e.uid));
+      const prevAll = prev.base.expeditions || [];
+      if (!prevAll.some((e) => readyUids.has(e.uid))) return prev;
       return {
         ...prev,
+        crystals: prev.crystals + crystalsAdd,
         alloy: prev.alloy + alloyAdd,
         techData: prev.techData + techAdd,
         plasma: (prev.plasma || 0) + plasmaAdd,
@@ -1520,7 +1565,7 @@ export default function App() {
         diamonds: (prev.diamonds || 0) + diamondsAdd,
         base: {
           ...prev.base,
-          expeditions: all.filter((e) => !readyUids.has(e.uid)),
+          expeditions: prevAll.filter((e) => !readyUids.has(e.uid)),
         },
         stats: {
           ...prev.stats,
@@ -1531,6 +1576,17 @@ export default function App() {
         },
       };
     });
+    showLockedNotice(
+      formatExpeditionRewardToast(`Собрано (${ready.length})`, {
+        crystals: crystalsAdd,
+        alloy: alloyAdd,
+        plasma: plasmaAdd,
+        nanites: nanitesAdd,
+        techData: techAdd,
+        swarmCores: coresAdd,
+        diamonds: diamondsAdd,
+      })
+    );
   };
 
   const handleCraftConsumable = (consumableId: ConsumableId) => {

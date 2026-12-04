@@ -80,7 +80,7 @@ export const ACHIEVEMENTS_100: Achievement100Def[] = [
     id: 'camp_sector_1',
     category: 'campaign',
     title: 'Первый рубеж',
-    description: 'Освободите Сектор I (Пепельный Периметр).',
+    description: 'Освободите Сектор 1 (Пепельный Периметр).',
     target: 1,
     rewards: { crystals: 20, alloy: 20, techData: 5 },
     icon: 'star',

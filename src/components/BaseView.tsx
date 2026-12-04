@@ -4,6 +4,7 @@ import {
   Cpu,
   Database,
   Flame,
+  Gem,
   Lock,
   Play,
   Radar,
@@ -1260,6 +1261,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
                           ? 100
                           : Math.min(100, Math.max(2, ((now - act.startedAt) / totalMs) * 100));
                         const isDiamond = Boolean(def.isDiamondExpedition);
+                        const slotCrystals = Math.round(def.rewards.crystals * normalExpRewardMult);
 
                         return (
                           <div
@@ -1304,6 +1306,16 @@ export const BaseView: React.FC<BaseViewProps> = ({
                                   >
                                     {done ? 'Дрон вернулся!' : formatDurationShort(remSec)}
                                   </span>
+                                  {slotCrystals > 0 && (
+                                    <span className="inline-flex items-center gap-0.5 rounded bg-teal-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-teal-300">
+                                      <Gem className="h-2.5 w-2.5" />+{slotCrystals}
+                                    </span>
+                                  )}
+                                  {(def.rewards.diamonds || 0) > 0 && (
+                                    <span className="rounded bg-violet-500/20 px-1 py-0.5 text-[10px] font-bold text-cyan-200">
+                                      💎+{def.rewards.diamonds}
+                                    </span>
+                                  )}
                                 </div>
                               </div>
 
@@ -1367,6 +1379,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
                         const canStart = !locked && !slotsFull && !maxConcurrentReached;
 
                         const routeMult = isDiamond ? hangarRewardMult : normalExpRewardMult;
+                        const previewCrystals = Math.round(ex.rewards.crystals * normalExpRewardMult);
                         const previewAlloy = Math.round(ex.rewards.alloy * routeMult);
                         const previewPlasma = Math.round(ex.rewards.plasma * routeMult);
                         const previewNanites = Math.round(ex.rewards.nanites * routeMult);
@@ -1420,6 +1433,11 @@ export const BaseView: React.FC<BaseViewProps> = ({
                                   {previewDiamonds > 0 && (
                                     <span className="inline-flex items-center gap-1 rounded-md border border-violet-400/40 bg-violet-500/20 px-2 py-0.5 font-bold text-cyan-100">
                                       💎 +{previewDiamonds} Алмаз
+                                    </span>
+                                  )}
+                                  {previewCrystals > 0 && (
+                                    <span className="inline-flex items-center gap-1 rounded-md border border-teal-400/30 bg-teal-500/15 px-1.5 py-0.5 font-semibold text-teal-300">
+                                      <Gem className="h-3 w-3" />+{previewCrystals} Кристаллов
                                     </span>
                                   )}
                                   {previewAlloy > 0 && (

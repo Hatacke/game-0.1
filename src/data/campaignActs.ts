@@ -1,5 +1,4 @@
 import { MissionConfig, PlayerProgress, SectorId } from '../types/game';
-import { toRoman } from '../utils/roman';
 
 export type CampaignActId = 1 | 2 | 3 | 4 | 5 | 6;
 
@@ -36,11 +35,11 @@ export const CAMPAIGN_ACTS: CampaignActDef[] = [
   {
     id: 1,
     roman: 'I',
-    shortLabel: 'Акт I',
+    shortLabel: 'Акт 1',
     title: 'Оборона Периметра',
     sectorStart: 1,
     sectorEnd: 10,
-    romanRange: 'I–X',
+    romanRange: '1–10',
     accentColor: '#2DD4BF',
     accentBgClass: 'bg-teal-500/15',
     accentTextClass: 'text-teal-300',
@@ -65,11 +64,11 @@ export const CAMPAIGN_ACTS: CampaignActDef[] = [
   {
     id: 2,
     roman: 'II',
-    shortLabel: 'Акт II',
+    shortLabel: 'Акт 2',
     title: 'Внешний Рубеж',
     sectorStart: 11,
     sectorEnd: 20,
-    romanRange: 'I–X',
+    romanRange: '11–20',
     accentColor: '#F59E0B',
     accentBgClass: 'bg-amber-500/15',
     accentTextClass: 'text-amber-300',
@@ -79,7 +78,7 @@ export const CAMPAIGN_ACTS: CampaignActDef[] = [
     missionsPerSector: 4,
     missionsPerAct: 40,
     unlockSectorRequired: 10,
-    unlockRequirementLabel: 'Пройдите 10-го Босса Акта I (Сектор X)',
+    unlockRequirementLabel: 'Пройдите 10-го Босса Акта 1 (Сектор 10)',
     epilogue: {
       title: 'Акт II завершён: Внешний Рубеж Прорван',
       subtitle: 'Хроники Разлома · Двадцать секторов позади',
@@ -94,11 +93,11 @@ export const CAMPAIGN_ACTS: CampaignActDef[] = [
   {
     id: 3,
     roman: 'III',
-    shortLabel: 'Акт III',
+    shortLabel: 'Акт 3',
     title: 'Осада Монолита',
     sectorStart: 21,
     sectorEnd: 30,
-    romanRange: 'I–X',
+    romanRange: '21–30',
     accentColor: '#FB7185',
     accentBgClass: 'bg-rose-500/15',
     accentTextClass: 'text-rose-300',
@@ -108,7 +107,7 @@ export const CAMPAIGN_ACTS: CampaignActDef[] = [
     missionsPerSector: 4,
     missionsPerAct: 40,
     unlockSectorRequired: 20,
-    unlockRequirementLabel: 'Пройдите 10-го Босса Акта II (Сектор X)',
+    unlockRequirementLabel: 'Пройдите 10-го Босса Акта 2 (Сектор 20)',
     epilogue: {
       title: 'Акт III завершён: Стены Монолита Пали',
       subtitle: 'Хроники Разлома · Тридцать секторов освобождены',
@@ -123,11 +122,11 @@ export const CAMPAIGN_ACTS: CampaignActDef[] = [
   {
     id: 4,
     roman: 'IV',
-    shortLabel: 'Акт IV',
+    shortLabel: 'Акт 4',
     title: 'Сердце Разлома',
     sectorStart: 31,
     sectorEnd: 40,
-    romanRange: 'I–X',
+    romanRange: '31–40',
     accentColor: '#A855F7',
     accentBgClass: 'bg-purple-500/15',
     accentTextClass: 'text-purple-300',
@@ -137,7 +136,7 @@ export const CAMPAIGN_ACTS: CampaignActDef[] = [
     missionsPerSector: 5,
     missionsPerAct: 50,
     unlockSectorRequired: 30,
-    unlockRequirementLabel: 'Пройдите 10-го Босса Акта III (Сектор X)',
+    unlockRequirementLabel: 'Пройдите 10-го Босса Акта 3 (Сектор 30)',
     epilogue: {
       title: 'Акт IV завершён: Сердце Разлома Пробито',
       subtitle: 'Хроники Разлома · Сорок секторов покорены',
@@ -152,11 +151,11 @@ export const CAMPAIGN_ACTS: CampaignActDef[] = [
   {
     id: 5,
     roman: 'V',
-    shortLabel: 'Акт V',
+    shortLabel: 'Акт 5',
     title: 'За Пределом',
     sectorStart: 41,
     sectorEnd: 50,
-    romanRange: 'I–X',
+    romanRange: '41–50',
     accentColor: '#E879F9',
     accentBgClass: 'bg-fuchsia-500/15',
     accentTextClass: 'text-fuchsia-300',
@@ -166,7 +165,7 @@ export const CAMPAIGN_ACTS: CampaignActDef[] = [
     missionsPerSector: 5,
     missionsPerAct: 50,
     unlockSectorRequired: 40,
-    unlockRequirementLabel: 'Пройдите 10-го Босса Акта IV (Сектор X)',
+    unlockRequirementLabel: 'Пройдите 10-го Босса Акта 4 (Сектор 40)',
     epilogue: {
       title: 'Акт V завершён: Предел Преодолён',
       subtitle: 'Хроники Разлома · Пятьдесят секторов позади',
@@ -181,11 +180,11 @@ export const CAMPAIGN_ACTS: CampaignActDef[] = [
   {
     id: 6,
     roman: 'VI',
-    shortLabel: 'Акт VI',
+    shortLabel: 'Акт 6',
     title: 'Звёздная Бездна',
     sectorStart: 51,
     sectorEnd: 60,
-    romanRange: 'I–X',
+    romanRange: '51–60',
     accentColor: '#38BDF8',
     accentBgClass: 'bg-sky-500/15',
     accentTextClass: 'text-sky-300',
@@ -195,7 +194,7 @@ export const CAMPAIGN_ACTS: CampaignActDef[] = [
     missionsPerSector: 5,
     missionsPerAct: 50,
     unlockSectorRequired: 50,
-    unlockRequirementLabel: 'Пройдите 10-го Босса Акта V (Сектор X)',
+    unlockRequirementLabel: 'Пройдите 10-го Босса Акта 5 (Сектор 50)',
     epilogue: {
       title: 'Финал кампании: Владыка Сердца Разлома Повержен',
       subtitle: 'Все 6 Актов и 60 Секторов Хроник Разлома завершены',
@@ -239,10 +238,10 @@ export function getLocalSectorNumber(sectorId: number): number {
 }
 
 /**
- * Локальный римский номер сектора внутри своего Акта (всегда I..X).
+ * Арабский номер сектора (сохранён под прежним именем для обратной совместимости импортов).
  */
 export function getLocalSectorRoman(sectorId: number): string {
-  return toRoman(getLocalSectorNumber(sectorId));
+  return String(Math.max(1, Math.floor(sectorId)));
 }
 
 export function getBossNumberInAct(sectorId: number): number {
@@ -254,7 +253,7 @@ export function getGlobalBossNumber(sectorId: number): number {
 }
 
 /**
- * Порядковый номер уровня внутри его Акта (начинается с 1 в каждом Акте: 1..40 в Актах I–III, 1..50 в Актах IV–VI).
+ * Порядковый номер уровня внутри его Акта (начинается с 1 в каждом Акте: 1..40 в Актах 1–3, 1..50 в Актах 4–6).
  */
 export function getLevelNumberInAct(mission: Pick<MissionConfig, 'sectorId' | 'numberInSector'>): number {
   const act = getActForSector(mission.sectorId);
@@ -263,10 +262,10 @@ export function getLevelNumberInAct(mission: Pick<MissionConfig, 'sectorId' | 'n
 }
 
 /**
- * Римский номер уровня внутри сектора (I..V) — сохранён для обратной совместимости импортов.
+ * Арабский номер уровня внутри Акта (сохранён под прежним именем для обратной совместимости импортов).
  */
 export function getRomanLevelInAct(mission: Pick<MissionConfig, 'sectorId' | 'numberInSector'>): string {
-  return toRoman(Math.max(1, mission.numberInSector));
+  return String(getLevelNumberInAct(mission));
 }
 
 /**
