@@ -59,7 +59,6 @@ export type {
   ResourceStorageCaps,
 };
 
-export const OVERCLOCK_DURATION_MS = 60 * 60 * 1000; // 1 hour real-time overclock
 export const ALLOY_TO_PLASMA_COST = 35;
 export const ALLOY_TO_PLASMA_YIELD = 10;
 
@@ -153,7 +152,7 @@ export const RESOURCE_HINTS: Array<{
     id: 'plasma',
     name: 'Квантовая плазма',
     source: 'Синтезатор Плазмы, переработка Сплава и экспедиции.',
-    usage: 'Разгон зданий (+50% добычи), крафт расходников и высокие уровни.',
+    usage: 'Крафт расходников в Цехе, расширение периметра и улучшения зданий высоких уровней.',
     accent: '#38BDF8',
   },
   {
@@ -1645,10 +1644,6 @@ export function getGridUpgradeCost(
   return { alloy, crystals, plasma };
 }
 
-export function isItemOverclocked(item: BaseGridItem, now = Date.now()): boolean {
-  return typeof item.overclockUntil === 'number' && item.overclockUntil > now;
-}
-
 export function isAreaFree(
   gridItems: BaseGridItem[],
   x: number,
@@ -1797,24 +1792,23 @@ export function computeGridResourceYields(
 
   for (const item of base.gridItems) {
     if (item.level <= 0) continue;
-    const ocMult = isItemOverclocked(item, now) ? 1.5 : 1.0;
     if (item.defId === 'alloy_factory') {
       const specYield = item.specId === 'a' ? 1.4 : 1.0;
       const specCap = item.specId === 'b' ? 1.75 : 1.0;
       alloyPerHour += Math.round(
-        (14 + item.level * 8) * specYield * ocMult * ccLogisticsMult * alloyBonusMult
+        (14 + item.level * 8) * specYield * ccLogisticsMult * alloyBonusMult
       );
       alloyCap += Math.round((80 + item.level * 48) * specCap);
     } else if (item.defId === 'plasma_synthesizer') {
       const specYield = item.specId === 'a' ? 1.45 : 1.0;
       plasmaPerHour += Math.round(
-        (4 + item.level * 3) * specYield * ocMult * ccLogisticsMult * plasmaBonusMult
+        (4 + item.level * 3) * specYield * ccLogisticsMult * plasmaBonusMult
       );
       plasmaCap += 22 + item.level * 18;
     } else if (item.defId === 'nano_incubator') {
       const specYield = item.specId === 'a' ? 1.45 : 1.0;
       nanitesPerHour += Math.round(
-        (6 + item.level * 4) * specYield * ocMult * ccLogisticsMult * nanitesBonusMult
+        (6 + item.level * 4) * specYield * ccLogisticsMult * nanitesBonusMult
       );
       nanitesCap += 32 + item.level * 24;
     }

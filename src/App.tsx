@@ -73,7 +73,6 @@ import {
   EXPANSION_STAGES,
   GRID_SIZE,
   ONBOARDING_TASKS,
-  OVERCLOCK_DURATION_MS,
   computeGridResourceYields,
   finalizeCompletedConstructions,
   getActiveBuildersCount,
@@ -90,7 +89,6 @@ import {
   getSpeedupCrystalCost,
   getStructureMaxCount,
   isAreaFree,
-  isItemOverclocked,
   isItemUnderConstruction,
   resetBaseGridWithRefund,
   resolveSelectedSupportHero,
@@ -1211,28 +1209,6 @@ export default function App() {
     });
   };
 
-  const handleOverclockStructure = (uid: string) => {
-    const now = Date.now();
-    setProgress((prev) => {
-      const target = prev.base.gridItems.find((i) => i.uid === uid);
-      if (!target || target.level <= 0 || isItemOverclocked(target, now)) return prev;
-      const def = getGridStructureById(target.defId);
-      if ((prev.plasma || 0) < def.overclockPlasmaCost) return prev;
-
-      const nextItems = prev.base.gridItems.map((i) =>
-        i.uid === uid ? { ...i, overclockUntil: now + OVERCLOCK_DURATION_MS } : i
-      );
-      return {
-        ...prev,
-        plasma: (prev.plasma || 0) - def.overclockPlasmaCost,
-        base: {
-          ...prev.base,
-          gridItems: nextItems,
-        },
-      };
-    });
-  };
-
   const handleSpecializeStructure = (uid: string, specId: 'a' | 'b') => {
     setProgress((prev) => {
       const target = prev.base.gridItems.find((i) => i.uid === uid);
@@ -1405,8 +1381,7 @@ export default function App() {
       const slots = getExpeditionSlots(hangar.level);
       if ((prev.base.expeditions || []).length >= slots) return prev;
 
-      const speedMult =
-        (hangar.specId === 'b' ? 0.75 : 1.0) * (isItemOverclocked(hangar, now) ? 0.8 : 1.0);
+      const speedMult = hangar.specId === 'b' ? 0.75 : 1.0;
       const durationMs = Math.max(15000, Math.round(def.durationSec * 1000 * speedMult));
 
       return {
@@ -1438,9 +1413,7 @@ export default function App() {
       if (!act || act.endsAt > now) return prev;
       const def = getExpeditionById(act.expeditionId);
       const hangar = prev.base.gridItems.find((i) => i.defId === 'expedition_hangar');
-      const rewardMult =
-        (hangar?.specId === 'a' ? 1.3 : 1.0) *
-        (hangar && isItemOverclocked(hangar, now) ? 1.25 : 1.0);
+      const rewardMult = hangar?.specId === 'a' ? 1.3 : 1.0;
 
       const alloyAdd = Math.round(def.rewards.alloy * rewardMult);
       const techAdd = Math.round(def.rewards.techData * rewardMult);
@@ -2499,7 +2472,6 @@ export default function App() {
                 onPlasmaBoostStructure={handlePlasmaBoostStructure}
                 onCancelStructure={handleCancelStructure}
                 onRemoveStructure={handleRemoveStructure}
-                onOverclockStructure={handleOverclockStructure}
                 onSpecializeStructure={handleSpecializeStructure}
                 onCycleTurretPriority={handleCycleTurretPriority}
                 onCollectResource={handleCollectResource}

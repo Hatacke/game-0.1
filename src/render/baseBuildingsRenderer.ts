@@ -397,8 +397,8 @@ export function drawBaseStructureCanvas(
     ctx.fill();
   }
 
-  // Overclocked amber energy aura (active only on completed structures)
-  if (overclocked && level > 0) {
+  // Combat-only turret overclock aura (Base Defense reactor/Overdrive buff; never shown on Base map)
+  if (defenseMode && overclocked && level > 0) {
     const ocPulse = 0.5 + Math.sin(time * 7) * 0.35;
     drawRadialBloom(ctx, cx, cy, Math.max(w, h) * 0.66, 'rgba(250,204,21,0.34)', 'rgba(245,158,11,0.08)', ocPulse);
   }

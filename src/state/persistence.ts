@@ -351,10 +351,6 @@ function sanitizeBaseState(rawBase: Partial<BaseState> | undefined, now = Date.n
         height: size,
         level,
         specId: rawItem.specId === 'a' || rawItem.specId === 'b' ? rawItem.specId : undefined,
-        overclockUntil:
-          typeof rawItem.overclockUntil === 'number' && Number.isFinite(rawItem.overclockUntil)
-            ? rawItem.overclockUntil
-            : undefined,
         buildEndsAt:
           typeof rawItem.buildEndsAt === 'number' && Number.isFinite(rawItem.buildEndsAt)
             ? rawItem.buildEndsAt

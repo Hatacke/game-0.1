@@ -68,7 +68,6 @@ interface BaseViewProps {
   onPlasmaBoostStructure?: (uid: string) => void;
   onCancelStructure: (uid: string) => void;
   onRemoveStructure: (uid: string) => void;
-  onOverclockStructure: (uid: string) => void;
   onSpecializeStructure: (uid: string, specId: 'a' | 'b') => void;
   onCycleTurretPriority: (uid: string) => void;
   onCollectResource: (kind: 'alloy' | 'plasma' | 'nanites' | 'diamonds') => void;
@@ -103,7 +102,6 @@ export const BaseView: React.FC<BaseViewProps> = ({
   onPlasmaBoostStructure,
   onCancelStructure,
   onRemoveStructure,
-  onOverclockStructure,
   onSpecializeStructure,
   onCycleTurretPriority,
   onCollectResource,
@@ -660,7 +658,6 @@ export const BaseView: React.FC<BaseViewProps> = ({
             onPlasmaBoostStructure={onPlasmaBoostStructure}
             onCancelStructure={onCancelStructure}
             onRemoveStructure={onRemoveStructure}
-            onOverclockStructure={onOverclockStructure}
             onSpecializeStructure={onSpecializeStructure}
             onCycleTurretPriority={onCycleTurretPriority}
             onCollectResource={onCollectResource}
