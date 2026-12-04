@@ -1,4 +1,5 @@
 import { MissionConfig, PlayerProgress, SectorId } from '../types/game';
+import { toRoman } from '../utils/roman';
 
 export type CampaignActId = 1 | 2 | 3 | 4 | 5 | 6;
 
@@ -239,6 +240,38 @@ export function getBossNumberInAct(sectorId: number): number {
 
 export function getGlobalBossNumber(sectorId: number): number {
   return Math.max(1, Math.min(TOTAL_CAMPAIGN_SECTORS, Math.floor(sectorId)));
+}
+
+/**
+ * Порядковый номер уровня внутри его Акта (начинается с 1 в каждом Акте: 1..40 в Актах I–III, 1..50 в Актах IV–VI).
+ */
+export function getLevelNumberInAct(mission: Pick<MissionConfig, 'sectorId' | 'numberInSector'>): number {
+  const act = getActForSector(mission.sectorId);
+  const sectorOffset = Math.max(0, mission.sectorId - act.sectorStart);
+  return sectorOffset * act.missionsPerSector + mission.numberInSector;
+}
+
+/**
+ * Римский номер уровня внутри его Акта (I, II, III, ..., XL / L).
+ */
+export function getRomanLevelInAct(mission: Pick<MissionConfig, 'sectorId' | 'numberInSector'>): string {
+  return toRoman(getLevelNumberInAct(mission));
+}
+
+/**
+ * Форматированная строка для UI: например, «Акт II • Уровень I» или «Акт II • Уровень IV (Босс)».
+ */
+export function formatActLevelLabel(
+  mission: Pick<MissionConfig, 'sectorId' | 'numberInSector' | 'objectiveType'>,
+  compact = false
+): string {
+  const act = getActForSector(mission.sectorId);
+  const romanLevel = getRomanLevelInAct(mission);
+  const isBoss = mission.objectiveType === 'defeat_boss';
+  if (compact) {
+    return `${act.shortLabel} · Ур. ${romanLevel}${isBoss ? ' (Босс)' : ''}`;
+  }
+  return `${act.shortLabel} • Уровень ${romanLevel}${isBoss ? ' (Босс)' : ''}`;
 }
 
 export function isActFinaleMission(missionId: string): CampaignActDef | undefined {

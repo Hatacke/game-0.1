@@ -138,6 +138,7 @@ export const DEFAULT_PROGRESS: PlayerProgress = {
   sfxVolume: 0.85,
   stats: createFreshStats(),
   claimedAchievements: [],
+  claimedMissions100: [],
   seenIntelIds: [],
   dailyQuests: generateDailyQuestsForDate(getTodayDateKey()),
   selectedWeapon: 'pulse_rifle',
@@ -422,6 +423,14 @@ export function collectSingleBaseResource(
         ...progress.stats,
         alloyCollectedTotal:
           kind === 'alloy' ? progress.stats.alloyCollectedTotal + gain : progress.stats.alloyCollectedTotal,
+        plasmaCollectedTotal:
+          kind === 'plasma'
+            ? (progress.stats.plasmaCollectedTotal || 0) + gain
+            : progress.stats.plasmaCollectedTotal || 0,
+        nanitesCollectedTotal:
+          kind === 'nanites'
+            ? (progress.stats.nanitesCollectedTotal || 0) + gain
+            : progress.stats.nanitesCollectedTotal || 0,
       },
     },
   };
@@ -461,6 +470,8 @@ export function collectAllBaseResources(
       stats: {
         ...progress.stats,
         alloyCollectedTotal: progress.stats.alloyCollectedTotal + alloyGain,
+        plasmaCollectedTotal: (progress.stats.plasmaCollectedTotal || 0) + plasmaGain,
+        nanitesCollectedTotal: (progress.stats.nanitesCollectedTotal || 0) + nanitesGain,
       },
     },
   };
@@ -666,6 +677,70 @@ export function loadProgress(): PlayerProgress {
         typeof parsedStats?.techDataCollectedTotal === 'number'
           ? Math.max(0, parsedStats.techDataCollectedTotal)
           : 0,
+      boss4LaneWins:
+        typeof parsedStats?.boss4LaneWins === 'number'
+          ? Math.max(0, parsedStats.boss4LaneWins)
+          : 0,
+      supportHeroCalls:
+        typeof parsedStats?.supportHeroCalls === 'number'
+          ? Math.max(0, parsedStats.supportHeroCalls)
+          : 0,
+      perfectDodges:
+        typeof parsedStats?.perfectDodges === 'number'
+          ? Math.max(0, parsedStats.perfectDodges)
+          : 0,
+      debuffsCleared:
+        typeof parsedStats?.debuffsCleared === 'number'
+          ? Math.max(0, parsedStats.debuffsCleared)
+          : 0,
+      comboResonances:
+        typeof parsedStats?.comboResonances === 'number'
+          ? Math.max(0, parsedStats.comboResonances)
+          : 0,
+      plasmaCollectedTotal:
+        typeof parsedStats?.plasmaCollectedTotal === 'number'
+          ? Math.max(0, parsedStats.plasmaCollectedTotal)
+          : 0,
+      nanitesCollectedTotal:
+        typeof parsedStats?.nanitesCollectedTotal === 'number'
+          ? Math.max(0, parsedStats.nanitesCollectedTotal)
+          : 0,
+      consumablesCraftedTotal:
+        typeof parsedStats?.consumablesCraftedTotal === 'number'
+          ? Math.max(0, parsedStats.consumablesCraftedTotal)
+          : 0,
+      expeditionsLaunchedTotal:
+        typeof parsedStats?.expeditionsLaunchedTotal === 'number'
+          ? Math.max(0, parsedStats.expeditionsLaunchedTotal)
+          : 0,
+      siegeBossesDefeated:
+        typeof parsedStats?.siegeBossesDefeated === 'number'
+          ? Math.max(0, parsedStats.siegeBossesDefeated)
+          : 0,
+      siegeSynergiesActivated:
+        typeof parsedStats?.siegeSynergiesActivated === 'number'
+          ? Math.max(0, parsedStats.siegeSynergiesActivated)
+          : 0,
+      raidArtifactsCollected:
+        typeof parsedStats?.raidArtifactsCollected === 'number'
+          ? Math.max(0, parsedStats.raidArtifactsCollected)
+          : 0,
+      raidNoHealWins:
+        typeof parsedStats?.raidNoHealWins === 'number'
+          ? Math.max(0, parsedStats.raidNoHealWins)
+          : 0,
+      raidWinStreak:
+        typeof parsedStats?.raidWinStreak === 'number'
+          ? Math.max(0, parsedStats.raidWinStreak)
+          : 0,
+      endlessBestRunEnemies:
+        typeof parsedStats?.endlessBestRunEnemies === 'number'
+          ? Math.max(0, parsedStats.endlessBestRunEnemies)
+          : 0,
+      endlessBestRunCrystals:
+        typeof parsedStats?.endlessBestRunCrystals === 'number'
+          ? Math.max(0, parsedStats.endlessBestRunCrystals)
+          : 0,
     };
 
     const validSkillIds = new Set<SkillId>(SKILLS_CATALOG.map((s) => s.id));
@@ -803,6 +878,11 @@ export function loadProgress(): PlayerProgress {
       stats,
       claimedAchievements: Array.isArray(parsed.claimedAchievements)
         ? (Array.from(new Set(parsed.claimedAchievements)) as AchievementId[])
+        : [],
+      claimedMissions100: Array.isArray(parsed.claimedMissions100)
+        ? Array.from(
+            new Set(parsed.claimedMissions100.filter((id): id is string => typeof id === 'string'))
+          )
         : [],
       seenIntelIds: Array.isArray(parsed.seenIntelIds)
         ? (Array.from(new Set(parsed.seenIntelIds)) as DiscoveryId[])

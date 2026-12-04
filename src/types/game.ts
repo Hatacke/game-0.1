@@ -902,6 +902,23 @@ export interface PlayerStats {
   bestFlawlessStreak: number;
   alloyCollectedTotal: number;
   techDataCollectedTotal: number;
+  // Expanded counters for 100 cross-mode missions (all optional for backward save compatibility)
+  boss4LaneWins?: number;
+  supportHeroCalls?: number;
+  perfectDodges?: number;
+  debuffsCleared?: number;
+  comboResonances?: number;
+  plasmaCollectedTotal?: number;
+  nanitesCollectedTotal?: number;
+  consumablesCraftedTotal?: number;
+  expeditionsLaunchedTotal?: number;
+  siegeBossesDefeated?: number;
+  siegeSynergiesActivated?: number;
+  raidArtifactsCollected?: number;
+  raidNoHealWins?: number;
+  raidWinStreak?: number;
+  endlessBestRunEnemies?: number;
+  endlessBestRunCrystals?: number;
 }
 
 export type DailyQuestId =
@@ -947,6 +964,7 @@ export interface PlayerProgress {
   sfxVolume: number;
   stats: PlayerStats;
   claimedAchievements: AchievementId[];
+  claimedMissions100?: string[];
   seenIntelIds: DiscoveryId[];
   dailyQuests: DailyQuestsState;
   selectedWeapon: WeaponId;

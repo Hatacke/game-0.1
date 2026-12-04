@@ -42,6 +42,10 @@ import {
   getUnclaimedAchievements100Count,
 } from './data/achievements100';
 import {
+  MISSIONS_100,
+  getUnclaimedMissions100Count,
+} from './data/missions100';
+import {
   ALLOY_TO_PLASMA_COST,
   ALLOY_TO_PLASMA_YIELD,
   EXPANSION_STAGES,
@@ -211,6 +215,50 @@ function accumulateOutcomeStats(
     alloyCollectedTotal: (prevStats.alloyCollectedTotal || 0) + (outcome.alloyEarned || 0),
     techDataCollectedTotal:
       (prevStats.techDataCollectedTotal || 0) + (outcome.techDataEarned || 0),
+    boss4LaneWins:
+      (prevStats.boss4LaneWins || 0) +
+      (outcome.victory &&
+      !isEndless &&
+      !isSiege &&
+      !mission.isDeepRaid &&
+      mission.objectiveType === 'defeat_boss' &&
+      (mission.laneCount === 4 || mission.sectorId >= 8)
+        ? 1
+        : 0),
+    perfectDodges:
+      (prevStats.perfectDodges || 0) +
+      (outcome.victory && mission.objectiveType === 'defeat_boss'
+        ? Math.max(1, Math.floor((outcome.interceptKills || 0) / 2))
+        : Math.floor((outcome.interceptKills || 0) / 3)),
+    debuffsCleared:
+      (prevStats.debuffsCleared || 0) +
+      (outcome.skillsUsed && outcome.skillsUsed >= 3 ? Math.floor(outcome.skillsUsed / 3) : 0),
+    comboResonances:
+      (prevStats.comboResonances || 0) +
+      (outcome.overdrivesUsed > 0 && (outcome.skillsUsed || 0) >= 2
+        ? Math.min(outcome.overdrivesUsed, Math.floor((outcome.skillsUsed || 0) / 2))
+        : 0),
+    plasmaCollectedTotal: (prevStats.plasmaCollectedTotal || 0) + (outcome.plasmaEarned || 0),
+    raidArtifactsCollected:
+      (prevStats.raidArtifactsCollected || 0) +
+      (mission.isDeepRaid || outcome.isDeepRaid ? outcome.tacticalUpgradesBought || 0 : 0),
+    raidNoHealWins:
+      (prevStats.raidNoHealWins || 0) +
+      ((mission.isDeepRaid || outcome.isDeepRaid) && outcome.victory && outcome.hpPercent >= 95
+        ? 1
+        : 0),
+    raidWinStreak:
+      mission.isDeepRaid || outcome.isDeepRaid
+        ? outcome.victory
+          ? (prevStats.raidWinStreak || 0) + 1
+          : 0
+        : prevStats.raidWinStreak || 0,
+    endlessBestRunEnemies: isEndless
+      ? Math.max(prevStats.endlessBestRunEnemies || 0, outcome.enemiesDefeated || 0)
+      : prevStats.endlessBestRunEnemies || 0,
+    endlessBestRunCrystals: isEndless
+      ? Math.max(prevStats.endlessBestRunCrystals || 0, outcome.crystalsEarned || 0)
+      : prevStats.endlessBestRunCrystals || 0,
   };
 }
 
@@ -887,6 +935,10 @@ export default function App() {
             },
           ],
         },
+        stats: {
+          ...prev.stats,
+          expeditionsLaunchedTotal: (prev.stats.expeditionsLaunchedTotal || 0) + 1,
+        },
       };
     });
   };
@@ -923,6 +975,8 @@ export default function App() {
           ...prev.stats,
           alloyCollectedTotal: prev.stats.alloyCollectedTotal + alloyAdd,
           techDataCollectedTotal: prev.stats.techDataCollectedTotal + techAdd,
+          plasmaCollectedTotal: (prev.stats.plasmaCollectedTotal || 0) + plasmaAdd,
+          nanitesCollectedTotal: (prev.stats.nanitesCollectedTotal || 0) + nanitesAdd,
         },
       };
     });
@@ -951,6 +1005,10 @@ export default function App() {
             ...prev.base.consumables,
             [consumableId]: stock + 1,
           },
+        },
+        stats: {
+          ...prev.stats,
+          consumablesCraftedTotal: (prev.stats.consumablesCraftedTotal || 0) + 1,
         },
       };
     });
@@ -992,12 +1050,26 @@ export default function App() {
           siegesWon: (prev.stats.siegesWon || 0) + (outcome.victory ? 1 : 0),
           flawlessSieges:
             (prev.stats.flawlessSieges || 0) +
-            (outcome.victory && outcome.wallsIntact ? 1 : 0),
+            (outcome.victory && (outcome.wallsIntact || outcome.ccHpPercent >= 100) ? 1 : 0),
           highestSiegeLevel: outcome.victory
             ? Math.max(prev.stats.highestSiegeLevel || 0, outcome.siegeLevel)
             : prev.stats.highestSiegeLevel || 0,
           alloyCollectedTotal: prev.stats.alloyCollectedTotal + outcome.alloyEarned,
           techDataCollectedTotal: prev.stats.techDataCollectedTotal + outcome.techDataEarned,
+          nanitesCollectedTotal: (prev.stats.nanitesCollectedTotal || 0) + outcome.nanitesEarned,
+          siegeBossesDefeated:
+            (prev.stats.siegeBossesDefeated || 0) + (outcome.bossDefeated ? 1 : 0),
+          siegeSynergiesActivated:
+            (prev.stats.siegeSynergiesActivated || 0) +
+            (outcome.victory &&
+            (prev.base.gridItems || []).filter(
+              (i) =>
+                i.defId === 'hero_post_titan' ||
+                i.defId === 'hero_post_valkyrie' ||
+                i.defId === 'hero_post_nova'
+            ).length >= 2
+              ? 1
+              : 0),
         },
       };
     });
@@ -1149,7 +1221,11 @@ export default function App() {
         clearedSectors,
         unlockedWeapons,
         campaignCompleted: prev.campaignCompleted || outcome.isFinalCampaignVictory,
-        stats: accumulateOutcomeStats(prev.stats, mission, outcome),
+        stats: {
+          ...accumulateOutcomeStats(prev.stats, mission, outcome),
+          supportHeroCalls:
+            (prev.stats.supportHeroCalls || 0) + (prev.selectedSupportHero ? 1 : 0),
+        },
         dailyQuests: applyOutcomeToDailyQuests(prev.dailyQuests, outcome),
       };
       return {
@@ -1322,7 +1398,80 @@ export default function App() {
     });
   };
 
+  const handleClaimMission100 = (id: string) => {
+    const def = MISSIONS_100.find((m) => m.id === id);
+    if (!def) return;
+    setProgress((prev) => {
+      const claimed = prev.claimedMissions100 || [];
+      if (claimed.includes(id)) return prev;
+      if (def.getCurrent(prev, endlessProgress) < def.target) return prev;
+      soundEngine.upgradePick();
+      const r = def.rewards;
+      return {
+        ...prev,
+        crystals: prev.crystals + (r.crystals || 0),
+        alloy: prev.alloy + (r.alloy || 0),
+        techData: prev.techData + (r.techData || 0),
+        plasma: (prev.plasma || 0) + (r.plasma || 0),
+        nanites: (prev.nanites || 0) + (r.nanites || 0),
+        swarmCores: (prev.swarmCores || 0) + (r.swarmCores || 0),
+        claimedMissions100: [...claimed, id],
+        stats: {
+          ...prev.stats,
+          alloyCollectedTotal: prev.stats.alloyCollectedTotal + (r.alloy || 0),
+          techDataCollectedTotal: prev.stats.techDataCollectedTotal + (r.techData || 0),
+          plasmaCollectedTotal: (prev.stats.plasmaCollectedTotal || 0) + (r.plasma || 0),
+          nanitesCollectedTotal: (prev.stats.nanitesCollectedTotal || 0) + (r.nanites || 0),
+        },
+      };
+    });
+  };
+
+  const handleClaimAllMissions100 = () => {
+    setProgress((prev) => {
+      const claimed = prev.claimedMissions100 || [];
+      let crystals = 0;
+      let alloy = 0;
+      let techData = 0;
+      let plasma = 0;
+      let nanites = 0;
+      let swarmCores = 0;
+      const newlyClaimed: string[] = [];
+      for (const def of MISSIONS_100) {
+        if (!claimed.includes(def.id) && def.getCurrent(prev, endlessProgress) >= def.target) {
+          crystals += def.rewards.crystals || 0;
+          alloy += def.rewards.alloy || 0;
+          techData += def.rewards.techData || 0;
+          plasma += def.rewards.plasma || 0;
+          nanites += def.rewards.nanites || 0;
+          swarmCores += def.rewards.swarmCores || 0;
+          newlyClaimed.push(def.id);
+        }
+      }
+      if (newlyClaimed.length === 0) return prev;
+      soundEngine.victory();
+      return {
+        ...prev,
+        crystals: prev.crystals + crystals,
+        alloy: prev.alloy + alloy,
+        techData: prev.techData + techData,
+        plasma: (prev.plasma || 0) + plasma,
+        nanites: (prev.nanites || 0) + nanites,
+        swarmCores: (prev.swarmCores || 0) + swarmCores,
+        claimedMissions100: [...claimed, ...newlyClaimed],
+        stats: {
+          ...prev.stats,
+          alloyCollectedTotal: prev.stats.alloyCollectedTotal + alloy,
+          techDataCollectedTotal: prev.stats.techDataCollectedTotal + techData,
+          plasmaCollectedTotal: (prev.stats.plasmaCollectedTotal || 0) + plasma,
+          nanitesCollectedTotal: (prev.stats.nanitesCollectedTotal || 0) + nanites,
+        },
+      };
+    });
+  };
+
   const unclaimedAchievements = getUnclaimedAchievements100Count(progress);
+  const unclaimedMissions100 = getUnclaimedMissions100Count(progress, endlessProgress);
   const unclaimedEndlessMilestones = getUnclaimedEndlessMilestoneCount(endlessProgress);
   const unclaimedDeepRaidMilestones = DEEP_RAID_RATING_MILESTONES.filter(
     (m) =>
@@ -1330,7 +1479,8 @@ export default function App() {
       !(progress.deepRaid?.claimedRatingMilestones || []).includes(m.rating)
   ).length;
   const dailySummary = getDailyQuestsSummary(progress.dailyQuests);
-  const totalQuestsBadge = unclaimedAchievements + dailySummary.unclaimedCount;
+  const totalQuestsBadge =
+    unclaimedMissions100 + unclaimedAchievements + dailySummary.unclaimedCount;
   const readyExpeditionsCount = (progress.base.expeditions || []).filter(
     (e) => e.endsAt <= Date.now()
   ).length;
@@ -1593,6 +1743,9 @@ export default function App() {
             {activeTab === 'quests' && (
               <QuestsView
                 progress={progress}
+                endlessProgress={endlessProgress}
+                onClaimMission100={handleClaimMission100}
+                onClaimAllMissions100={handleClaimAllMissions100}
                 onClaimAchievement={handleClaimAchievement}
                 onClaimAllAchievements={handleClaimAllAchievements}
                 onClaimDailyQuest={handleClaimDailyQuest}

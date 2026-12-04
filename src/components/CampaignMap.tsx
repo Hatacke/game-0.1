@@ -21,6 +21,7 @@ import {
   getActForSector,
   getActProgressStats,
   getBossNumberInAct,
+  getRomanLevelInAct,
   isActFinaleMission,
   isActUnlocked,
 } from '../data/campaignActs';
@@ -372,6 +373,7 @@ export const CampaignMap: React.FC<CampaignMapProps> = ({
                     (mission.index === progress.unlockedMissionIndex && stars === 0) ||
                     mission.id === resolvedFocusId;
                   const isBoss = mission.objectiveType === 'defeat_boss';
+                  const romanLevel = getRomanLevelInAct(mission);
                   const finaleAct = isBoss ? isActFinaleMission(mission.id) : undefined;
                   const isCampaignFinale = mission.id === '60-5';
                   const trophyWeapon = isBoss ? getWeaponForMission(mission) : undefined;
@@ -461,14 +463,18 @@ export const CampaignMap: React.FC<CampaignMapProps> = ({
                         ) : mission.objectiveType === 'destroy_medics' ? (
                           <HeartPulse className="h-4 w-4" />
                         ) : (
-                          `${sector.id}.${mission.numberInSector}`
+                          <span className="text-[11px] tracking-tight">{romanLevel}</span>
                         )}
                       </div>
 
                       {/* Mission title & objective */}
                       <div className="min-w-0 flex-1">
-                        {isBoss && (
+                        {isBoss ? (
                           <div className="mb-0.5 flex flex-wrap items-center gap-1.5 text-[10px] font-bold uppercase tracking-wide">
+                            <span className="font-mono-num text-slate-300">
+                              Ур. {romanLevel}
+                            </span>
+                            <span className="text-slate-600">·</span>
                             <span
                               className="font-mono-num"
                               style={{ color: finaleAct ? activeAct.accentColor : '#FBBF24' }}
@@ -489,6 +495,12 @@ export const CampaignMap: React.FC<CampaignMapProps> = ({
                                 4 линии
                               </span>
                             )}
+                          </div>
+                        ) : (
+                          <div className="mb-0.5 flex items-center gap-1.5 text-[10px] font-semibold text-slate-400">
+                            <span style={{ color: sector.palette.accentHex }}>
+                              {activeAct.shortLabel} • Уровень {romanLevel}
+                            </span>
                           </div>
                         )}
                         <div className="flex items-center justify-between gap-2">

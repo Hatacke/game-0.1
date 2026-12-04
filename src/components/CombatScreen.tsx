@@ -38,7 +38,7 @@ import {
   MISSIONS,
   SKILLS,
 } from '../data/campaign';
-import { isActFinaleMission } from '../data/campaignActs';
+import { formatActLevelLabel, isActFinaleMission } from '../data/campaignActs';
 import { CombatEngine } from '../engine/combatEngine';
 import {
   DiscoveryEvent,
@@ -317,6 +317,18 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
         <div className="flex items-center justify-between gap-2">
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5 text-[11px] text-slate-400">
+              {!mission.isEndless && !mission.isBaseSiege && !mission.isDeepRaid && (
+                <span
+                  className="shrink-0 rounded border px-1 py-px text-[10px] font-bold whitespace-nowrap"
+                  style={{
+                    borderColor: `${sector.palette.accentHex}55`,
+                    backgroundColor: `${sector.palette.accentHex}16`,
+                    color: sector.palette.accentHex,
+                  }}
+                >
+                  {formatActLevelLabel(mission, true)}
+                </span>
+              )}
               <span className="truncate font-semibold text-slate-200">
                 {mission.isEndless ? sector.name : mission.name}
               </span>
@@ -1542,7 +1554,11 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
         <div className="absolute inset-0 z-30 flex items-center justify-center bg-slate-950/82 p-4 backdrop-blur-xs">
           <div className="w-full max-w-[345px] rounded-2xl border border-slate-700/80 bg-[#0C1322] p-5 text-center shadow-2xl">
             <h3 className="font-display text-base font-semibold text-slate-100">Пауза</h3>
-            <p className="mt-1 text-xs text-slate-400">{mission.name}</p>
+            <p className="mt-1 text-xs text-slate-400">
+              {!mission.isEndless && !mission.isBaseSiege && !mission.isDeepRaid
+                ? `${formatActLevelLabel(mission)} · ${mission.name}`
+                : mission.name}
+            </p>
             <p
               className="mt-0.5 text-[11px] font-medium"
               style={{ color: getWeaponById(hud?.equippedWeaponId ?? progress.selectedWeapon).projectileColor }}
@@ -1734,6 +1750,11 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
                 <h3 className="font-display mt-1 text-lg font-bold text-slate-100">
                   {outcome.victory ? 'Победа' : 'Поражение'}
                 </h3>
+                {!mission.isEndless && !mission.isBaseSiege && !mission.isDeepRaid && (
+                  <p className="mt-1 text-xs font-medium text-slate-300">
+                    {formatActLevelLabel(mission)} · {mission.name}
+                  </p>
+                )}
 
                 {outcome.victory && (
                   <div className="mt-3 flex items-center justify-center gap-2">

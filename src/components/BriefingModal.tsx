@@ -1,6 +1,7 @@
 import React from 'react';
 import { Crosshair, Database, Gem, Play, Sparkles, Star, Wrench, X } from 'lucide-react';
 import { getSectorById, getWeaponForMission } from '../data/campaign';
+import { formatActLevelLabel } from '../data/campaignActs';
 import { MissionConfig, PlayerProgress, SkillId, SupportHeroKind, WeaponId } from '../types/game';
 import { SupportHeroSelector } from './HeroPortraitSvg';
 import { IskraAvatar } from './IskraAvatar';
@@ -41,12 +42,12 @@ export const BriefingModal: React.FC<BriefingModalProps> = ({
         {/* Top bar */}
         <div className="flex items-start justify-between gap-3">
           <div>
-            <div className="flex items-center gap-1.5 text-xs text-slate-400">
+            <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-400">
               <span style={{ color: sector.palette.accentHex }} className="font-semibold">
-                Сектор {sector.roman}
+                {formatActLevelLabel(mission)}
               </span>
               <span aria-hidden="true">·</span>
-              <span>{sector.name}</span>
+              <span>Сектор {sector.roman} ({sector.name})</span>
             </div>
             <h2 className="font-display mt-1 text-base font-semibold text-slate-100">
               {mission.name}

@@ -10,6 +10,7 @@ import {
   Database,
   Flame,
   Gem,
+  ListChecks,
   Radar,
   Shield,
   ShieldCheck,
@@ -33,15 +34,25 @@ import {
   getDailyQuestsSummary,
 } from '../data/dailyQuests';
 import {
+  MISSION100_CATEGORIES,
+  Mission100Category,
+  getMissions100Statuses,
+  getUnclaimedMissions100Count,
+} from '../data/missions100';
+import {
   AchievementCategory,
   AchievementId,
   DailyQuestId,
+  EndlessProgress,
   PlayerProgress,
 } from '../types/game';
 import { ArchiveView } from './ArchiveView';
 
 interface QuestsViewProps {
   progress: PlayerProgress;
+  endlessProgress: EndlessProgress;
+  onClaimMission100: (id: string) => void;
+  onClaimAllMissions100: () => void;
   onClaimAchievement: (id: AchievementId) => void;
   onClaimAllAchievements: () => void;
   onClaimDailyQuest: (questId: DailyQuestId) => void;
@@ -85,13 +96,35 @@ const renderIcon = (icon: Achievement100Icon, className: string) => {
 
 export const QuestsView: React.FC<QuestsViewProps> = ({
   progress,
+  endlessProgress,
+  onClaimMission100,
+  onClaimAllMissions100,
   onClaimAchievement,
   onClaimAllAchievements,
   onClaimDailyQuest,
   onClaimDailyBonus,
 }) => {
-  const [mainTab, setMainTab] = useState<'achievements' | 'daily' | 'archive'>('achievements');
+  const [mainTab, setMainTab] = useState<'missions' | 'achievements' | 'daily' | 'archive'>(
+    'missions'
+  );
+  const [missionFilter, setMissionFilter] = useState<Mission100Category | 'all'>('all');
   const [categoryFilter, setCategoryFilter] = useState<AchievementCategory | 'all'>('all');
+
+  const missionStatuses = getMissions100Statuses(progress, endlessProgress);
+  const completedMissionsCount = missionStatuses.filter((m) => m.completed).length;
+  const claimedMissionsCount = missionStatuses.filter((m) => m.claimed).length;
+  const unclaimedMissionsCount = getUnclaimedMissions100Count(progress, endlessProgress);
+
+  const filteredMissions = missionStatuses
+    .filter((m) => missionFilter === 'all' || m.def.category === missionFilter)
+    .sort((a, b) => {
+      const rank = (item: typeof a) =>
+        item.completed && !item.claimed ? 0 : !item.completed ? 1 : 2;
+      const diff = rank(a) - rank(b);
+      if (diff !== 0) return diff;
+      if (!a.completed && !b.completed) return b.pct - a.pct;
+      return 0;
+    });
 
   const statuses = getAchievements100Statuses(progress);
   const unlockedCount = statuses.filter((s) => s.unlocked).length;
@@ -115,32 +148,53 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
         <div className="mb-3 flex items-baseline justify-between gap-2">
           <div>
             <h2 className="font-display text-sm font-semibold tracking-tight text-slate-100">
-              Задания и Архив
+              Миссии, Задания и Архив
             </h2>
             <p className="mt-0.5 text-xs text-slate-400">
-              100 достижений, контракты дня и база знаний
+              100 миссий всех режимов, достижения, контракты дня
             </p>
           </div>
           <div className="font-mono-num text-xs font-semibold text-teal-300">
-            {unlockedCount}/100
+            {mainTab === 'missions' ? `${completedMissionsCount}/100` : `${unlockedCount}/100`}
           </div>
         </div>
 
-        <div className="grid grid-cols-3 gap-1 rounded-xl border border-slate-800 bg-slate-950/75 p-1">
+        <div className="grid grid-cols-4 gap-1 rounded-xl border border-slate-800 bg-slate-950/75 p-1">
+          <button
+            type="button"
+            onClick={() => {
+              soundEngine.uiClick();
+              setMainTab('missions');
+            }}
+            className={`flex items-center justify-center gap-1 rounded-lg px-1 py-2 text-[11px] font-semibold whitespace-nowrap transition-colors ${
+              mainTab === 'missions'
+                ? 'bg-slate-800 text-emerald-300'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <ListChecks className="h-3.5 w-3.5 shrink-0" />
+            <span>Миссии</span>
+            {unclaimedMissionsCount > 0 && (
+              <span className="font-mono-num text-[10px] text-amber-300">
+                ({unclaimedMissionsCount})
+              </span>
+            )}
+          </button>
+
           <button
             type="button"
             onClick={() => {
               soundEngine.uiClick();
               setMainTab('achievements');
             }}
-            className={`flex items-center justify-center gap-1 rounded-lg py-2 text-xs font-semibold whitespace-nowrap transition-colors ${
+            className={`flex items-center justify-center gap-1 rounded-lg px-1 py-2 text-[11px] font-semibold whitespace-nowrap transition-colors ${
               mainTab === 'achievements'
                 ? 'bg-slate-800 text-teal-300'
                 : 'text-slate-400 hover:text-slate-200'
             }`}
           >
             <Trophy className="h-3.5 w-3.5 shrink-0" />
-            <span>100 целей</span>
+            <span>Цели</span>
             {unclaimedCount > 0 && (
               <span className="font-mono-num text-[10px] text-amber-300">({unclaimedCount})</span>
             )}
@@ -152,14 +206,14 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
               soundEngine.uiClick();
               setMainTab('daily');
             }}
-            className={`flex items-center justify-center gap-1 rounded-lg py-2 text-xs font-semibold whitespace-nowrap transition-colors ${
+            className={`flex items-center justify-center gap-1 rounded-lg px-1 py-2 text-[11px] font-semibold whitespace-nowrap transition-colors ${
               mainTab === 'daily'
                 ? 'bg-slate-800 text-amber-300'
                 : 'text-slate-400 hover:text-slate-200'
             }`}
           >
             <CalendarCheck className="h-3.5 w-3.5 shrink-0" />
-            <span>На день</span>
+            <span>День</span>
             {dailySummary.unclaimedCount > 0 && (
               <span className="font-mono-num text-[10px] text-amber-300">
                 ({dailySummary.unclaimedCount})
@@ -173,7 +227,7 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
               soundEngine.uiClick();
               setMainTab('archive');
             }}
-            className={`flex items-center justify-center gap-1 rounded-lg py-2 text-xs font-semibold whitespace-nowrap transition-colors ${
+            className={`flex items-center justify-center gap-1 rounded-lg px-1 py-2 text-[11px] font-semibold whitespace-nowrap transition-colors ${
               mainTab === 'archive'
                 ? 'bg-slate-800 text-cyan-300'
                 : 'text-slate-400 hover:text-slate-200'
@@ -184,6 +238,194 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
           </button>
         </div>
       </div>
+
+      {mainTab === 'missions' && (
+        <div className="flex-1 overflow-y-auto custom-scroll px-4 pb-6 pt-3">
+          {/* Overall Progress Header + Claim All */}
+          <div className="mb-3 rounded-xl border border-emerald-500/30 bg-gradient-to-br from-emerald-950/35 via-slate-900/80 to-slate-900/70 p-3">
+            <div className="flex items-center justify-between gap-2 text-xs">
+              <div className="min-w-0">
+                <div className="font-semibold text-slate-100">
+                  Выполнено:{' '}
+                  <span className="font-mono-num text-emerald-300">
+                    {completedMissionsCount} / 100
+                  </span>
+                </div>
+                <div className="mt-0.5 text-[11px] text-slate-400">
+                  Забрано наград:{' '}
+                  <span className="font-mono-num text-slate-200">{claimedMissionsCount} / 100</span>
+                </div>
+              </div>
+              {unclaimedMissionsCount > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundEngine.victory();
+                    onClaimAllMissions100();
+                  }}
+                  className="shrink-0 rounded-lg bg-amber-400 px-3 py-1.5 text-xs font-bold text-slate-950 shadow-sm shadow-amber-500/20 whitespace-nowrap transition-transform active:scale-95"
+                >
+                  Забрать все ({unclaimedMissionsCount})
+                </button>
+              )}
+            </div>
+            <div className="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-slate-950/90">
+              <div
+                className="h-full rounded-full bg-gradient-to-r from-emerald-400 via-teal-400 to-cyan-400 transition-all duration-300"
+                style={{ width: `${completedMissionsCount}%` }}
+              />
+            </div>
+          </div>
+
+          {/* Category Filter Tabs */}
+          <div className="mb-3.5 flex gap-1.5 overflow-x-auto pb-1">
+            {MISSION100_CATEGORIES.map((cat) => {
+              const catUnclaimed =
+                cat.id === 'all'
+                  ? unclaimedMissionsCount
+                  : missionStatuses.filter(
+                      (m) => m.def.category === cat.id && m.completed && !m.claimed
+                    ).length;
+              const isSelected = missionFilter === cat.id;
+              return (
+                <button
+                  key={cat.id}
+                  type="button"
+                  onClick={() => {
+                    soundEngine.uiClick();
+                    setMissionFilter(cat.id);
+                  }}
+                  className={`shrink-0 rounded-lg border px-2.5 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors ${
+                    isSelected
+                      ? 'border-emerald-400/70 bg-slate-800 text-emerald-300'
+                      : 'border-slate-800 bg-slate-950/70 text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  {cat.label}
+                  {catUnclaimed > 0 && (
+                    <span className="ml-1 font-mono-num text-[10px] text-amber-300">
+                      +{catUnclaimed}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Missions List */}
+          <div className="space-y-2.5">
+            {filteredMissions.map(({ def, current, completed, claimed, pct }) => {
+              const ready = completed && !claimed;
+              const r = def.rewards;
+              return (
+                <div
+                  key={def.id}
+                  className={`rounded-xl border p-3 transition-colors ${
+                    ready
+                      ? 'border-amber-400/60 bg-amber-950/20 shadow-[0_0_16px_rgba(251,191,36,0.08)]'
+                      : claimed
+                        ? 'border-slate-800/60 bg-slate-950/45 opacity-65'
+                        : 'border-slate-800/90 bg-slate-900/60'
+                  }`}
+                >
+                  <div className="flex items-start gap-2.5">
+                    <div
+                      className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border ${
+                        ready
+                          ? 'border-amber-400/60 bg-amber-500/15 text-amber-300'
+                          : claimed
+                            ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-300'
+                            : 'border-slate-700/80 bg-slate-950/80 text-slate-400'
+                      }`}
+                    >
+                      {claimed ? (
+                        <Check className="h-4 w-4" />
+                      ) : (
+                        renderIcon(def.icon, 'h-4 w-4')
+                      )}
+                    </div>
+
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-start justify-between gap-2">
+                        <h3 className="text-xs font-semibold text-slate-100 leading-snug">
+                          {def.title}
+                        </h3>
+                        {ready ? (
+                          <button
+                            type="button"
+                            onClick={() => onClaimMission100(def.id)}
+                            className="shrink-0 rounded-lg bg-amber-400 px-2.5 py-1 text-[11px] font-bold text-slate-950 transition-transform active:scale-95"
+                          >
+                            Забрать
+                          </button>
+                        ) : claimed ? (
+                          <span className="shrink-0 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-300">
+                            Получено
+                          </span>
+                        ) : (
+                          <span className="shrink-0 font-mono-num text-[11px] font-semibold text-slate-400">
+                            {current.toLocaleString('ru-RU')}/{def.target.toLocaleString('ru-RU')}
+                          </span>
+                        )}
+                      </div>
+
+                      <p className="mt-1 text-[11px] leading-relaxed text-slate-400">
+                        {def.description}
+                      </p>
+
+                      {/* Progress bar */}
+                      {!claimed && (
+                        <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-950">
+                          <div
+                            className={`h-full rounded-full transition-all duration-300 ${
+                              ready ? 'bg-amber-400' : 'bg-emerald-400/80'
+                            }`}
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
+                      )}
+
+                      {/* Rewards row */}
+                      <div className="mt-2 flex flex-wrap items-center gap-2 font-mono-num text-[10.5px]">
+                        {(r.crystals || 0) > 0 && (
+                          <span className="inline-flex items-center gap-0.5 text-cyan-300">
+                            <Gem className="h-3 w-3" />+{r.crystals}
+                          </span>
+                        )}
+                        {(r.alloy || 0) > 0 && (
+                          <span className="inline-flex items-center gap-0.5 text-amber-300">
+                            <Wrench className="h-3 w-3" />+{r.alloy}
+                          </span>
+                        )}
+                        {(r.techData || 0) > 0 && (
+                          <span className="inline-flex items-center gap-0.5 text-violet-300">
+                            <Database className="h-3 w-3" />+{r.techData}
+                          </span>
+                        )}
+                        {(r.plasma || 0) > 0 && (
+                          <span className="inline-flex items-center gap-0.5 text-fuchsia-300">
+                            <Zap className="h-3 w-3" />+{r.plasma}
+                          </span>
+                        )}
+                        {(r.nanites || 0) > 0 && (
+                          <span className="inline-flex items-center gap-0.5 text-emerald-300">
+                            <Sparkles className="h-3 w-3" />+{r.nanites}
+                          </span>
+                        )}
+                        {(r.swarmCores || 0) > 0 && (
+                          <span className="inline-flex items-center gap-0.5 font-bold text-rose-300">
+                            <Crown className="h-3 w-3" />+{r.swarmCores} яд.
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {mainTab === 'achievements' && (
         <div className="flex-1 overflow-y-auto custom-scroll px-4 pb-6 pt-3">
