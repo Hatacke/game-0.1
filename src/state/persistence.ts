@@ -133,7 +133,13 @@ export const DEFAULT_PROGRESS: PlayerProgress = {
   swarmCores: 0,
   diamonds: 0,
   claimedBossDiamondIds: [],
-  garrison: { firepowerLevel: 0, armorLevel: 0 },
+  garrison: { firepowerLevel: 0, armorLevel: 0, tacticalAiLevel: 0 },
+  techProtocols: {
+    build_optimization: 0,
+    drone_logistics: 0,
+    skill_sync: 0,
+    crit_calibration: 0,
+  },
   base: createDefaultBaseState(),
   metaUpgrades: {
     attack: 0,
@@ -1069,6 +1075,33 @@ export function loadProgress(): PlayerProgress {
           typeof parsed.garrison?.armorLevel === 'number' &&
           Number.isFinite(parsed.garrison.armorLevel)
             ? Math.max(0, Math.min(50, Math.floor(parsed.garrison.armorLevel)))
+            : 0,
+        tacticalAiLevel:
+          typeof parsed.garrison?.tacticalAiLevel === 'number' &&
+          Number.isFinite(parsed.garrison.tacticalAiLevel)
+            ? Math.max(0, Math.min(50, Math.floor(parsed.garrison.tacticalAiLevel)))
+            : 0,
+      },
+      techProtocols: {
+        build_optimization:
+          typeof parsed.techProtocols?.build_optimization === 'number' &&
+          Number.isFinite(parsed.techProtocols.build_optimization)
+            ? Math.max(0, Math.min(10, Math.floor(parsed.techProtocols.build_optimization)))
+            : 0,
+        drone_logistics:
+          typeof parsed.techProtocols?.drone_logistics === 'number' &&
+          Number.isFinite(parsed.techProtocols.drone_logistics)
+            ? Math.max(0, Math.min(10, Math.floor(parsed.techProtocols.drone_logistics)))
+            : 0,
+        skill_sync:
+          typeof parsed.techProtocols?.skill_sync === 'number' &&
+          Number.isFinite(parsed.techProtocols.skill_sync)
+            ? Math.max(0, Math.min(10, Math.floor(parsed.techProtocols.skill_sync)))
+            : 0,
+        crit_calibration:
+          typeof parsed.techProtocols?.crit_calibration === 'number' &&
+          Number.isFinite(parsed.techProtocols.crit_calibration)
+            ? Math.max(0, Math.min(15, Math.floor(parsed.techProtocols.crit_calibration)))
             : 0,
       },
       base,

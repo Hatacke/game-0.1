@@ -525,6 +525,8 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
                   {mission.activeBoosters?.includes('ammo') && <span title="+15% урон">🔥</span>}
                   {mission.activeBoosters?.includes('armor') && <span title="+25% прочность">🛡</span>}
                   {mission.activeBoosters?.includes('beacon') && <span title="-20% КД / +1 удар">⚡</span>}
+                  {mission.activeBoosters?.includes('weakpoint') && <span title="+20% урон по Боссам и элите">🎯</span>}
+                  {mission.activeBoosters?.includes('loot_scanner') && <span title="+35% ресурсов за бой">📦</span>}
                 </span>
               )}
             </div>

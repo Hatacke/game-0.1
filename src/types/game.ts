@@ -848,14 +848,23 @@ export interface MissionConfig {
   activeBoosters?: CombatBoosterId[];
 }
 
-export type CombatBoosterId = 'ammo' | 'armor' | 'beacon';
+export type CombatBoosterId = 'ammo' | 'armor' | 'beacon' | 'weakpoint' | 'loot_scanner';
 
-export type GarrisonBranch = 'firepower' | 'armor';
+export type GarrisonBranch = 'firepower' | 'armor' | 'tactical_ai';
 
 export interface GarrisonUpgradesState {
   firepowerLevel: number;
   armorLevel: number;
+  tacticalAiLevel?: number;
 }
+
+export type TechProtocolId =
+  | 'build_optimization'
+  | 'drone_logistics'
+  | 'skill_sync'
+  | 'crit_calibration';
+
+export type TechProtocolsState = Record<TechProtocolId, number>;
 
 export interface EnemyArchiveEntry {
   type: EnemyType;
@@ -1044,6 +1053,7 @@ export interface PlayerProgress {
   diamonds: number;
   claimedBossDiamondIds: string[];
   garrison?: GarrisonUpgradesState;
+  techProtocols?: TechProtocolsState;
   base: BaseState;
   metaUpgrades: Record<MetaUpgradeKey, number>;
   discoveredEnemies: EnemyType[];

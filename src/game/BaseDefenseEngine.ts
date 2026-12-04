@@ -1,7 +1,7 @@
 import { soundEngine } from '../audio/soundEngine';
 import { getSkillById, getSkillCooldownForLevel } from '../data/campaign';
 import { getHeroSkinById } from '../data/exoticWeaponsAndSkins';
-import { getGarrisonBonuses } from '../data/resourceSinks';
+import { getGarrisonBonuses, getTechProtocolBonuses } from '../data/resourceSinks';
 import {
   getGridStructureById,
   getUnlockedBounds,
@@ -605,7 +605,11 @@ export class BaseDefenseEngine {
       const def = getSkillById(id);
       const level = Math.max(1, this.progress.skillLevels?.[id] || 1);
       const beaconCdMult = this.activeBoosters.includes('beacon') ? 0.8 : 1.0;
-      const maxCd = Math.max(4, Number((getSkillCooldownForLevel(def, level) * beaconCdMult).toFixed(1)));
+      const protocolCdMult = getTechProtocolBonuses(this.progress.techProtocols).skillCooldownMult;
+      const maxCd = Math.max(
+        4,
+        Number((getSkillCooldownForLevel(def, level) * beaconCdMult * protocolCdMult).toFixed(1))
+      );
       return {
         id: def.id,
         name: def.name,
@@ -663,7 +667,7 @@ export class BaseDefenseEngine {
       let damage = def.attackDamage
         ? Math.round(def.attackDamage * levelScale * garrisonBonuses.defenseDamageMult * ammoBoosterMult)
         : 0;
-      let fireRate = def.attackRate || 0;
+      let fireRate = (def.attackRate || 0) * garrisonBonuses.defenseAttackSpeedMult;
       let rangeCells = def.attackRange || 0;
       let splashRadius = def.splashRadius ? def.splashRadius * BD_CELL : ps.defId === 'mortar_battery' ? 40 : 0;
 
@@ -2587,7 +2591,8 @@ export class BaseDefenseEngine {
       );
     }
 
-    const rateMult = this.overdriveActiveTimer > 0 ? 1.6 : 1.0;
+    const garrisonSpeedMult = getGarrisonBonuses(this.progress.garrison).defenseAttackSpeedMult;
+    const rateMult = (this.overdriveActiveTimer > 0 ? 1.6 : 1.0) * garrisonSpeedMult;
     this.heroFireCd -= dt * rateMult;
     if (this.heroFireCd <= 0 && target) {
       this.heroFireCd = 0.24;
@@ -3575,8 +3580,20 @@ export class BaseDefenseEngine {
     const idx = this.enemies.indexOf(enemy);
     if (idx === -1) return;
 
-    const amount = enemy.vulnTimer > 0 ? rawAmount * 1.3 : rawAmount;
+    let amount = enemy.vulnTimer > 0 ? rawAmount * 1.3 : rawAmount;
+    if (
+      this.activeBoosters.includes('weakpoint') &&
+      (enemy.isBoss || enemy.kind === 'juggernaut')
+    ) {
+      amount *= 1.2;
+    }
+    let showNum = showDamageNumber;
     if (!silentDot) {
+      const techBonuses = getTechProtocolBonuses(this.progress.techProtocols);
+      if (techBonuses.critChance > 0 && Math.random() < techBonuses.critChance) {
+        amount *= techBonuses.critDamageMult;
+        showNum = true;
+      }
       enemy.hitFlash = 0.12;
       this.spawnSparks(enemy.x, enemy.y, sparkColor, 4, 68);
     }
@@ -3590,7 +3607,7 @@ export class BaseDefenseEngine {
     enemy.hp -= rem;
 
     // Show floating damage numbers ONLY on crits and skill explosions (zero bullet spam!)
-    if (showDamageNumber && amount >= 10) {
+    if (showNum && amount >= 10) {
       this.notes.push({
         x: enemy.x + (Math.random() - 0.5) * 10,
         y: enemy.y - enemy.radius - 6,
@@ -3700,11 +3717,16 @@ export class BaseDefenseEngine {
 
     const lv = this.siegeLevel;
     const rewardRatio = victory ? 1 : 0.25;
-    const alloyEarned = Math.round((34 + lv * 13) * rewardRatio);
+    const lootMult = this.activeBoosters.includes('loot_scanner') ? 1.35 : 1.0;
+    const alloyEarned = Math.round((34 + lv * 13) * rewardRatio * lootMult);
     const techDataEarned = Math.round((18 + lv * 8) * techMult * rewardRatio);
-    const nanitesEarned = Math.round((12 + lv * 5) * rewardRatio);
+    const nanitesEarned = Math.round((12 + lv * 5) * rewardRatio * lootMult);
     const crystalsEarned = Math.round((22 + Math.min(75, lv * 5)) * rewardRatio);
-    const swarmCoresEarned = victory && lv % 3 === 0 ? (lv >= 9 ? 2 : 1) : 0;
+    const baseCores = victory && lv % 3 === 0 ? (lv >= 9 ? 2 : 1) : 0;
+    const swarmCoresEarned =
+      baseCores > 0 && lootMult > 1
+        ? Math.max(baseCores + 1, Math.round(baseCores * lootMult))
+        : baseCores;
 
     if (victory) soundEngine.victory();
     else soundEngine.defeat();

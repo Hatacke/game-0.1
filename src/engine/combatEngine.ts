@@ -32,7 +32,7 @@ import {
 } from '../data/campaignActs';
 import { getHeroSkinById } from '../data/exoticWeaponsAndSkins';
 import { getBossDiamondKey, getBossDiamondReward } from '../data/diamondContent';
-import { getGarrisonBonuses } from '../data/resourceSinks';
+import { getGarrisonBonuses, getTechProtocolBonuses } from '../data/resourceSinks';
 import { FrameBudgetMonitor, ObjectPool } from '../game/ObjectPool';
 import { drawCitadelHeroUnit } from '../render/baseBuildingsRenderer';
 import { drawGuardianHeroUnit } from '../render/heroRenderer';
@@ -1578,7 +1578,11 @@ export class CombatEngine {
     const def = getSkillById(skillId);
     const baseCd = getSkillCooldownForLevel(def, this.getSkillLevel(skillId));
     const beaconCdMult = this.mission.activeBoosters?.includes('beacon') ? 0.8 : 1.0;
-    return Math.max(8, Number((baseCd * this.getCooldownMultiplier() * beaconCdMult).toFixed(1)));
+    const protocolCdMult = getTechProtocolBonuses(this.progress.techProtocols).skillCooldownMult;
+    return Math.max(
+      8,
+      Number((baseCd * this.getCooldownMultiplier() * beaconCdMult * protocolCdMult).toFixed(1))
+    );
   }
 
   private getSkillPowerMultiplier(): number {
@@ -1697,9 +1701,11 @@ export class CombatEngine {
       (this.sector.modifierType === 'act4_rift_heart' ? 1.48 : 1.0);
     const bossBeamSlow = this.bossSlowFireTimer > 0 ? 0.6 : 1.0;
     const slowDebuffMult = this.heroDebuffs.slow > 0 ? 0.6 : 1.0;
+    const garrisonFireRateMult = getGarrisonBonuses(this.progress.garrison).campaignFireRateMult;
     return (
       base *
       tac *
+      garrisonFireRateMult *
       overdriveBonus *
       prismBonus *
       chronoBonus *
@@ -8303,6 +8309,21 @@ export class CombatEngine {
     let shielded = false;
 
     if (
+      this.mission.activeBoosters?.includes('weakpoint') &&
+      (enemy.isBoss || enemy.elite)
+    ) {
+      finalDmg *= 1.2;
+    }
+
+    if (!isSkill && !isCrit) {
+      const techBonuses = getTechProtocolBonuses(this.progress.techProtocols);
+      if (techBonuses.critChance > 0 && Math.random() < techBonuses.critChance) {
+        finalDmg *= techBonuses.critDamageMult;
+        isCrit = true;
+      }
+    }
+
+    if (
       (enemy.type === 'shieldbearer' ||
         enemy.type === 'nexus_guard' ||
         enemy.type === 'null_paladin' ||
@@ -9354,6 +9375,14 @@ export class CombatEngine {
     } else {
       crystalsEarned = Math.min(12, Math.floor(this.enemiesDefeatedTotal / 4));
       alloyEarned += Math.min(8, Math.floor(this.enemiesDefeatedTotal / 3));
+    }
+
+    if (this.mission.activeBoosters?.includes('loot_scanner')) {
+      alloyEarned = Math.round(alloyEarned * 1.35);
+      plasmaEarned = Math.round(plasmaEarned * 1.35);
+      if (swarmCoresEarned > 0) {
+        swarmCoresEarned = Math.max(swarmCoresEarned + 1, Math.round(swarmCoresEarned * 1.35));
+      }
     }
 
     const newlyDiscovered = Array.from(this.discoveredInMatch).filter(

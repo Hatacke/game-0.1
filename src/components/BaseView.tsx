@@ -45,14 +45,18 @@ import {
   PlayerProgress,
   SkillId,
   SupportHeroKind,
+  TechProtocolId,
 } from '../types/game';
 import {
   GARRISON_MAX_LEVEL,
   SURPLUS_RECIPES,
   SurplusRecipeId,
+  TECH_PROTOCOLS,
   getGarrisonBonuses,
   getGarrisonBranchMeta,
   getGarrisonUpgradeCost,
+  getTechProtocolBonuses,
+  getTechProtocolUpgradeCost,
 } from '../data/resourceSinks';
 import { BaseGridView } from './BaseGridView';
 import { CombatBoostersPanel } from './CombatBoostersPanel';
@@ -87,6 +91,7 @@ interface BaseViewProps {
   onEquipSkill: (skillId: SkillId, targetSlotIndex?: number) => void;
   onSelectSupportHero: (kind: SupportHeroKind | null) => void;
   onConvertSurplus?: (recipeId: SurplusRecipeId, times: 1 | 5) => void;
+  onUpgradeTechProtocol?: (protocolId: TechProtocolId) => void;
   onUpgradeGarrison?: (branch: GarrisonBranch) => void;
   onStartBaseSiege: (boosters?: CombatBoosterId[]) => void;
   onSubTabChange?: (tab: 'grid' | 'lab' | 'ops' | 'siege') => void;
@@ -122,12 +127,14 @@ export const BaseView: React.FC<BaseViewProps> = ({
   onEquipSkill,
   onSelectSupportHero,
   onConvertSurplus,
+  onUpgradeTechProtocol,
   onUpgradeGarrison,
   onStartBaseSiege,
   onSubTabChange,
   onLockedNotice,
 }) => {
   const [subTab, setSubTab] = useState<'grid' | 'lab' | 'ops' | 'siege'>('grid');
+  const [labSection, setLabSection] = useState<'convert' | 'protocols' | 'garrison' | 'skills'>('convert');
   const [siegeBoosters, setSiegeBoosters] = useState<CombatBoosterId[]>([]);
   const [activeHintId, setActiveHintId] = useState<BaseHeaderResourceId | 'builders' | null>(null);
   const [now, setNow] = useState<number>(() => Date.now());
@@ -701,109 +708,261 @@ export const BaseView: React.FC<BaseViewProps> = ({
       {/* TABS 2-4: SCROLLABLE PANEL CONTENT */}
       {subTab !== 'grid' && (
         <div className="flex-1 min-h-0 overflow-y-auto custom-scroll px-3.5 pb-6 pt-3">
-          {/* TAB 2: INTERACTIVE LAB TECH TREE + SURPLUS CONVERTER + GARRISON */}
-          {subTab === 'lab' && (
-            <div className="space-y-4">
-              {/* 1. Переработка избытков */}
-              {onConvertSurplus && (
-                <section className="rounded-xl border border-sky-500/30 bg-slate-900/70 p-3.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <div>
-                      <h3 className="font-display text-sm font-bold text-slate-100">
-                        Переработка избытков
-                      </h3>
-                      <p className="text-[11px] text-slate-400">
-                        Мгновенная конвертация Сплава и Плазмы без строителей
-                      </p>
+          {/* TAB 2: COMPACT SYNTHESIS HUB (Переработка | Протоколы | Гарнизон | Навыки) */}
+          {subTab === 'lab' && (() => {
+            const techBonuses = getTechProtocolBonuses(progress.techProtocols);
+            const gb = getGarrisonBonuses(progress.garrison);
+            return (
+              <div className="space-y-3">
+                {/* Compact Resource Strip + Sub-Tabs */}
+                <div className="rounded-xl border border-slate-800/90 bg-slate-900/80 p-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-800/80">
+                    <span className="font-display text-xs font-bold text-slate-200">
+                      Центр Синтеза
+                    </span>
+                    <div className="flex flex-wrap items-center gap-2 font-mono-num text-[11px] font-semibold">
+                      <span className="rounded bg-violet-500/15 px-1.5 py-0.5 text-violet-300 border border-violet-400/25">
+                        🔷 {progress.techData.toLocaleString('ru-RU')} Техноданных
+                      </span>
+                      <span className="rounded bg-rose-500/15 px-1.5 py-0.5 text-rose-300">
+                        🔥 {(progress.swarmCores || 0).toLocaleString('ru-RU')} Ядер
+                      </span>
                     </div>
-                    <Zap className="h-4 w-4 shrink-0 text-sky-300" />
                   </div>
 
-                  <div className="mt-3 space-y-2">
-                    {SURPLUS_RECIPES.map((rec) => {
-                      const can1 =
-                        progress.alloy >= rec.costAlloy &&
-                        (progress.plasma || 0) >= rec.costPlasma;
-                      const can5 =
-                        progress.alloy >= rec.costAlloy * 5 &&
-                        (progress.plasma || 0) >= rec.costPlasma * 5;
-                      return (
-                        <div
-                          key={rec.id}
-                          className="flex flex-col gap-2 rounded-lg border border-slate-800/90 bg-slate-950/70 p-2.5 sm:flex-row sm:items-center sm:justify-between"
-                        >
-                          <div className="min-w-0">
-                            <div className="text-xs font-bold" style={{ color: rec.accent }}>
-                              → {rec.rewardLabel}
-                            </div>
-                            <div className="mt-0.5 flex flex-wrap items-center gap-2 font-mono-num text-[11px]">
-                              {rec.costAlloy > 0 && (
-                                <span
-                                  className={
-                                    progress.alloy >= rec.costAlloy
-                                      ? 'text-amber-300'
-                                      : 'font-bold text-rose-400'
-                                  }
-                                >
-                                  ⚙ {rec.costAlloy.toLocaleString('ru-RU')} Сплава
-                                </span>
-                              )}
-                              {rec.costPlasma > 0 && (
-                                <span
-                                  className={
-                                    (progress.plasma || 0) >= rec.costPlasma
-                                      ? 'text-sky-300'
-                                      : 'font-bold text-rose-400'
-                                  }
-                                >
-                                  ⚡ {rec.costPlasma.toLocaleString('ru-RU')} Плазмы
-                                </span>
-                              )}
-                            </div>
-                          </div>
-                          <div className="flex shrink-0 items-center gap-1.5">
-                            <button
-                              type="button"
-                              disabled={!can1}
-                              onClick={() => {
-                                soundEngine.upgradePick();
-                                onConvertSurplus(rec.id, 1);
-                              }}
-                              className={`rounded-lg px-2.5 py-1.5 font-mono-num text-xs font-bold transition-transform ${
-                                can1
-                                  ? 'bg-teal-400 text-slate-950 active:scale-95'
-                                  : 'cursor-not-allowed bg-slate-800 text-slate-500'
-                              }`}
-                            >
-                              ×1
-                            </button>
-                            <button
-                              type="button"
-                              disabled={!can5}
-                              onClick={() => {
-                                soundEngine.victory();
-                                onConvertSurplus(rec.id, 5);
-                              }}
-                              className={`rounded-lg px-2.5 py-1.5 font-mono-num text-xs font-bold transition-transform ${
-                                can5
-                                  ? 'bg-amber-400 text-slate-950 active:scale-95'
-                                  : 'cursor-not-allowed bg-slate-800 text-slate-500'
-                              }`}
-                            >
-                              ×5
-                            </button>
-                          </div>
-                        </div>
-                      );
-                    })}
+                  <div className="mt-2 grid grid-cols-4 gap-1 rounded-lg bg-slate-950/90 p-1">
+                    {(
+                      [
+                        { id: 'convert', label: 'Переработка', activeClass: 'bg-sky-500/20 text-sky-200 border-sky-400/40' },
+                        { id: 'protocols', label: 'Протоколы', activeClass: 'bg-violet-500/20 text-violet-200 border-violet-400/40' },
+                        { id: 'garrison', label: 'Гарнизон', activeClass: 'bg-amber-500/20 text-amber-200 border-amber-400/40' },
+                        { id: 'skills', label: 'Навыки', activeClass: 'bg-teal-500/20 text-teal-200 border-teal-400/40' },
+                      ] as const
+                    ).map((t) => (
+                      <button
+                        key={t.id}
+                        type="button"
+                        onClick={() => {
+                          soundEngine.uiClick();
+                          setLabSection(t.id);
+                        }}
+                        className={`rounded-md border px-1.5 py-1.5 text-[11px] font-bold transition-colors whitespace-nowrap ${
+                          labSection === t.id
+                            ? t.activeClass
+                            : 'border-transparent text-slate-400 hover:text-slate-200'
+                        }`}
+                      >
+                        {t.label}
+                      </button>
+                    ))}
                   </div>
-                </section>
-              )}
+                </div>
 
-              {/* 2. Усиление Гарнизона (бесконечная инвестиция до 50 ур.) */}
-              {onUpgradeGarrison && (() => {
-                const gb = getGarrisonBonuses(progress.garrison);
-                return (
+                {/* SUBTAB 1: ПЕРЕРАБОТКА ИЗБЫТКОВ */}
+                {labSection === 'convert' && onConvertSurplus && (
+                  <section className="rounded-xl border border-sky-500/30 bg-slate-900/70 p-3.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <h3 className="font-display text-sm font-bold text-slate-100">
+                          Переработка избытков
+                        </h3>
+                        <p className="text-[11px] text-slate-400">
+                          Мгновенный обмен Сплава, Плазмы и Техноданных без строителей
+                        </p>
+                      </div>
+                      <Zap className="h-4 w-4 shrink-0 text-sky-300" />
+                    </div>
+
+                    <div className="mt-3 space-y-2">
+                      {SURPLUS_RECIPES.map((rec) => {
+                        const can1 =
+                          progress.alloy >= rec.costAlloy &&
+                          (progress.plasma || 0) >= rec.costPlasma &&
+                          progress.techData >= rec.costTechData;
+                        const can5 =
+                          progress.alloy >= rec.costAlloy * 5 &&
+                          (progress.plasma || 0) >= rec.costPlasma * 5 &&
+                          progress.techData >= rec.costTechData * 5;
+                        return (
+                          <div
+                            key={rec.id}
+                            className="flex flex-col gap-2 rounded-lg border border-slate-800/90 bg-slate-950/70 p-2.5 sm:flex-row sm:items-center sm:justify-between"
+                          >
+                            <div className="min-w-0">
+                              <div className="text-xs font-bold" style={{ color: rec.accent }}>
+                                → {rec.rewardLabel}
+                              </div>
+                              <div className="mt-0.5 flex flex-wrap items-center gap-2 font-mono-num text-[11px]">
+                                {rec.costAlloy > 0 && (
+                                  <span
+                                    className={
+                                      progress.alloy >= rec.costAlloy
+                                        ? 'text-amber-300'
+                                        : 'font-bold text-rose-400'
+                                    }
+                                  >
+                                    ⚙ {rec.costAlloy.toLocaleString('ru-RU')} Сплава
+                                  </span>
+                                )}
+                                {rec.costPlasma > 0 && (
+                                  <span
+                                    className={
+                                      (progress.plasma || 0) >= rec.costPlasma
+                                        ? 'text-sky-300'
+                                        : 'font-bold text-rose-400'
+                                    }
+                                  >
+                                    ⚡ {rec.costPlasma.toLocaleString('ru-RU')} Плазмы
+                                  </span>
+                                )}
+                                {rec.costTechData > 0 && (
+                                  <span
+                                    className={
+                                      progress.techData >= rec.costTechData
+                                        ? 'text-violet-300'
+                                        : 'font-bold text-rose-400'
+                                    }
+                                  >
+                                    🔷 {rec.costTechData.toLocaleString('ru-RU')} Техноданных
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                            <div className="flex shrink-0 items-center gap-1.5">
+                              <button
+                                type="button"
+                                disabled={!can1}
+                                onClick={() => {
+                                  soundEngine.upgradePick();
+                                  onConvertSurplus(rec.id, 1);
+                                }}
+                                className={`rounded-lg px-2.5 py-1.5 font-mono-num text-xs font-bold transition-transform ${
+                                  can1
+                                    ? 'bg-teal-400 text-slate-950 active:scale-95'
+                                    : 'cursor-not-allowed bg-slate-800 text-slate-500'
+                                }`}
+                              >
+                                ×1
+                              </button>
+                              <button
+                                type="button"
+                                disabled={!can5}
+                                onClick={() => {
+                                  soundEngine.victory();
+                                  onConvertSurplus(rec.id, 5);
+                                }}
+                                className={`rounded-lg px-2.5 py-1.5 font-mono-num text-xs font-bold transition-transform ${
+                                  can5
+                                    ? 'bg-amber-400 text-slate-950 active:scale-95'
+                                    : 'cursor-not-allowed bg-slate-800 text-slate-500'
+                                }`}
+                              >
+                                ×5
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </section>
+                )}
+
+                {/* SUBTAB 2: ТЕХНОЛОГИЧЕСКИЕ ПРОТОКОЛЫ (ЗА ТЕХНОДАННЫЕ) */}
+                {labSection === 'protocols' && onUpgradeTechProtocol && (
+                  <section className="rounded-xl border border-violet-500/35 bg-slate-900/70 p-3.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <h3 className="font-display text-sm font-bold text-slate-100">
+                          Технологические протоколы
+                        </h3>
+                        <p className="mt-0.5 text-[11px] text-slate-400">
+                          Постоянные глобальные улучшения строго за Техноданные (мгновенно, без строителей)
+                        </p>
+                      </div>
+                      <Cpu className="h-4 w-4 shrink-0 text-violet-300" />
+                    </div>
+
+                    <div className="mt-3 space-y-2.5">
+                      {TECH_PROTOCOLS.map((proto) => {
+                        const lv = techBonuses.levels[proto.id] || 0;
+                        const isMax = lv >= proto.maxLevel;
+                        const cost = getTechProtocolUpgradeCost(proto.id, lv);
+                        const canAfford = !isMax && progress.techData >= cost;
+                        const pct = Math.min(100, (lv / proto.maxLevel) * 100);
+
+                        return (
+                          <div
+                            key={proto.id}
+                            className="rounded-lg border border-slate-800/90 bg-slate-950/75 p-2.5"
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="min-w-0 flex-1">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <span
+                                    className="text-xs font-bold"
+                                    style={{ color: proto.accent }}
+                                  >
+                                    {proto.title}
+                                  </span>
+                                  <span className="rounded bg-slate-800 px-1.5 py-0.5 font-mono-num text-[10px] font-bold text-slate-200">
+                                    Ур. {lv}/{proto.maxLevel}
+                                  </span>
+                                </div>
+                                <p className="mt-0.5 text-[10.5px] leading-snug text-slate-400">
+                                  {proto.description}
+                                </p>
+                                <div className="mt-1.5 flex flex-wrap items-center gap-2 font-mono-num text-[10.5px]">
+                                  <span className="rounded bg-slate-900 px-1.5 py-0.5 font-semibold text-emerald-300">
+                                    Текущий бонус: {proto.formatEffect(lv)}
+                                  </span>
+                                  {!isMax && (
+                                    <span
+                                      className={
+                                        canAfford
+                                          ? 'text-violet-300 font-semibold'
+                                          : 'font-bold text-rose-400'
+                                      }
+                                    >
+                                      🔷 {cost.toLocaleString('ru-RU')} Техноданных
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+
+                              <button
+                                type="button"
+                                disabled={!canAfford}
+                                onClick={() => {
+                                  soundEngine.upgradePick();
+                                  onUpgradeTechProtocol(proto.id);
+                                }}
+                                className={`shrink-0 rounded-lg px-3 py-1.5 text-xs font-bold whitespace-nowrap transition-transform ${
+                                  isMax
+                                    ? 'cursor-default bg-slate-800 text-slate-500'
+                                    : canAfford
+                                      ? 'bg-violet-400 text-slate-950 active:scale-95'
+                                      : 'cursor-not-allowed bg-slate-800 text-slate-500'
+                                }`}
+                              >
+                                {isMax ? 'Макс.' : 'Исследовать'}
+                              </button>
+                            </div>
+
+                            <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-800/90">
+                              <div
+                                className="h-full rounded-full transition-all duration-300"
+                                style={{ width: `${pct}%`, backgroundColor: proto.accent }}
+                              />
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </section>
+                )}
+
+                {/* SUBTAB 3: УСИЛЕНИЕ ГАРНИЗОНА (3 ВЕТКИ ДО 50 УР.) */}
+                {labSection === 'garrison' && onUpgradeGarrison && (
                   <section className="rounded-xl border border-amber-500/30 bg-slate-900/70 p-3.5">
                     <div className="flex items-start justify-between gap-2">
                       <div>
@@ -811,22 +970,30 @@ export const BaseView: React.FC<BaseViewProps> = ({
                           Усиление Гарнизона
                         </h3>
                         <p className="mt-0.5 font-mono-num text-[11px] font-semibold text-amber-300">
-                          Урон: +{gb.defenseDamagePct}% (Камп. +{gb.campaignDamagePct}%) | Броня: +{gb.fortificationHpPct}%
+                          Урон +{gb.defenseDamagePct}% · Броня +{gb.fortificationHpPct}% · Скорость ИИ +{gb.defenseAttackSpeedPct}%
                         </p>
                       </div>
                       <Shield className="h-4 w-4 shrink-0 text-amber-300" />
                     </div>
 
                     <div className="mt-3 space-y-2.5">
-                      {(['firepower', 'armor'] as const).map((branch) => {
+                      {(['firepower', 'armor', 'tactical_ai'] as const).map((branch) => {
                         const meta = getGarrisonBranchMeta(branch);
-                        const lv = branch === 'firepower' ? gb.firepowerLevel : gb.armorLevel;
+                        const lv =
+                          branch === 'firepower'
+                            ? gb.firepowerLevel
+                            : branch === 'armor'
+                              ? gb.armorLevel
+                              : gb.tacticalAiLevel;
                         const isMax = lv >= GARRISON_MAX_LEVEL;
-                        const cost = getGarrisonUpgradeCost(lv);
+                        const cost = getGarrisonUpgradeCost(lv, branch);
                         const canAfford =
                           !isMax &&
                           progress.alloy >= cost.alloy &&
-                          (progress.plasma || 0) >= cost.plasma;
+                          (progress.plasma || 0) >= cost.plasma &&
+                          progress.techData >= cost.techData &&
+                          (progress.nanites || 0) >= cost.nanites;
+
                         return (
                           <div
                             key={branch}
@@ -860,7 +1027,9 @@ export const BaseView: React.FC<BaseViewProps> = ({
                                   isMax
                                     ? 'cursor-default bg-slate-800 text-slate-500'
                                     : canAfford
-                                      ? 'bg-amber-400 text-slate-950 active:scale-95'
+                                      ? branch === 'tactical_ai'
+                                        ? 'bg-violet-400 text-slate-950 active:scale-95'
+                                        : 'bg-amber-400 text-slate-950 active:scale-95'
                                       : 'cursor-not-allowed bg-slate-800 text-slate-500'
                                 }`}
                               >
@@ -869,24 +1038,50 @@ export const BaseView: React.FC<BaseViewProps> = ({
                             </div>
                             {!isMax && (
                               <div className="mt-1.5 flex flex-wrap items-center gap-3 font-mono-num text-[11px]">
-                                <span
-                                  className={
-                                    progress.alloy >= cost.alloy
-                                      ? 'text-amber-300'
-                                      : 'font-bold text-rose-400'
-                                  }
-                                >
-                                  ⚙ {cost.alloy.toLocaleString('ru-RU')} Сплава
-                                </span>
-                                <span
-                                  className={
-                                    (progress.plasma || 0) >= cost.plasma
-                                      ? 'text-sky-300'
-                                      : 'font-bold text-rose-400'
-                                  }
-                                >
-                                  ⚡ {cost.plasma.toLocaleString('ru-RU')} Плазмы
-                                </span>
+                                {cost.alloy > 0 && (
+                                  <span
+                                    className={
+                                      progress.alloy >= cost.alloy
+                                        ? 'text-amber-300'
+                                        : 'font-bold text-rose-400'
+                                    }
+                                  >
+                                    ⚙ {cost.alloy.toLocaleString('ru-RU')} Сплава
+                                  </span>
+                                )}
+                                {cost.plasma > 0 && (
+                                  <span
+                                    className={
+                                      (progress.plasma || 0) >= cost.plasma
+                                        ? 'text-sky-300'
+                                        : 'font-bold text-rose-400'
+                                    }
+                                  >
+                                    ⚡ {cost.plasma.toLocaleString('ru-RU')} Плазмы
+                                  </span>
+                                )}
+                                {cost.techData > 0 && (
+                                  <span
+                                    className={
+                                      progress.techData >= cost.techData
+                                        ? 'text-violet-300'
+                                        : 'font-bold text-rose-400'
+                                    }
+                                  >
+                                    🔷 {cost.techData.toLocaleString('ru-RU')} Техноданных
+                                  </span>
+                                )}
+                                {cost.nanites > 0 && (
+                                  <span
+                                    className={
+                                      (progress.nanites || 0) >= cost.nanites
+                                        ? 'text-emerald-300'
+                                        : 'font-bold text-rose-400'
+                                    }
+                                  >
+                                    🧬 {cost.nanites.toLocaleString('ru-RU')} Нанитов
+                                  </span>
+                                )}
                               </div>
                             )}
                           </div>
@@ -894,22 +1089,27 @@ export const BaseView: React.FC<BaseViewProps> = ({
                       })}
                     </div>
                   </section>
-                );
-              })()}
+                )}
 
-              <LabTechTreeView
-                progress={progress}
-                onSynthesizeSkill={onSynthesizeSkill}
-                onUpgradeSkill={onUpgradeSkill}
-                onEquipSkill={onEquipSkill}
-              />
-            </div>
-          )}
+                {/* SUBTAB 4: ДРЕВО НАВЫКОВ ЛАБОРАТОРИИ */}
+                {labSection === 'skills' && (
+                  <LabTechTreeView
+                    progress={progress}
+                    onSynthesizeSkill={onSynthesizeSkill}
+                    onUpgradeSkill={onUpgradeSkill}
+                    onEquipSkill={onEquipSkill}
+                  />
+                )}
+              </div>
+            );
+          })()}
 
       {/* TAB 3: EXPEDITIONS HANGAR & CONSUMABLES WORKSHOP */}
       {subTab === 'ops' && (() => {
         const activeExpeditions = base.expeditions || [];
+        const techBonuses = getTechProtocolBonuses(progress.techProtocols);
         const hangarRewardMult = hangarItem?.specId === 'a' ? 1.3 : 1.0;
+        const normalExpRewardMult = hangarRewardMult * techBonuses.expeditionYieldMult;
 
         // Map active expeditions to explicit 0..3 slots
         const slotMap = new Map<number, (typeof activeExpeditions)[number]>();
@@ -1166,10 +1366,11 @@ export const BaseView: React.FC<BaseViewProps> = ({
                           sameRunningCount >= ex.maxConcurrent;
                         const canStart = !locked && !slotsFull && !maxConcurrentReached;
 
-                        const previewAlloy = Math.round(ex.rewards.alloy * hangarRewardMult);
-                        const previewPlasma = Math.round(ex.rewards.plasma * hangarRewardMult);
-                        const previewNanites = Math.round(ex.rewards.nanites * hangarRewardMult);
-                        const previewTech = Math.round(ex.rewards.techData * hangarRewardMult);
+                        const routeMult = isDiamond ? hangarRewardMult : normalExpRewardMult;
+                        const previewAlloy = Math.round(ex.rewards.alloy * routeMult);
+                        const previewPlasma = Math.round(ex.rewards.plasma * routeMult);
+                        const previewNanites = Math.round(ex.rewards.nanites * routeMult);
+                        const previewTech = Math.round(ex.rewards.techData * routeMult);
                         const previewCores = ex.rewards.swarmCores;
                         const previewDiamonds = ex.rewards.diamonds || 0;
 

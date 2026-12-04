@@ -58,6 +58,7 @@ import {
   getDiamondSkipCost,
 } from './data/diamondContent';
 import {
+  DEFAULT_TECH_PROTOCOLS,
   GARRISON_MAX_LEVEL,
   PLASMA_DRONE_BOOST_COST,
   PLASMA_DRONE_BOOST_MAX_USES,
@@ -66,6 +67,9 @@ import {
   SurplusRecipeId,
   getCombatBoostersTotalCost,
   getGarrisonUpgradeCost,
+  getTechProtocolBonuses,
+  getTechProtocolDef,
+  getTechProtocolUpgradeCost,
 } from './data/resourceSinks';
 import {
   ALLOY_TO_PLASMA_COST,
@@ -165,6 +169,7 @@ import {
   SectorId,
   SkillId,
   SupportHeroKind,
+  TechProtocolId,
   TurretFirePriority,
   TutorialFlags,
   TutorialStepId,
@@ -739,7 +744,9 @@ export default function App() {
     const count = progress.base.gridItems.filter((i) => i.defId === defId).length;
     if (count >= getStructureMaxCount(defId, ccLv, expStage)) return false;
 
-    const buildSec = getBuildTimeSeconds(defId, 1);
+    const rawBuildSec = getBuildTimeSeconds(defId, 1);
+    const buildTimeMult = getTechProtocolBonuses(progress.techProtocols).buildTimeMult;
+    const buildSec = rawBuildSec > 0 ? Math.max(1, Math.round(rawBuildSec * buildTimeMult)) : 0;
     if (buildSec > 0) {
       const maxBuilders = getMaxBuilderSlots(ccLv);
       const activeBuilders = getActiveBuildersCount(progress.base.gridItems, now);
@@ -965,7 +972,9 @@ export default function App() {
       if (!isDiamondMine && def.id !== 'command_center' && item.level >= ccLv) return prev;
 
       const nextLv = item.level + 1;
-      const sec = getBuildTimeSeconds(item.defId, nextLv);
+      const rawSec = getBuildTimeSeconds(item.defId, nextLv);
+      const buildTimeMult = getTechProtocolBonuses(prev.techProtocols).buildTimeMult;
+      const sec = rawSec > 0 ? Math.max(1, Math.round(rawSec * buildTimeMult)) : 0;
       if (sec > 0) {
         const maxBuilders = getMaxBuilderSlots(ccLv);
         if (getActiveBuildersCount(prev.base.gridItems, now) >= maxBuilders) return prev;
@@ -1400,10 +1409,10 @@ export default function App() {
         }
       }
 
-      const speedMult = def.isDiamondExpedition ? 1.0 : hangar.specId === 'b' ? 0.75 : 1.0;
-      const durationMs = def.isDiamondExpedition
-        ? def.durationSec * 1000
-        : Math.max(15000, Math.round(def.durationSec * 1000 * speedMult));
+      const techBonuses = getTechProtocolBonuses(prev.techProtocols);
+      const hangarSpeedMult = def.isDiamondExpedition ? 1.0 : hangar.specId === 'b' ? 0.75 : 1.0;
+      const speedMult = hangarSpeedMult * techBonuses.expeditionTimeMult;
+      const durationMs = Math.max(15000, Math.round(def.durationSec * 1000 * speedMult));
 
       return {
         ...prev,
@@ -1435,7 +1444,10 @@ export default function App() {
       if (!act || act.endsAt > now) return prev;
       const def = getExpeditionById(act.expeditionId);
       const hangar = prev.base.gridItems.find((i) => i.defId === 'expedition_hangar');
-      const rewardMult = hangar?.specId === 'a' ? 1.3 : 1.0;
+      const techBonuses = getTechProtocolBonuses(prev.techProtocols);
+      const rewardMult =
+        (hangar?.specId === 'a' ? 1.3 : 1.0) *
+        (def.isDiamondExpedition ? 1.0 : techBonuses.expeditionYieldMult);
 
       const alloyAdd = Math.round(def.rewards.alloy * rewardMult);
       const techAdd = Math.round(def.rewards.techData * rewardMult);
@@ -1475,7 +1487,8 @@ export default function App() {
       if (ready.length === 0) return prev;
 
       const hangar = prev.base.gridItems.find((i) => i.defId === 'expedition_hangar');
-      const rewardMult = hangar?.specId === 'a' ? 1.3 : 1.0;
+      const hangarRewardMult = hangar?.specId === 'a' ? 1.3 : 1.0;
+      const techBonuses = getTechProtocolBonuses(prev.techProtocols);
 
       let alloyAdd = 0;
       let techAdd = 0;
@@ -1486,10 +1499,12 @@ export default function App() {
 
       for (const act of ready) {
         const def = getExpeditionById(act.expeditionId);
-        alloyAdd += Math.round(def.rewards.alloy * rewardMult);
-        techAdd += Math.round(def.rewards.techData * rewardMult);
-        plasmaAdd += Math.round(def.rewards.plasma * rewardMult);
-        nanitesAdd += Math.round(def.rewards.nanites * rewardMult);
+        const mult =
+          hangarRewardMult * (def.isDiamondExpedition ? 1.0 : techBonuses.expeditionYieldMult);
+        alloyAdd += Math.round(def.rewards.alloy * mult);
+        techAdd += Math.round(def.rewards.techData * mult);
+        plasmaAdd += Math.round(def.rewards.plasma * mult);
+        nanitesAdd += Math.round(def.rewards.nanites * mult);
         coresAdd += def.rewards.swarmCores;
         diamondsAdd += def.rewards.diamonds || 0;
       }
@@ -1554,16 +1569,27 @@ export default function App() {
     const uniq = Array.from(new Set(boosters || []));
     if (uniq.length === 0) return [];
     const cost = getCombatBoostersTotalCost(uniq);
-    if (progress.alloy < cost.alloy || (progress.plasma || 0) < cost.plasma) {
+    if (
+      progress.alloy < cost.alloy ||
+      (progress.plasma || 0) < cost.plasma ||
+      progress.techData < cost.techData
+    ) {
       showLockedNotice('Недостаточно ресурсов для выбранных бустеров');
       return [];
     }
     setProgress((prev) => {
-      if (prev.alloy < cost.alloy || (prev.plasma || 0) < cost.plasma) return prev;
+      if (
+        prev.alloy < cost.alloy ||
+        (prev.plasma || 0) < cost.plasma ||
+        prev.techData < cost.techData
+      ) {
+        return prev;
+      }
       return {
         ...prev,
         alloy: prev.alloy - cost.alloy,
         plasma: (prev.plasma || 0) - cost.plasma,
+        techData: prev.techData - cost.techData,
       };
     });
     return uniq;
@@ -1666,17 +1692,24 @@ export default function App() {
     if (!rec) return;
     const costAlloy = rec.costAlloy * times;
     const costPlasma = rec.costPlasma * times;
+    const costTechData = rec.costTechData * times;
     const gain = rec.rewardAmount * times;
 
     setProgress((prev) => {
-      if (prev.alloy < costAlloy || (prev.plasma || 0) < costPlasma) return prev;
+      if (
+        prev.alloy < costAlloy ||
+        (prev.plasma || 0) < costPlasma ||
+        prev.techData < costTechData
+      ) {
+        return prev;
+      }
       return {
         ...prev,
         alloy: prev.alloy - costAlloy,
         plasma:
           (prev.plasma || 0) - costPlasma + (rec.rewardKind === 'plasma' ? gain : 0),
         nanites: (prev.nanites || 0) + (rec.rewardKind === 'nanites' ? gain : 0),
-        techData: prev.techData + (rec.rewardKind === 'techData' ? gain : 0),
+        techData: prev.techData - costTechData,
         swarmCores: (prev.swarmCores || 0) + (rec.rewardKind === 'swarmCores' ? gain : 0),
         stats: {
           ...prev.stats,
@@ -1684,8 +1717,25 @@ export default function App() {
             (prev.stats.plasmaCollectedTotal || 0) + (rec.rewardKind === 'plasma' ? gain : 0),
           nanitesCollectedTotal:
             (prev.stats.nanitesCollectedTotal || 0) + (rec.rewardKind === 'nanites' ? gain : 0),
-          techDataCollectedTotal:
-            prev.stats.techDataCollectedTotal + (rec.rewardKind === 'techData' ? gain : 0),
+        },
+      };
+    });
+  };
+
+  const handleUpgradeTechProtocol = (protocolId: TechProtocolId) => {
+    const def = getTechProtocolDef(protocolId);
+    setProgress((prev) => {
+      const currentProtocols = { ...DEFAULT_TECH_PROTOCOLS, ...(prev.techProtocols || {}) };
+      const curLv = currentProtocols[protocolId] || 0;
+      if (curLv >= def.maxLevel) return prev;
+      const costTechData = getTechProtocolUpgradeCost(protocolId, curLv);
+      if (prev.techData < costTechData) return prev;
+      return {
+        ...prev,
+        techData: prev.techData - costTechData,
+        techProtocols: {
+          ...currentProtocols,
+          [protocolId]: curLv + 1,
         },
       };
     });
@@ -1693,20 +1743,41 @@ export default function App() {
 
   const handleUpgradeGarrison = (branch: GarrisonBranch) => {
     setProgress((prev) => {
-      const curGarrison = prev.garrison || { firepowerLevel: 0, armorLevel: 0 };
-      const curLv = branch === 'firepower' ? curGarrison.firepowerLevel : curGarrison.armorLevel;
+      const curGarrison = {
+        firepowerLevel: prev.garrison?.firepowerLevel || 0,
+        armorLevel: prev.garrison?.armorLevel || 0,
+        tacticalAiLevel: prev.garrison?.tacticalAiLevel || 0,
+      };
+      const curLv =
+        branch === 'firepower'
+          ? curGarrison.firepowerLevel
+          : branch === 'armor'
+            ? curGarrison.armorLevel
+            : curGarrison.tacticalAiLevel;
       if (curLv >= GARRISON_MAX_LEVEL) return prev;
-      const cost = getGarrisonUpgradeCost(curLv);
-      if (prev.alloy < cost.alloy || (prev.plasma || 0) < cost.plasma) return prev;
+      const cost = getGarrisonUpgradeCost(curLv, branch);
+      if (
+        prev.alloy < cost.alloy ||
+        (prev.plasma || 0) < cost.plasma ||
+        prev.techData < cost.techData ||
+        (prev.nanites || 0) < cost.nanites
+      ) {
+        return prev;
+      }
       return {
         ...prev,
         alloy: prev.alloy - cost.alloy,
         plasma: (prev.plasma || 0) - cost.plasma,
+        techData: prev.techData - cost.techData,
+        nanites: (prev.nanites || 0) - cost.nanites,
         garrison: {
-          ...curGarrison,
           firepowerLevel:
             branch === 'firepower' ? curGarrison.firepowerLevel + 1 : curGarrison.firepowerLevel,
           armorLevel: branch === 'armor' ? curGarrison.armorLevel + 1 : curGarrison.armorLevel,
+          tacticalAiLevel:
+            branch === 'tactical_ai'
+              ? curGarrison.tacticalAiLevel + 1
+              : curGarrison.tacticalAiLevel,
         },
       };
     });
@@ -1956,8 +2027,12 @@ export default function App() {
     });
   };
 
-  const handleStartEndless = () => {
-    setActiveMission(createEndlessMissionConfig());
+  const handleStartEndless = (boosters?: CombatBoosterId[]) => {
+    const paidBoosters = deductCombatBoosters(boosters);
+    setActiveMission({
+      ...createEndlessMissionConfig(),
+      activeBoosters: paidBoosters,
+    });
   };
 
   const handleStartDeepRaid = (
@@ -2564,6 +2639,7 @@ export default function App() {
                 onEquipSkill={handleEquipSkill}
                 onSelectSupportHero={handleSelectSupportHero}
                 onConvertSurplus={handleConvertSurplus}
+                onUpgradeTechProtocol={handleUpgradeTechProtocol}
                 onUpgradeGarrison={handleUpgradeGarrison}
                 onStartBaseSiege={handleStartBaseSiege}
                 onSubTabChange={setBaseSubTab}

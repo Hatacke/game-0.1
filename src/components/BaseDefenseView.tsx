@@ -353,6 +353,8 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
               {activeBoosters.includes('ammo') && <span title="+15% урон">🔥</span>}
               {activeBoosters.includes('armor') && <span title="+25% прочность КЦ">🛡</span>}
               {activeBoosters.includes('beacon') && <span title="-20% КД">⚡</span>}
+              {activeBoosters.includes('weakpoint') && <span title="+20% урон по Боссам и элите">🎯</span>}
+              {activeBoosters.includes('loot_scanner') && <span title="+35% ресурсов за бой">📦</span>}
             </span>
           )}
           <div className="flex-1 h-2 rounded-full bg-slate-900 overflow-hidden border border-slate-800">

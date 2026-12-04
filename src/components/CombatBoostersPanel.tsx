@@ -1,5 +1,5 @@
 import React from 'react';
-import { Flame, Shield, Zap } from 'lucide-react';
+import { Crosshair, Flame, Shield, Sparkles, Zap } from 'lucide-react';
 import { soundEngine } from '../audio/soundEngine';
 import { COMBAT_BOOSTERS, getCombatBoostersTotalCost } from '../data/resourceSinks';
 import { CombatBoosterId, PlayerProgress } from '../types/game';
@@ -17,7 +17,9 @@ export const CombatBoostersPanel: React.FC<CombatBoostersPanelProps> = ({
 }) => {
   const totalCost = getCombatBoostersTotalCost(selected);
   const canAffordAll =
-    progress.alloy >= totalCost.alloy && (progress.plasma || 0) >= totalCost.plasma;
+    progress.alloy >= totalCost.alloy &&
+    (progress.plasma || 0) >= totalCost.plasma &&
+    progress.techData >= totalCost.techData;
 
   const toggle = (id: CombatBoosterId) => {
     soundEngine.uiClick();
@@ -31,7 +33,9 @@ export const CombatBoostersPanel: React.FC<CombatBoostersPanelProps> = ({
   const renderIcon = (id: CombatBoosterId) => {
     if (id === 'ammo') return <Flame className="h-3.5 w-3.5 shrink-0 text-orange-400" />;
     if (id === 'armor') return <Shield className="h-3.5 w-3.5 shrink-0 text-sky-400" />;
-    return <Zap className="h-3.5 w-3.5 shrink-0 text-fuchsia-400" />;
+    if (id === 'beacon') return <Zap className="h-3.5 w-3.5 shrink-0 text-fuchsia-400" />;
+    if (id === 'weakpoint') return <Crosshair className="h-3.5 w-3.5 shrink-0 text-rose-400" />;
+    return <Sparkles className="h-3.5 w-3.5 shrink-0 text-violet-400" />;
   };
 
   return (
@@ -45,7 +49,8 @@ export const CombatBoostersPanel: React.FC<CombatBoostersPanelProps> = ({
             }`}
           >
             {totalCost.alloy > 0 && `⚙ ${totalCost.alloy} `}
-            {totalCost.plasma > 0 && `⚡ ${totalCost.plasma}`}
+            {totalCost.plasma > 0 && `⚡ ${totalCost.plasma} `}
+            {totalCost.techData > 0 && `🔷 ${totalCost.techData}`}
           </span>
         )}
       </div>
@@ -57,7 +62,9 @@ export const CombatBoostersPanel: React.FC<CombatBoostersPanelProps> = ({
           const nextCost = getCombatBoostersTotalCost(nextSelected);
           const affordable =
             active ||
-            (progress.alloy >= nextCost.alloy && (progress.plasma || 0) >= nextCost.plasma);
+            (progress.alloy >= nextCost.alloy &&
+              (progress.plasma || 0) >= nextCost.plasma &&
+              progress.techData >= nextCost.techData);
 
           return (
             <button
@@ -65,6 +72,7 @@ export const CombatBoostersPanel: React.FC<CombatBoostersPanelProps> = ({
               type="button"
               disabled={!affordable && !active}
               onClick={() => toggle(b.id)}
+              title={b.description}
               className={`flex items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-left transition-all ${
                 active
                   ? 'border-teal-400/70 bg-teal-500/15 text-slate-100'
@@ -90,7 +98,7 @@ export const CombatBoostersPanel: React.FC<CombatBoostersPanelProps> = ({
                     ⚙{b.costAlloy}
                   </span>
                 )}
-                {b.costAlloy > 0 && b.costPlasma > 0 && ' '}
+                {b.costAlloy > 0 && (b.costPlasma > 0 || b.costTechData > 0) && ' '}
                 {b.costPlasma > 0 && (
                   <span
                     className={
@@ -98,6 +106,16 @@ export const CombatBoostersPanel: React.FC<CombatBoostersPanelProps> = ({
                     }
                   >
                     ⚡{b.costPlasma}
+                  </span>
+                )}
+                {b.costPlasma > 0 && b.costTechData > 0 && ' '}
+                {b.costTechData > 0 && (
+                  <span
+                    className={
+                      progress.techData >= b.costTechData ? 'text-violet-300' : 'text-rose-400'
+                    }
+                  >
+                    🔷{b.costTechData}
                   </span>
                 )}
               </div>
