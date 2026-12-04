@@ -11,6 +11,7 @@ import {
   GRID_SIZE,
   GRID_STRUCTURES,
   computeGridResourceYields,
+  finalizeCompletedConstructions,
   findFreeSpotAroundCenter,
   getGridStructureById,
   getUnlockedBounds,
@@ -54,6 +55,8 @@ import {
   SkillId,
   SupportHeroKind,
   TurretFirePriority,
+  TutorialFlags,
+  TutorialStepId,
   WeaponId,
 } from '../types/game';
 
@@ -163,6 +166,9 @@ export const DEFAULT_PROGRESS: PlayerProgress = {
   selectedSupportHero: undefined,
   campaignGridV2: true,
   campaignGridV3: true,
+  tutorialStep: 'combat_controls',
+  tutorialCompleted: false,
+  tutorialFlags: {},
 };
 
 function sanitizeCountRecord<K extends string>(
@@ -261,10 +267,41 @@ function sanitizeBaseState(rawBase: Partial<BaseState> | undefined, now = Date.n
       const prefX = !alreadyMigrated30 && !alreadyMigrated24 && def.id === 'command_center' ? 13 : rawX;
       const prefY = !alreadyMigrated30 && !alreadyMigrated24 && def.id === 'command_center' ? 13 : rawY;
 
+      const rawConstructionEnd =
+        typeof rawItem.constructionEndTime === 'number' &&
+        Number.isFinite(rawItem.constructionEndTime) &&
+        rawItem.constructionEndTime > 0
+          ? rawItem.constructionEndTime
+          : null;
+      const rawConstructionDuration =
+        typeof rawItem.constructionDuration === 'number' &&
+        Number.isFinite(rawItem.constructionDuration) &&
+        rawItem.constructionDuration > 0
+          ? rawItem.constructionDuration
+          : undefined;
+      const rawTargetLevel =
+        typeof rawItem.constructionTargetLevel === 'number' &&
+        Number.isFinite(rawItem.constructionTargetLevel)
+          ? Math.max(1, Math.min(def.maxLevel, Math.floor(rawItem.constructionTargetLevel)))
+          : undefined;
+
+      // Backward compatibility: older saves without constructionEndTime always have level >= 1.
+      // Allow level = 0 only when actively under Lv 0->1 construction.
+      const allowZeroLevel = rawConstructionEnd !== null && (rawTargetLevel ?? 1) === 1;
       const level =
         typeof rawItem.level === 'number' && Number.isFinite(rawItem.level)
-          ? Math.max(1, Math.min(def.maxLevel, Math.floor(rawItem.level)))
+          ? Math.max(allowZeroLevel ? 0 : 1, Math.min(def.maxLevel, Math.floor(rawItem.level)))
           : 1;
+
+      const rawSpent =
+        rawItem.constructionSpent && typeof rawItem.constructionSpent === 'object'
+          ? {
+              alloy: Math.max(0, Math.floor(Number(rawItem.constructionSpent.alloy) || 0)),
+              crystals: Math.max(0, Math.floor(Number(rawItem.constructionSpent.crystals) || 0)),
+              plasma: Math.max(0, Math.floor(Number(rawItem.constructionSpent.plasma) || 0)),
+            }
+          : undefined;
+
       let uid =
         typeof rawItem.uid === 'string' && rawItem.uid.trim()
           ? rawItem.uid
@@ -322,6 +359,14 @@ function sanitizeBaseState(rawBase: Partial<BaseState> | undefined, now = Date.n
             ? rawItem.buildEndsAt
             : undefined,
         priority: validPriority(rawItem.priority),
+        constructionEndTime: rawConstructionEnd,
+        ...(rawConstructionEnd !== null
+          ? {
+              constructionDuration: rawConstructionDuration,
+              constructionTargetLevel: rawTargetLevel ?? Math.min(def.maxLevel, level + 1),
+              constructionSpent: rawSpent,
+            }
+          : {}),
       });
     }
   }
@@ -329,6 +374,10 @@ function sanitizeBaseState(rawBase: Partial<BaseState> | undefined, now = Date.n
   if (gridItems.length === 0 || !gridItems.some((i) => i.defId === 'command_center')) {
     gridItems = migrateBuildingsToGrid(buildings);
   }
+
+  // Offline auto-completion: finalize any construction whose timer elapsed while closed
+  const finalized = finalizeCompletedConstructions(gridItems, now);
+  gridItems = finalized.nextItems;
 
   const syncedBuildings = syncBuildingsSummary(gridItems, buildings);
 
@@ -1013,6 +1062,25 @@ export function loadProgress(): PlayerProgress {
       })(),
       campaignGridV2: true,
       campaignGridV3: true,
+      ...(() => {
+        const clearedMissionsCount = Object.values(missionStars).filter((s) => s > 0).length;
+        const isLegacyVeteran =
+          parsed.tutorialCompleted === undefined &&
+          (migratedUnlocked > 1 || clearedMissionsCount > 1 || clearedSectors.length > 0);
+        const tutorialCompleted = isLegacyVeteran ? true : Boolean(parsed.tutorialCompleted);
+        const tutorialStep: TutorialStepId = tutorialCompleted
+          ? 'done'
+          : (parsed.tutorialStep as TutorialStepId | undefined) || 'combat_controls';
+        const tutorialFlags: TutorialFlags =
+          parsed.tutorialFlags && typeof parsed.tutorialFlags === 'object'
+            ? { ...parsed.tutorialFlags }
+            : {};
+        return {
+          tutorialStep,
+          tutorialCompleted,
+          tutorialFlags,
+        };
+      })(),
     };
 
     const evaluatedSkins = evaluateUnlockedSkins(assembled);
@@ -1039,6 +1107,9 @@ export function loadProgress(): PlayerProgress {
       skillLevels: { ...DEFAULT_SKILL_LEVELS },
       unlockedSkins: ['vanguard_default'],
       deepRaid: createFreshDeepRaid(),
+      tutorialStep: 'combat_controls',
+      tutorialCompleted: false,
+      tutorialFlags: {},
     };
   }
 }
@@ -1085,6 +1156,9 @@ export function resetProgress(): PlayerProgress {
     skillLevels: { ...DEFAULT_SKILL_LEVELS },
     unlockedSkins: ['vanguard_default'],
     deepRaid: createFreshDeepRaid(),
+    tutorialStep: 'combat_controls',
+    tutorialCompleted: false,
+    tutorialFlags: {},
   };
   saveProgress(fresh);
   return fresh;

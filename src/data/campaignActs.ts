@@ -333,11 +333,67 @@ export function getCampaignEnemyDmgScale(
 }
 
 /**
- * Плавный множитель ОЗ Боссов по всем 60 секторам (от ×2.20 до ×2.79).
+ * Калибровка 4-линейных карт под пошаговое перемещение (1 свайп = 1 линия)
+ * и правила предбоссовой подготовки / призыва миньонов Боссом.
+ */
+export const FOUR_LANE_BALANCE = {
+  /** Дополнительные -20% к ОЗ обычных врагов поверх прежних 0.9 (0.9 * 0.8 = 0.72) */
+  enemyHpMult: 0.72,
+  /** -25% урона обычных врагов по Бастиону на 4 линиях */
+  enemyDmgMult: 0.75,
+  /** -10% скорости движения обычных врагов на 4 линиях */
+  enemySpeedMult: 0.9,
+  /** +25% к интервалу между появлением врагов на 4 линиях */
+  spawnIntervalMult: 1.25,
+  /** Минимальная пауза (сек) между быстрыми врагами / Сапёрами на 1-й и 4-й линиях */
+  edgeFastSpawnMinGapSec: 2.0,
+  /** -35% ОЗ у миньонов, призванных Боссом во время боя */
+  bossMinionHpMult: 0.65,
+  /** Максимум миньонов за один призыв Босса и максимум активных миньонов на поле */
+  maxBossSummonPerCall: 2,
+  maxActiveBossMinions: 3,
+  /** Восстановление прочности Бастиона при выходе Босса */
+  preBossRegroupHealPct: 0.2,
+} as const;
+
+export const PRE_BOSS_WAVE_CONFIG = {
+  warmUpWaves: 2,
+  minWarmUpEnemies: 25,
+  maxWarmUpEnemies: 35,
+  maxBossWaveEscort: 4,
+} as const;
+
+/**
+ * Калибровка темпа и длительности волн на обычных (не боссовых) уровнях кампании:
+ * 4–5 волн по 15–22 сек каждая (~1.5–2 мин на уровень), 3–4 эшелона с интервалом 2.8–3.8 сек,
+ * мягкий лимит одновременных врагов на поле и пауза 2.0 сек между волнами.
+ */
+export const REGULAR_WAVE_PACING = {
+  minWavesPerMission: 4,
+  maxWavesPerMission: 5,
+  minEchelons: 3,
+  maxEchelons: 4,
+  minEchelonGapSec: 2.8,
+  maxEchelonGapSec: 3.8,
+  minActiveSpawnSpanSec: 12.2,
+  maxActiveSpawnSpanSec: 16.0,
+  minEnemiesPerWave3Lane: 16,
+  maxEnemiesPerWave3Lane: 26,
+  minEnemiesPerWave4Lane: 18,
+  maxEnemiesPerWave4Lane: 28,
+  maxConcurrent3Lane: 6,
+  maxConcurrent4Lane: 7,
+  interWaveBreatherSec: 2.0,
+  timedLimitMultiplier: 1.3,
+} as const;
+
+/**
+ * Плавный множитель ОЗ Боссов по всем 60 секторам (от ×1.65 до ×2.24),
+ * откалиброванный под бой 35–50 сек со средним оружием Кузницы на каждом этапе.
  */
 export function getCampaignBossHpMult(sectorId: number): number {
   const s = Math.max(1, Math.min(TOTAL_CAMPAIGN_SECTORS, sectorId));
-  return Number((2.2 + (s - 1) * 0.01).toFixed(3));
+  return Number((1.65 + (s - 1) * 0.01).toFixed(3));
 }
 
 /**

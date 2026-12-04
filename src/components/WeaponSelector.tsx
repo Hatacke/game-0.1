@@ -402,6 +402,9 @@ export const WeaponSelector: React.FC<WeaponSelectorProps> = ({
               {unlocked ? (
                 <button
                   type="button"
+                  data-tutorial-target={
+                    !selected && w.id !== 'pulse_rifle' ? 'weapon-equip-new' : undefined
+                  }
                   disabled={selected}
                   onClick={() => {
                     soundEngine.uiClick();
@@ -419,7 +422,7 @@ export const WeaponSelector: React.FC<WeaponSelectorProps> = ({
                       <span>Экипировано</span>
                     </>
                   ) : (
-                    <span>Выбрать</span>
+                    <span>Экипировать</span>
                   )}
                 </button>
               ) : isForgeWeapon && onGoToForge ? (

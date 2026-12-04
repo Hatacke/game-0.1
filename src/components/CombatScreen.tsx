@@ -49,6 +49,8 @@ import {
   PlayerProgress,
   RogueliteUpgrade,
   SkillId,
+  TutorialFlags,
+  TutorialStepId,
   WaveBannerEvent,
   WeaponId,
 } from '../types/game';
@@ -57,6 +59,7 @@ import { DiscoveryModal } from './DiscoveryModal';
 import { DefenseHeroPortraitSvg } from './HeroPortraitSvg';
 import { IskraAvatar } from './IskraAvatar';
 import { SkillEmblem } from './SkillSelector';
+import { CombatTutorialBanner } from './TutorialOverlay';
 import { WeaponArtwork } from './WeaponArtwork';
 
 interface CombatScreenProps {
@@ -79,6 +82,8 @@ interface CombatScreenProps {
   onEquipWeapon?: (weaponId: WeaponId) => void;
   onExitToMap: () => void;
   onLaunchMission: (mission: MissionConfig) => void;
+  onMarkTutorialFlag?: (flag: keyof TutorialFlags, nextStep?: TutorialStepId) => void;
+  onSkipTutorial?: () => void;
 }
 
 interface IskraToast {
@@ -107,6 +112,8 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
   onEquipWeapon,
   onExitToMap,
   onLaunchMission,
+  onMarkTutorialFlag,
+  onSkipTutorial,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const engineRef = useRef<CombatEngine | null>(null);
@@ -118,6 +125,11 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
   const [toast, setToast] = useState<IskraToast | null>(null);
   const [waveBanner, setWaveBanner] = useState<WaveBannerEvent | null>(null);
   const [rogueliteCards, setRogueliteCards] = useState<RogueliteUpgrade[] | null>(null);
+  const [showControlsHint, setShowControlsHint] = useState(false);
+  const [showSkillHint, setShowSkillHint] = useState(false);
+  const [bossHintRemaining, setBossHintRemaining] = useState<number | null>(null);
+  const bossHintTriggeredRef = useRef(false);
+  const skillHintArmedRef = useRef(false);
   const [discoveryQueue, setDiscoveryQueue] = useState<DiscoveryEvent[]>([]);
   const [outcome, setOutcome] = useState<MissionOutcome | null>(null);
   const [showEpilogue, setShowEpilogue] = useState(false);
@@ -242,13 +254,31 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
         engineRef.current?.stepLane(1);
       } else if (lower === 'q') {
         const sid = equippedSkillsRef.current[0];
-        if (sid) engineRef.current?.useSkill(sid);
+        if (sid) {
+          engineRef.current?.useSkill(sid);
+          if (showSkillHint) {
+            setShowSkillHint(false);
+            onMarkTutorialFlag?.('combatSkillSeen', 'go_base');
+          }
+        }
       } else if (lower === 'w') {
         const sid = equippedSkillsRef.current[1];
-        if (sid) engineRef.current?.useSkill(sid);
+        if (sid) {
+          engineRef.current?.useSkill(sid);
+          if (showSkillHint) {
+            setShowSkillHint(false);
+            onMarkTutorialFlag?.('combatSkillSeen', 'go_base');
+          }
+        }
       } else if (lower === 'e') {
         const sid = equippedSkillsRef.current[2];
-        if (sid) engineRef.current?.useSkill(sid);
+        if (sid) {
+          engineRef.current?.useSkill(sid);
+          if (showSkillHint) {
+            setShowSkillHint(false);
+            onMarkTutorialFlag?.('combatSkillSeen', 'go_base');
+          }
+        }
       } else if (lower === 'r') engineRef.current?.activateOverdrive();
       else if (e.key === 'Escape') {
         setPaused((p) => {
@@ -289,6 +319,136 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
 
   const handleSkillClick = (id: SkillId) => {
     engineRef.current?.useSkill(id);
+    if (showSkillHint) {
+      setShowSkillHint(false);
+      onMarkTutorialFlag?.('combatSkillSeen', 'go_base');
+    }
+  };
+
+  // Step 1a: Level 1 controls hint (2.2s non-blocking banner at battle start)
+  useEffect(() => {
+    bossHintTriggeredRef.current = false;
+    skillHintArmedRef.current = false;
+    setShowSkillHint(false);
+    setBossHintRemaining(null);
+
+    const tutorialActive = !progress.tutorialCompleted;
+    if (
+      tutorialActive &&
+      mission.id === '1-1' &&
+      !progress.tutorialFlags?.combatControlsSeen
+    ) {
+      setShowControlsHint(true);
+      const timer = window.setTimeout(() => {
+        setShowControlsHint(false);
+        onMarkTutorialFlag?.('combatControlsSeen', 'combat_skill');
+      }, 2400);
+      return () => window.clearTimeout(timer);
+    }
+
+    setShowControlsHint(false);
+    return undefined;
+  }, [mission.id, runKey]);
+
+  // Step 1b: Highlight first ready active skill on Level 1
+  useEffect(() => {
+    if (
+      progress.tutorialCompleted ||
+      progress.tutorialFlags?.combatSkillSeen ||
+      mission.id !== '1-1' ||
+      showControlsHint ||
+      outcome ||
+      paused ||
+      rogueliteCards ||
+      discoveryQueue.length > 0
+    ) {
+      return;
+    }
+    const firstSkillId = (hud?.equippedSkills?.[0] || progress.equippedSkills[0]) as
+      | SkillId
+      | undefined;
+    if (!firstSkillId || !hud) return;
+    const st = hud.skills[firstSkillId];
+    const ready = st ? st.ready : false;
+    const locked = (hud.heroDebuffs ?? []).some(
+      (d) => d.type === 'skill_lock' || d.type === 'stun'
+    );
+    if (ready && !locked && !skillHintArmedRef.current) {
+      skillHintArmedRef.current = true;
+      const delayId = window.setTimeout(() => {
+        setShowSkillHint(true);
+      }, 1100);
+      return () => window.clearTimeout(delayId);
+    }
+    return undefined;
+  }, [
+    hud,
+    mission.id,
+    outcome,
+    paused,
+    progress.equippedSkills,
+    progress.tutorialCompleted,
+    progress.tutorialFlags?.combatSkillSeen,
+    rogueliteCards,
+    discoveryQueue.length,
+    showControlsHint,
+  ]);
+
+  // Step 4: First Boss soft-pause dodge tutorial (2.5s auto-resuming banner)
+  useEffect(() => {
+    if (
+      progress.tutorialCompleted ||
+      progress.tutorialFlags?.bossDodgeSeen ||
+      mission.objectiveType !== 'defeat_boss' ||
+      outcome ||
+      bossHintTriggeredRef.current
+    ) {
+      return;
+    }
+
+    bossHintTriggeredRef.current = true;
+    const startTimer = window.setTimeout(() => {
+      engineRef.current?.setPaused(true);
+      setBossHintRemaining(2.5);
+    }, 350);
+
+    return () => window.clearTimeout(startTimer);
+  }, [mission.id, mission.objectiveType, outcome, progress.tutorialCompleted, progress.tutorialFlags?.bossDodgeSeen, runKey]);
+
+  useEffect(() => {
+    if (bossHintRemaining === null) return;
+    if (bossHintRemaining <= 0) {
+      setBossHintRemaining(null);
+      if (!paused) {
+        engineRef.current?.setPaused(false);
+      }
+      onMarkTutorialFlag?.('bossDodgeSeen');
+      return;
+    }
+    const tick = window.setTimeout(() => {
+      setBossHintRemaining((prev) => (prev === null ? null : Math.max(0, +(prev - 0.1).toFixed(1))));
+    }, 100);
+    return () => window.clearTimeout(tick);
+  }, [bossHintRemaining, onMarkTutorialFlag, paused]);
+
+  const handleDismissBossHint = () => {
+    setBossHintRemaining(null);
+    if (!paused) {
+      engineRef.current?.setPaused(false);
+    }
+    onMarkTutorialFlag?.('bossDodgeSeen');
+  };
+
+  const handleSkipCombatTutorial = () => {
+    setShowControlsHint(false);
+    setShowSkillHint(false);
+    if (bossHintRemaining !== null) {
+      setBossHintRemaining(null);
+      if (!paused) {
+        engineRef.current?.setPaused(false);
+      }
+    }
+    onSkipTutorial?.();
   };
 
   const handleUpgradePick = (id: string) => {
@@ -309,10 +469,26 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
       : progress.equippedSkills
   ).slice(0, 3);
 
+  const bossCinematic = hud?.bossDefeatCinematic?.active ? hud.bossDefeatCinematic : null;
+  const bossCinematicSubtitle =
+    bossCinematic?.animType === 'chain_detonation'
+      ? 'Цепная детонация корпуса'
+      : bossCinematic?.animType === 'reactor_collapse'
+        ? 'Коллапс энергетического ядра'
+        : bossCinematic?.animType === 'rift_collapse'
+          ? 'Пространственное схлопывание'
+          : bossCinematic?.animType === 'cryo_shatter'
+            ? 'Критический раскол брони'
+            : '';
+
   return (
     <div className="relative flex h-full w-full flex-col bg-[#080D18]">
       {/* ==================== COMPACT TOP HUD ==================== */}
-      <header className="z-20 shrink-0 border-b border-slate-800/90 bg-[#0B1220]/95 px-3 py-1.5">
+      <header
+        className={`z-20 shrink-0 border-b border-slate-800/90 bg-[#0B1220]/95 px-3 py-1.5 transition-opacity duration-500 ${
+          bossCinematic ? 'pointer-events-none opacity-25' : 'opacity-100'
+        }`}
+      >
         {/* Row 1: Objective, resources, controls */}
         <div className="flex items-center justify-between gap-2">
           <div className="min-w-0 flex-1">
@@ -934,8 +1110,44 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
           </div>
         )}
 
+        {/* 2-second inter-wave tactical breather indicator on regular levels */}
+        {hud?.nextWaveBreather && !bossCinematic && !rogueliteCards && !outcome && (
+          <div className="pointer-events-none absolute inset-x-4 top-8 z-20 flex justify-center">
+            <div className="w-full max-w-[260px] rounded-xl border border-cyan-400/35 bg-[#0A1324]/92 px-3 py-2 shadow-[0_8px_24px_rgba(2,6,23,0.65)] backdrop-blur-sm">
+              <div className="flex items-center justify-between gap-2 text-[11px]">
+                <span className="font-display font-bold tracking-wide text-cyan-200">
+                  Волна {hud.nextWaveBreather.nextWave}
+                  {hud.nextWaveBreather.totalWaves ? `/${hud.nextWaveBreather.totalWaves}` : ''}
+                </span>
+                <span className="font-mono-num text-[10.5px] font-semibold text-amber-300">
+                  через {hud.nextWaveBreather.remainingSec.toFixed(1)}с
+                </span>
+              </div>
+              <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-slate-800">
+                <div
+                  className="h-full bg-gradient-to-r from-cyan-400 to-emerald-400 transition-all duration-100"
+                  style={{
+                    width: `${Math.max(
+                      4,
+                      Math.min(
+                        100,
+                        ((hud.nextWaveBreather.totalSec - hud.nextWaveBreather.remainingSec) /
+                          Math.max(0.1, hud.nextWaveBreather.totalSec)) *
+                          100
+                      )
+                    )}%`,
+                  }}
+                />
+              </div>
+              <div className="mt-1 text-center text-[9.5px] text-slate-400">
+                Передышка · перезарядка навыков
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* Non-blocking 3-second Iskra dialogue banner */}
-        {toast && (
+        {toast && !showControlsHint && bossHintRemaining === null && !bossCinematic && (
           <div className="pointer-events-none absolute inset-x-3 top-2.5 z-20 flex items-center gap-2.5 rounded-xl border border-slate-700/85 bg-[#0B1220]/92 px-3 py-2 shadow-lg backdrop-blur-xs">
             <IskraAvatar
               size={32}
@@ -953,6 +1165,47 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
               <p className="text-xs leading-snug text-slate-100">{toast.text}</p>
             </div>
           </div>
+        )}
+
+        {/* Step 1a: Interactive Controls Hint on Level 1 (2.4s non-blocking) */}
+        {showControlsHint && !outcome && (
+          <CombatTutorialBanner
+            variant="controls"
+            title="Искра · Управление (1/5)"
+            message="Свайпай влево/вправо (или тапай по соседним линиям), чтобы перехватить врагов. Стрельба идёт автоматически."
+            onDismiss={() => {
+              setShowControlsHint(false);
+              onMarkTutorialFlag?.('combatControlsSeen', 'combat_skill');
+            }}
+            onSkipAll={handleSkipCombatTutorial}
+          />
+        )}
+
+        {/* Step 1b: First Active Skill Ready Callout */}
+        {showSkillHint && !showControlsHint && !outcome && !paused && !rogueliteCards && discoveryQueue.length === 0 && (
+          <CombatTutorialBanner
+            variant="skill"
+            title="Искра · Навык заряжен (1/5)"
+            message="Нажми навык, чтобы зачистить линию!"
+            onDismiss={() => {
+              setShowSkillHint(false);
+              onMarkTutorialFlag?.('combatSkillSeen', 'go_base');
+            }}
+            onSkipAll={handleSkipCombatTutorial}
+          />
+        )}
+
+        {/* Step 4: First Boss Soft-Pause Dodge Guide (2.5s) */}
+        {bossHintRemaining !== null && !outcome && (
+          <CombatTutorialBanner
+            variant="boss"
+            title="Искра · Первый Босс (4/5)"
+            message="Босс атакует по линиям! Красная зона — опасность, зелёная стрелка — безопасный путь. Уворачивайся свайпами!"
+            remainingSeconds={bossHintRemaining}
+            totalSeconds={2.5}
+            onDismiss={handleDismissBossHint}
+            onSkipAll={handleSkipCombatTutorial}
+          />
         )}
 
         {/* Brief wave escalation banner */}
@@ -1030,15 +1283,59 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
         )}
 
         {/* First-time 4-lane non-blocking navigation hint */}
-        {showFourLaneHint && !outcome && (
+        {showFourLaneHint && !outcome && !bossCinematic && (
           <div className="pointer-events-none absolute bottom-3 left-1/2 z-20 -translate-x-1/2 whitespace-nowrap rounded-lg border border-cyan-400/55 bg-[#0B1220]/90 px-3 py-1.5 text-[11px] font-medium text-cyan-100 shadow-lg backdrop-blur-xs">
             ← Свайпай или тапай по соседним линиям →
+          </div>
+        )}
+
+        {/* Cinematic Boss Defeat Banner («БОСС УНИЧТОЖЕН!» / «УГРОЗА ЛИКВИДИРОВАНА») */}
+        {bossCinematic && bossCinematic.bannerVisible && !outcome && (
+          <div className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center px-4">
+            <div
+              className="animate-boss-banner-in relative w-full max-w-[340px] overflow-hidden rounded-xl border bg-slate-950/88 px-5 py-4 text-center backdrop-blur-md"
+              style={{
+                borderColor: `${bossCinematic.accentColor}CC`,
+                boxShadow: `0 0 36px -6px ${bossCinematic.accentColor}AA, inset 0 0 24px -10px ${bossCinematic.accentColor}66`,
+              }}
+            >
+              <div
+                className="mx-auto mb-2 h-[2px] w-24 rounded-full"
+                style={{
+                  background: `linear-gradient(90deg, transparent, ${bossCinematic.accentColor}, transparent)`,
+                }}
+              />
+              <div className="font-mono-num text-[9.5px] font-bold tracking-[0.26em] text-slate-300/90 uppercase">
+                Подтверждение ликвидации
+              </div>
+              <div
+                className="font-display mt-1.5 text-lg font-extrabold tracking-[0.08em] text-white drop-shadow-[0_0_12px_rgba(255,255,255,0.45)]"
+                style={{ textShadow: `0 0 18px ${bossCinematic.accentColor}` }}
+              >
+                {bossCinematic.bannerTitle}
+              </div>
+              <div className="mt-1.5 flex items-center justify-center gap-2 text-[11px] font-semibold">
+                <span style={{ color: bossCinematic.accentColor }}>{bossCinematic.bossName}</span>
+                <span className="text-slate-500">·</span>
+                <span className="text-slate-300">{bossCinematicSubtitle}</span>
+              </div>
+              <div
+                className="mx-auto mt-2.5 h-[2px] w-32 rounded-full"
+                style={{
+                  background: `linear-gradient(90deg, transparent, ${bossCinematic.accentColor}, transparent)`,
+                }}
+              />
+            </div>
           </div>
         )}
       </div>
 
       {/* ==================== STREAMLINED BOTTOM CONTROL PANEL ==================== */}
-      <footer className="z-20 shrink-0 border-t border-slate-800/90 bg-[#0B1220]/98 px-2.5 pb-2.5 pt-1.5">
+      <footer
+        className={`z-20 shrink-0 border-t border-slate-800/90 bg-[#0B1220]/98 px-2.5 pb-2.5 pt-1.5 transition-opacity duration-500 ${
+          bossCinematic ? 'pointer-events-none opacity-25' : 'opacity-100'
+        }`}
+      >
         {activeDebuffs.length > 0 && (
           <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
             {activeDebuffs.map((d) => {
@@ -1215,7 +1512,7 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
 
         {/* 3 Active Equipped Hero Skills */}
         <div className="grid grid-cols-3 gap-1.5">
-          {activeSkillOrder.map((skillId) => {
+          {activeSkillOrder.map((skillId, idx) => {
             const def = SKILLS[skillId] || getSkillById(skillId);
             const st = hud?.skills[skillId];
             const level = st?.level ?? progress.skillLevels[skillId] ?? 1;
@@ -1249,22 +1546,27 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
             const blockedByDebuff = isSkillsLocked || isHeroStunned;
             const clickable = ready && !blockedByDebuff;
 
+            const isTutorialSkillHighlight = showSkillHint && idx === 0 && clickable;
+
             return (
               <button
                 key={skillId}
                 type="button"
+                data-tutorial-target={`combat-skill-${idx}`}
                 disabled={!clickable}
                 onClick={() => handleSkillClick(skillId)}
                 className={`relative flex min-h-[56px] flex-col items-center justify-center overflow-hidden rounded-xl border px-1.5 py-1 text-center transition-all duration-150 ${
-                  blockedByDebuff
-                    ? isSkillsLocked
-                      ? 'border-red-500/80 bg-red-950/60 cursor-not-allowed'
-                      : 'border-amber-400/70 bg-amber-950/35 cursor-not-allowed'
-                    : isEffectRunning
-                      ? 'bg-slate-900'
-                      : ready
-                        ? 'bg-slate-900/95 hover:brightness-110 active:scale-[0.97]'
-                        : 'border-slate-800 bg-slate-950/85 opacity-80 cursor-not-allowed'
+                  isTutorialSkillHighlight
+                    ? 'z-30 ring-2 ring-amber-300 shadow-[0_0_22px_rgba(251,191,36,0.75)] bg-amber-950/55 animate-pulse'
+                    : blockedByDebuff
+                      ? isSkillsLocked
+                        ? 'border-red-500/80 bg-red-950/60 cursor-not-allowed'
+                        : 'border-amber-400/70 bg-amber-950/35 cursor-not-allowed'
+                      : isEffectRunning
+                        ? 'bg-slate-900'
+                        : ready
+                          ? 'bg-slate-900/95 hover:brightness-110 active:scale-[0.97]'
+                          : 'border-slate-800 bg-slate-950/85 opacity-80 cursor-not-allowed'
                 }`}
                 style={
                   blockedByDebuff
@@ -1636,8 +1938,8 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
 
       {/* ==================== VICTORY / DEFEAT / ENDLESS SUMMARY MODAL ==================== */}
       {outcome && !showEpilogue && (
-        <div className="absolute inset-0 z-40 flex items-center justify-center bg-slate-950/86 p-4 backdrop-blur-xs">
-          <div className="w-full max-w-[360px] rounded-2xl border border-slate-700/80 bg-[#0C1322] p-5 text-center shadow-2xl">
+        <div className="absolute inset-0 z-40 flex items-center justify-center bg-slate-950/86 p-4 backdrop-blur-xs transition-opacity duration-300">
+          <div className="animate-victory-modal-in w-full max-w-[360px] rounded-2xl border border-slate-700/80 bg-[#0C1322] p-5 text-center shadow-2xl">
             {outcome.isEndless ? (
               <>
                 <div className="text-xs font-semibold text-teal-300">Бесконечный рубеж</div>

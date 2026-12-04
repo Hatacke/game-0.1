@@ -70,7 +70,7 @@ export function computePendingDiamondMineYield(
   nextDiamondInMs: number;
 } {
   const mine = (base.gridItems || []).find((i) => i.defId === 'diamond_mine');
-  if (!mine || (mine.buildEndsAt && mine.buildEndsAt > now)) {
+  if (!mine || mine.level <= 0 || (mine.buildEndsAt && mine.buildEndsAt > now)) {
     return {
       built: Boolean(mine),
       level: mine?.level || 0,

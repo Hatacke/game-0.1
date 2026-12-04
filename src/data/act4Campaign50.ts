@@ -795,45 +795,60 @@ function buildAct4Waves(
 ): WaveConfig[] {
   const tier = bp.sectorId - 48; // 1..10
   const [e0, e1, e2, e3] = bp.roster;
-  const waveCount = numInSector === 5 ? 4 : numInSector >= 3 ? 5 : 4;
+  const isBossMission = numInSector === 5;
+  const waveCount = isBossMission ? 3 : numInSector >= 3 ? 5 : 4;
   const waves: WaveConfig[] = [];
 
   for (let w = 0; w < waveCount; w++) {
-    const isBossFinal = numInSector === 5 && w === waveCount - 1;
+    const isBossFinal = isBossMission && w === waveCount - 1;
     const spawns: WaveSpawnEntry[] = [];
 
     if (isBossFinal) {
       spawns.push(
-        { type: bp.bossType, count: 1, interval: 1.0, lanes: [1] },
-        { type: e0, count: 4 + Math.floor(tier / 3), interval: 2.3, delay: 2.5, elite: tier >= 4 },
-        { type: e1, count: 3 + Math.floor(tier / 4), interval: 3.0, delay: 5.5, elite: true }
+        { type: bp.bossType, count: 1, interval: 1.0, delay: 1.6, lanes: [1] },
+        { type: e0, count: 2, interval: 6.0, delay: 5.5, elite: tier >= 6 },
+        { type: e1, count: 2, interval: 7.0, delay: 10.5, elite: tier >= 8 }
       );
+    } else if (isBossMission) {
+      spawns.push({
+        type: w % 2 === 0 ? e0 : e1,
+        count: 8 + w + Math.min(2, Math.floor(tier / 4)),
+        interval: Math.max(0.72, Number((1.28 - tier * 0.015).toFixed(2))),
+        delay: 0.5,
+        elite: w === 1 && tier >= 6,
+      });
+      spawns.push({
+        type: w % 2 === 0 ? e2 : e3,
+        count: 5 + w,
+        interval: Math.max(0.95, Number((1.88 - w * 0.08).toFixed(2))),
+        delay: 2.2,
+        elite: w === 1 && tier >= 5,
+      });
     } else {
       const isTimed = objective === 'timed_elimination';
-      const speedFactor = isTimed ? 0.78 : 1;
-      const baseCount = 6 + w * 2 + Math.floor(tier * 0.45);
+      const speedFactor = isTimed ? 0.88 : 1;
+      const baseCount = 10 + w * 2 + Math.floor(tier * 0.45);
       spawns.push({
         type: w % 2 === 0 ? e0 : e1,
         count: baseCount,
-        interval: Math.max(0.54, Number(((1.4 - w * 0.08 - tier * 0.02) * speedFactor).toFixed(2))),
+        interval: Math.max(0.76, Number(((1.48 - w * 0.06 - tier * 0.015) * speedFactor).toFixed(2))),
+        delay: 0.5,
         elite: isTimed ? true : w >= 2 && tier >= 6,
       });
       spawns.push({
         type: w % 2 === 0 ? e2 : e3,
-        count: Math.max(3, Math.floor(baseCount * 0.55)),
-        interval: Math.max(0.78, Number(((1.95 - w * 0.1) * speedFactor).toFixed(2))),
-        delay: 2.6,
+        count: Math.max(5, Math.floor(baseCount * 0.55)),
+        interval: Math.max(0.95, Number(((1.98 - w * 0.08) * speedFactor).toFixed(2))),
+        delay: 2.8,
         elite: isTimed || (w >= 1 && (tier >= 4 || numInSector >= 3)),
       });
-      if (w >= 1) {
-        spawns.push({
-          type: w % 2 === 0 ? e3 : e2,
-          count: 2 + Math.floor(w * 0.8),
-          interval: Number((2.4 * speedFactor).toFixed(2)),
-          delay: 5.4,
-          elite: isTimed || tier >= 5,
-        });
-      }
+      spawns.push({
+        type: w % 2 === 0 ? e3 : e2,
+        count: 3 + Math.floor((w + 1) * 0.7),
+        interval: Number((2.35 * speedFactor).toFixed(2)),
+        delay: 5.8,
+        elite: isTimed || tier >= 5,
+      });
     }
 
     const sigObj = bp.signatureObjects[w % bp.signatureObjects.length];

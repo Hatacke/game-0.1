@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   AlertTriangle,
@@ -6,7 +6,9 @@ import {
   CheckCircle2,
   Database,
   Gem,
+  Lock,
   Map as MapIcon,
+  RotateCcw,
   Settings,
   Shield,
   Trophy,
@@ -37,6 +39,7 @@ import { DiamondShopModal } from './components/DiamondShopModal';
 import { EndlessView } from './components/EndlessView';
 import { HeroUpgrades } from './components/HeroUpgrades';
 import { QuestsView } from './components/QuestsView';
+import { TutorialOverlay } from './components/TutorialOverlay';
 import { WeaponUnlockModal } from './components/WeaponUnlockModal';
 import {
   ACHIEVEMENTS_100,
@@ -53,7 +56,6 @@ import {
   getBossDiamondReward,
   getDiamondMineUpgradeCost,
   getDiamondSkipCost,
-  getStructureBuildDurationMs,
 } from './data/diamondContent';
 import {
   ALLOY_TO_PLASMA_COST,
@@ -62,19 +64,36 @@ import {
   GRID_SIZE,
   ONBOARDING_TASKS,
   OVERCLOCK_DURATION_MS,
+  computeGridResourceYields,
+  finalizeCompletedConstructions,
+  getActiveBuildersCount,
+  getBuildTimeSeconds,
+  getCancelRefund,
   getConsumableById,
   getExpeditionById,
   getExpeditionSlots,
   getGridEnergyStats,
   getGridStructureById,
   getGridUpgradeCost,
+  getItemRemainingConstructionSec,
+  getMaxBuilderSlots,
+  getSpeedupCrystalCost,
   getStructureMaxCount,
   isAreaFree,
   isItemOverclocked,
+  isItemUnderConstruction,
   resetBaseGridWithRefund,
   resolveSelectedSupportHero,
   syncBuildingsSummary,
 } from './data/baseGridConfig';
+import {
+  ActiveTutorialHint,
+  UNLOCK_BADGES,
+  UNLOCK_MESSAGES,
+  getFeatureUnlocks,
+  isTutorialNaturallyFinished,
+  resolveMenuTutorialHint,
+} from './data/tutorialConfig';
 import {
   getMetaUpgradeCost,
   getSkillById,
@@ -137,6 +156,8 @@ import {
   SkillId,
   SupportHeroKind,
   TurretFirePriority,
+  TutorialFlags,
+  TutorialStepId,
   WeaponId,
 } from './types/game';
 
@@ -297,7 +318,193 @@ export default function App() {
     weaponId: WeaponId;
     sourceSubtitle?: string;
   } | null>(null);
+  const [baseSubTab, setBaseSubTab] = useState<'grid' | 'lab' | 'ops' | 'siege'>('grid');
+  const [heroSubTab, setHeroSubTab] = useState<
+    'arsenal' | 'skills' | 'squad' | 'modules' | 'codex' | 'profile'
+  >('arsenal');
+  const [lockedNotice, setLockedNotice] = useState<string | null>(null);
+  const lockedNoticeTimerRef = useRef<number | null>(null);
   const mapScrollTopRef = useRef<number | null>(null);
+
+  const unlocks = useMemo(() => getFeatureUnlocks(progress), [progress]);
+
+  const showLockedNotice = useCallback((message: string) => {
+    setLockedNotice(message);
+    if (lockedNoticeTimerRef.current !== null) {
+      window.clearTimeout(lockedNoticeTimerRef.current);
+    }
+    lockedNoticeTimerRef.current = window.setTimeout(() => {
+      setLockedNotice(null);
+      lockedNoticeTimerRef.current = null;
+    }, 2800);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (lockedNoticeTimerRef.current !== null) {
+        window.clearTimeout(lockedNoticeTimerRef.current);
+      }
+    };
+  }, []);
+
+  // Guard active tab / map mode if player resets save while inside a locked view
+  useEffect(() => {
+    if (activeTab === 'base' && !unlocks.baseUnlocked) {
+      setActiveTab('map');
+    }
+    if (
+      activeTab === 'map' &&
+      (mapSubMode === 'endless' || mapSubMode === 'deep_raid') &&
+      !unlocks.endlessAndDeepRaidUnlocked
+    ) {
+      setMapSubMode('campaign');
+    }
+  }, [activeTab, mapSubMode, unlocks.baseUnlocked, unlocks.endlessAndDeepRaidUnlocked]);
+
+  // Live real-time construction completion ticker
+  const hasActiveConstructions = useMemo(
+    () =>
+      (progress.base.gridItems || []).some(
+        (item) => typeof item.constructionEndTime === 'number' && item.constructionEndTime > 0
+      ),
+    [progress.base.gridItems]
+  );
+
+  useEffect(() => {
+    if (!hasActiveConstructions) return;
+
+    const checkCompletions = () => {
+      const now = Date.now();
+      let unlockedPopupCandidate: { weaponId: WeaponId; sourceSubtitle: string } | null = null;
+      let anyCompleted = false;
+
+      setProgress((prev) => {
+        const { nextItems, completed } = finalizeCompletedConstructions(prev.base.gridItems, now);
+        if (completed.length === 0) return prev;
+        anyCompleted = true;
+
+        const nextBuildings = syncBuildingsSummary(nextItems, prev.base.buildings);
+        let nextUnlockedWeapons = prev.unlockedWeapons;
+
+        const completedForge = completed.find((c) => c.defId === 'weapon_forge');
+        if (completedForge) {
+          const forgeLv = nextBuildings.weapon_forge || completedForge.newLevel;
+          const newlyUnlocked = getWeaponsUnlockedByForgeLevel(forgeLv).filter(
+            (w) => !prev.unlockedWeapons.includes(w.id)
+          );
+          if (newlyUnlocked.length > 0) {
+            nextUnlockedWeapons = [
+              ...prev.unlockedWeapons,
+              ...newlyUnlocked.map((w) => w.id),
+            ];
+            const featured = newlyUnlocked[newlyUnlocked.length - 1];
+            unlockedPopupCandidate = {
+              weaponId: featured.id,
+              sourceSubtitle: `Оружейная Кузница • Ур. ${featured.forgeUnlockLevel ?? forgeLv}`,
+            };
+          }
+        }
+
+        const completedHeroPost = completed.find((c) => getGridStructureById(c.defId).isHeroPost);
+        const completedHeroKind = completedHeroPost
+          ? getGridStructureById(completedHeroPost.defId).heroInfo?.heroKind
+          : undefined;
+
+        const completedForgeOrFactory = completed.some(
+          (c) => c.defId === 'weapon_forge' || c.defId === 'alloy_factory'
+        );
+
+        const nextDraft: PlayerProgress = {
+          ...prev,
+          unlockedWeapons: nextUnlockedWeapons,
+          tutorialFlags: completedForgeOrFactory
+            ? { ...(prev.tutorialFlags || {}), baseForgeSeen: true }
+            : prev.tutorialFlags,
+          selectedSupportHero:
+            prev.selectedSupportHero ?? (completedHeroKind || prev.selectedSupportHero),
+          base: {
+            ...prev.base,
+            gridItems: nextItems,
+            buildings: nextBuildings,
+          },
+        };
+        return {
+          ...nextDraft,
+          unlockedSkins: evaluateUnlockedSkins(nextDraft),
+        };
+      });
+
+      if (anyCompleted) {
+        soundEngine.victory();
+      }
+      if (unlockedPopupCandidate) {
+        setWeaponUnlockPopup(unlockedPopupCandidate);
+      }
+    };
+
+    checkCompletions();
+    const id = window.setInterval(checkCompletions, 500);
+    return () => window.clearInterval(id);
+  }, [hasActiveConstructions]);
+
+  const handleMarkTutorialFlag = useCallback(
+    (flag: keyof TutorialFlags, nextStep?: TutorialStepId) => {
+      setProgress((prev) => {
+        if (prev.tutorialCompleted) return prev;
+        const nextFlags: TutorialFlags = {
+          ...(prev.tutorialFlags || {}),
+          [flag]: true,
+        };
+        const draft: PlayerProgress = {
+          ...prev,
+          tutorialFlags: nextFlags,
+          tutorialStep: nextStep ?? prev.tutorialStep,
+        };
+        if (isTutorialNaturallyFinished(draft)) {
+          return {
+            ...draft,
+            tutorialCompleted: true,
+            tutorialStep: 'done',
+          };
+        }
+        return draft;
+      });
+    },
+    []
+  );
+
+  const handleSkipTutorial = useCallback(() => {
+    setProgress((prev) => ({
+      ...prev,
+      tutorialCompleted: true,
+      tutorialStep: 'done',
+    }));
+  }, []);
+
+  const handleAcknowledgeTutorialHint = useCallback(
+    (hint: ActiveTutorialHint) => {
+      if (hint.ackFlag) {
+        handleMarkTutorialFlag(hint.ackFlag);
+      }
+    },
+    [handleMarkTutorialFlag]
+  );
+
+  const handleReplayTutorial = () => {
+    soundEngine.uiClick();
+    setProgress((prev) => ({
+      ...prev,
+      tutorialCompleted: false,
+      tutorialStep: 'combat_controls',
+      tutorialFlags: {},
+    }));
+    setShowSettings(false);
+    setMapSubMode('campaign');
+    setActiveTab('map');
+    setFocusMissionId(MISSIONS[0].id);
+    mapScrollTopRef.current = 0;
+    showLockedNotice('Обучение сброшено! Запусти 1-й уровень или следуй подсказкам Искры.');
+  };
 
   useEffect(() => {
     soundEngine.setMuted(progress.muted);
@@ -404,14 +611,27 @@ export default function App() {
       if (!prev.unlockedWeapons.includes(weaponId) || prev.selectedWeapon === weaponId) {
         return prev;
       }
-      return {
+      const nextFlags: TutorialFlags =
+        weaponId !== 'pulse_rifle'
+          ? { ...(prev.tutorialFlags || {}), weaponEquipSeen: true }
+          : prev.tutorialFlags || {};
+      const next: PlayerProgress = {
         ...prev,
         selectedWeapon: weaponId,
+        tutorialFlags: nextFlags,
       };
+      if (!prev.tutorialCompleted && isTutorialNaturallyFinished(next)) {
+        return { ...next, tutorialCompleted: true, tutorialStep: 'done' };
+      }
+      return next;
     });
   };
 
   const handleGoToForge = () => {
+    if (!unlocks.baseUnlocked) {
+      showLockedNotice(UNLOCK_MESSAGES.base);
+      return;
+    }
     setBaseFocusStructure('weapon_forge');
     setActiveTab('base');
   };
@@ -499,6 +719,7 @@ export default function App() {
 
   // ==================== CITADEL 3.0 / 4.0 GRID & BASE HANDLERS ====================
   const handlePlaceStructure = (defId: GridStructureId, x: number, y: number): boolean => {
+    const now = Date.now();
     const def = getGridStructureById(defId);
     if (def.id === 'command_center') return false;
 
@@ -506,6 +727,16 @@ export default function App() {
     const expStage = progress.base.expansionStage ?? 0;
     const count = progress.base.gridItems.filter((i) => i.defId === defId).length;
     if (count >= getStructureMaxCount(defId, ccLv, expStage)) return false;
+
+    const buildSec = getBuildTimeSeconds(defId, 1);
+    if (buildSec > 0) {
+      const maxBuilders = getMaxBuilderSlots(ccLv);
+      const activeBuilders = getActiveBuildersCount(progress.base.gridItems, now);
+      if (activeBuilders >= maxBuilders) {
+        showLockedNotice(`Все строители заняты (0/${maxBuilders})`);
+        return false;
+      }
+    }
 
     if (
       x < 0 ||
@@ -530,7 +761,7 @@ export default function App() {
       return false;
     }
 
-    if (defId === 'weapon_forge') {
+    if (buildSec === 0 && defId === 'weapon_forge') {
       const nextForgeLv = Math.max(progress.base.buildings.weapon_forge || 0, 1);
       const newlyUnlocked = getWeaponsUnlockedByForgeLevel(nextForgeLv).filter(
         (w) => !progress.unlockedWeapons.includes(w.id)
@@ -550,6 +781,10 @@ export default function App() {
       const prevExpStage = prev.base.expansionStage ?? 0;
       const prevCount = prev.base.gridItems.filter((i) => i.defId === defId).length;
       if (prevCount >= getStructureMaxCount(defId, prevCcLv, prevExpStage)) return prev;
+      if (buildSec > 0) {
+        const prevMaxBuilders = getMaxBuilderSlots(prevCcLv);
+        if (getActiveBuildersCount(prev.base.gridItems, now) >= prevMaxBuilders) return prev;
+      }
       if (!isAreaFree(prev.base.gridItems, x, y, def.size, def.size, undefined, prevExpStage)) {
         return prev;
       }
@@ -562,24 +797,42 @@ export default function App() {
         return prev;
       }
 
-      const nowMs = Date.now();
-      const buildDur = getStructureBuildDurationMs(def, 1);
-      const newItem: BaseGridItem = {
-        uid: `${defId}_${nowMs}_${Math.floor(Math.random() * 1000)}`,
-        defId,
-        x,
-        y,
-        width: def.size,
-        height: def.size,
-        level: 1,
-        buildEndsAt: buildDur > 0 ? nowMs + buildDur : undefined,
-      };
+      const isTimed = buildSec > 0;
+      const newItem: BaseGridItem = isTimed
+        ? {
+            uid: `${defId}_${now}_${Math.floor(Math.random() * 1000)}`,
+            defId,
+            x,
+            y,
+            width: def.size,
+            height: def.size,
+            level: 0,
+            constructionEndTime: now + buildSec * 1000,
+            constructionDuration: buildSec,
+            constructionTargetLevel: 1,
+            constructionSpent: {
+              alloy: def.baseAlloyCost,
+              crystals: def.baseCrystalCost,
+              plasma: 0,
+            },
+          }
+        : {
+            uid: `${defId}_${now}_${Math.floor(Math.random() * 1000)}`,
+            defId,
+            x,
+            y,
+            width: def.size,
+            height: def.size,
+            level: 1,
+            constructionEndTime: null,
+          };
+
       const nextItems = [...prev.base.gridItems, newItem];
       const nextBuildings = syncBuildingsSummary(nextItems, prev.base.buildings);
-      const placedHeroKind = def.heroInfo?.heroKind;
+      const placedHeroKind = !isTimed ? def.heroInfo?.heroKind : undefined;
 
       let nextUnlockedWeapons = prev.unlockedWeapons;
-      if (defId === 'weapon_forge') {
+      if (!isTimed && defId === 'weapon_forge') {
         const forgeLv = nextBuildings.weapon_forge || 1;
         const newlyUnlocked = getWeaponsUnlockedByForgeLevel(forgeLv).filter(
           (w) => !prev.unlockedWeapons.includes(w.id)
@@ -598,11 +851,15 @@ export default function App() {
         crystals: isDiamondMine ? prev.crystals : prev.crystals - def.baseCrystalCost,
         diamonds: isDiamondMine ? (prev.diamonds || 0) - 100 : prev.diamonds || 0,
         unlockedWeapons: nextUnlockedWeapons,
+        tutorialFlags:
+          defId === 'weapon_forge' || defId === 'alloy_factory'
+            ? { ...(prev.tutorialFlags || {}), baseForgeSeen: true }
+            : prev.tutorialFlags,
         selectedSupportHero:
           prev.selectedSupportHero ?? (placedHeroKind || prev.selectedSupportHero),
         base: {
           ...prev.base,
-          lastDiamondsCollectAt: isDiamondMine ? nowMs : prev.base.lastDiamondsCollectAt,
+          lastDiamondsCollectAt: isDiamondMine ? now : prev.base.lastDiamondsCollectAt,
           gridItems: nextItems,
           buildings: nextBuildings,
         },
@@ -643,10 +900,24 @@ export default function App() {
   };
 
   const handleUpgradeStructure = (uid: string) => {
+    const now = Date.now();
     const curItem = progress.base.gridItems.find((i) => i.uid === uid);
-    if (curItem && curItem.defId === 'weapon_forge') {
-      const curDef = getGridStructureById(curItem.defId);
-      const curCcLv = progress.base.gridItems.find((i) => i.defId === 'command_center')?.level || 1;
+    if (!curItem || curItem.level <= 0 || isItemUnderConstruction(curItem, now)) return;
+
+    const curDef = getGridStructureById(curItem.defId);
+    const curCcLv = progress.base.gridItems.find((i) => i.defId === 'command_center')?.level || 1;
+    const targetLv = curItem.level + 1;
+    const buildSec = getBuildTimeSeconds(curItem.defId, targetLv);
+
+    if (buildSec > 0) {
+      const maxBuilders = getMaxBuilderSlots(curCcLv);
+      if (getActiveBuildersCount(progress.base.gridItems, now) >= maxBuilders) {
+        showLockedNotice(`Все строители заняты (0/${maxBuilders})`);
+        return;
+      }
+    }
+
+    if (buildSec === 0 && curItem.defId === 'weapon_forge') {
       const curCost = getGridUpgradeCost(curDef, curItem.level);
       const canUp =
         curItem.level < curDef.maxLevel &&
@@ -657,8 +928,7 @@ export default function App() {
         progress.crystals >= curCost.crystals &&
         (progress.plasma || 0) >= curCost.plasma;
       if (canUp) {
-        const nextForgeLv = curItem.level + 1;
-        const newlyUnlocked = getWeaponsUnlockedByForgeLevel(nextForgeLv).filter(
+        const newlyUnlocked = getWeaponsUnlockedByForgeLevel(targetLv).filter(
           (w) => !progress.unlockedWeapons.includes(w.id)
         );
         if (newlyUnlocked.length > 0) {
@@ -666,7 +936,7 @@ export default function App() {
           soundEngine.victory();
           setWeaponUnlockPopup({
             weaponId: featured.id,
-            sourceSubtitle: `Оружейная Кузница • Ур. ${featured.forgeUnlockLevel ?? nextForgeLv}`,
+            sourceSubtitle: `Оружейная Кузница • Ур. ${featured.forgeUnlockLevel ?? targetLv}`,
           });
         }
       }
@@ -674,9 +944,7 @@ export default function App() {
 
     setProgress((prev) => {
       const item = prev.base.gridItems.find((i) => i.uid === uid);
-      if (!item) return prev;
-      const nowMs = Date.now();
-      if (item.buildEndsAt && item.buildEndsAt > nowMs) return prev;
+      if (!item || item.level <= 0 || isItemUnderConstruction(item, now)) return prev;
       const def = getGridStructureById(item.defId);
       if (item.level >= def.maxLevel) return prev;
 
@@ -685,11 +953,18 @@ export default function App() {
       const ccLv = ccItem?.level || 1;
       if (!isDiamondMine && def.id !== 'command_center' && item.level >= ccLv) return prev;
 
+      const nextLv = item.level + 1;
+      const sec = getBuildTimeSeconds(item.defId, nextLv);
+      if (sec > 0) {
+        const maxBuilders = getMaxBuilderSlots(ccLv);
+        if (getActiveBuildersCount(prev.base.gridItems, now) >= maxBuilders) return prev;
+      }
+
       if (def.energyPerLevel > 0 && getGridEnergyStats(prev.base.gridItems).free < def.energyPerLevel) {
         return prev;
       }
 
-      const diamondCost = isDiamondMine ? getDiamondMineUpgradeCost(item.level + 1) : null;
+      const diamondCost = isDiamondMine ? getDiamondMineUpgradeCost(nextLv) : null;
       const cost = getGridUpgradeCost(def, item.level);
       if (isDiamondMine) {
         if (diamondCost === null || (prev.diamonds || 0) < diamondCost) return prev;
@@ -701,21 +976,29 @@ export default function App() {
         return prev;
       }
 
-      const buildDur = getStructureBuildDurationMs(def, item.level + 1);
-      const nextItems = prev.base.gridItems.map((i) =>
-        i.uid === uid
-          ? {
-              ...i,
-              level: i.level + 1,
-              buildEndsAt: buildDur > 0 ? nowMs + buildDur : undefined,
-            }
-          : i
-      );
+      const isTimed = sec > 0;
+      const nextItems = prev.base.gridItems.map((i) => {
+        if (i.uid !== uid) return i;
+        if (!isTimed) {
+          return { ...i, level: nextLv, constructionEndTime: null };
+        }
+        return {
+          ...i,
+          constructionEndTime: now + sec * 1000,
+          constructionDuration: sec,
+          constructionTargetLevel: nextLv,
+          constructionSpent: {
+            alloy: cost.alloy,
+            crystals: cost.crystals,
+            plasma: cost.plasma,
+          },
+        };
+      });
       const nextBuildings = syncBuildingsSummary(nextItems, prev.base.buildings);
 
       let nextUnlockedWeapons = prev.unlockedWeapons;
-      if (item.defId === 'weapon_forge') {
-        const newForgeLv = nextBuildings.weapon_forge || item.level + 1;
+      if (!isTimed && item.defId === 'weapon_forge') {
+        const newForgeLv = nextBuildings.weapon_forge || nextLv;
         const newlyUnlocked = getWeaponsUnlockedByForgeLevel(newForgeLv).filter(
           (w) => !prev.unlockedWeapons.includes(w.id)
         );
@@ -750,62 +1033,151 @@ export default function App() {
     });
   };
 
-  const handleSpeedUpStructure = (uid: string) => {
+  const handleSpeedupStructure = (uid: string) => {
+    const now = Date.now();
+    const curItem = progress.base.gridItems.find((i) => i.uid === uid);
+    if (!curItem || !isItemUnderConstruction(curItem, now)) return;
+
+    const remSec = getItemRemainingConstructionSec(curItem, now);
+    const diamondCost = getDiamondSkipCost(remSec * 1000);
+    if ((progress.diamonds || 0) < diamondCost) {
+      showLockedNotice(`Недостаточно Алмазов (нужно 💎 ${diamondCost})`);
+      return;
+    }
+
+    let unlockedPopupCandidate: { weaponId: WeaponId; sourceSubtitle: string } | null = null;
+    soundEngine.victory();
+
     setProgress((prev) => {
-      const item = prev.base.gridItems.find((i) => i.uid === uid);
-      if (!item || !item.buildEndsAt) return prev;
-      const nowMs = Date.now();
-      const remMs = Math.max(0, item.buildEndsAt - nowMs);
-      const cost = getDiamondSkipCost(remMs);
-      if (cost > 0 && (prev.diamonds || 0) < cost) return prev;
-      const nextItems = prev.base.gridItems.map((i) =>
-        i.uid === uid ? { ...i, buildEndsAt: undefined } : i
+      const target = prev.base.gridItems.find((i) => i.uid === uid);
+      if (!target || !isItemUnderConstruction(target, now)) return prev;
+      const currentRem = getItemRemainingConstructionSec(target, now);
+      const cost = getDiamondSkipCost(currentRem * 1000);
+      if ((prev.diamonds || 0) < cost) return prev;
+
+      const def = getGridStructureById(target.defId);
+      const targetLv = Math.max(
+        1,
+        Math.min(def.maxLevel, target.constructionTargetLevel ?? target.level + 1)
       );
-      return {
+
+      const nextItems = prev.base.gridItems.map((i) => {
+        if (i.uid !== uid) return i;
+        const {
+          constructionEndTime: _end,
+          constructionDuration: _dur,
+          constructionTargetLevel: _tgt,
+          constructionSpent: _spent,
+          ...clean
+        } = i;
+        return {
+          ...clean,
+          level: targetLv,
+          constructionEndTime: null,
+        };
+      });
+
+      const nextBuildings = syncBuildingsSummary(nextItems, prev.base.buildings);
+      let nextUnlockedWeapons = prev.unlockedWeapons;
+
+      if (target.defId === 'weapon_forge') {
+        const forgeLv = nextBuildings.weapon_forge || targetLv;
+        const newlyUnlocked = getWeaponsUnlockedByForgeLevel(forgeLv).filter(
+          (w) => !prev.unlockedWeapons.includes(w.id)
+        );
+        if (newlyUnlocked.length > 0) {
+          nextUnlockedWeapons = [
+            ...prev.unlockedWeapons,
+            ...newlyUnlocked.map((w) => w.id),
+          ];
+          const featured = newlyUnlocked[newlyUnlocked.length - 1];
+          unlockedPopupCandidate = {
+            weaponId: featured.id,
+            sourceSubtitle: `Оружейная Кузница • Ур. ${featured.forgeUnlockLevel ?? forgeLv}`,
+          };
+        }
+      }
+
+      const heroKind = def.heroInfo?.heroKind;
+      const nextDraft: PlayerProgress = {
         ...prev,
         diamonds: (prev.diamonds || 0) - cost,
+        unlockedWeapons: nextUnlockedWeapons,
+        tutorialFlags:
+          target.defId === 'weapon_forge' || target.defId === 'alloy_factory'
+            ? { ...(prev.tutorialFlags || {}), baseForgeSeen: true }
+            : prev.tutorialFlags,
+        selectedSupportHero:
+          prev.selectedSupportHero ?? (heroKind || prev.selectedSupportHero),
         base: {
           ...prev.base,
           gridItems: nextItems,
+          buildings: nextBuildings,
         },
       };
-    });
-  };
-
-  const handleBuyDiamondWeapon = (weaponId: WeaponId) => {
-    const def = DIAMOND_WEAPONS.find((w) => w.id === weaponId);
-    if (!def || !def.diamondPrice) return;
-    setProgress((prev) => {
-      if (prev.unlockedWeapons.includes(weaponId)) return prev;
-      if ((prev.diamonds || 0) < def.diamondPrice!) return prev;
       return {
-        ...prev,
-        diamonds: (prev.diamonds || 0) - def.diamondPrice!,
-        unlockedWeapons: [...prev.unlockedWeapons, weaponId],
-        selectedWeapon: weaponId,
+        ...nextDraft,
+        unlockedSkins: evaluateUnlockedSkins(nextDraft),
       };
     });
+
+    if (unlockedPopupCandidate) {
+      setWeaponUnlockPopup(unlockedPopupCandidate);
+    }
   };
 
-  const handleBuyDiamondSkin = (skinId: HeroSkinId) => {
-    const def = DIAMOND_SKINS.find((s) => s.id === skinId);
-    if (!def || !def.diamondPrice) return;
+  const handleCancelStructure = (uid: string) => {
+    const now = Date.now();
+    soundEngine.uiClick();
     setProgress((prev) => {
-      if (prev.unlockedSkins.includes(skinId)) return prev;
-      if ((prev.diamonds || 0) < def.diamondPrice!) return prev;
-      return {
+      const target = prev.base.gridItems.find((i) => i.uid === uid);
+      if (!target || !isItemUnderConstruction(target, now)) return prev;
+
+      const refund = getCancelRefund(target);
+      const isNewBuild = target.level <= 0;
+
+      const nextItems = isNewBuild
+        ? prev.base.gridItems.filter((i) => i.uid !== uid)
+        : prev.base.gridItems.map((i) => {
+            if (i.uid !== uid) return i;
+            const {
+              constructionEndTime: _end,
+              constructionDuration: _dur,
+              constructionTargetLevel: _tgt,
+              constructionSpent: _spent,
+              ...clean
+            } = i;
+            return {
+              ...clean,
+              constructionEndTime: null,
+            };
+          });
+
+      const nextBase = {
+        ...prev.base,
+        gridItems: nextItems,
+        buildings: syncBuildingsSummary(nextItems, prev.base.buildings),
+      };
+      const nextDraft: PlayerProgress = {
         ...prev,
-        diamonds: (prev.diamonds || 0) - def.diamondPrice!,
-        unlockedSkins: [...prev.unlockedSkins, skinId],
-        selectedSkin: skinId,
+        alloy: prev.alloy + refund.alloy,
+        crystals: prev.crystals + refund.crystals,
+        plasma: (prev.plasma || 0) + refund.plasma,
+        base: nextBase,
+      };
+      return {
+        ...nextDraft,
+        selectedSupportHero: resolveSelectedSupportHero(nextDraft)?.kind ?? null,
       };
     });
   };
 
   const handleRemoveStructure = (uid: string) => {
+    const now = Date.now();
     setProgress((prev) => {
       const target = prev.base.gridItems.find((i) => i.uid === uid);
       if (!target || target.defId === 'command_center') return prev;
+      if (isItemUnderConstruction(target, now)) return prev;
       const def = getGridStructureById(target.defId);
       const refund = Math.floor(def.baseAlloyCost * 0.5);
       const nextItems = prev.base.gridItems.filter((i) => i.uid !== uid);
@@ -830,7 +1202,7 @@ export default function App() {
     const now = Date.now();
     setProgress((prev) => {
       const target = prev.base.gridItems.find((i) => i.uid === uid);
-      if (!target || isItemOverclocked(target, now)) return prev;
+      if (!target || target.level <= 0 || isItemOverclocked(target, now)) return prev;
       const def = getGridStructureById(target.defId);
       if ((prev.plasma || 0) < def.overclockPlasmaCost) return prev;
 
@@ -874,7 +1246,13 @@ export default function App() {
     setProgress((prev) => {
       const { nextProgress, alloyGain, plasmaGain, nanitesGain } = collectAllBaseResources(prev);
       if (alloyGain <= 0 && plasmaGain <= 0 && nanitesGain <= 0) return prev;
-      return nextProgress;
+      return {
+        ...nextProgress,
+        tutorialFlags: {
+          ...(nextProgress.tutorialFlags || {}),
+          baseCollectSeen: true,
+        },
+      };
     });
   };
 
@@ -1112,7 +1490,12 @@ export default function App() {
   };
 
   const handleStartBaseSiege = () => {
+    if (!unlocks.citadelDefenseUnlocked) {
+      showLockedNotice(UNLOCK_MESSAGES.citadelDefense);
+      return;
+    }
     soundEngine.uiClick();
+    handleMarkTutorialFlag('citadelDefenseSeen');
     setBaseDefenseRunKey((k) => k + 1);
     setActiveBaseDefense(true);
   };
@@ -1598,10 +1981,79 @@ export default function App() {
     (e) => e.endsAt <= Date.now()
   ).length;
 
+  const hasPendingBaseResources = useMemo(() => {
+    const yields = computeGridResourceYields(progress.base, Date.now());
+    return yields.alloy.pending + yields.plasma.pending + yields.nanites.pending > 0;
+  }, [progress.base, activeTab, baseSubTab]);
+
+  const activeMenuTutorialHint = useMemo(() => {
+    if (
+      activeMission ||
+      activeBaseDefense ||
+      briefingMission ||
+      showSettings ||
+      showDiagnostics ||
+      weaponUnlockPopup
+    ) {
+      return null;
+    }
+    return resolveMenuTutorialHint({
+      progress,
+      activeTab,
+      baseSubTab,
+      heroSubTab,
+      hasPendingBaseResources,
+    });
+  }, [
+    activeMission,
+    activeBaseDefense,
+    briefingMission,
+    showSettings,
+    showDiagnostics,
+    weaponUnlockPopup,
+    progress,
+    activeTab,
+    baseSubTab,
+    heroSubTab,
+    hasPendingBaseResources,
+  ]);
+
+  const handleBuyDiamondWeapon = (weaponId: WeaponId) => {
+    const def = DIAMOND_WEAPONS.find((w) => w.id === weaponId);
+    if (!def || !def.diamondPrice) return;
+    setProgress((prev) => {
+      if (prev.unlockedWeapons.includes(weaponId)) return prev;
+      if ((prev.diamonds || 0) < def.diamondPrice!) return prev;
+      return {
+        ...prev,
+        diamonds: (prev.diamonds || 0) - def.diamondPrice!,
+        unlockedWeapons: [...prev.unlockedWeapons, weaponId],
+        selectedWeapon: weaponId,
+      };
+    });
+  };
+
+  const handleBuyDiamondSkin = (skinId: HeroSkinId) => {
+    const def = DIAMOND_SKINS.find((s) => s.id === skinId);
+    if (!def || !def.diamondPrice) return;
+    setProgress((prev) => {
+      if (prev.unlockedSkins.includes(skinId)) return prev;
+      if ((prev.diamonds || 0) < def.diamondPrice!) return prev;
+      return {
+        ...prev,
+        diamonds: (prev.diamonds || 0) - def.diamondPrice!,
+        unlockedSkins: [...prev.unlockedSkins, skinId],
+        selectedSkin: skinId,
+      };
+    });
+  };
+
   const handleResetProgress = () => {
     soundEngine.uiClick();
     const fresh = resetProgress();
     setProgress(fresh);
+    setActiveTab('map');
+    setMapSubMode('campaign');
     setFocusMissionId(MISSIONS[0].id);
     mapScrollTopRef.current = 0;
   };
@@ -1656,6 +2108,8 @@ export default function App() {
                 setBriefingMission(next);
               }
             }}
+            onMarkTutorialFlag={handleMarkTutorialFlag}
+            onSkipTutorial={handleSkipTutorial}
           />
         ) : (
           <>
@@ -1742,39 +2196,61 @@ export default function App() {
                     type="button"
                     onClick={() => {
                       soundEngine.uiClick();
+                      if (!unlocks.endlessAndDeepRaidUnlocked) {
+                        showLockedNotice(UNLOCK_MESSAGES.endlessAndDeepRaid);
+                        return;
+                      }
                       setMapSubMode('endless');
                     }}
                     className={`flex items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-semibold whitespace-nowrap transition-colors ${
-                      mapSubMode === 'endless'
-                        ? 'bg-teal-400/15 text-teal-300'
-                        : 'text-slate-400 hover:text-slate-200'
+                      !unlocks.endlessAndDeepRaidUnlocked
+                        ? 'text-slate-500 opacity-75'
+                        : mapSubMode === 'endless'
+                          ? 'bg-teal-400/15 text-teal-300'
+                          : 'text-slate-400 hover:text-slate-200'
                     }`}
                   >
+                    {!unlocks.endlessAndDeepRaidUnlocked && <Lock className="h-3 w-3 shrink-0" />}
                     <span>Рубеж</span>
-                    {unclaimedEndlessMilestones > 0 && (
+                    {!unlocks.endlessAndDeepRaidUnlocked ? (
+                      <span className="rounded bg-slate-800 px-1 font-mono-num text-[9px] font-semibold text-slate-400">
+                        {UNLOCK_BADGES.endlessAndDeepRaid}
+                      </span>
+                    ) : unclaimedEndlessMilestones > 0 ? (
                       <span className="rounded bg-amber-400 px-1 font-mono-num text-[9.5px] font-bold text-slate-950">
                         {unclaimedEndlessMilestones}
                       </span>
-                    )}
+                    ) : null}
                   </button>
                   <button
                     type="button"
                     onClick={() => {
                       soundEngine.uiClick();
+                      if (!unlocks.endlessAndDeepRaidUnlocked) {
+                        showLockedNotice(UNLOCK_MESSAGES.endlessAndDeepRaid);
+                        return;
+                      }
                       setMapSubMode('deep_raid');
                     }}
                     className={`flex items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-semibold whitespace-nowrap transition-colors ${
-                      mapSubMode === 'deep_raid'
-                        ? 'bg-fuchsia-400/15 text-fuchsia-300'
-                        : 'text-slate-400 hover:text-slate-200'
+                      !unlocks.endlessAndDeepRaidUnlocked
+                        ? 'text-slate-500 opacity-75'
+                        : mapSubMode === 'deep_raid'
+                          ? 'bg-fuchsia-400/15 text-fuchsia-300'
+                          : 'text-slate-400 hover:text-slate-200'
                     }`}
                   >
-                    <span>Глубокий Рейд</span>
-                    {unclaimedDeepRaidMilestones > 0 && (
+                    {!unlocks.endlessAndDeepRaidUnlocked && <Lock className="h-3 w-3 shrink-0" />}
+                    <span>Рейд</span>
+                    {!unlocks.endlessAndDeepRaidUnlocked ? (
+                      <span className="rounded bg-slate-800 px-1 font-mono-num text-[9px] font-semibold text-slate-400">
+                        {UNLOCK_BADGES.endlessAndDeepRaid}
+                      </span>
+                    ) : unclaimedDeepRaidMilestones > 0 ? (
                       <span className="rounded bg-amber-400 px-1 font-mono-num text-[9.5px] font-bold text-slate-950">
                         {unclaimedDeepRaidMilestones}
                       </span>
-                    )}
+                    ) : null}
                   </button>
                 </div>
               </div>
@@ -1826,7 +2302,8 @@ export default function App() {
                 onPlaceStructure={handlePlaceStructure}
                 onMoveStructure={handleMoveStructure}
                 onUpgradeStructure={handleUpgradeStructure}
-                onSpeedUpStructure={handleSpeedUpStructure}
+                onSpeedupStructure={handleSpeedupStructure}
+                onCancelStructure={handleCancelStructure}
                 onRemoveStructure={handleRemoveStructure}
                 onOverclockStructure={handleOverclockStructure}
                 onSpecializeStructure={handleSpecializeStructure}
@@ -1845,6 +2322,8 @@ export default function App() {
                 onEquipSkill={handleEquipSkill}
                 onSelectSupportHero={handleSelectSupportHero}
                 onStartBaseSiege={handleStartBaseSiege}
+                onSubTabChange={setBaseSubTab}
+                onLockedNotice={showLockedNotice}
               />
             )}
             {activeTab === 'hero' && (
@@ -1864,6 +2343,8 @@ export default function App() {
                 onExportSave={handleExportSave}
                 onImportSave={handleImportSave}
                 onResetProgress={handleResetProgress}
+                onSubTabChange={setHeroSubTab}
+                onLockedNotice={showLockedNotice}
               />
             )}
             {activeTab === 'quests' && (
@@ -1898,44 +2379,61 @@ export default function App() {
               >
                 <div className="relative">
                   <MapIcon className="h-4 w-4" />
-                  {(unclaimedEndlessMilestones > 0 || unclaimedDeepRaidMilestones > 0) && (
-                    <span
-                      className="absolute -right-1.5 -top-1 h-2 w-2 rounded-full bg-amber-400"
-                      aria-label="Доступна награда рубежа или рейда"
-                    />
-                  )}
+                  {unlocks.endlessAndDeepRaidUnlocked &&
+                    (unclaimedEndlessMilestones > 0 || unclaimedDeepRaidMilestones > 0) && (
+                      <span
+                        className="absolute -right-1.5 -top-1 h-2 w-2 rounded-full bg-amber-400"
+                        aria-label="Доступна награда рубежа или рейда"
+                      />
+                    )}
                 </div>
                 <span className="text-[11px] font-semibold">Карта</span>
               </button>
 
               <button
                 type="button"
+                data-tutorial-target="nav-base"
                 onClick={() => {
                   soundEngine.uiClick();
+                  if (!unlocks.baseUnlocked) {
+                    showLockedNotice(UNLOCK_MESSAGES.base);
+                    return;
+                  }
                   setActiveTab('base');
                 }}
-                className={`flex min-h-[46px] flex-col items-center justify-center gap-1 rounded-lg transition-colors whitespace-nowrap ${
-                  activeTab === 'base'
-                    ? 'bg-teal-400/12 text-teal-300'
-                    : 'text-slate-400 hover:text-slate-200'
+                className={`flex min-h-[46px] flex-col items-center justify-center gap-0.5 rounded-lg transition-colors whitespace-nowrap ${
+                  !unlocks.baseUnlocked
+                    ? 'text-slate-500 opacity-75'
+                    : activeTab === 'base'
+                      ? 'bg-teal-400/12 text-teal-300'
+                      : 'text-slate-400 hover:text-slate-200'
                 }`}
               >
                 <div className="relative">
-                  <Building2 className="h-4 w-4" />
-                  {readyExpeditionsCount > 0 && (
-                    <span
-                      className="absolute -right-2 -top-1 rounded-full bg-emerald-400 px-1 font-mono-num text-[9px] font-bold leading-tight text-slate-950"
-                      aria-label="Готовы экспедиции"
-                    >
-                      {readyExpeditionsCount}
-                    </span>
+                  {unlocks.baseUnlocked ? (
+                    <Building2 className="h-4 w-4" />
+                  ) : (
+                    <Lock className="h-4 w-4" />
                   )}
+                  {unlocks.baseUnlocked &&
+                    unlocks.labCraftExpeditionsUnlocked &&
+                    readyExpeditionsCount > 0 && (
+                      <span
+                        className="absolute -right-2 -top-1 rounded-full bg-emerald-400 px-1 font-mono-num text-[9px] font-bold leading-tight text-slate-950"
+                        aria-label="Готовы экспедиции"
+                      >
+                        {readyExpeditionsCount}
+                      </span>
+                    )}
                 </div>
-                <span className="text-[11px] font-semibold">База</span>
+                <span className="text-[11px] font-semibold">
+                  {unlocks.baseUnlocked ? 'База' : `База · ${UNLOCK_BADGES.base}`}
+                </span>
               </button>
 
               <button
                 type="button"
+                data-tutorial-target="nav-hero"
                 onClick={() => {
                   soundEngine.uiClick();
                   setActiveTab('hero');
@@ -1981,6 +2479,23 @@ export default function App() {
                 <span className="text-[11px] font-semibold">Задания</span>
               </button>
             </nav>
+
+            {/* Locked Feature Notice Toast */}
+            {lockedNotice && (
+              <div className="pointer-events-none absolute inset-x-3 bottom-[68px] z-40 flex justify-center">
+                <div className="flex items-center gap-2 rounded-xl border border-amber-400/50 bg-[#10182B]/95 px-3 py-2 text-xs font-medium text-amber-100 shadow-xl backdrop-blur-md">
+                  <Lock className="h-3.5 w-3.5 shrink-0 text-amber-300" />
+                  <span>{lockedNotice}</span>
+                </div>
+              </div>
+            )}
+
+            {/* Interactive Iskra Spotlight Onboarding Overlay */}
+            <TutorialOverlay
+              hint={activeMenuTutorialHint}
+              onSkip={handleSkipTutorial}
+              onAcknowledge={handleAcknowledgeTutorialHint}
+            />
 
             {/* Pre-Mission Briefing Modal */}
             {briefingMission && (
@@ -2067,6 +2582,15 @@ export default function App() {
                   />
 
                   <div className="mt-4 flex flex-col gap-2">
+                    <button
+                      type="button"
+                      onClick={handleReplayTutorial}
+                      className="flex w-full items-center justify-center gap-2 rounded-xl border border-slate-700/80 bg-slate-900/90 py-2 text-xs font-semibold text-slate-200 transition-colors hover:border-amber-400/50 hover:text-amber-300 active:scale-[0.98]"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5 text-amber-400" />
+                      Повторить обучение
+                    </button>
+
                     <button
                       type="button"
                       onClick={() => {

@@ -13,8 +13,12 @@ import {
 } from './baseGridConfig';
 import {
   CAMPAIGN_ACTS,
+  FOUR_LANE_BALANCE,
+  PRE_BOSS_WAVE_CONFIG,
+  REGULAR_WAVE_PACING,
   getCampaignBossHpMult,
   getCampaignEnemyHpScale,
+  getCampaignMissionLaneCount,
   getMissionsPerSector,
 } from './campaignActs';
 import { createDefaultBaseState } from './baseConfig';
@@ -144,22 +148,103 @@ export function runBalanceDiagnostics(): DiagnosticCheckResult[] {
     return totalSpawned < m.targetCount || (m.timeLimitSec || 0) < 40;
   });
 
+  // Verify all 60 boss missions strictly use 2 short warm-up waves (~25-35 enemies) + 1 Boss wave (<=4 escorts)
+  const bossMissions = MISSIONS.filter((m) => m.objectiveType === 'defeat_boss');
+  const invalidBossPacing = bossMissions.filter((m) => {
+    if (m.waves.length !== PRE_BOSS_WAVE_CONFIG.warmUpWaves + 1) return true;
+    const warmUpEnemies = m.waves
+      .slice(0, PRE_BOSS_WAVE_CONFIG.warmUpWaves)
+      .reduce((acc, w) => acc + w.spawns.reduce((wa, s) => wa + s.count, 0), 0);
+    const bossWave = m.waves[m.waves.length - 1];
+    const hasBoss = bossWave.spawns.some((s) => s.type.startsWith('boss_'));
+    const escortCount = bossWave.spawns
+      .filter((s) => !s.type.startsWith('boss_'))
+      .reduce((wa, s) => wa + s.count, 0);
+    return (
+      !hasBoss ||
+      warmUpEnemies < PRE_BOSS_WAVE_CONFIG.minWarmUpEnemies ||
+      warmUpEnemies > PRE_BOSS_WAVE_CONFIG.maxWarmUpEnemies ||
+      escortCount > PRE_BOSS_WAVE_CONFIG.maxBossWaveEscort
+    );
+  });
+
+  const s8Boss = bossMissions.find((m) => m.id === '8-4');
+  const s8WarmUpCount = s8Boss
+    ? s8Boss.waves.slice(0, 2).reduce((acc, w) => acc + w.spawns.reduce((wa, s) => wa + s.count, 0), 0)
+    : 0;
+  const boss7Hp = Math.round(7800 * getCampaignBossHpMult(7));
+  const boss8Hp = Math.round(8800 * getCampaignBossHpMult(8));
+  const boss9Hp = Math.round(9900 * getCampaignBossHpMult(9));
+  const boss10Hp = Math.round(11200 * getCampaignBossHpMult(10));
+  const smooth4LaneBossEntry =
+    boss8Hp / boss7Hp <= 1.18 && boss9Hp / boss8Hp <= 1.18 && boss10Hp / boss9Hp <= 1.18;
+
+  // Verify all 210 regular (non-boss) campaign missions have 4-5 waves, 16-28 enemies/wave,
+  // and projected 15-22s per wave (~1.5-2.0 min total mission duration)
+  const regularMissions = MISSIONS.filter((m) => m.objectiveType !== 'defeat_boss');
+  let minRegularWaveEnemies = Infinity;
+  let maxRegularWaveEnemies = 0;
+  let minProjMissionSec = Infinity;
+  let maxProjMissionSec = 0;
+  const invalidRegularPacing = regularMissions.filter((m) => {
+    const laneCount = getCampaignMissionLaneCount(m.sectorId, false);
+    const minWaveCount = REGULAR_WAVE_PACING.minWavesPerMission;
+    const maxWaveCount = REGULAR_WAVE_PACING.maxWavesPerMission;
+    if (m.waves.length < minWaveCount || m.waves.length > maxWaveCount) return true;
+    const minEnemies =
+      laneCount === 4
+        ? REGULAR_WAVE_PACING.minEnemiesPerWave4Lane
+        : REGULAR_WAVE_PACING.minEnemiesPerWave3Lane;
+    const maxEnemies =
+      laneCount === 4
+        ? REGULAR_WAVE_PACING.maxEnemiesPerWave4Lane
+        : REGULAR_WAVE_PACING.maxEnemiesPerWave3Lane;
+    let missionSec = 0;
+    for (let wi = 0; wi < m.waves.length; wi++) {
+      const waveEnemies = m.waves[wi].spawns.reduce((acc, s) => acc + s.count, 0);
+      minRegularWaveEnemies = Math.min(minRegularWaveEnemies, waveEnemies);
+      maxRegularWaveEnemies = Math.max(maxRegularWaveEnemies, waveEnemies);
+      if (waveEnemies < minEnemies || waveEnemies > maxEnemies) return true;
+      // Projected active spawn span (12.2-16.0s) + ~4.2s final echelon clear time
+      const activeSpan = Math.max(
+        REGULAR_WAVE_PACING.minActiveSpawnSpanSec,
+        Math.min(
+          REGULAR_WAVE_PACING.maxActiveSpawnSpanSec,
+          12.6 + Math.min(2.2, wi * 0.55) + (laneCount === 4 ? 1.05 : 0)
+        )
+      );
+      missionSec += activeSpan + 4.2;
+    }
+    missionSec += (m.waves.length - 1) * REGULAR_WAVE_PACING.interWaveBreatherSec;
+    minProjMissionSec = Math.min(minProjMissionSec, missionSec);
+    maxProjMissionSec = Math.max(maxProjMissionSec, missionSec);
+    return missionSec < 70 || missionSec > 130;
+  });
+
   const smoothTransitions =
-    actsValid && boundaryChecks.every((b) => b.smooth) && s60End <= 60;
+    actsValid &&
+    boundaryChecks.every((b) => b.smooth) &&
+    s60End <= 60 &&
+    invalidBossPacing.length === 0 &&
+    invalidRegularPacing.length === 0 &&
+    smooth4LaneBossEntry;
 
   const campaignResult: DiagnosticCheckResult = {
     id: 'campaign',
-    title: `3. Кривая уровней (${CAMPAIGN_ACTS.length} актов · ${MISSIONS.length} миссий)`,
+    title: `3. Кривая уровней, темп волн и 4-линейный баланс (${CAMPAIGN_ACTS.length} актов · ${MISSIONS.length} миссий)`,
     status: smoothTransitions && brokenTimed.length === 0 ? 'ok' : 'fail',
     summary:
       smoothTransitions && brokenTimed.length === 0
-        ? 'Ровно 10 боссов в каждом из 6 Актов (40 уровней в I–III, 50 в IV–VI); плавный рост HP без обрывов.'
-        : 'Обнаружен скачок сложности, нарушение сетки Актов или невыполнимая timed-миссия.',
+        ? 'Обычные уровни: 4–5 волн (16–28 врагов, 3–4 эшелона, ~1.4–1.9 мин, передышка 2с); Боссы: строго 2 разогревочные волны +20% ОЗ.'
+        : 'Обнаружен скачок сложности, нарушение темпа обычных/предбоссовых волн или невыполнимая timed-миссия.',
     metrics: [
       `Стыки Актов I–III: 10→11 (×${boundaryChecks[0].endScale}→×${boundaryChecks[0].startScale}) | 20→21 (×${boundaryChecks[1].endScale}→×${boundaryChecks[1].startScale})`,
       `Стыки Актов IV–VI: 30→31 (×${boundaryChecks[2].endScale}→×${boundaryChecks[2].startScale}) | 40→41 (×${boundaryChecks[3].endScale}→×${boundaryChecks[3].startScale}) | 50→51 (×${boundaryChecks[4].endScale}→×${boundaryChecks[4].startScale})`,
-      `Финал Сектора LX (60.5): враги ×${s60End} · босс-множитель ×${getCampaignBossHpMult(60)}`,
-      `Timed-миссии (${timedMissions.length} шт.): невыполнимых ${brokenTimed.length}`,
+      `Обычные уровни (${regularMissions.length}): 4–5 волн, ${minRegularWaveEnemies}–${maxRegularWaveEnemies} врагов/волну, макс. на экране ${REGULAR_WAVE_PACING.maxConcurrent3Lane}/${REGULAR_WAVE_PACING.maxConcurrent4Lane}, длит. ${Math.round(minProjMissionSec)}–${Math.round(maxProjMissionSec)}с, нарушений: ${invalidRegularPacing.length}`,
+      `Предбоссовые волны (60 боссов): строго 2 волны (8-4: ${s8WarmUpCount} врагов), нарушений: ${invalidBossPacing.length} · перегруппировка +${Math.round(FOUR_LANE_BALANCE.preBossRegroupHealPct * 100)}% ОЗ`,
+      `Вход в 4 линии (Боссы 7→8→9→10): ${boss7Hp} → ${boss8Hp} → ${boss9Hp} → ${boss10Hp} ОЗ (плавный шаг +13%–14%)`,
+      `Калибровка 4 линий: ОЗ врагов ×${FOUR_LANE_BALANCE.enemyHpMult}, урон ×${FOUR_LANE_BALANCE.enemyDmgMult}, скорость ×${FOUR_LANE_BALANCE.enemySpeedMult}, спавн ×${FOUR_LANE_BALANCE.spawnIntervalMult}, края ≥${FOUR_LANE_BALANCE.edgeFastSpawnMinGapSec}с, миньоны босса ×${FOUR_LANE_BALANCE.bossMinionHpMult} (макс. ${FOUR_LANE_BALANCE.maxActiveBossMinions})`,
+      `Финал Сектора LX (60.5): враги ×${s60End} · босс-множитель ×${getCampaignBossHpMult(60)} · Timed (${timedMissions.length}): ошибок ${brokenTimed.length}`,
     ],
   };
 

@@ -22,6 +22,8 @@ import {
 } from '../data/endlessGenerator';
 import { resolveSelectedSupportHero } from '../data/baseGridConfig';
 import {
+  FOUR_LANE_BALANCE,
+  REGULAR_WAVE_PACING,
   getCampaignBossHpMult,
   getCampaignEnemyDmgScale,
   getCampaignEnemyHpScale,
@@ -34,6 +36,13 @@ import { FrameBudgetMonitor, ObjectPool } from '../game/ObjectPool';
 import { drawCitadelHeroUnit } from '../render/baseBuildingsRenderer';
 import { drawGuardianHeroUnit } from '../render/heroRenderer';
 import { drawEnemyModel, getEnemyShardColor } from './enemyRenderer';
+import {
+  BossDefeatCinematicState,
+  createBossDefeatCinematic,
+  getBossDefeatHudSnapshot,
+  renderBossDefeatCinematic,
+  stepBossDefeatCinematic,
+} from './bossDefeatCinematic';
 import {
   DiscoveryEvent,
   DiscoveryId,
@@ -420,6 +429,8 @@ export class CombatEngine {
   private bossWarningColor = '#F97316';
   private bossPhaseBannerText: string | null = null;
   private bossPhaseBannerTimer = 0;
+  private bossDefeatCinematic: BossDefeatCinematicState | null = null;
+  private bossDefeatChordPlayed = false;
 
   // "Intercept" lane-switch bonus mechanic
   private readonly interceptCooldownMax = 2.5;
@@ -604,6 +615,10 @@ export class CombatEngine {
   private spawnQueue: WaveSpawnQueueItem[] = [];
   private fieldSpawnQueue: FieldSpawnQueueItem[] = [];
   private waveClearDelay = 0;
+  private densityHoldElapsed = 0;
+  private lastEdgeFastSpawnTime0 = -10;
+  private lastEdgeFastSpawnTime3 = -10;
+  private bossSummonedIds = new Set<number>();
 
   private crystalsDestroyed = 0;
   private shieldbearersDestroyed = 0;
@@ -779,6 +794,9 @@ export class CombatEngine {
 
     this.laneCount = this.resolveInitialLaneCount();
     this.laneExpandTimer = 0;
+    this.lastEdgeFastSpawnTime0 = -10;
+    this.lastEdgeFastSpawnTime3 = -10;
+    this.bossSummonedIds.clear();
     this.activeLane = 1;
     const startCenterX = this.getLaneCenters()[1];
     this.heroX = startCenterX;
@@ -802,6 +820,8 @@ export class CombatEngine {
     this.bossWarningTimer = 0;
     this.bossPhaseBannerText = null;
     this.bossPhaseBannerTimer = 0;
+    this.bossDefeatCinematic = null;
+    this.bossDefeatChordPlayed = false;
     this.supportHeroX = startCenterX;
     this.supportHeroY = HERO_Y - 38;
     this.supportHeroTickTimer = 0;
@@ -843,8 +863,9 @@ export class CombatEngine {
       this.baseTurrets = [];
     }
 
-    if (this.mission.objectiveType === 'timed_elimination' && this.mission.timeLimitSec) {
-      const safeLimit = Math.max(this.mission.timeLimitSec, this.mission.waves.length * 42);
+    this.densityHoldElapsed = 0;
+    if (this.mission.timeLimitSec && this.mission.timeLimitSec > 0) {
+      const safeLimit = Math.max(this.mission.timeLimitSec, this.mission.waves.length * 46);
       this.timeRemaining = safeLimit;
     }
 
@@ -982,7 +1003,11 @@ export class CombatEngine {
       const clampedDt = Math.min(Math.max(rawDt, 0), 0.05);
 
       if (!this.paused && !this.awaitingUpgrade && !this.awaitingDiscovery && !this.ended) {
-        this.update(clampedDt * this.speedMultiplier, clampedDt);
+        if (this.bossDefeatCinematic) {
+          this.updateBossDefeatCinematic(clampedDt);
+        } else {
+          this.update(clampedDt * this.speedMultiplier, clampedDt);
+        }
       } else {
         this.shakeIntensity = Math.max(0, this.shakeIntensity - clampedDt * 25);
       }
@@ -1028,7 +1053,15 @@ export class CombatEngine {
   }
 
   stepLane(dir: -1 | 1) {
-    if (this.ended || this.paused || this.awaitingUpgrade || this.awaitingDiscovery) return;
+    if (
+      this.ended ||
+      this.paused ||
+      this.awaitingUpgrade ||
+      this.awaitingDiscovery ||
+      this.bossDefeatCinematic
+    ) {
+      return;
+    }
     if (this.heroDebuffs.stun > 0) return;
     if (this.laneSwitchDelayTimer > 0) return;
 
@@ -1165,7 +1198,15 @@ export class CombatEngine {
   }
 
   handleCanvasPointer(clientX: number, clientY: number) {
-    if (this.ended || this.paused || this.awaitingUpgrade || this.awaitingDiscovery) return;
+    if (
+      this.ended ||
+      this.paused ||
+      this.awaitingUpgrade ||
+      this.awaitingDiscovery ||
+      this.bossDefeatCinematic
+    ) {
+      return;
+    }
     const rect = this.canvas.getBoundingClientRect();
     const relX = (clientX - rect.left) / rect.width;
     const relY = (clientY - rect.top) / rect.height;
@@ -1218,7 +1259,15 @@ export class CombatEngine {
   }
 
   activateOverdrive() {
-    if (this.ended || this.paused || this.awaitingUpgrade || this.awaitingDiscovery) return;
+    if (
+      this.ended ||
+      this.paused ||
+      this.awaitingUpgrade ||
+      this.awaitingDiscovery ||
+      this.bossDefeatCinematic
+    ) {
+      return;
+    }
     if (this.overdriveCharge < 100 || this.overdriveActiveTimer > 0) return;
 
     const bonusSec = (this.upgradeStacks['overdrive_boost'] || 0) * 2;
@@ -1237,7 +1286,15 @@ export class CombatEngine {
   }
 
   activateHeroSupport() {
-    if (this.ended || this.paused || this.awaitingUpgrade || this.awaitingDiscovery) return;
+    if (
+      this.ended ||
+      this.paused ||
+      this.awaitingUpgrade ||
+      this.awaitingDiscovery ||
+      this.bossDefeatCinematic
+    ) {
+      return;
+    }
     if (!this.supportHeroKind) return;
     if (this.heroDebuffs.stun > 0) return;
     if (
@@ -1678,7 +1735,15 @@ export class CombatEngine {
   }
 
   buyTacticalUpgrade(kind: 'damage' | 'speed' | 'repair' | 'turret_boost') {
-    if (this.ended || this.paused || this.awaitingUpgrade || this.awaitingDiscovery) return;
+    if (
+      this.ended ||
+      this.paused ||
+      this.awaitingUpgrade ||
+      this.awaitingDiscovery ||
+      this.bossDefeatCinematic
+    ) {
+      return;
+    }
     const costs = this.getTacticalCosts();
     const cost = kind === 'turret_boost' ? costs.turretBoost : costs[kind];
     if (this.gold < cost) return;
@@ -1773,7 +1838,15 @@ export class CombatEngine {
   }
 
   useSkill(skillId: SkillId) {
-    if (this.ended || this.paused || this.awaitingUpgrade || this.awaitingDiscovery) return;
+    if (
+      this.ended ||
+      this.paused ||
+      this.awaitingUpgrade ||
+      this.awaitingDiscovery ||
+      this.bossDefeatCinematic
+    ) {
+      return;
+    }
     if (this.heroDebuffs.stun > 0 || this.heroDebuffs.skill_lock > 0) return;
     if (!this.equippedSkills.includes(skillId)) return;
     if ((this.skillCooldowns[skillId] ?? 0) > 0) return;
@@ -2551,8 +2624,53 @@ export class CombatEngine {
       );
     }
 
-    // Expand regular wave enemies by +50-70% and organize into 2-3 sequential echelons
-    // so regular waves run ~15-22s, standard missions ~1.5-2 min, and boss missions ~2-2.5 min.
+    const hasBossInWave = waveCfg.spawns.some((s) => s.type.startsWith('boss_'));
+    const isCampaignBossMission =
+      this.mission.objectiveType === 'defeat_boss' &&
+      !this.mission.isEndless &&
+      !this.mission.isDeepRaid;
+
+    // Pre-boss regroup heal: restore +20% of Bastion max HP right as the Boss wave begins
+    if (isCampaignBossMission && hasBossInWave && index > 0 && this.bastionHp > 0) {
+      const regroupHeal = Math.max(
+        1,
+        Math.round(this.bastionMaxHp * FOUR_LANE_BALANCE.preBossRegroupHealPct)
+      );
+      this.bastionHp = Math.min(this.bastionMaxHp, this.bastionHp + regroupHeal);
+      soundEngine.medicHeal();
+      this.effects.push({
+        kind: 'heal_ring',
+        timer: 0,
+        duration: 0.65,
+        x: WORLD_W / 2,
+        y: BASTION_Y - 12,
+        color: '#34D399',
+      });
+      this.spawnFloatingText(
+        WORLD_W / 2,
+        BASTION_Y - 26,
+        'Перегруппировка: +20% прочности',
+        '#34D399',
+        1.16
+      );
+      this.callbacks.onIskraMessage(
+        'Перегруппировка: +20% прочности Бастиона! Внимание — выход Босса!',
+        'victory'
+      );
+      this.emitHud();
+    }
+
+    // Keep campaign boss missions strictly faithful to their 2 short warm-up waves (~25-35 enemies total).
+    // Regular campaign missions are already calibrated in campaign.ts (16-26 on 3L, 18-28 on 4L)
+    // and split into 3-4 sequential echelons over 12.2-16.0s of active spawning.
+    this.densityHoldElapsed = 0;
+    const isRegularCampaignWave =
+      !isCampaignBossMission &&
+      !hasBossInWave &&
+      !this.mission.isEndless &&
+      !this.mission.isDeepRaid &&
+      !this.isBaseSiege;
+
     const regularUnits: Array<{
       baseTime: number;
       type: EnemyType;
@@ -2566,14 +2684,17 @@ export class CombatEngine {
       elite: boolean;
     }> = [];
 
-    const hasBossInWave = waveCfg.spawns.some((s) => s.type.startsWith('boss_'));
-    const countScale = hasBossInWave
-      ? 1.55
-      : index === 0 && !this.mission.isEndless && !this.mission.isDeepRaid && this.mission.sectorId === 1 && this.mission.numberInSector === 1
-        ? 1.52
-        : index >= 2 || this.mission.isEndless || this.mission.isDeepRaid
-          ? 1.65
-          : 1.58;
+    const laneSpawnIntervalMult =
+      this.laneCount === 4 ? FOUR_LANE_BALANCE.spawnIntervalMult : 1.0;
+
+    const countScale =
+      isCampaignBossMission || isRegularCampaignWave
+        ? 1.0
+        : hasBossInWave
+          ? 1.55
+          : index >= 2 || this.mission.isEndless || this.mission.isDeepRaid
+            ? 1.65
+            : 1.58;
 
     for (const entry of waveCfg.spawns) {
       const initialDelay = entry.delay ?? 0.6;
@@ -2599,14 +2720,21 @@ export class CombatEngine {
         continue;
       }
 
-      const expandedCount = Math.max(entry.count + 1, Math.round(entry.count * countScale));
-      const origSpan = Math.max(0.8, (entry.count - 1) * entry.interval * intervalMult);
+      const expandedCount =
+        isCampaignBossMission || isRegularCampaignWave
+          ? Math.max(1, entry.count)
+          : Math.max(entry.count + 1, Math.round(entry.count * countScale));
+      const origSpan = Math.max(
+        0.8,
+        (entry.count - 1) * entry.interval * intervalMult * laneSpawnIntervalMult
+      );
       for (let i = 0; i < expandedCount; i++) {
         const lane = effectiveLanes
           ? effectiveLanes[i % effectiveLanes.length]
           : this.randomLane();
         const promotedElite =
-          Boolean(entry.elite) || (bonusEliteChance > 0 && Math.random() < bonusEliteChance);
+          Boolean(entry.elite) ||
+          (!isCampaignBossMission && bonusEliteChance > 0 && Math.random() < bonusEliteChance);
         const relPos = expandedCount > 1 ? i / (expandedCount - 1) : 0;
         regularUnits.push({
           baseTime: initialDelay + relPos * origSpan,
@@ -2621,19 +2749,57 @@ export class CombatEngine {
 
     const totalRegular = regularUnits.length;
     if (totalRegular > 0) {
-      const echelonCount =
-        totalRegular >= 13 ? 3 : totalRegular >= 6 ? 2 : 1;
-      const echelonGap = echelonCount === 3 ? 2.85 : echelonCount === 2 ? 3.1 : 0;
-      const startTime = hasBossInWave ? 0.75 : 0.55;
+      let echelonCount: number;
+      let echelonGap: number;
+      let startTime: number;
+      let desiredSpawnSpan: number;
+      let minIntra: number;
+      let maxIntra: number;
+
+      if (isRegularCampaignWave) {
+        // 3-4 sequential echelons with 2.8-3.8s gaps across 12.2-16.0s of active spawning
+        echelonCount =
+          totalRegular >= 20 || index >= 1
+            ? REGULAR_WAVE_PACING.maxEchelons
+            : REGULAR_WAVE_PACING.minEchelons;
+        const rawGap =
+          this.laneCount === 4
+            ? 3.35 + (index % 2) * 0.3
+            : 2.95 + (index % 2) * 0.25;
+        echelonGap = Math.max(
+          REGULAR_WAVE_PACING.minEchelonGapSec,
+          Math.min(REGULAR_WAVE_PACING.maxEchelonGapSec, rawGap)
+        );
+        startTime = 0.55;
+        const rawSpan =
+          12.6 + Math.min(2.2, index * 0.55) + (this.laneCount === 4 ? 1.05 : 0);
+        desiredSpawnSpan = Math.max(
+          REGULAR_WAVE_PACING.minActiveSpawnSpanSec,
+          Math.min(REGULAR_WAVE_PACING.maxActiveSpawnSpanSec, rawSpan)
+        );
+        minIntra = 0.22;
+        maxIntra = 0.72;
+      } else {
+        echelonCount =
+          totalRegular >= 13 ? 3 : totalRegular >= 6 ? 2 : 1;
+        const baseEchelonGap = echelonCount === 3 ? 2.85 : echelonCount === 2 ? 3.1 : 0;
+        echelonGap = baseEchelonGap * (this.laneCount === 4 ? 1.15 : 1.0);
+        startTime = hasBossInWave ? (isCampaignBossMission ? 4.2 : 0.75) : 0.55;
+        // Target spawn span (+25% slower pacing on 4-lane maps for step-by-step lane switching)
+        desiredSpawnSpan = hasBossInWave
+          ? Math.min(24, (isCampaignBossMission ? 15.0 : 13.5) + totalRegular * 0.45) * laneSpawnIntervalMult
+          : Math.min(
+              18.5 * laneSpawnIntervalMult,
+              Math.max(11.4, 11.2 + index * 0.95 + (this.mission.isEndless ? 1.2 : 0)) * laneSpawnIntervalMult
+            );
+        minIntra = 0.34 * laneSpawnIntervalMult;
+        maxIntra = (isCampaignBossMission && hasBossInWave ? 3.8 : 0.92) * laneSpawnIntervalMult;
+      }
+
       const totalGaps = Math.max(0, echelonCount - 1) * echelonGap;
       const intraSteps = Math.max(1, totalRegular - echelonCount);
-
-      // Target spawn span so regular wave active combat hits ~15-22s (including 4-6s final kill time)
-      const desiredSpawnSpan = hasBossInWave
-        ? Math.min(22, 13.5 + totalRegular * 0.32)
-        : Math.min(16.2, Math.max(11.4, 11.2 + index * 0.95 + (this.mission.isEndless ? 1.2 : 0)));
       const rawIntraInterval = (desiredSpawnSpan - startTime - totalGaps) / intraSteps;
-      const intraInterval = Math.max(0.34, Math.min(0.92, rawIntraInterval));
+      const intraInterval = Math.max(minIntra, Math.min(maxIntra, rawIntraInterval));
 
       let cursorTime = startTime;
       let unitIdx = 0;
@@ -2666,6 +2832,7 @@ export class CombatEngine {
       this.spawnQueue.push(b);
     }
     this.spawnQueue.sort((a, b) => a.time - b.time);
+    this.enforceFourLaneEdgeSpacing();
 
     const crystalCount = waveCfg.crystals ?? 0;
     for (let i = 0; i < crystalCount; i++) {
@@ -2704,7 +2871,60 @@ export class CombatEngine {
     this.fieldSpawnQueue.sort((a, b) => a.time - b.time);
   }
 
-  private spawnEnemy(type: EnemyType, lane: LaneIndex, elite: boolean) {
+  private isFastOrSapperEnemy(type: EnemyType): boolean {
+    return (
+      type === 'scout' ||
+      type === 'sapper' ||
+      type === 'phase_jumper' ||
+      type === 'stealth' ||
+      type === 'berserker' ||
+      type === 'warper' ||
+      type === 'parasite' ||
+      type === 'rammer' ||
+      type === 'volatile' ||
+      type === 'quantum_wraith' ||
+      type === 'astral_lancer'
+    );
+  }
+
+  /**
+   * На 4-линейных картах запрещает одновременный спавн быстрых врагов / Сапёров
+   * на крайних линиях (1-я [0] и 4-я [3]): гарантирует паузу минимум 2.0 сек.
+   */
+  private enforceFourLaneEdgeSpacing() {
+    if (this.laneCount !== 4 || this.spawnQueue.length < 2) return;
+    const minGap = FOUR_LANE_BALANCE.edgeFastSpawnMinGapSec;
+    for (let pass = 0; pass < 3; pass++) {
+      let changed = false;
+      let lastLane0 = -999;
+      let lastLane3 = -999;
+      for (const item of this.spawnQueue) {
+        if (item.type.startsWith('boss_') || !this.isFastOrSapperEnemy(item.type)) continue;
+        if (item.lane === 0) {
+          if (item.time - lastLane3 < minGap) {
+            item.time = Number((lastLane3 + minGap + 0.05).toFixed(2));
+            changed = true;
+          }
+          lastLane0 = Math.max(lastLane0, item.time);
+        } else if (item.lane === 3) {
+          if (item.time - lastLane0 < minGap) {
+            item.time = Number((lastLane0 + minGap + 0.05).toFixed(2));
+            changed = true;
+          }
+          lastLane3 = Math.max(lastLane3, item.time);
+        }
+      }
+      if (!changed) break;
+      this.spawnQueue.sort((a, b) => a.time - b.time);
+    }
+  }
+
+  private spawnEnemy(
+    type: EnemyType,
+    lane: LaneIndex,
+    elite: boolean,
+    options?: { fromBossSummon?: boolean }
+  ) {
     this.discoveredInMatch.add(type);
     const waveIdx = this.currentWaveIdx;
     const isEndless = Boolean(this.mission.isEndless);
@@ -2875,18 +3095,18 @@ export class CombatEngine {
     } else if (type === 'boss_perimeter') {
       isBoss = true;
       bossName = 'Страж Периметра';
-      hp = Math.round(1280 * bossHpScale);
+      hp = Math.round(1400 * bossHpScale);
       speed = 26 * speedBaseBoost;
       radius = 34;
-      damage = Math.round(28 * (isEndless ? Math.min(2.4, waveDmgScale) : 1));
+      damage = Math.round(26 * (isEndless ? Math.min(2.4, waveDmgScale) : 1));
       goldValue = 55;
     } else if (type === 'boss_engineer') {
       isBoss = true;
       bossName = 'Инженер Разлома';
-      hp = Math.round(1950 * bossHpScale);
+      hp = Math.round(2050 * bossHpScale);
       speed = 32 * speedBaseBoost;
       radius = 35;
-      damage = Math.round(34 * (isEndless ? Math.min(2.4, waveDmgScale) : 1));
+      damage = Math.round(32 * (isEndless ? Math.min(2.4, waveDmgScale) : 1));
       goldValue = 70;
     } else if (type === 'boss_core') {
       isBoss = true;
@@ -2894,15 +3114,15 @@ export class CombatEngine {
       hp = Math.round(2950 * bossHpScale);
       speed = 30 * speedBaseBoost;
       radius = 38;
-      damage = Math.round(42 * (isEndless ? Math.min(2.4, waveDmgScale) : 1));
+      damage = Math.round(38 * (isEndless ? Math.min(2.4, waveDmgScale) : 1));
       goldValue = 90;
     } else if (type === 'boss_cryo') {
       isBoss = true;
       bossName = 'Крио-Монолит';
-      hp = Math.round(3750 * bossHpScale);
+      hp = Math.round(3950 * bossHpScale);
       speed = 28 * speedBaseBoost;
       radius = 37;
-      damage = Math.round(44 * (isEndless ? Math.min(2.4, waveDmgScale) : 1));
+      damage = Math.round(42 * (isEndless ? Math.min(2.4, waveDmgScale) : 1));
       goldValue = 110;
     } else if (type === 'boss_architect') {
       isBoss = true;
@@ -2910,111 +3130,111 @@ export class CombatEngine {
       hp = Math.round(5100 * bossHpScale);
       speed = 34 * speedBaseBoost;
       radius = 40;
-      damage = Math.round(50 * (isEndless ? Math.min(2.4, waveDmgScale) : 1));
+      damage = Math.round(46 * (isEndless ? Math.min(2.4, waveDmgScale) : 1));
       goldValue = 135;
     } else if (type === 'boss_void') {
       isBoss = true;
       bossName = 'Владыка Разлома';
-      hp = Math.round(6800 * bossHpScale);
+      hp = Math.round(6400 * bossHpScale);
       speed = 35 * speedBaseBoost;
       radius = 42;
-      damage = Math.round(56 * (isEndless ? Math.min(2.4, waveDmgScale) : 1));
+      damage = Math.round(52 * (isEndless ? Math.min(2.4, waveDmgScale) : 1));
       goldValue = 155;
     } else if (type === 'boss_helios') {
       isBoss = true;
       bossName = 'Гелиос-Титан';
-      hp = Math.round(8600 * bossHpScale);
+      hp = Math.round(7800 * bossHpScale);
       speed = 32 * speedBaseBoost;
       radius = 42;
-      damage = Math.round(62 * (isEndless ? Math.min(2.4, waveDmgScale) : 1));
+      damage = Math.round(56 * (isEndless ? Math.min(2.4, waveDmgScale) : 1));
       goldValue = 170;
     } else if (type === 'boss_omega') {
       isBoss = true;
       bossName = 'Омега-Конструкт';
-      hp = Math.round(11500 * bossHpScale);
-      speed = 36 * speedBaseBoost;
+      hp = Math.round(8800 * bossHpScale);
+      speed = 35 * speedBaseBoost;
       radius = 44;
-      damage = Math.round(68 * (isEndless ? Math.min(2.4, waveDmgScale) : 1));
+      damage = Math.round(60 * (isEndless ? Math.min(2.4, waveDmgScale) : 1));
       goldValue = 190;
     } else if (type === 'boss_vulcan') {
       isBoss = true;
       bossName = 'Вулкан-Титан';
-      hp = Math.round(12500 * bossHpScale);
+      hp = Math.round(9900 * bossHpScale);
       speed = 32 * speedBaseBoost;
       radius = 44;
-      damage = Math.round(74 * (isEndless ? Math.min(2.4, waveDmgScale) : 1));
+      damage = Math.round(64 * (isEndless ? Math.min(2.4, waveDmgScale) : 1));
       goldValue = 220;
     } else if (type === 'boss_stormbird') {
       isBoss = true;
       bossName = 'Буревестник';
-      hp = Math.round(13800 * bossHpScale);
-      speed = 38 * speedBaseBoost;
+      hp = Math.round(11200 * bossHpScale);
+      speed = 37 * speedBaseBoost;
       radius = 43;
-      damage = Math.round(78 * (isEndless ? Math.min(2.4, waveDmgScale) : 1));
+      damage = Math.round(68 * (isEndless ? Math.min(2.4, waveDmgScale) : 1));
       goldValue = 240;
     } else if (type === 'boss_matriarch') {
       isBoss = true;
       bossName = 'Призрачный Матриарх';
-      hp = Math.round(15200 * bossHpScale);
+      hp = Math.round(12600 * bossHpScale);
       speed = 35 * speedBaseBoost;
       radius = 44;
-      damage = Math.round(82 * (isEndless ? Math.min(2.4, waveDmgScale) : 1));
+      damage = Math.round(74 * (isEndless ? Math.min(2.4, waveDmgScale) : 1));
       goldValue = 260;
     } else if (type === 'boss_corrosion_hydra') {
       isBoss = true;
       bossName = 'Гидра Коррозии';
-      hp = Math.round(16800 * bossHpScale);
+      hp = Math.round(14200 * bossHpScale);
       speed = 34 * speedBaseBoost;
       radius = 45;
-      damage = Math.round(86 * (isEndless ? Math.min(2.4, waveDmgScale) : 1));
+      damage = Math.round(78 * (isEndless ? Math.min(2.4, waveDmgScale) : 1));
       goldValue = 280;
     } else if (type === 'boss_magnet_colossus') {
       isBoss = true;
       bossName = 'Магнитный Колосс';
-      hp = Math.round(18600 * bossHpScale);
+      hp = Math.round(16000 * bossHpScale);
       speed = 34 * speedBaseBoost;
       radius = 46;
-      damage = Math.round(92 * (isEndless ? Math.min(2.4, waveDmgScale) : 1));
+      damage = Math.round(84 * (isEndless ? Math.min(2.4, waveDmgScale) : 1));
       goldValue = 300;
     } else if (type === 'boss_arsenal') {
       isBoss = true;
       bossName = 'Арсенал-0';
-      hp = Math.round(20500 * bossHpScale);
+      hp = Math.round(18000 * bossHpScale);
       speed = 36 * speedBaseBoost;
       radius = 46;
-      damage = Math.round(98 * (isEndless ? Math.min(2.4, waveDmgScale) : 1));
+      damage = Math.round(90 * (isEndless ? Math.min(2.4, waveDmgScale) : 1));
       goldValue = 320;
     } else if (type === 'boss_chronos_x') {
       isBoss = true;
       bossName = 'Хронос';
-      hp = Math.round(22800 * bossHpScale);
+      hp = Math.round(20400 * bossHpScale);
       speed = 39 * speedBaseBoost;
       radius = 46;
-      damage = Math.round(104 * (isEndless ? Math.min(2.4, waveDmgScale) : 1));
+      damage = Math.round(96 * (isEndless ? Math.min(2.4, waveDmgScale) : 1));
       goldValue = 350;
     } else if (type === 'boss_megaconveyor') {
       isBoss = true;
       bossName = 'Мега-Конвейер';
-      hp = Math.round(25200 * bossHpScale);
+      hp = Math.round(23000 * bossHpScale);
       speed = 34 * speedBaseBoost;
       radius = 47;
-      damage = Math.round(110 * (isEndless ? Math.min(2.4, waveDmgScale) : 1));
+      damage = Math.round(102 * (isEndless ? Math.min(2.4, waveDmgScale) : 1));
       goldValue = 380;
     } else if (type === 'boss_stardevourer') {
       isBoss = true;
       bossName = 'Звёздный Пожиратель';
-      hp = Math.round(28000 * bossHpScale);
+      hp = Math.round(26000 * bossHpScale);
       speed = 38 * speedBaseBoost;
       radius = 48;
-      damage = Math.round(118 * (isEndless ? Math.min(2.4, waveDmgScale) : 1));
+      damage = Math.round(110 * (isEndless ? Math.min(2.4, waveDmgScale) : 1));
       goldValue = 420;
     } else if (type === 'boss_nexus_abs') {
       isBoss = true;
       bossName = 'Абсолютный Нексус';
-      hp = Math.round(33500 * bossHpScale);
+      hp = Math.round(30000 * bossHpScale);
       speed = 40 * speedBaseBoost;
       radius = 49;
-      damage = Math.round(128 * (isEndless ? Math.min(2.4, waveDmgScale) : 1));
+      damage = Math.round(118 * (isEndless ? Math.min(2.4, waveDmgScale) : 1));
       goldValue = 500;
     } else if (type === 'warper') {
       hp = Math.round(74 * hpSectorScale * waveHpScale * eliteMult);
@@ -3451,7 +3671,19 @@ export class CombatEngine {
         damage = Math.round(damage * 1.12);
       }
       if (this.laneCount === 4) {
-        hp = Math.max(10, Math.round(hp * 0.9));
+        // 4-lane step-by-step movement calibration: -20% extra HP (0.9 * 0.8 = 0.72), -25% damage, -10% speed
+        hp = Math.max(10, Math.round(hp * FOUR_LANE_BALANCE.enemyHpMult));
+        damage = Math.max(1, Math.round(damage * FOUR_LANE_BALANCE.enemyDmgMult));
+        speed *= FOUR_LANE_BALANCE.enemySpeedMult;
+      }
+      if (options?.fromBossSummon) {
+        // Boss-summoned minions have -35% HP so the player is not overwhelmed while dodging boss attacks
+        hp = Math.max(8, Math.round(hp * FOUR_LANE_BALANCE.bossMinionHpMult));
+        goldValue = Math.max(2, Math.floor(goldValue * 0.45));
+      }
+      if (this.laneCount === 4 && this.isFastOrSapperEnemy(type)) {
+        if (lane === 0) this.lastEdgeFastSpawnTime0 = this.elapsedTime;
+        else if (lane === 3) this.lastEdgeFastSpawnTime3 = this.elapsedTime;
       }
     }
 
@@ -4252,7 +4484,9 @@ export class CombatEngine {
       this.heroMoveTargetX = centers[this.activeLane];
     }
 
-    if (this.timeRemaining !== null) {
+    const inInterWaveBreather =
+      this.spawnQueue.length === 0 && this.enemies.length === 0 && this.waveClearDelay > 0;
+    if (this.timeRemaining !== null && !inInterWaveBreather) {
       this.timeRemaining = Math.max(0, this.timeRemaining - dt);
       if (this.timeRemaining <= 0 && !this.ended) {
         this.finishMission(false);
@@ -4646,10 +4880,24 @@ export class CombatEngine {
     this.gatlingSpinAngle += dt * (4.5 + this.gatlingRampStacks * 1.45 + this.weaponHeat * 16);
     this.updateSupportHero(dt);
 
-    // Avoid empty dead-air pauses if the player wipes an echelon early
+    const isRegularCampaignWave =
+      this.mission.objectiveType !== 'defeat_boss' &&
+      !this.mission.isEndless &&
+      !this.mission.isDeepRaid &&
+      !this.isBaseSiege;
+
+    // On regular campaign waves, preserve the 2.8-3.8s echelon pacing (only clamp anomalous >3.8s pauses);
+    // on boss/endless/siege waves, keep the fast dead-air trimmer.
     if (this.enemies.length === 0 && this.spawnQueue.length > 0) {
       const waitLeft = this.spawnQueue[0].time - this.waveElapsed;
-      if (waitLeft > 1.15) {
+      if (isRegularCampaignWave) {
+        if (waitLeft > REGULAR_WAVE_PACING.maxEchelonGapSec) {
+          const shift = waitLeft - 3.2;
+          for (let qi = 0; qi < this.spawnQueue.length; qi++) {
+            this.spawnQueue[qi].time -= shift;
+          }
+        }
+      } else if (waitLeft > 1.15) {
         const shift = waitLeft - 0.9;
         for (let qi = 0; qi < this.spawnQueue.length; qi++) {
           this.spawnQueue[qi].time -= shift;
@@ -4657,8 +4905,50 @@ export class CombatEngine {
       }
     }
 
-    while (this.spawnQueue.length > 0 && this.spawnQueue[0].time <= this.waveElapsed) {
+    const maxConcurrentRegular =
+      this.laneCount === 4
+        ? REGULAR_WAVE_PACING.maxConcurrent4Lane
+        : REGULAR_WAVE_PACING.maxConcurrent3Lane;
+
+    let spawnAttempts = 0;
+    while (
+      this.spawnQueue.length > 0 &&
+      this.spawnQueue[0].time <= this.waveElapsed &&
+      spawnAttempts < 12
+    ) {
+      spawnAttempts += 1;
+      const peek = this.spawnQueue[0];
+      if (isRegularCampaignWave && !peek.type.startsWith('boss_')) {
+        let activeRegular = 0;
+        for (let ei = 0; ei < this.enemies.length; ei++) {
+          if (!this.enemies[ei].isBoss) activeRegular += 1;
+        }
+        if (activeRegular >= maxConcurrentRegular && this.densityHoldElapsed < 4.2) {
+          this.densityHoldElapsed += dt;
+          break;
+        }
+      }
+
+      // Live 4-lane opposite-edge fast-enemy/Sapper guard (minimum 2.0s between lane 1 and lane 4)
+      if (
+        this.laneCount === 4 &&
+        !peek.type.startsWith('boss_') &&
+        this.isFastOrSapperEnemy(peek.type)
+      ) {
+        const minGap = FOUR_LANE_BALANCE.edgeFastSpawnMinGapSec;
+        const tooSoonOn0 =
+          peek.lane === 0 && this.elapsedTime - this.lastEdgeFastSpawnTime3 < minGap;
+        const tooSoonOn3 =
+          peek.lane === 3 && this.elapsedTime - this.lastEdgeFastSpawnTime0 < minGap;
+        if (tooSoonOn0 || tooSoonOn3) {
+          peek.time = this.waveElapsed + 0.3;
+          this.spawnQueue.sort((a, b) => a.time - b.time);
+          break;
+        }
+      }
+
       const next = this.spawnQueue.shift()!;
+      this.densityHoldElapsed = 0;
       this.spawnEnemy(next.type, next.lane, next.elite);
     }
 
@@ -6188,7 +6478,11 @@ export class CombatEngine {
     this.damageBastion(dmg);
   }
 
-  private spawnMinionAt(type: EnemyType, lane: LaneIndex, y: number) {
+  private spawnMinionAt(type: EnemyType, lane: LaneIndex, y: number, fromBossSummon = false) {
+    if (fromBossSummon) {
+      this.spawnBossMinion(type, lane, false, y);
+      return;
+    }
     const beforeLen = this.enemies.length;
     this.spawnEnemy(type, lane, false);
     if (this.enemies.length > beforeLen) {
@@ -6196,6 +6490,44 @@ export class CombatEngine {
       spawned.y = y;
       spawned.goldValue = Math.max(2, Math.floor(spawned.goldValue * 0.4));
     }
+  }
+
+  /**
+   * Призыв миньона Боссом: строгое ограничение числа активных помощников (макс. 2–3 на поле),
+   * снижение HP на -35% и защита крайних линий (1-я ↔ 4-я, пауза >= 2.0с) на 4-линейных картах.
+   */
+  private spawnBossMinion(
+    type: EnemyType,
+    lane: LaneIndex,
+    elite = false,
+    customY?: number
+  ): boolean {
+    const activeNonBoss = this.enemies.filter((e) => !e.isBoss).length;
+    if (activeNonBoss >= FOUR_LANE_BALANCE.maxActiveBossMinions) {
+      return false;
+    }
+
+    let resolvedLane = lane;
+    if (this.laneCount === 4 && this.isFastOrSapperEnemy(type)) {
+      const minGap = FOUR_LANE_BALANCE.edgeFastSpawnMinGapSec;
+      if (resolvedLane === 0 && this.elapsedTime - this.lastEdgeFastSpawnTime3 < minGap) {
+        resolvedLane = 1;
+      } else if (resolvedLane === 3 && this.elapsedTime - this.lastEdgeFastSpawnTime0 < minGap) {
+        resolvedLane = 2;
+      }
+    }
+
+    const beforeLen = this.enemies.length;
+    this.spawnEnemy(type, resolvedLane, elite, { fromBossSummon: true });
+    if (this.enemies.length > beforeLen) {
+      const spawned = this.enemies[this.enemies.length - 1];
+      if (customY !== undefined) {
+        spawned.y = customY;
+      }
+      this.bossSummonedIds.add(spawned.id);
+      return true;
+    }
+    return false;
   }
 
   private updateEnemyBolts(dt: number) {
@@ -6568,14 +6900,14 @@ export class CombatEngine {
           },
         ];
         this.spawnFloatingText(boss.x, boss.y + 34, 'ФАЗА II · РАЗБЕЙ УЗЛЫ!', '#E9D5FF', 1.05);
-        this.spawnMinionAt('phase_jumper', 0, boss.y + 36);
-        this.spawnMinionAt('phase_jumper', rightLane, boss.y + 36);
+        this.spawnBossMinion('phase_jumper', 0, false, boss.y + 36);
+        this.spawnBossMinion('phase_jumper', rightLane, false, boss.y + 36);
       } else if (boss.type === 'boss_omega' || boss.type === 'boss_vulcan' || boss.type === 'boss_titan_rammer' || boss.type === 'boss_dark_forge_titan' || boss.type === 'boss_supernova_avatar') {
         boss.bossArmorShed = true;
         boss.bossShieldedLanes = [];
         this.spawnFloatingText(boss.x, boss.y + 34, 'ФАЗА II · СБРОС БРОНИ!', '#F472B6', 1.08);
-        this.spawnEnemy(boss.type.startsWith('boss_dark_') || boss.type.startsWith('boss_supernova_') ? 'astral_lancer' : 'berserker', 0, true);
-        this.spawnEnemy(boss.type.startsWith('boss_dark_') || boss.type.startsWith('boss_supernova_') ? 'abyssal_leecher' : 'sniper', rightLane, false);
+        this.spawnBossMinion(boss.type.startsWith('boss_dark_') || boss.type.startsWith('boss_supernova_') ? 'astral_lancer' : 'berserker', 0, true);
+        this.spawnBossMinion(boss.type.startsWith('boss_dark_') || boss.type.startsWith('boss_supernova_') ? 'abyssal_leecher' : 'sniper', rightLane, false);
       } else if (
         boss.type === 'boss_nexus_abs' ||
         boss.type === 'boss_primal_source' ||
@@ -6588,17 +6920,17 @@ export class CombatEngine {
           boss.type === 'boss_eternal_horizon' ||
           boss.type === 'boss_astral_colossus' ||
           boss.type === 'boss_rift_overlord';
-        this.spawnEnemy(isEndgameAbyss ? 'entropy_sentinel' : 'commander', 0, true);
-        this.spawnEnemy(isEndgameAbyss ? 'singularity_orb' : 'chrono', rightLane, false);
+        this.spawnBossMinion(isEndgameAbyss ? 'entropy_sentinel' : 'commander', 0, true);
+        this.spawnBossMinion(isEndgameAbyss ? 'singularity_orb' : 'chrono', rightLane, false);
         this.spawnFloatingText(boss.x, boss.y + 34, 'ФАЗА II · ПЕРЕСТРОЙКА!', '#FDE047', 1.08);
       } else if (boss.type.startsWith('boss_abyss_') || boss.type.startsWith('boss_astral_') || boss.type.startsWith('boss_gravity_') || boss.type.startsWith('boss_prism_') || boss.type.startsWith('boss_pulsar_') || boss.type.startsWith('boss_chrono_') || boss.type.startsWith('boss_crimson_')) {
         this.spawnFloatingText(boss.x, boss.y + 34, 'ФАЗА II · УСИЛЕНИЕ!', bossColor, 1.05);
-        this.spawnEnemy('astral_lancer', 0, false);
-        this.spawnEnemy('abyssal_leecher', rightLane, false);
+        this.spawnBossMinion('astral_lancer', 0, false);
+        this.spawnBossMinion('abyssal_leecher', rightLane, false);
       } else {
         this.spawnFloatingText(boss.x, boss.y + 34, 'ФАЗА II · УСИЛЕНИЕ!', bossColor, 1.05);
-        this.spawnEnemy('phase_jumper', 0, false);
-        this.spawnEnemy('sapper', rightLane, false);
+        this.spawnBossMinion('phase_jumper', 0, false);
+        this.spawnBossMinion('sapper', rightLane, false);
       }
       return;
     }
@@ -6630,20 +6962,20 @@ export class CombatEngine {
       boss.type === 'boss_astral_colossus' ||
       boss.type === 'boss_rift_overlord'
     ) {
-      this.spawnEnemy('cosmic_juggernaut', 0, true);
-      this.spawnEnemy('astral_lancer', rightLane, true);
+      this.spawnBossMinion('cosmic_juggernaut', 0, true);
+      this.spawnBossMinion('astral_lancer', rightLane, true);
     } else if (boss.type === 'boss_beyond_absolute') {
-      this.spawnEnemy('null_paladin', 0, true);
-      this.spawnEnemy('quantum_wraith', rightLane, true);
+      this.spawnBossMinion('null_paladin', 0, true);
+      this.spawnBossMinion('quantum_wraith', rightLane, true);
     } else if (boss.type === 'boss_nexus_abs' || boss.type === 'boss_primal_source') {
-      this.spawnEnemy('nexus_guard', 0, true);
-      this.spawnEnemy('siphon', rightLane, true);
+      this.spawnBossMinion('nexus_guard', 0, true);
+      this.spawnBossMinion('siphon', rightLane, true);
     } else if (boss.type.startsWith('boss_abyss_') || boss.type.startsWith('boss_astral_') || boss.type.startsWith('boss_gravity_') || boss.type.startsWith('boss_dark_') || boss.type.startsWith('boss_prism_') || boss.type.startsWith('boss_pulsar_') || boss.type.startsWith('boss_chrono_') || boss.type.startsWith('boss_crimson_') || boss.type.startsWith('boss_supernova_')) {
-      this.spawnEnemy('entropy_sentinel', 0, true);
-      this.spawnEnemy('singularity_orb', rightLane, true);
+      this.spawnBossMinion('entropy_sentinel', 0, true);
+      this.spawnBossMinion('singularity_orb', rightLane, true);
     } else {
-      this.spawnEnemy('juggernaut', 0, false);
-      this.spawnEnemy('sapper', rightLane, true);
+      this.spawnBossMinion('juggernaut', 0, false);
+      this.spawnBossMinion('sapper', rightLane, true);
     }
   }
 
@@ -6879,19 +7211,21 @@ export class CombatEngine {
       if (mod.kind === 'hangar') {
         mod.actionTimer -= actionDt;
         if (mod.actionTimer <= 0) {
-          mod.actionTimer = boss.bossPhase === 3 ? 4.6 : boss.bossPhase === 2 ? 5.2 : 6.4;
+          mod.actionTimer = (boss.bossPhase === 3 ? 5.2 : boss.bossPhase === 2 ? 5.8 : 6.8) * (this.laneCount === 4 ? 1.15 : 1.0);
           const spawnType: EnemyType = Math.random() < 0.65 ? 'sapper' : 'medic';
-          this.spawnMinionAt(spawnType, mod.lane, my + 24);
-          this.spawnBurst(mx, my + 12, mod.accentColor, 8);
-          this.spawnFloatingText(mx, my + 24, spawnType === 'sapper' ? 'САПЁР' : 'МЕДИК', mod.accentColor, 0.8);
+          if (this.spawnBossMinion(spawnType, mod.lane, false, my + 24)) {
+            this.spawnBurst(mx, my + 12, mod.accentColor, 8);
+            this.spawnFloatingText(mx, my + 24, spawnType === 'sapper' ? 'САПЁР' : 'МЕДИК', mod.accentColor, 0.8);
+          }
         }
       } else if (mod.kind === 'void_node') {
         mod.actionTimer -= actionDt;
         if (mod.actionTimer <= 0) {
-          mod.actionTimer = boss.bossPhase === 3 ? 4.8 : 5.4;
-          this.spawnMinionAt('phase_jumper', mod.lane, my + 24);
-          this.spawnBurst(mx, my + 12, '#C084FC', 8);
-          this.spawnFloatingText(mx, my + 24, 'ПРЫГУН', '#E9D5FF', 0.8);
+          mod.actionTimer = (boss.bossPhase === 3 ? 5.4 : 6.0) * (this.laneCount === 4 ? 1.15 : 1.0);
+          if (this.spawnBossMinion('phase_jumper', mod.lane, false, my + 24)) {
+            this.spawnBurst(mx, my + 12, '#C084FC', 8);
+            this.spawnFloatingText(mx, my + 24, 'ПРЫГУН', '#E9D5FF', 0.8);
+          }
         }
       } else if (mod.kind === 'sniper_pod') {
         if (boss.telegraphLanes.length === 0) {
@@ -7111,133 +7445,135 @@ export class CombatEngine {
     ) {
       boss.summonCooldown -= actionDt;
       if (boss.summonCooldown <= 0) {
-        const flankLanes: [LaneIndex, LaneIndex] = [0, this.laneCount === 4 ? 3 : 2];
-        const phaseScale = boss.bossPhase === 3 ? 0.85 : 1.0;
+        const flankLanes: [LaneIndex, LaneIndex] =
+          this.laneCount === 4 ? [0, 2] : [0, 2];
+        const phaseScale =
+          (boss.bossPhase === 3 ? 0.88 : 1.0) * (this.laneCount === 4 ? 1.15 : 1.0);
         if (boss.type === 'boss_cryo') {
-          boss.summonCooldown = 8.2 * phaseScale;
-          this.spawnEnemy('medic', flankLanes[0], false);
-          this.spawnEnemy('phase_jumper', flankLanes[1], false);
+          boss.summonCooldown = 8.4 * phaseScale;
+          this.spawnBossMinion('medic', flankLanes[0], false);
+          this.spawnBossMinion('phase_jumper', flankLanes[1], false);
           this.spawnFloatingText(boss.x, boss.y + 34, 'РЕМОНТНЫЙ ОТРЯД', '#38BDF8', 0.9);
         } else if (boss.type === 'boss_ice_leviathan') {
-          boss.summonCooldown = (boss.omega ? 6.2 : 7.4) * phaseScale;
-          this.spawnEnemy('cryo_drone', flankLanes[0], Boolean(boss.omega));
-          this.spawnEnemy('warper', flankLanes[1], false);
+          boss.summonCooldown = (boss.omega ? 6.6 : 7.8) * phaseScale;
+          this.spawnBossMinion('cryo_drone', flankLanes[0], Boolean(boss.omega));
+          this.spawnBossMinion('warper', flankLanes[1], false);
         } else if (boss.type === 'boss_phantom_dreadnought') {
-          boss.summonCooldown = (boss.omega ? 6.0 : 7.2) * phaseScale;
-          this.spawnEnemy('warper', flankLanes[0], Boolean(boss.omega));
-          this.spawnEnemy('stealth', flankLanes[1], false);
+          boss.summonCooldown = (boss.omega ? 6.4 : 7.6) * phaseScale;
+          this.spawnBossMinion('warper', flankLanes[0], Boolean(boss.omega));
+          this.spawnBossMinion('stealth', flankLanes[1], false);
         } else if (boss.type === 'boss_energy_devourer') {
-          boss.summonCooldown = (boss.omega ? 6.0 : 7.2) * phaseScale;
-          this.spawnEnemy('siphon', flankLanes[0], Boolean(boss.omega));
-          this.spawnEnemy('volatile', flankLanes[1], false);
+          boss.summonCooldown = (boss.omega ? 6.4 : 7.6) * phaseScale;
+          this.spawnBossMinion('siphon', flankLanes[0], Boolean(boss.omega));
+          this.spawnBossMinion('volatile', flankLanes[1], false);
         } else if (boss.type === 'boss_mirror_emperor') {
-          boss.summonCooldown = (boss.omega ? 6.0 : 7.2) * phaseScale;
-          this.spawnEnemy('reflector', flankLanes[0], Boolean(boss.omega));
-          this.spawnEnemy('linker', flankLanes[1], false);
+          boss.summonCooldown = (boss.omega ? 6.4 : 7.6) * phaseScale;
+          this.spawnBossMinion('reflector', flankLanes[0], Boolean(boss.omega));
+          this.spawnBossMinion('linker', flankLanes[1], false);
         } else if (boss.type === 'boss_titan_rammer') {
-          boss.summonCooldown = (boss.omega ? 6.4 : 7.5) * phaseScale;
-          this.spawnEnemy('rammer', flankLanes[0], Boolean(boss.omega));
-          this.spawnEnemy('parasite', flankLanes[1], false);
+          boss.summonCooldown = (boss.omega ? 6.8 : 7.8) * phaseScale;
+          this.spawnBossMinion('rammer', flankLanes[0], Boolean(boss.omega));
+          this.spawnBossMinion('parasite', flankLanes[1], false);
         } else if (boss.type === 'boss_swarm_smith') {
-          boss.summonCooldown = (boss.omega ? 6.4 : 7.5) * phaseScale;
-          this.spawnEnemy('brood_queen', flankLanes[0], false);
-          this.spawnEnemy('volatile', flankLanes[1], Boolean(boss.omega));
+          boss.summonCooldown = (boss.omega ? 6.8 : 7.8) * phaseScale;
+          this.spawnBossMinion('brood_queen', flankLanes[0], false);
+          this.spawnBossMinion('volatile', flankLanes[1], Boolean(boss.omega));
         } else if (boss.type === 'boss_triple_singularity') {
-          boss.summonCooldown = (boss.omega ? 5.8 : 7.0) * phaseScale;
-          this.spawnEnemy('linker', flankLanes[0], Boolean(boss.omega));
-          this.spawnEnemy('warper', flankLanes[1], true);
+          boss.summonCooldown = (boss.omega ? 6.2 : 7.4) * phaseScale;
+          this.spawnBossMinion('linker', flankLanes[0], Boolean(boss.omega));
+          this.spawnBossMinion('warper', flankLanes[1], true);
         } else if (boss.type === 'boss_entropy_lord') {
-          boss.summonCooldown = (boss.omega ? 5.8 : 7.0) * phaseScale;
-          this.spawnEnemy('volatile', flankLanes[0], true);
-          this.spawnEnemy('siphon', flankLanes[1], Boolean(boss.omega));
+          boss.summonCooldown = (boss.omega ? 6.2 : 7.4) * phaseScale;
+          this.spawnBossMinion('volatile', flankLanes[0], true);
+          this.spawnBossMinion('siphon', flankLanes[1], Boolean(boss.omega));
         } else if (boss.type === 'boss_high_inquisitor') {
-          boss.summonCooldown = (boss.omega ? 5.8 : 6.8) * phaseScale;
-          this.spawnEnemy('nexus_guard', flankLanes[0], Boolean(boss.omega));
-          this.spawnEnemy('reflector', flankLanes[1], true);
+          boss.summonCooldown = (boss.omega ? 6.2 : 7.2) * phaseScale;
+          this.spawnBossMinion('nexus_guard', flankLanes[0], Boolean(boss.omega));
+          this.spawnBossMinion('reflector', flankLanes[1], true);
         } else if (boss.type === 'boss_primal_source') {
-          boss.summonCooldown = boss.bossSubPhase3 ? 5.2 : 6.2;
-          this.spawnEnemy(boss.bossSubPhase3 ? 'nexus_guard' : 'warper', flankLanes[0], true);
-          this.spawnEnemy(boss.bossSubPhase3 ? 'brood_queen' : 'siphon', flankLanes[1], true);
+          boss.summonCooldown = (boss.bossSubPhase3 ? 5.6 : 6.6) * (this.laneCount === 4 ? 1.15 : 1.0);
+          this.spawnBossMinion(boss.bossSubPhase3 ? 'nexus_guard' : 'warper', flankLanes[0], true);
+          this.spawnBossMinion(boss.bossSubPhase3 ? 'brood_queen' : 'siphon', flankLanes[1], true);
         } else if (boss.type === 'boss_abyss_warden' || boss.type === 'boss_astral_seraph') {
-          boss.summonCooldown = 6.2 * phaseScale;
-          this.spawnEnemy('astral_lancer', flankLanes[0], boss.bossPhase >= 2);
-          this.spawnEnemy('entropy_sentinel', flankLanes[1], false);
+          boss.summonCooldown = 6.6 * phaseScale;
+          this.spawnBossMinion('astral_lancer', flankLanes[0], boss.bossPhase >= 2);
+          this.spawnBossMinion('entropy_sentinel', flankLanes[1], false);
         } else if (boss.type === 'boss_gravity_archon' || boss.type === 'boss_prism_sovereign') {
-          boss.summonCooldown = 6.0 * phaseScale;
-          this.spawnEnemy('singularity_orb', flankLanes[0], boss.bossPhase >= 2);
-          this.spawnEnemy('abyssal_leecher', flankLanes[1], false);
+          boss.summonCooldown = 6.4 * phaseScale;
+          this.spawnBossMinion('singularity_orb', flankLanes[0], boss.bossPhase >= 2);
+          this.spawnBossMinion('abyssal_leecher', flankLanes[1], false);
         } else if (boss.type === 'boss_dark_forge_titan' || boss.type === 'boss_crimson_behemoth') {
-          boss.summonCooldown = (boss.omega ? 5.6 : 6.2) * phaseScale;
-          this.spawnEnemy('cosmic_juggernaut', flankLanes[0], Boolean(boss.omega));
-          this.spawnEnemy('astral_lancer', flankLanes[1], true);
+          boss.summonCooldown = (boss.omega ? 6.0 : 6.6) * phaseScale;
+          this.spawnBossMinion('cosmic_juggernaut', flankLanes[0], Boolean(boss.omega));
+          this.spawnBossMinion('astral_lancer', flankLanes[1], true);
         } else if (boss.type === 'boss_pulsar_leviathan' || boss.type === 'boss_chrono_nemesis') {
-          boss.summonCooldown = (boss.omega ? 5.5 : 6.0) * phaseScale;
-          this.spawnEnemy('abyssal_leecher', flankLanes[0], true);
-          this.spawnEnemy('singularity_orb', flankLanes[1], Boolean(boss.omega));
+          boss.summonCooldown = (boss.omega ? 5.9 : 6.4) * phaseScale;
+          this.spawnBossMinion('abyssal_leecher', flankLanes[0], true);
+          this.spawnBossMinion('singularity_orb', flankLanes[1], Boolean(boss.omega));
         } else if (
           boss.type === 'boss_supernova_avatar' ||
           boss.type === 'boss_eternal_horizon' ||
           boss.type === 'boss_astral_colossus' ||
           boss.type === 'boss_rift_overlord'
         ) {
-          boss.summonCooldown = boss.bossSubPhase3 ? 4.9 : 5.8;
-          this.spawnEnemy(boss.bossSubPhase3 ? 'cosmic_juggernaut' : 'entropy_sentinel', flankLanes[0], true);
-          this.spawnEnemy(boss.bossSubPhase3 ? 'astral_lancer' : 'singularity_orb', flankLanes[1], true);
+          boss.summonCooldown = (boss.bossSubPhase3 ? 5.4 : 6.2) * (this.laneCount === 4 ? 1.15 : 1.0);
+          this.spawnBossMinion(boss.bossSubPhase3 ? 'cosmic_juggernaut' : 'entropy_sentinel', flankLanes[0], true);
+          this.spawnBossMinion(boss.bossSubPhase3 ? 'astral_lancer' : 'singularity_orb', flankLanes[1], true);
         } else if (boss.type === 'boss_architect') {
-          boss.summonCooldown = (boss.bossPhase >= 2 ? 6.8 : 8.2) * phaseScale;
-          this.spawnEnemy(boss.bossPhase >= 2 ? 'sapper' : 'phase_jumper', flankLanes[0], false);
-          this.spawnEnemy(boss.bossPhase >= 2 ? 'medic' : 'sapper', flankLanes[1], false);
+          boss.summonCooldown = (boss.bossPhase >= 2 ? 7.0 : 8.4) * phaseScale;
+          this.spawnBossMinion(boss.bossPhase >= 2 ? 'sapper' : 'phase_jumper', flankLanes[0], false);
+          this.spawnBossMinion(boss.bossPhase >= 2 ? 'medic' : 'sapper', flankLanes[1], false);
           this.spawnFloatingText(boss.x, boss.y + 34, 'ГВАРДИЯ ШПИЛЯ', '#34D399', 0.9);
         } else if (boss.type === 'boss_void' || boss.type === 'boss_stardevourer') {
-          boss.summonCooldown = (boss.bossPhase >= 2 ? 6.5 : 8.0) * phaseScale;
-          this.spawnEnemy(boss.bossPhase >= 2 ? 'phase_jumper' : 'sniper', flankLanes[0], false);
-          this.spawnEnemy(boss.bossPhase >= 2 ? 'leech' : 'phase_jumper', flankLanes[1], false);
+          boss.summonCooldown = (boss.bossPhase >= 2 ? 6.8 : 8.2) * phaseScale;
+          this.spawnBossMinion(boss.bossPhase >= 2 ? 'phase_jumper' : 'sniper', flankLanes[0], false);
+          this.spawnBossMinion(boss.bossPhase >= 2 ? 'leech' : 'phase_jumper', flankLanes[1], false);
         } else if (boss.type === 'boss_helios') {
-          boss.summonCooldown = 8.2 * phaseScale;
-          this.spawnEnemy('juggernaut', flankLanes[0], false);
-          this.spawnEnemy('sniper', flankLanes[1], false);
+          boss.summonCooldown = 8.4 * phaseScale;
+          this.spawnBossMinion('juggernaut', flankLanes[0], false);
+          this.spawnBossMinion('sniper', flankLanes[1], false);
           this.spawnFloatingText(boss.x, boss.y + 34, 'КОРОНА ГЕЛИОСА', '#FB923C', 0.9);
         } else if (boss.type === 'boss_omega') {
-          boss.summonCooldown = (boss.bossPhase >= 2 ? 6.2 : 8.0) * phaseScale;
-          this.spawnEnemy(boss.bossPhase >= 2 ? 'sapper' : 'sniper', flankLanes[0], boss.bossPhase >= 2);
-          this.spawnEnemy(boss.bossPhase >= 2 ? 'medic' : 'phase_jumper', flankLanes[1], boss.bossPhase >= 2);
+          boss.summonCooldown = (boss.bossPhase >= 2 ? 6.8 : 8.4) * phaseScale;
+          this.spawnBossMinion(boss.bossPhase >= 2 ? 'sapper' : 'sniper', flankLanes[0], boss.bossPhase >= 2);
+          this.spawnBossMinion(boss.bossPhase >= 2 ? 'medic' : 'phase_jumper', flankLanes[1], boss.bossPhase >= 2);
           this.spawnFloatingText(boss.x, boss.y + 34, 'ПРОТОКОЛ ОМЕГА', '#F472B6', 0.9);
         } else if (boss.type === 'boss_vulcan') {
-          boss.summonCooldown = 7.4 * phaseScale;
-          this.spawnEnemy('berserker', flankLanes[0], boss.bossPhase >= 2);
-          this.spawnEnemy('sapper', flankLanes[1], false);
+          boss.summonCooldown = 7.8 * phaseScale;
+          this.spawnBossMinion('berserker', flankLanes[0], boss.bossPhase >= 2);
+          this.spawnBossMinion('sapper', flankLanes[1], false);
         } else if (boss.type === 'boss_stormbird') {
-          boss.summonCooldown = 7.2 * phaseScale;
-          this.spawnEnemy('phase_jumper', flankLanes[0], false);
-          this.spawnEnemy('jammer', flankLanes[1], false);
+          boss.summonCooldown = 7.6 * phaseScale;
+          this.spawnBossMinion('phase_jumper', flankLanes[0], false);
+          this.spawnBossMinion('jammer', flankLanes[1], false);
         } else if (boss.type === 'boss_matriarch') {
-          boss.summonCooldown = 7.0 * phaseScale;
-          this.spawnEnemy('stealth', flankLanes[0], boss.bossPhase >= 2);
-          this.spawnEnemy('stealth', flankLanes[1], false);
+          boss.summonCooldown = 7.4 * phaseScale;
+          this.spawnBossMinion('stealth', flankLanes[0], boss.bossPhase >= 2);
+          this.spawnBossMinion('stealth', flankLanes[1], false);
         } else if (boss.type === 'boss_corrosion_hydra') {
-          boss.summonCooldown = 7.2 * phaseScale;
-          this.spawnEnemy('splitter', flankLanes[0], false);
-          this.spawnEnemy('leech', flankLanes[1], false);
+          boss.summonCooldown = 7.6 * phaseScale;
+          this.spawnBossMinion('splitter', flankLanes[0], false);
+          this.spawnBossMinion('leech', flankLanes[1], false);
         } else if (boss.type === 'boss_magnet_colossus') {
-          boss.summonCooldown = 7.2 * phaseScale;
-          this.spawnEnemy('shield_proj', flankLanes[0], false);
-          this.spawnEnemy('breaker', flankLanes[1], false);
+          boss.summonCooldown = 7.6 * phaseScale;
+          this.spawnBossMinion('shield_proj', flankLanes[0], false);
+          this.spawnBossMinion('breaker', flankLanes[1], false);
         } else if (boss.type === 'boss_arsenal') {
-          boss.summonCooldown = 7.2 * phaseScale;
-          this.spawnEnemy('mortar', flankLanes[0], false);
-          this.spawnEnemy('sniper', flankLanes[1], boss.bossPhase >= 2);
+          boss.summonCooldown = 7.6 * phaseScale;
+          this.spawnBossMinion('mortar', flankLanes[0], false);
+          this.spawnBossMinion('sniper', flankLanes[1], boss.bossPhase >= 2);
         } else if (boss.type === 'boss_chronos_x' || boss.type === 'boss_chronos') {
-          boss.summonCooldown = 6.8 * phaseScale;
-          this.spawnEnemy('chrono', flankLanes[0], boss.bossPhase >= 2);
-          this.spawnEnemy('mirror', flankLanes[1], false);
+          boss.summonCooldown = 7.2 * phaseScale;
+          this.spawnBossMinion('chrono', flankLanes[0], boss.bossPhase >= 2);
+          this.spawnBossMinion('mirror', flankLanes[1], false);
         } else if (boss.type === 'boss_megaconveyor') {
-          boss.summonCooldown = 6.5 * phaseScale;
-          this.spawnEnemy('incubator', flankLanes[0], false);
-          this.spawnEnemy('splitter', flankLanes[1], true);
+          boss.summonCooldown = 6.9 * phaseScale;
+          this.spawnBossMinion('incubator', flankLanes[0], false);
+          this.spawnBossMinion('splitter', flankLanes[1], true);
         } else if (boss.type === 'boss_nexus_abs') {
-          boss.summonCooldown = boss.bossSubPhase3 ? 5.2 : 6.4;
-          this.spawnEnemy(boss.bossSubPhase3 ? 'breaker' : 'mirror', flankLanes[0], true);
-          this.spawnEnemy(boss.bossSubPhase3 ? 'commander' : 'chrono', flankLanes[1], true);
+          boss.summonCooldown = (boss.bossSubPhase3 ? 5.6 : 6.8) * (this.laneCount === 4 ? 1.15 : 1.0);
+          this.spawnBossMinion(boss.bossSubPhase3 ? 'breaker' : 'mirror', flankLanes[0], true);
+          this.spawnBossMinion(boss.bossSubPhase3 ? 'commander' : 'chrono', flankLanes[1], true);
         } else if (
           boss.type === 'boss_prism' ||
           boss.type === 'boss_singularity' ||
@@ -7245,12 +7581,12 @@ export class CombatEngine {
           boss.type === 'boss_crimson' ||
           boss.type === 'boss_eternity'
         ) {
-          boss.summonCooldown = (boss.bossPhase >= 2 ? 6.0 : 7.4) * phaseScale;
-          this.spawnEnemy('juggernaut', flankLanes[0], boss.bossPhase >= 2);
-          this.spawnEnemy('sapper', flankLanes[1], false);
+          boss.summonCooldown = (boss.bossPhase >= 2 ? 6.4 : 7.8) * phaseScale;
+          this.spawnBossMinion('juggernaut', flankLanes[0], boss.bossPhase >= 2);
+          this.spawnBossMinion('sapper', flankLanes[1], false);
         } else {
-          boss.summonCooldown = 7.4 * phaseScale;
-          flankLanes.forEach((l) => this.spawnEnemy('sapper', l, false));
+          boss.summonCooldown = 7.8 * phaseScale;
+          flankLanes.forEach((l) => this.spawnBossMinion('sapper', l, false));
           this.spawnFloatingText(boss.x, boss.y + 34, 'ПРИЗЫВ САПЁРОВ', '#EF4444', 0.9);
         }
       }
@@ -8409,11 +8745,158 @@ export class CombatEngine {
           'victory'
         );
       } else {
-        this.enemies = [];
-        this.enemyBolts = [];
-        this.spawnQueue = [];
-        this.finishMission(true);
+        this.startBossDefeatCinematic(enemy);
       }
+    }
+  }
+
+  private startBossDefeatCinematic(boss: EnemyEntity) {
+    if (this.bossDefeatCinematic || this.ended) return;
+
+    // 1. Immediate full player protection: wipe all enemy projectiles, lasers, hazards & debuffs
+    this.enemyBolts = [];
+    this.bossHazardZones = [];
+    this.acidPools = [];
+    this.bossSlowFireTimer = 0;
+    this.bossWarningText = null;
+    this.bossWarningTimer = 0;
+    this.bossPhaseBannerText = null;
+    this.bossPhaseBannerTimer = 0;
+    this.heroDebuffs = {
+      stun: 0,
+      slow: 0,
+      weaken: 0,
+      skill_lock: 0,
+      aim_glitch: 0,
+    };
+    this.laneSwitchDelayTimer = 0;
+    this.spawnQueue = [];
+    this.projectiles = [];
+    this.heroMuzzleFlash = 0;
+    this.heroRecoil = 0;
+    this.weaponRecoil = 0;
+
+    // 2. Shockwave-detonate any remaining minions safely without damaging Bastion or spawning splitters
+    const remainingMinions = this.enemies.filter((e) => !e.isBoss);
+    for (const m of remainingMinions) {
+      const mColor = getEnemyShardColor(m.type, this.sector.palette.enemyPrimary);
+      this.spawnBurst(m.x, m.y, mColor, 10);
+      this.spawnShards(m.x, m.y, mColor, 6);
+      this.effects.push({
+        kind: 'nova_ring',
+        timer: 0,
+        duration: 0.38,
+        x: m.x,
+        y: m.y,
+        radius: 46,
+        color: '#67E8F9',
+      });
+    }
+    this.enemies = [];
+
+    // 3. Hero gracefully aligns to the center of the active formation
+    const centers = this.getLaneCenters();
+    const targetAlignX =
+      this.laneCount === 4
+        ? (centers[1] + centers[2]) / 2
+        : centers[1];
+    this.heroMoveStartX = this.heroX;
+    this.heroMoveTargetX = targetAlignX;
+    this.heroMoveElapsed = 0;
+
+    // 4. Initialize the 3.05s cinematic boss destruction sequence (mission timer stays paused)
+    this.bossDefeatChordPlayed = false;
+    this.bossDefeatCinematic = createBossDefeatCinematic({
+      bossType: boss.type,
+      bossName: boss.bossName || 'Босс сектора',
+      sectorId: this.sector.id,
+      x: boss.x,
+      y: boss.y,
+      radius: boss.radius,
+      bossPhase: boss.bossPhase,
+      omega: Boolean(boss.omega),
+      sectorPrimary: this.sector.palette.enemyPrimary,
+      accentColor: this.getBossAccentColor(boss.type),
+    });
+
+    // Clear shockwave ripple sweeping away threats from the boss hull
+    this.effects.push({
+      kind: 'emp_ring',
+      timer: 0,
+      duration: 0.65,
+      x: boss.x,
+      y: boss.y,
+      color: this.bossDefeatCinematic.accentColor,
+    });
+
+    this.hudSyncAccum = 0;
+    this.emitHud();
+  }
+
+  private updateBossDefeatCinematic(realDt: number) {
+    const cin = this.bossDefeatCinematic;
+    if (!cin) return;
+
+    const { finished, simDt } = stepBossDefeatCinematic(cin, realDt, {
+      onHitStop: () => {
+        soundEngine.bossDefeatHitStop();
+      },
+      onSubBlast: (animType, stepIndex, totalSteps) => {
+        soundEngine.bossDefeatSubBlast(animType, stepIndex, totalSteps);
+      },
+      onClimax: (animType) => {
+        soundEngine.bossDefeatClimax(animType);
+      },
+      onBannerShow: () => {
+        this.bossDefeatChordPlayed = true;
+        soundEngine.bossDefeatVictoryChord();
+        this.emitHud();
+      },
+      onShake: (intensity) => {
+        this.triggerShake(intensity);
+      },
+      onVibrate: (pattern) => {
+        this.vibrate(pattern);
+      },
+    });
+
+    // Smoothly align Hero to center formation after hit-stop ends
+    if (cin.elapsed >= cin.hitStopDuration) {
+      const alignDuration = 0.42;
+      this.heroMoveElapsed = Math.min(alignDuration, this.heroMoveElapsed + realDt);
+      const t = Math.min(1, this.heroMoveElapsed / alignDuration);
+      const ease = 1 - Math.pow(1 - t, 3);
+      this.heroX = this.heroMoveStartX + (this.heroMoveTargetX - this.heroMoveStartX) * ease;
+      this.weaponHeat = Math.max(0, this.weaponHeat - realDt * 2.4);
+      this.heroRecoil = Math.max(0, this.heroRecoil - realDt * 28);
+      this.weaponRecoil = Math.max(0, this.weaponRecoil - realDt * 24);
+    }
+
+    // Update lingering combat particles & shockwaves in cinematic slow-mo
+    this.updateEffects(simDt);
+
+    // Camera shake decay
+    if (this.shakeIntensity > 0) {
+      this.shakeIntensity = Math.max(0, this.shakeIntensity - realDt * 22);
+      this.shakeX = (Math.random() * 2 - 1) * this.shakeIntensity;
+      this.shakeY = (Math.random() * 2 - 1) * this.shakeIntensity;
+    } else {
+      this.shakeX = 0;
+      this.shakeY = 0;
+    }
+
+    this.hudSyncAccum += realDt;
+    if (this.hudSyncAccum >= 0.08) {
+      this.hudSyncAccum = 0;
+      this.emitHud();
+    }
+
+    if (finished) {
+      this.bossDefeatCinematic = null;
+      this.shakeIntensity = 0;
+      this.shakeX = 0;
+      this.shakeY = 0;
+      this.finishMission(true);
     }
   }
 
@@ -8552,7 +9035,7 @@ export class CombatEngine {
   }
 
   private damageBastion(amount: number, isBreaker = false) {
-    if (this.ended) return;
+    if (this.ended || this.bossDefeatCinematic) return;
     if (this.indestructibilityTimer > 0) {
       this.spawnFloatingText(WORLD_W / 2, BASTION_Y - 18, 'НЕУЯЗВИМОСТЬ!', '#FDE047', 0.95);
       return;
@@ -8652,8 +9135,19 @@ export class CombatEngine {
       return;
     }
 
+    const isLastWavePreview =
+      !this.mission.isEndless && this.currentWaveIdx >= this.mission.waves.length - 1;
+    const isRegularInterWave =
+      !this.mission.isEndless &&
+      !this.isBaseSiege &&
+      this.mission.objectiveType !== 'defeat_boss' &&
+      !isLastWavePreview;
+    const requiredWaveClearDelay = isRegularInterWave
+      ? REGULAR_WAVE_PACING.interWaveBreatherSec
+      : 0.75;
+
     this.waveClearDelay += dt;
-    if (this.waveClearDelay < 0.75) return;
+    if (this.waveClearDelay < requiredWaveClearDelay) return;
 
     if (this.mission.isEndless) {
       this.wavesCleared = Math.max(this.wavesCleared, this.currentWaveIdx + 1);
@@ -8757,7 +9251,9 @@ export class CombatEngine {
     let stars = 0;
     if (!isEndless && victory) {
       stars = hpPercent >= 80 ? 3 : hpPercent >= 40 ? 2 : 1;
-      soundEngine.victory();
+      if (!this.bossDefeatChordPlayed) {
+        soundEngine.victory();
+      }
     } else if (isEndless && this.wavesCleared >= 5) {
       soundEngine.victory();
     } else {
@@ -9071,11 +9567,13 @@ export class CombatEngine {
       objTarget = this.mission.targetCount;
       objText = `Элита: ${objCurrent}/${objTarget}`;
     } else if (this.mission.objectiveType === 'defeat_boss') {
-      objCurrent = 0;
+      objCurrent = this.bossDefeatCinematic ? 1 : 0;
       objTarget = 1;
-      objText = activeBoss
-        ? `Цель: ${activeBoss.bossName}`
-        : `Волна ${this.currentWaveIdx + 1}/${this.mission.waves.length}`;
+      objText = this.bossDefeatCinematic
+        ? 'Угроза ликвидирована'
+        : activeBoss
+          ? `Цель: ${activeBoss.bossName}`
+          : `Волна ${this.currentWaveIdx + 1}/${this.mission.waves.length}`;
     }
 
     const costs = this.getTacticalCosts();
@@ -9283,6 +9781,30 @@ export class CombatEngine {
             used: this.supportHeroCharges <= 0 && this.supportHeroActiveTimer <= 0,
           }
         : null,
+      bossDefeatCinematic: getBossDefeatHudSnapshot(this.bossDefeatCinematic),
+      nextWaveBreather:
+        !isEndless &&
+        !this.isBaseSiege &&
+        this.mission.objectiveType !== 'defeat_boss' &&
+        this.currentWaveIdx < this.mission.waves.length - 1 &&
+        !this.ended &&
+        !this.awaitingUpgrade &&
+        this.spawnQueue.length === 0 &&
+        this.enemies.length === 0 &&
+        this.waveClearDelay > 0 &&
+        this.waveClearDelay < REGULAR_WAVE_PACING.interWaveBreatherSec
+          ? {
+              nextWave: this.currentWaveIdx + 2,
+              totalWaves: this.mission.waves.length,
+              remainingSec: Math.max(
+                0,
+                Number(
+                  (REGULAR_WAVE_PACING.interWaveBreatherSec - this.waveClearDelay).toFixed(1)
+                )
+              ),
+              totalSec: REGULAR_WAVE_PACING.interWaveBreatherSec,
+            }
+          : null,
     });
   }
 
@@ -10885,6 +11407,11 @@ export class CombatEngine {
       ctx.restore();
     }
 
+    // 14. Boss Defeat Cinematic overlay (4 unique boss death sequences + shockwaves + debris + flash)
+    if (this.bossDefeatCinematic) {
+      renderBossDefeatCinematic(ctx, this.bossDefeatCinematic, WORLD_W, WORLD_H);
+    }
+
     ctx.restore();
   }
 
@@ -11445,16 +11972,65 @@ export class CombatEngine {
     }
 
     // 2.5D Exo-Armored Guardian with Equipped Skin & Weapon
+    const isVictoryPose = Boolean(this.bossDefeatCinematic);
     const dashProgress =
-      this.heroMoveElapsed < this.heroMoveDuration
+      !isVictoryPose && this.heroMoveElapsed < this.heroMoveDuration
         ? 1 - this.heroMoveElapsed / this.heroMoveDuration
         : 0;
     const moveDir = Math.sign(this.heroMoveTargetX - this.heroMoveStartX);
-    const tiltRad = moveDir * dashProgress * 0.28;
-    const thrusterPower = Math.max(
-      dashProgress,
-      this.overdriveActiveTimer > 0 ? 0.88 : 0.28
-    );
+    const tiltRad = isVictoryPose ? 0 : moveDir * dashProgress * 0.28;
+    const thrusterPower = isVictoryPose
+      ? 0.72
+      : Math.max(dashProgress, this.overdriveActiveTimer > 0 ? 0.88 : 0.28);
+
+    // Victory energy aura flaring around Hero during boss defeat cinematic
+    if (this.bossDefeatCinematic) {
+      const auraT = this.bossDefeatCinematic.heroAuraTimer;
+      const auraP = Math.min(1, auraT / this.bossDefeatCinematic.heroAuraDuration);
+      const flareAlpha =
+        auraP < 0.25
+          ? auraP / 0.25
+          : Math.max(0.28, 1 - (auraP - 0.25) * 0.85);
+      const pulse = 0.85 + Math.sin(auraT * 9) * 0.15;
+      ctx.save();
+      const auraGrad = ctx.createRadialGradient(0, 0, 6, 0, 0, 48);
+      auraGrad.addColorStop(0, `rgba(254, 240, 138, ${(0.52 * flareAlpha).toFixed(2)})`);
+      auraGrad.addColorStop(0.5, `rgba(45, 212, 191, ${(0.34 * flareAlpha).toFixed(2)})`);
+      auraGrad.addColorStop(1, 'rgba(45, 212, 191, 0)');
+      ctx.fillStyle = auraGrad;
+      ctx.beginPath();
+      ctx.arc(0, 0, 48, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Expanding victory energy shock ring around Hero
+      if (auraT < 0.75) {
+        const rp = auraT / 0.75;
+        ctx.strokeStyle = '#FEF08A';
+        ctx.globalAlpha = (1 - rp) * 0.9;
+        ctx.lineWidth = 2.8 * (1 - rp * 0.5);
+        ctx.beginPath();
+        ctx.arc(0, 0, 18 + rp * 48, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // Orbiting victory halo ring & subtle upward light pillar
+      ctx.strokeStyle = '#2DD4BF';
+      ctx.globalAlpha = 0.72 * flareAlpha * pulse;
+      ctx.lineWidth = 2.0;
+      ctx.setLineDash([7, 5]);
+      ctx.beginPath();
+      ctx.arc(0, 0, 31, auraT * 3.2, auraT * 3.2 + Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.strokeStyle = '#FDE047';
+      ctx.globalAlpha = 0.55 * flareAlpha;
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.ellipse(0, 10, 29, 9.5, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
 
     drawGuardianHeroUnit(ctx, {
       skin,
@@ -11463,14 +12039,14 @@ export class CombatEngine {
       y: 0,
       scale: 1,
       time: this.elapsedTime,
-      recoil: this.weaponRecoil,
-      muzzleFlash: this.heroMuzzleFlash,
+      recoil: isVictoryPose ? 0 : this.weaponRecoil,
+      muzzleFlash: isVictoryPose ? 0 : this.heroMuzzleFlash,
       muzzleColor: this.heroMuzzleColor || this.weapon.projectileColor,
       barrelHeat: this.weaponHeat,
       barrelSpin: this.gatlingSpinAngle,
       tiltRad,
       thrusterPower,
-      overdrive: this.overdriveActiveTimer > 0,
+      overdrive: isVictoryPose || this.overdriveActiveTimer > 0,
       stasis: this.stasisTimer > 0,
       interceptPrimed: this.interceptActiveTimer > 0,
       voidRampStacks: this.voidResonatorHits,

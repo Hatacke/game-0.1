@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   BookOpen,
   CheckCircle2,
@@ -34,6 +34,11 @@ import {
 } from '../data/campaign';
 import { getHeroSkinById } from '../data/exoticWeaponsAndSkins';
 import {
+  UNLOCK_BADGES,
+  UNLOCK_MESSAGES,
+  getFeatureUnlocks,
+} from '../data/tutorialConfig';
+import {
   HeroSkinId,
   MetaUpgradeKey,
   PlayerProgress,
@@ -65,6 +70,10 @@ interface HeroUpgradesProps {
   onExportSave: () => string;
   onImportSave: (rawJson: string) => boolean;
   onResetProgress: () => void;
+  onSubTabChange?: (
+    tab: 'arsenal' | 'skills' | 'squad' | 'modules' | 'codex' | 'profile'
+  ) => void;
+  onLockedNotice?: (message: string) => void;
 }
 
 const ICONS: Record<MetaUpgradeKey, React.ReactNode> = {
@@ -90,9 +99,22 @@ export const HeroUpgrades: React.FC<HeroUpgradesProps> = ({
   onExportSave,
   onImportSave,
   onResetProgress,
+  onSubTabChange,
+  onLockedNotice,
 }) => {
   const [confirmReset, setConfirmReset] = useState(false);
   const [subTab, setSubTab] = useState<'arsenal' | 'skills' | 'squad' | 'modules' | 'codex' | 'profile'>('arsenal');
+  const unlocks = useMemo(() => getFeatureUnlocks(progress), [progress]);
+
+  useEffect(() => {
+    onSubTabChange?.(subTab);
+  }, [subTab, onSubTabChange]);
+
+  useEffect(() => {
+    if (subTab === 'skills' && !unlocks.labCraftExpeditionsUnlocked) {
+      setSubTab('arsenal');
+    }
+  }, [subTab, unlocks.labCraftExpeditionsUnlocked]);
 
   const builtHeroPosts = getBuiltHeroPosts(progress.base);
   const activeSupportKind = resolveSelectedSupportHero(progress)?.kind ?? null;
@@ -192,6 +214,7 @@ export const HeroUpgrades: React.FC<HeroUpgradesProps> = ({
       <div className="mb-4 grid grid-cols-6 gap-1 rounded-xl border border-slate-800 bg-slate-950/75 p-1">
         <button
           type="button"
+          data-tutorial-target="hero-tab-arsenal"
           onClick={() => setSubTab('arsenal')}
           className={`flex flex-col items-center justify-center gap-0.5 rounded-lg px-0.5 py-1.5 text-[9.5px] font-semibold transition-colors whitespace-nowrap sm:flex-row sm:gap-1 sm:py-2 sm:text-[10.5px] ${
             subTab === 'arsenal'
@@ -204,15 +227,33 @@ export const HeroUpgrades: React.FC<HeroUpgradesProps> = ({
         </button>
         <button
           type="button"
-          onClick={() => setSubTab('skills')}
+          onClick={() => {
+            if (!unlocks.labCraftExpeditionsUnlocked) {
+              soundEngine.uiClick();
+              onLockedNotice?.(UNLOCK_MESSAGES.labCraftExpeditions);
+              return;
+            }
+            setSubTab('skills');
+          }}
+          title={
+            unlocks.labCraftExpeditionsUnlocked
+              ? 'Навыки'
+              : `Откроется после ${UNLOCK_BADGES.labCraftExpeditions}`
+          }
           className={`flex flex-col items-center justify-center gap-0.5 rounded-lg px-0.5 py-1.5 text-[9.5px] font-semibold transition-colors whitespace-nowrap sm:flex-row sm:gap-1 sm:py-2 sm:text-[10.5px] ${
-            subTab === 'skills'
-              ? 'bg-slate-800 text-teal-300'
-              : 'text-slate-400 hover:text-slate-200'
+            !unlocks.labCraftExpeditionsUnlocked
+              ? 'text-slate-500 opacity-75'
+              : subTab === 'skills'
+                ? 'bg-slate-800 text-teal-300'
+                : 'text-slate-400 hover:text-slate-200'
           }`}
         >
-          <Sparkles className="h-3.5 w-3.5 shrink-0" />
-          <span>Навыки</span>
+          {unlocks.labCraftExpeditionsUnlocked ? (
+            <Sparkles className="h-3.5 w-3.5 shrink-0" />
+          ) : (
+            <Lock className="h-3.5 w-3.5 shrink-0" />
+          )}
+          <span>{unlocks.labCraftExpeditionsUnlocked ? 'Навыки' : UNLOCK_BADGES.labCraftExpeditions}</span>
         </button>
         <button
           type="button"

@@ -24,7 +24,11 @@ import {
 } from './sectorsExpansion';
 import { SKILLS_EXPANSION } from './skillsExpansion';
 import { EXPANSION_WEAPONS } from './weaponsExpansion';
-import { getCampaignMissionLaneCount } from './campaignActs';
+import {
+  getCampaignMissionLaneCount,
+  PRE_BOSS_WAVE_CONFIG,
+  REGULAR_WAVE_PACING,
+} from './campaignActs';
 import {
   ContractMetric,
   EnemyArchiveEntry,
@@ -38,6 +42,8 @@ import {
   SectorConfig,
   SkillDef,
   SkillId,
+  WaveConfig,
+  WaveSpawnEntry,
   WeaponDef,
   WeaponId,
 } from '../types/game';
@@ -2291,15 +2297,126 @@ const RAW_MISSIONS: MissionConfig[] = [
   },
 ];
 
+function normalizeBossMissionWaves(mission: MissionConfig): MissionConfig {
+  if (mission.objectiveType !== 'defeat_boss' || mission.waves.length === 0) {
+    return mission;
+  }
+
+  const bossWaveIdx = mission.waves.findIndex((w) =>
+    w.spawns.some((s) => s.type.startsWith('boss_'))
+  );
+  const resolvedBossIdx = bossWaveIdx >= 0 ? bossWaveIdx : mission.waves.length - 1;
+  const rawBossWave = mission.waves[resolvedBossIdx];
+  const rawPreWaves = mission.waves.slice(0, resolvedBossIdx);
+
+  // Strictly 2 short warm-up waves before the Boss (pick first & last pre-wave if 3+ existed to keep enemy variety)
+  let selectedPreWaves: WaveConfig[];
+  if (rawPreWaves.length >= 2) {
+    selectedPreWaves = [rawPreWaves[0], rawPreWaves[rawPreWaves.length - 1]];
+  } else if (rawPreWaves.length === 1) {
+    selectedPreWaves = [rawPreWaves[0], { ...rawPreWaves[0], spawns: rawPreWaves[0].spawns.map((s) => ({ ...s })) }];
+  } else {
+    selectedPreWaves = [
+      { spawns: [{ type: 'scout', count: 8, interval: 0.9 }, { type: 'shieldbearer', count: 5, interval: 1.5, delay: 1.5 }], crystals: 2 },
+      { spawns: [{ type: 'phase_jumper', count: 8, interval: 0.9 }, { type: 'sniper', count: 5, interval: 1.6, delay: 1.8 }], crystals: 2, empCells: 1 },
+    ];
+  }
+
+  // Target total pre-boss warm-up enemies strictly within 26..34 (sweet spot of 25-35)
+  const targetWarmUpTotal = Math.min(
+    PRE_BOSS_WAVE_CONFIG.maxWarmUpEnemies - 1,
+    Math.max(
+      PRE_BOSS_WAVE_CONFIG.minWarmUpEnemies + 1,
+      26 + Math.floor((mission.sectorId - 1) / 8)
+    )
+  );
+  const waveTargets = [
+    Math.floor(targetWarmUpTotal * 0.46),
+    targetWarmUpTotal - Math.floor(targetWarmUpTotal * 0.46),
+  ];
+
+  const normalizedPreWaves: WaveConfig[] = selectedPreWaves.map((w, idx) => {
+    const nonBossSpawns = w.spawns.filter((s) => !s.type.startsWith('boss_'));
+    const rawSum = nonBossSpawns.reduce((acc, s) => acc + Math.max(1, s.count), 0);
+    const waveGoal = waveTargets[idx];
+
+    if (nonBossSpawns.length === 0) {
+      return {
+        ...w,
+        spawns: [{ type: 'scout', count: waveGoal, interval: 0.95, delay: 0.5 }],
+      };
+    }
+
+    const scaledCounts = nonBossSpawns.map((s) =>
+      Math.max(1, Math.round((Math.max(1, s.count) / Math.max(1, rawSum)) * waveGoal))
+    );
+    let currentSum = scaledCounts.reduce((acc, c) => acc + c, 0);
+    // Adjust largest/first buckets so exact sum equals waveGoal
+    let guard = 0;
+    while (currentSum !== waveGoal && guard < 60) {
+      guard += 1;
+      if (currentSum > waveGoal) {
+        let maxIdx = 0;
+        for (let i = 1; i < scaledCounts.length; i++) {
+          if (scaledCounts[i] > scaledCounts[maxIdx]) maxIdx = i;
+        }
+        if (scaledCounts[maxIdx] <= 1) break;
+        scaledCounts[maxIdx] -= 1;
+        currentSum -= 1;
+      } else {
+        const addIdx = guard % scaledCounts.length;
+        scaledCounts[addIdx] += 1;
+        currentSum += 1;
+      }
+    }
+
+    return {
+      ...w,
+      spawns: nonBossSpawns.map((s, si) => ({
+        ...s,
+        count: scaledCounts[si],
+        interval: Math.max(0.68, Number(s.interval.toFixed(2))),
+      })),
+    };
+  });
+
+  // Boss wave: keep Boss entry untouched and cap non-boss escorts to <= 4 units
+  const bossEntries = rawBossWave.spawns.filter((s) => s.type.startsWith('boss_'));
+  const rawEscorts = rawBossWave.spawns.filter((s) => !s.type.startsWith('boss_'));
+  const keptEscorts: WaveSpawnEntry[] = [];
+  let escortBudget = PRE_BOSS_WAVE_CONFIG.maxBossWaveEscort;
+  for (const esc of rawEscorts) {
+    if (escortBudget <= 0) break;
+    const take = Math.min(2, escortBudget, Math.max(1, esc.count));
+    keptEscorts.push({
+      ...esc,
+      count: take,
+      interval: Math.max(4.8, Number(esc.interval.toFixed(2))),
+      delay: Math.max(4.5, esc.delay ?? 5.0),
+    });
+    escortBudget -= take;
+  }
+
+  const normalizedBossWave: WaveConfig = {
+    ...rawBossWave,
+    spawns: [...bossEntries, ...keptEscorts],
+  };
+
+  return {
+    ...mission,
+    waves: [...normalizedPreWaves, normalizedBossWave],
+  };
+}
+
 const BASE_MISSIONS_SCALED: MissionConfig[] = RAW_MISSIONS.map((m) => {
   const scaledFirst = Math.max(20, Math.round(m.crystalRewardFirst * 0.65));
   const scaledReplay = Math.max(8, Math.round(m.crystalRewardReplay * 0.65));
   const briefing =
     m.id === '8-4'
-      ? 'Переломный рубеж Акта I: впервые в кампании поле расширяется до 4 тактических линий! Выдержите волны охраны и сокрушите двухфазный Омега-Конструкт!'
+      ? 'Переломный рубеж Акта I: впервые в кампании поле расширяется до 4 тактических линий! Пробейтесь через две короткие волны охраны, перегруппируйтесь и сокрушите Омега-Конструкт!'
       : m.briefing;
 
-  if (m.sectorId >= 7) {
+  if (m.sectorId >= 7 || m.objectiveType === 'defeat_boss') {
     return {
       ...m,
       briefing,
@@ -2349,20 +2466,179 @@ const BASE_MISSIONS_SCALED: MissionConfig[] = RAW_MISSIONS.map((m) => {
   };
 });
 
+function normalizeRegularMissionWaves(mission: MissionConfig): MissionConfig {
+  if (mission.objectiveType === 'defeat_boss' || mission.waves.length === 0) {
+    return mission;
+  }
+
+  const laneCount = mission.laneCount ?? getCampaignMissionLaneCount(mission.sectorId, false);
+  const minPerWave =
+    laneCount === 4
+      ? REGULAR_WAVE_PACING.minEnemiesPerWave4Lane
+      : REGULAR_WAVE_PACING.minEnemiesPerWave3Lane;
+  const maxPerWave =
+    laneCount === 4
+      ? REGULAR_WAVE_PACING.maxEnemiesPerWave4Lane
+      : REGULAR_WAVE_PACING.maxEnemiesPerWave3Lane;
+
+  // 1. Strictly 4-5 waves per regular mission (targets 1.5-2.0 min total battle time)
+  let workingWaves: WaveConfig[] = mission.waves.map((w) => ({
+    ...w,
+    spawns: w.spawns.map((s) => ({ ...s })),
+  }));
+
+  while (workingWaves.length < REGULAR_WAVE_PACING.minWavesPerMission) {
+    const src = workingWaves[workingWaves.length - 1];
+    workingWaves.push({
+      ...src,
+      iskraHint: undefined,
+      spawns: src.spawns.map((s) => ({
+        ...s,
+        count: Math.max(1, Math.round(s.count * 1.12)),
+      })),
+    });
+  }
+
+  if (workingWaves.length > REGULAR_WAVE_PACING.maxWavesPerMission) {
+    const lastWave = workingWaves[workingWaves.length - 1];
+    workingWaves = [
+      workingWaves[0],
+      workingWaves[1],
+      workingWaves[2],
+      workingWaves[3],
+      lastWave,
+    ];
+  }
+
+  const totalWaves = workingWaves.length;
+
+  // 2. Balance enemy count per wave into the smooth echelon sweet spot (16-26 on 3L, 18-28 on 4L)
+  const normalizedWaves: WaveConfig[] = workingWaves.map((w, wIdx) => {
+    const nonBossSpawns = w.spawns.filter((s) => !s.type.startsWith('boss_'));
+    if (nonBossSpawns.length === 0) return w;
+
+    const rawSum = nonBossSpawns.reduce((acc, s) => acc + Math.max(1, s.count), 0);
+    const waveProgress = totalWaves > 1 ? wIdx / (totalWaves - 1) : 0;
+    // Escalate gently across the 4-5 waves of the level
+    const idealWaveTarget = Math.round(
+      minPerWave + waveProgress * (maxPerWave - minPerWave - 1) + Math.min(2, Math.floor(mission.sectorId / 25))
+    );
+    const desiredTotal = Math.max(minPerWave, Math.min(maxPerWave, Math.max(rawSum, idealWaveTarget)));
+    const clampedTarget =
+      rawSum > maxPerWave ? maxPerWave : desiredTotal;
+
+    const scaledCounts = nonBossSpawns.map((s) =>
+      Math.max(1, Math.round((Math.max(1, s.count) / Math.max(1, rawSum)) * clampedTarget))
+    );
+    let currentSum = scaledCounts.reduce((acc, c) => acc + c, 0);
+    let guard = 0;
+    while (currentSum !== clampedTarget && guard < 80) {
+      guard += 1;
+      if (currentSum > clampedTarget) {
+        let maxIdx = 0;
+        for (let i = 1; i < scaledCounts.length; i++) {
+          if (scaledCounts[i] > scaledCounts[maxIdx]) maxIdx = i;
+        }
+        if (scaledCounts[maxIdx] <= 1) break;
+        scaledCounts[maxIdx] -= 1;
+        currentSum -= 1;
+      } else {
+        const addIdx = guard % scaledCounts.length;
+        scaledCounts[addIdx] += 1;
+        currentSum += 1;
+      }
+    }
+
+    return {
+      ...w,
+      spawns: nonBossSpawns.map((s, si) => ({
+        ...s,
+        count: scaledCounts[si],
+        interval: Math.max(0.68, Number(s.interval.toFixed(2))),
+      })),
+    };
+  });
+
+  // 3. Synchronize objective targets & apply +30% timer cushion on timed regular missions
+  let targetCount = mission.targetCount;
+  let timeLimitSec = mission.timeLimitSec;
+  let objectiveLabel = mission.objectiveLabel;
+
+  if (timeLimitSec !== undefined) {
+    timeLimitSec = Math.ceil(timeLimitSec * REGULAR_WAVE_PACING.timedLimitMultiplier);
+    objectiveLabel = objectiveLabel.replace(/(\d+)\s*(с|сек\.?)/i, `${timeLimitSec}с`);
+  }
+
+  if (mission.objectiveType === 'survive_waves') {
+    targetCount = normalizedWaves.length;
+    if (/^\s*(Удержать|Выдержите)\s+\d+/i.test(objectiveLabel)) {
+      const word = normalizedWaves.length === 4 ? 'волны' : 'волн';
+      objectiveLabel = objectiveLabel.replace(/\d+\s+волн[ыа]?/i, `${normalizedWaves.length} ${word}`);
+    }
+  } else if (mission.objectiveType === 'destroy_shieldbearers') {
+    const totalSB = normalizedWaves.reduce(
+      (acc, w) =>
+        acc +
+        w.spawns.reduce((wa, s) => wa + (s.type === 'shieldbearer' ? s.count : 0), 0),
+      0
+    );
+    if (totalSB > 0 && targetCount > totalSB) {
+      targetCount = totalSB;
+      objectiveLabel = objectiveLabel.replace(/\d+/, `${targetCount}`);
+    }
+  } else if (mission.objectiveType === 'destroy_medics') {
+    const totalMed = normalizedWaves.reduce(
+      (acc, w) =>
+        acc +
+        w.spawns.reduce((wa, s) => wa + (s.type === 'medic' ? s.count : 0), 0),
+      0
+    );
+    if (totalMed > 0 && targetCount > totalMed) {
+      targetCount = totalMed;
+      objectiveLabel = objectiveLabel.replace(/\d+/, `${targetCount}`);
+    }
+  } else if (mission.objectiveType === 'timed_elimination') {
+    const tracksElites = objectiveLabel.includes('элит');
+    const available = normalizedWaves.reduce(
+      (acc, w) =>
+        acc +
+        w.spawns.reduce((wa, s) => wa + (!tracksElites || s.elite ? s.count : 0), 0),
+      0
+    );
+    if (available > 0 && targetCount > available) {
+      targetCount = Math.max(10, available - 2);
+      objectiveLabel = objectiveLabel.replace(/\d+/, `${targetCount}`);
+    }
+  }
+
+  return {
+    ...mission,
+    waves: normalizedWaves,
+    targetCount,
+    timeLimitSec,
+    objectiveLabel,
+  };
+}
+
 export const MISSIONS: MissionConfig[] = [
   ...BASE_MISSIONS_SCALED,
   ...EXPANSION_MISSIONS,
   ...ACT2_MISSIONS,
   ...ACT3_MISSIONS,
   ...ACT4_MISSIONS,
-].map((mission, idx) => ({
-  ...mission,
-  index: idx,
-  laneCount: getCampaignMissionLaneCount(
-    mission.sectorId,
-    mission.objectiveType === 'defeat_boss'
-  ),
-}));
+].map((mission, idx) => {
+  const withIndexAndLanes: MissionConfig = {
+    ...mission,
+    index: idx,
+    laneCount: getCampaignMissionLaneCount(
+      mission.sectorId,
+      mission.objectiveType === 'defeat_boss'
+    ),
+  };
+  return withIndexAndLanes.objectiveType === 'defeat_boss'
+    ? normalizeBossMissionWaves(withIndexAndLanes)
+    : normalizeRegularMissionWaves(withIndexAndLanes);
+});
 
 export const SKILLS_CATALOG: SkillDef[] = [
   {

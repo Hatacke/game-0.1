@@ -4,6 +4,7 @@ import {
   Cpu,
   Database,
   Flame,
+  Lock,
   Play,
   Radar,
   Shield,
@@ -13,6 +14,11 @@ import {
 } from 'lucide-react';
 import { soundEngine } from '../audio/soundEngine';
 import {
+  UNLOCK_BADGES,
+  UNLOCK_MESSAGES,
+  getFeatureUnlocks,
+} from '../data/tutorialConfig';
+import {
   BaseHeaderResourceId,
   CONSUMABLES,
   EXPANSION_STAGES,
@@ -20,10 +26,12 @@ import {
   RESOURCE_HINTS,
   computeGridResourceYields,
   formatDurationShort,
+  getActiveBuildersCount,
   getExpeditionById,
   getExpeditionSlots,
   getGridEnergyStats,
   getGridStructureById,
+  getMaxBuilderSlots,
   getResourceStorageCaps,
 } from '../data/baseGridConfig';
 import {
@@ -44,7 +52,8 @@ interface BaseViewProps {
   onPlaceStructure: (defId: GridStructureId, x: number, y: number) => boolean;
   onMoveStructure: (uid: string, x: number, y: number) => boolean;
   onUpgradeStructure: (uid: string) => void;
-  onSpeedUpStructure?: (uid: string) => void;
+  onSpeedupStructure: (uid: string) => void;
+  onCancelStructure: (uid: string) => void;
   onRemoveStructure: (uid: string) => void;
   onOverclockStructure: (uid: string) => void;
   onSpecializeStructure: (uid: string, specId: 'a' | 'b') => void;
@@ -63,6 +72,8 @@ interface BaseViewProps {
   onEquipSkill: (skillId: SkillId, targetSlotIndex?: number) => void;
   onSelectSupportHero: (kind: SupportHeroKind | null) => void;
   onStartBaseSiege: () => void;
+  onSubTabChange?: (tab: 'grid' | 'lab' | 'ops' | 'siege') => void;
+  onLockedNotice?: (message: string) => void;
 }
 
 export const BaseView: React.FC<BaseViewProps> = ({
@@ -72,7 +83,8 @@ export const BaseView: React.FC<BaseViewProps> = ({
   onPlaceStructure,
   onMoveStructure,
   onUpgradeStructure,
-  onSpeedUpStructure,
+  onSpeedupStructure,
+  onCancelStructure,
   onRemoveStructure,
   onOverclockStructure,
   onSpecializeStructure,
@@ -91,10 +103,26 @@ export const BaseView: React.FC<BaseViewProps> = ({
   onEquipSkill,
   onSelectSupportHero,
   onStartBaseSiege,
+  onSubTabChange,
+  onLockedNotice,
 }) => {
   const [subTab, setSubTab] = useState<'grid' | 'lab' | 'ops' | 'siege'>('grid');
-  const [activeHintId, setActiveHintId] = useState<BaseHeaderResourceId | null>(null);
+  const [activeHintId, setActiveHintId] = useState<BaseHeaderResourceId | 'builders' | null>(null);
   const [now, setNow] = useState<number>(() => Date.now());
+  const unlocks = useMemo(() => getFeatureUnlocks(progress), [progress]);
+
+  useEffect(() => {
+    onSubTabChange?.(subTab);
+  }, [subTab, onSubTabChange]);
+
+  // Guard if player resets progress or replays tutorial while on a locked sub-tab
+  useEffect(() => {
+    if (subTab === 'siege' && !unlocks.citadelDefenseUnlocked) {
+      setSubTab('grid');
+    } else if ((subTab === 'lab' || subTab === 'ops') && !unlocks.labCraftExpeditionsUnlocked) {
+      setSubTab('grid');
+    }
+  }, [subTab, unlocks.citadelDefenseUnlocked, unlocks.labCraftExpeditionsUnlocked]);
 
   useEffect(() => {
     const id = window.setInterval(() => setNow(Date.now()), 1000);
@@ -118,11 +146,15 @@ export const BaseView: React.FC<BaseViewProps> = ({
   const yields = useMemo(() => computeGridResourceYields(base, now), [base, now]);
   const storageCaps = useMemo(() => getResourceStorageCaps(base), [base]);
 
-  const hangarItem = gridItems.find((i) => i.defId === 'expedition_hangar');
+  const maxBuilders = getMaxBuilderSlots(ccLv);
+  const activeBuilders = getActiveBuildersCount(gridItems, now);
+  const freeBuilders = Math.max(0, maxBuilders - activeBuilders);
+
+  const hangarItem = gridItems.find((i) => i.defId === 'expedition_hangar' && i.level >= 1);
   const hangarLv = hangarItem?.level || 0;
   const expeditionSlots = getExpeditionSlots(hangarLv);
 
-  const workshopItem = gridItems.find((i) => i.defId === 'consumables_workshop');
+  const workshopItem = gridItems.find((i) => i.defId === 'consumables_workshop' && i.level >= 1);
   const workshopLv = workshopItem?.level || 0;
   const workshopDiscount = workshopItem?.specId === 'a' ? 0.75 : 1.0;
 
@@ -134,6 +166,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
     let traps = 0;
     let totalHp = 0;
     for (const item of gridItems) {
+      if (item.level <= 0) continue;
       const def = getGridStructureById(item.defId);
       const hp = def.hpBase + (item.level - 1) * def.hpPerLevel;
       totalHp += hp;
@@ -144,7 +177,10 @@ export const BaseView: React.FC<BaseViewProps> = ({
     return { turrets, walls, traps, totalHp };
   }, [gridItems]);
 
-  const activeHint = RESOURCE_HINTS.find((h) => h.id === activeHintId);
+  const activeHint =
+    activeHintId && activeHintId !== 'builders'
+      ? RESOURCE_HINTS.find((h) => h.id === activeHintId)
+      : undefined;
 
   const earlyRadarLvSum = gridItems
     .filter((i) => i.defId === 'early_warning_radar')
@@ -226,127 +262,344 @@ export const BaseView: React.FC<BaseViewProps> = ({
     );
   };
 
+  const alloyRatio = Math.min(1, progress.alloy / Math.max(1, storageCaps.alloy));
+  const plasmaRatio = Math.min(1, (progress.plasma || 0) / Math.max(1, storageCaps.plasma));
+  const naniteRatio = Math.min(1, (progress.nanites || 0) / Math.max(1, storageCaps.nanites));
+  const energyRatio = energyStats.produced > 0 ? Math.min(1, energyStats.used / energyStats.produced) : 1;
+  const energyState: 'ok' | 'warn' | 'deficit' =
+    energyStats.free <= 0 ? 'deficit' : energyStats.free <= 4 || energyRatio >= 0.8 ? 'warn' : 'ok';
+  const energyTextClass =
+    energyState === 'deficit'
+      ? 'text-rose-400'
+      : energyState === 'warn'
+        ? 'text-amber-300'
+        : 'text-emerald-300';
+  const energyBarColor =
+    energyState === 'deficit' ? '#FB7185' : energyState === 'warn' ? '#FBBF24' : '#34D399';
+
   return (
-    <div className="flex-1 overflow-y-auto custom-scroll px-3.5 pb-6 pt-3">
-      {/* Header & Interactive 6-Resource Strip */}
-      <div className="mb-3 border-b border-slate-800/80 pb-3">
-        <div className="flex items-baseline justify-between gap-2">
-          <div>
-            <h2 className="font-display text-sm font-semibold tracking-tight text-slate-100">
-              Цитадель «Рубеж»
-            </h2>
-            <p className="mt-0.5 text-xs text-slate-400">
-              Сектор {perimeterLabel} (до 30×30) · Интерактивная сетка
-            </p>
+    <div className="relative flex flex-1 min-h-0 flex-col overflow-hidden bg-[#060A13]">
+      {/* Compact Glassmorphic Tactical Top HUD */}
+      <div className="relative z-20 shrink-0 border-b border-white/10 bg-slate-900/80 px-2.5 pb-1.5 pt-2 backdrop-blur-md">
+        {/* Row 1: HQ Level + Builders Indicator + Secondary Currencies (Tech Data / Swarm Cores) */}
+        <div className="flex items-center justify-between gap-1.5">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <span className="font-display text-xs font-bold tracking-tight text-slate-100 whitespace-nowrap">
+              Штаб Ур.{ccLv}
+            </span>
+            <span className="font-mono-num text-[10px] text-slate-400 whitespace-nowrap hidden sm:inline">
+              {perimeterLabel}
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                soundEngine.uiClick();
+                setActiveHintId((v) => (v === 'builders' ? null : 'builders'));
+              }}
+              className={`flex items-center gap-1 rounded-md border px-1.5 py-0.5 font-mono-num text-[10px] font-bold transition-colors whitespace-nowrap ${
+                activeHintId === 'builders'
+                  ? 'border-cyan-400/70 bg-cyan-500/20 text-cyan-200'
+                  : freeBuilders === 0
+                    ? 'border-amber-400/50 bg-amber-500/15 text-amber-300'
+                    : 'border-white/10 bg-slate-950/60 text-cyan-300 hover:bg-slate-800/80'
+              }`}
+              title="Свободные дроны-строители"
+            >
+              <Wrench className="h-2.5 w-2.5 shrink-0" />
+              <span>
+                Строители: {freeBuilders}/{maxBuilders}
+              </span>
+            </button>
           </div>
-          <span className="font-mono-num text-xs font-semibold text-teal-300 whitespace-nowrap">
-            Штаб ур.{ccLv}
-          </span>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                soundEngine.uiClick();
+                setActiveHintId((v) => (v === 'techData' ? null : 'techData'));
+              }}
+              className={`flex items-center gap-1 rounded-md border px-1.5 py-0.5 font-mono-num text-[10px] font-semibold transition-colors ${
+                activeHintId === 'techData'
+                  ? 'border-violet-400/60 bg-violet-500/20 text-violet-200'
+                  : 'border-white/10 bg-slate-950/60 text-violet-300 hover:bg-slate-800/80'
+              }`}
+              title="Техданные"
+            >
+              <Database className="h-2.5 w-2.5 shrink-0" />
+              <span>{progress.techData}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                soundEngine.uiClick();
+                setActiveHintId((v) => (v === 'swarmCores' ? null : 'swarmCores'));
+              }}
+              className={`flex items-center gap-1 rounded-md border px-1.5 py-0.5 font-mono-num text-[10px] font-semibold transition-colors ${
+                activeHintId === 'swarmCores'
+                  ? 'border-rose-400/60 bg-rose-500/20 text-rose-200'
+                  : 'border-white/10 bg-slate-950/60 text-rose-300 hover:bg-slate-800/80'
+              }`}
+              title="Ядра Роя"
+            >
+              <Flame className="h-2.5 w-2.5 shrink-0" />
+              <span>{progress.swarmCores || 0}</span>
+            </button>
+          </div>
         </div>
 
-        {/* 6 Tappable Resources & Energy Bar */}
-        <div className="mt-2.5 grid grid-cols-6 divide-x divide-slate-800/90 rounded-xl border border-slate-800 bg-[#0B1120] py-1.5 text-center">
+        {/* Row 2: Compact 4-Column Main Resources with Storage Fill Bars & Color-Coded Energy */}
+        <div className="mt-1.5 grid grid-cols-4 gap-1.5">
+          {/* Alloy */}
           <button
             type="button"
             onClick={() => {
               soundEngine.uiClick();
               setActiveHintId((v) => (v === 'alloy' ? null : 'alloy'));
             }}
-            className={`px-0.5 transition-colors ${activeHintId === 'alloy' ? 'bg-amber-500/12' : 'hover:bg-slate-800/40'}`}
+            className={`rounded-lg border px-1.5 py-1 text-left transition-colors ${
+              activeHintId === 'alloy'
+                ? 'border-amber-400/60 bg-amber-500/15'
+                : 'border-white/10 bg-slate-950/65 hover:bg-slate-800/60'
+            }`}
           >
-            <div className="flex items-center justify-center gap-0.5 font-mono-num text-[11px] font-bold text-amber-300">
-              <Wrench className="h-3 w-3 shrink-0" />
-              <span>{progress.alloy}</span>
+            <div className="flex items-center justify-between gap-1">
+              <Wrench className="h-3 w-3 shrink-0 text-amber-400" />
+              <span className="font-mono-num text-[11px] font-bold text-slate-100 truncate">
+                {progress.alloy}
+              </span>
             </div>
-            <div className="mt-0.5 text-[9px] text-slate-400 truncate">Сплав</div>
+            <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-slate-800">
+              <div
+                className="h-full rounded-full transition-all"
+                style={{
+                  width: `${Math.max(4, Math.round(alloyRatio * 100))}%`,
+                  backgroundColor: alloyRatio >= 0.92 ? '#FB7185' : '#F59E0B',
+                }}
+              />
+            </div>
           </button>
 
-          <button
-            type="button"
-            onClick={() => {
-              soundEngine.uiClick();
-              setActiveHintId((v) => (v === 'techData' ? null : 'techData'));
-            }}
-            className={`px-0.5 transition-colors ${activeHintId === 'techData' ? 'bg-violet-500/12' : 'hover:bg-slate-800/40'}`}
-          >
-            <div className="flex items-center justify-center gap-0.5 font-mono-num text-[11px] font-bold text-violet-300">
-              <Database className="h-3 w-3 shrink-0" />
-              <span>{progress.techData}</span>
-            </div>
-            <div className="mt-0.5 text-[9px] text-slate-400 truncate">Данные</div>
-          </button>
-
+          {/* Plasma */}
           <button
             type="button"
             onClick={() => {
               soundEngine.uiClick();
               setActiveHintId((v) => (v === 'plasma' ? null : 'plasma'));
             }}
-            className={`px-0.5 transition-colors ${activeHintId === 'plasma' ? 'bg-sky-500/12' : 'hover:bg-slate-800/40'}`}
+            className={`rounded-lg border px-1.5 py-1 text-left transition-colors ${
+              activeHintId === 'plasma'
+                ? 'border-purple-400/60 bg-purple-500/15'
+                : 'border-white/10 bg-slate-950/65 hover:bg-slate-800/60'
+            }`}
           >
-            <div className="flex items-center justify-center gap-0.5 font-mono-num text-[11px] font-bold text-sky-300">
-              <Zap className="h-3 w-3 shrink-0" />
-              <span>{progress.plasma || 0}</span>
+            <div className="flex items-center justify-between gap-1">
+              <Zap className="h-3 w-3 shrink-0 text-purple-400" />
+              <span className="font-mono-num text-[11px] font-bold text-slate-100 truncate">
+                {progress.plasma || 0}
+              </span>
             </div>
-            <div className="mt-0.5 text-[9px] text-slate-400 truncate">Плазма</div>
+            <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-slate-800">
+              <div
+                className="h-full rounded-full transition-all"
+                style={{
+                  width: `${Math.max(4, Math.round(plasmaRatio * 100))}%`,
+                  backgroundColor: plasmaRatio >= 0.92 ? '#FB7185' : '#C084FC',
+                }}
+              />
+            </div>
           </button>
 
+          {/* Nanites */}
           <button
             type="button"
             onClick={() => {
               soundEngine.uiClick();
               setActiveHintId((v) => (v === 'nanites' ? null : 'nanites'));
             }}
-            className={`px-0.5 transition-colors ${activeHintId === 'nanites' ? 'bg-emerald-500/12' : 'hover:bg-slate-800/40'}`}
+            className={`rounded-lg border px-1.5 py-1 text-left transition-colors ${
+              activeHintId === 'nanites'
+                ? 'border-emerald-400/60 bg-emerald-500/15'
+                : 'border-white/10 bg-slate-950/65 hover:bg-slate-800/60'
+            }`}
           >
-            <div className="flex items-center justify-center gap-0.5 font-mono-num text-[11px] font-bold text-emerald-300">
-              <Cpu className="h-3 w-3 shrink-0" />
-              <span>{progress.nanites || 0}</span>
+            <div className="flex items-center justify-between gap-1">
+              <Cpu className="h-3 w-3 shrink-0 text-emerald-400" />
+              <span className="font-mono-num text-[11px] font-bold text-slate-100 truncate">
+                {progress.nanites || 0}
+              </span>
             </div>
-            <div className="mt-0.5 text-[9px] text-slate-400 truncate">Наниты</div>
+            <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-slate-800">
+              <div
+                className="h-full rounded-full transition-all"
+                style={{
+                  width: `${Math.max(4, Math.round(naniteRatio * 100))}%`,
+                  backgroundColor: naniteRatio >= 0.92 ? '#FB7185' : '#34D399',
+                }}
+              />
+            </div>
           </button>
 
-          <button
-            type="button"
-            onClick={() => {
-              soundEngine.uiClick();
-              setActiveHintId((v) => (v === 'swarmCores' ? null : 'swarmCores'));
-            }}
-            className={`px-0.5 transition-colors ${activeHintId === 'swarmCores' ? 'bg-rose-500/12' : 'hover:bg-slate-800/40'}`}
-          >
-            <div className="flex items-center justify-center gap-0.5 font-mono-num text-[11px] font-bold text-rose-300">
-              <Flame className="h-3 w-3 shrink-0" />
-              <span>{progress.swarmCores || 0}</span>
-            </div>
-            <div className="mt-0.5 text-[9px] text-slate-400 truncate">Ядра</div>
-          </button>
-
+          {/* Color-Coded Energy (MW) */}
           <button
             type="button"
             onClick={() => {
               soundEngine.uiClick();
               setActiveHintId((v) => (v === 'energy' ? null : 'energy'));
             }}
-            className={`px-0.5 transition-colors ${activeHintId === 'energy' ? 'bg-cyan-500/12' : 'hover:bg-slate-800/40'}`}
+            className={`rounded-lg border px-1.5 py-1 text-left transition-colors ${
+              activeHintId === 'energy'
+                ? 'border-cyan-400/60 bg-cyan-500/15'
+                : energyState === 'deficit'
+                  ? 'border-rose-500/50 bg-rose-950/40'
+                  : 'border-white/10 bg-slate-950/65 hover:bg-slate-800/60'
+            }`}
           >
-            <div
-              className={`flex items-center justify-center gap-0.5 font-mono-num text-[10.5px] font-bold ${
-                energyStats.free <= 1 ? 'text-rose-300' : 'text-cyan-300'
-              }`}
-            >
-              <span>
+            <div className="flex items-center justify-between gap-0.5">
+              <span className="text-[9px] font-bold text-slate-400">МВт</span>
+              <span className={`font-mono-num text-[10.5px] font-bold truncate ${energyTextClass}`}>
                 {energyStats.used}/{energyStats.produced}
               </span>
             </div>
-            <div className="mt-0.5 text-[9px] text-slate-400 truncate">МВт</div>
+            <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-slate-800">
+              <div
+                className="h-full rounded-full transition-all"
+                style={{
+                  width: `${Math.max(4, Math.round(energyRatio * 100))}%`,
+                  backgroundColor: energyBarColor,
+                }}
+              />
+            </div>
           </button>
         </div>
 
-        {/* Detailed Interactive Resource Tooltip Card */}
+        {/* Row 3: Slim 4-Tab Sub-Navigation */}
+        <div className="mt-1.5 grid grid-cols-4 gap-1 rounded-lg border border-white/10 bg-slate-950/70 p-0.5">
+          <button
+            type="button"
+            onClick={() => {
+              soundEngine.uiClick();
+              setSubTab('grid');
+            }}
+            data-tutorial-target="base-tab-grid"
+            className={`flex items-center justify-center gap-1 rounded-md py-1.5 text-[11px] font-semibold whitespace-nowrap transition-colors ${
+              subTab === 'grid'
+                ? 'bg-slate-800 text-cyan-300 shadow-sm'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <span>Сетка</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              soundEngine.uiClick();
+              if (!unlocks.labCraftExpeditionsUnlocked) {
+                onLockedNotice?.(UNLOCK_MESSAGES.labCraftExpeditions);
+                return;
+              }
+              setSubTab('lab');
+            }}
+            className={`flex items-center justify-center gap-1 rounded-md py-1.5 text-[11px] font-semibold whitespace-nowrap transition-colors ${
+              !unlocks.labCraftExpeditionsUnlocked
+                ? 'text-slate-500 opacity-75'
+                : subTab === 'lab'
+                  ? 'bg-slate-800 text-violet-300 shadow-sm'
+                  : 'text-slate-400 hover:text-slate-200'
+            }`}
+            title={!unlocks.labCraftExpeditionsUnlocked ? UNLOCK_BADGES.labCraftExpeditions : undefined}
+          >
+            {!unlocks.labCraftExpeditionsUnlocked && <Lock className="h-3 w-3 shrink-0" />}
+            <span>Синтез</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              soundEngine.uiClick();
+              if (!unlocks.labCraftExpeditionsUnlocked) {
+                onLockedNotice?.(UNLOCK_MESSAGES.labCraftExpeditions);
+                return;
+              }
+              setSubTab('ops');
+            }}
+            className={`flex items-center justify-center gap-1 rounded-md py-1.5 text-[11px] font-semibold whitespace-nowrap transition-colors ${
+              !unlocks.labCraftExpeditionsUnlocked
+                ? 'text-slate-500 opacity-75'
+                : subTab === 'ops'
+                  ? 'bg-slate-800 text-amber-300 shadow-sm'
+                  : 'text-slate-400 hover:text-slate-200'
+            }`}
+            title={!unlocks.labCraftExpeditionsUnlocked ? UNLOCK_BADGES.labCraftExpeditions : undefined}
+          >
+            {!unlocks.labCraftExpeditionsUnlocked && <Lock className="h-3 w-3 shrink-0" />}
+            <span>Дроны</span>
+            {unlocks.labCraftExpeditionsUnlocked && readyExpeditionsCount > 0 && (
+              <span className="rounded bg-amber-400 px-1 font-mono-num text-[9px] font-bold text-slate-950">
+                {readyExpeditionsCount}
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            data-tutorial-target="base-tab-siege"
+            onClick={() => {
+              soundEngine.uiClick();
+              if (!unlocks.citadelDefenseUnlocked) {
+                onLockedNotice?.(UNLOCK_MESSAGES.citadelDefense);
+                return;
+              }
+              setSubTab('siege');
+            }}
+            className={`flex items-center justify-center gap-1 rounded-md py-1.5 text-[11px] font-semibold whitespace-nowrap transition-colors ${
+              !unlocks.citadelDefenseUnlocked
+                ? 'text-slate-500 opacity-75'
+                : subTab === 'siege'
+                  ? 'bg-slate-800 text-rose-300 shadow-sm'
+                  : 'text-slate-400 hover:text-slate-200'
+            }`}
+            title={!unlocks.citadelDefenseUnlocked ? UNLOCK_BADGES.citadelDefense : undefined}
+          >
+            {!unlocks.citadelDefenseUnlocked && <Lock className="h-3 w-3 shrink-0" />}
+            <span>Оборона</span>
+          </button>
+        </div>
+
+        {/* Floating Interactive Builders Tooltip */}
+        {activeHintId === 'builders' && (
+          <div className="absolute left-2.5 right-2.5 top-full z-30 mt-1.5 rounded-xl border border-cyan-400/45 bg-slate-900/95 px-3 py-2.5 text-[11px] shadow-2xl backdrop-blur-md">
+            <div className="flex items-center justify-between">
+              <span className="font-display text-xs font-bold text-cyan-300">
+                Дроны-строители ({freeBuilders}/{maxBuilders})
+              </span>
+              <button
+                type="button"
+                onClick={() => setActiveHintId(null)}
+                className="text-[10.5px] font-semibold text-slate-400 hover:text-slate-100"
+              >
+                Закрыть
+              </button>
+            </div>
+            <div className="mt-1 text-slate-300">
+              Свободно: <span className="font-mono-num font-bold text-cyan-200">{freeBuilders}</span> • В работе:{' '}
+              <span className="font-mono-num font-bold text-amber-300">{activeBuilders}</span>. Стены и ловушки возводятся мгновенно без строителей.
+            </div>
+            <div className="mt-1 text-slate-400">
+              {maxBuilders < 3
+                ? 'Улучшите Командный Центр до Ур. 5, чтобы открыть 3-го строителя (4-й на Ур. 10).'
+                : maxBuilders < 4
+                  ? 'Улучшите Командный Центр до Ур. 10, чтобы открыть 4-го строителя.'
+                  : 'Максимальное число дронов-строителей активно (4/4).'}
+            </div>
+          </div>
+        )}
+
+        {/* Floating Interactive Resource Tooltip Overlay (never shrinks canvas) */}
         {activeHint && (
           <div
-            className="mt-2 rounded-xl border bg-[#0B1120] px-3 py-2.5 text-[11px] shadow-lg"
-            style={{ borderColor: `${activeHint.accent}55` }}
+            className="absolute left-2.5 right-2.5 top-full z-30 mt-1.5 rounded-xl border bg-slate-900/95 px-3 py-2.5 text-[11px] shadow-2xl backdrop-blur-md"
+            style={{ borderColor: `${activeHint.accent}66` }}
           >
             <div className="flex items-center justify-between">
               <span className="font-display text-xs font-bold" style={{ color: activeHint.accent }}>
@@ -355,7 +608,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
               <button
                 type="button"
                 onClick={() => setActiveHintId(null)}
-                className="text-[10.5px] font-medium text-slate-400 hover:text-slate-200"
+                className="text-[10.5px] font-semibold text-slate-400 hover:text-slate-100"
               >
                 Закрыть
               </button>
@@ -371,96 +624,63 @@ export const BaseView: React.FC<BaseViewProps> = ({
         )}
       </div>
 
-      {/* 4 Single-Line Sub-tabs */}
-      <div className="mb-3 grid grid-cols-4 gap-1 rounded-xl border border-slate-800 bg-[#080D1A] p-1">
-        <button
-          type="button"
-          onClick={() => {
-            soundEngine.uiClick();
-            setSubTab('grid');
-          }}
-          className={`flex items-center justify-center gap-1 rounded-lg py-2 text-[11px] font-semibold whitespace-nowrap transition-colors ${
-            subTab === 'grid' ? 'bg-slate-800 text-teal-300' : 'text-slate-400 hover:text-slate-200'
-          }`}
-        >
-          <span>Сетка</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => {
-            soundEngine.uiClick();
-            setSubTab('lab');
-          }}
-          className={`flex items-center justify-center gap-1 rounded-lg py-2 text-[11px] font-semibold whitespace-nowrap transition-colors ${
-            subTab === 'lab' ? 'bg-slate-800 text-violet-300' : 'text-slate-400 hover:text-slate-200'
-          }`}
-        >
-          <span>Синтез</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => {
-            soundEngine.uiClick();
-            setSubTab('ops');
-          }}
-          className={`flex items-center justify-center gap-1 rounded-lg py-2 text-[11px] font-semibold whitespace-nowrap transition-colors ${
-            subTab === 'ops' ? 'bg-slate-800 text-amber-300' : 'text-slate-400 hover:text-slate-200'
-          }`}
-        >
-          <span>Дроны</span>
-          {readyExpeditionsCount > 0 && (
-            <span className="rounded bg-amber-400 px-1 font-mono-num text-[9px] font-bold text-slate-950">
-              {readyExpeditionsCount}
-            </span>
-          )}
-        </button>
-
-        <button
-          type="button"
-          onClick={() => {
-            soundEngine.uiClick();
-            setSubTab('siege');
-          }}
-          className={`flex items-center justify-center gap-1 rounded-lg py-2 text-[11px] font-semibold whitespace-nowrap transition-colors ${
-            subTab === 'siege' ? 'bg-slate-800 text-rose-300' : 'text-slate-400 hover:text-slate-200'
-          }`}
-        >
-          <span>Оборона</span>
-        </button>
-      </div>
-
-      {/* TAB 1: 30x30 GRID BUILDER */}
+      {/* TAB 1: FULL-VIEWPORT 2.5D BASE GRID */}
       {subTab === 'grid' && (
-        <BaseGridView
-          progress={progress}
-          now={now}
-          focusStructureDefId={focusStructureDefId}
-          onConsumeFocusStructure={onConsumeFocusStructure}
-          onPlaceStructure={onPlaceStructure}
-          onMoveStructure={onMoveStructure}
-          onUpgradeStructure={onUpgradeStructure}
-          onSpeedUpStructure={onSpeedUpStructure}
-          onRemoveStructure={onRemoveStructure}
-          onOverclockStructure={onOverclockStructure}
-          onSpecializeStructure={onSpecializeStructure}
-          onCycleTurretPriority={onCycleTurretPriority}
-          onCollectResource={onCollectResource}
-          onCollectAllResources={onCollectAllResources}
-          onConvertAlloyToPlasma={onConvertAlloyToPlasma}
-          onExpandPerimeter={onExpandPerimeter}
-          onResetBaseLayout={onResetBaseLayout}
-          onClaimOnboarding={onClaimOnboarding}
-          onOpenLabTab={() => setSubTab('lab')}
-          onOpenWorkshopTab={() => setSubTab('ops')}
-          onSelectSupportHero={onSelectSupportHero}
-        />
+        <div className="relative flex flex-1 min-h-0 flex-col overflow-hidden">
+          <BaseGridView
+            progress={progress}
+            now={now}
+            focusStructureDefId={focusStructureDefId}
+            onConsumeFocusStructure={onConsumeFocusStructure}
+            onPlaceStructure={onPlaceStructure}
+            onMoveStructure={onMoveStructure}
+            onUpgradeStructure={onUpgradeStructure}
+            onSpeedupStructure={onSpeedupStructure}
+            onCancelStructure={onCancelStructure}
+            onRemoveStructure={onRemoveStructure}
+            onOverclockStructure={onOverclockStructure}
+            onSpecializeStructure={onSpecializeStructure}
+            onCycleTurretPriority={onCycleTurretPriority}
+            onCollectResource={onCollectResource}
+            onCollectAllResources={onCollectAllResources}
+            onConvertAlloyToPlasma={onConvertAlloyToPlasma}
+            onExpandPerimeter={onExpandPerimeter}
+            onResetBaseLayout={onResetBaseLayout}
+            onClaimOnboarding={onClaimOnboarding}
+            onOpenLabTab={() => {
+              if (!unlocks.labCraftExpeditionsUnlocked) {
+                onLockedNotice?.(UNLOCK_MESSAGES.labCraftExpeditions);
+                return;
+              }
+              setSubTab('lab');
+            }}
+            onOpenWorkshopTab={() => {
+              if (!unlocks.labCraftExpeditionsUnlocked) {
+                onLockedNotice?.(UNLOCK_MESSAGES.labCraftExpeditions);
+                return;
+              }
+              setSubTab('ops');
+            }}
+            onSelectSupportHero={onSelectSupportHero}
+            onStartBaseSiege={() => {
+              if (!unlocks.citadelDefenseUnlocked) {
+                onLockedNotice?.(UNLOCK_MESSAGES.citadelDefense);
+                return;
+              }
+              onStartBaseSiege();
+            }}
+            citadelDefenseUnlocked={unlocks.citadelDefenseUnlocked}
+            citadelDefenseLockBadge={UNLOCK_BADGES.citadelDefense}
+          />
+        </div>
       )}
 
-      {/* TAB 2: INTERACTIVE LAB TECH TREE */}
-      {subTab === 'lab' && (
-        <LabTechTreeView
+      {/* TABS 2-4: SCROLLABLE PANEL CONTENT */}
+      {subTab !== 'grid' && (
+        <div className="flex-1 min-h-0 overflow-y-auto custom-scroll px-3.5 pb-6 pt-3">
+          {/* TAB 2: INTERACTIVE LAB TECH TREE */}
+          {subTab === 'lab' && (
+            <LabTechTreeView
           progress={progress}
           onSynthesizeSkill={onSynthesizeSkill}
           onUpgradeSkill={onUpgradeSkill}
@@ -755,6 +975,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
 
             <button
               type="button"
+              data-tutorial-target="base-start-siege"
               onClick={() => {
                 soundEngine.uiClick();
                 onStartBaseSiege();
@@ -765,6 +986,8 @@ export const BaseView: React.FC<BaseViewProps> = ({
               <span>Начать оборону Цитадели (Осада {base.siegeLevel})</span>
             </button>
           </div>
+        </div>
+      )}
         </div>
       )}
     </div>

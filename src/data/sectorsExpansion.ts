@@ -486,7 +486,7 @@ function buildMissionForSector(
   ];
   const objectiveType = objectiveCycle[numberInSector - 1];
 
-  const waveCount = isBoss ? 3 : numberInSector >= 3 ? 4 : 3;
+  const waveCount = isBoss ? 3 : numberInSector >= 3 ? 5 : 4;
   const waves: WaveConfig[] = [];
 
   for (let w = 0; w < waveCount; w++) {
@@ -498,53 +498,78 @@ function buildMissionForSector(
     const unitC = bp.elitePool[(w + numberInSector) % bp.elitePool.length];
 
     if (isBoss && isFinalWave) {
-      // Boss mission final wave
-      spawns.push({
-        type: unitA,
-        count: 4 + Math.min(4, Math.floor(sIdx / 2)),
-        interval: 0.9,
-        delay: 0.5,
-      });
+      // Boss mission final wave: focus on the Boss itself with light escort (<= 4 units)
       spawns.push({
         type: bp.bossType,
         count: 1,
         interval: 1,
-        delay: 2.8,
+        delay: 1.6,
         lanes: [1],
       });
       spawns.push({
-        type: unitB,
-        count: 3,
-        interval: 3.8,
-        delay: 7.0,
-        elite: sIdx >= 5,
+        type: unitA,
+        count: 2,
+        interval: 5.5,
+        delay: 5.0,
       });
-    } else {
-      const speedFactor = objectiveType === 'timed_elimination' ? 0.78 : 1;
+      spawns.push({
+        type: unitB,
+        count: 2,
+        interval: 6.5,
+        delay: 9.5,
+        elite: sIdx >= 6,
+      });
+    } else if (isBoss) {
+      // Strictly 2 short warm-up waves (~28-32 enemies total combined)
       spawns.push({
         type: unitA,
-        count: 5 + w + Math.min(4, Math.floor(sIdx / 2)),
-        interval: Math.max(0.48, Number(((1.15 - sIdx * 0.03) * speedFactor).toFixed(2))),
-        delay: 0.4,
+        count: 7 + w + Math.min(2, Math.floor(sIdx / 4)),
+        interval: Math.max(0.68, Number((1.22 - sIdx * 0.02).toFixed(2))),
+        delay: 0.5,
+        elite: false,
+      });
+      spawns.push({
+        type: unitB,
+        count: 4 + w,
+        interval: Math.max(0.95, Number((1.8 - sIdx * 0.03).toFixed(2))),
+        delay: 2.0,
+        lanes: w % 2 === 0 ? [0, 2] : [1, 0, 2],
+        elite: w === 1 && sIdx >= 5,
+      });
+      if (w === 1) {
+        spawns.push({
+          type: unitC,
+          count: 2,
+          interval: 2.6,
+          delay: 3.8,
+          elite: sIdx >= 6,
+        });
+      }
+    } else {
+      // Regular mission wave: +45-50% enemies paced across staggered echelons (~16-24 units/wave)
+      const speedFactor = objectiveType === 'timed_elimination' ? 0.88 : 1;
+      spawns.push({
+        type: unitA,
+        count: 8 + w + Math.min(4, Math.floor(sIdx / 2)),
+        interval: Math.max(0.72, Number(((1.38 - sIdx * 0.02) * speedFactor).toFixed(2))),
+        delay: 0.5,
         elite: w >= 2 && sIdx >= 4,
       });
       spawns.push({
         type: unitB,
-        count: 3 + Math.min(4, w + Math.floor(sIdx / 3)),
-        interval: Math.max(0.75, Number(((1.75 - sIdx * 0.04) * speedFactor).toFixed(2))),
-        delay: 1.6,
+        count: 5 + Math.min(4, w + Math.floor(sIdx / 3)),
+        interval: Math.max(0.95, Number(((1.85 - sIdx * 0.025) * speedFactor).toFixed(2))),
+        delay: 2.8,
         lanes: w % 2 === 0 ? [0, 2] : [1, 0, 2],
         elite: isFinalWave && sIdx >= 3,
       });
-      if (w >= 1) {
-        spawns.push({
-          type: unitC,
-          count: isFinalWave ? 2 + Math.floor(sIdx / 4) : 1 + Math.floor(sIdx / 5),
-          interval: Number((2.4 * speedFactor).toFixed(2)),
-          delay: 3.4,
-          elite: isFinalWave,
-        });
-      }
+      spawns.push({
+        type: unitC,
+        count: isFinalWave ? 3 + Math.floor(sIdx / 4) : 2 + Math.floor((w + sIdx / 4) / 2),
+        interval: Number((2.3 * speedFactor).toFixed(2)),
+        delay: 5.8,
+        elite: isFinalWave || (w >= 2 && sIdx >= 5),
+      });
     }
 
     const sigObj = bp.signatureObjects[w % bp.signatureObjects.length];
@@ -570,7 +595,7 @@ function buildMissionForSector(
     });
   }
 
-  let objectiveLabel = `Удержать ${waveCount} волны`;
+  let objectiveLabel = waveCount === 5 ? `Удержать ${waveCount} волн` : `Удержать ${waveCount} волны`;
   let targetCount = waveCount;
   let timeLimitSec: number | undefined;
 
@@ -578,7 +603,7 @@ function buildMissionForSector(
     targetCount = 4;
     objectiveLabel = 'Разбить 4 энергокристалла';
   } else if (objectiveType === 'timed_elimination') {
-    targetCount = 20 + sIdx;
+    targetCount = 26 + sIdx;
     timeLimitSec = 165;
     objectiveLabel = `Сбить ${targetCount} целей за ${timeLimitSec}с`;
   } else if (objectiveType === 'defeat_boss') {
