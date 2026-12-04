@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Lock } from 'lucide-react';
 import { ENEMY_ARCHIVE, FIELD_OBJECT_ARCHIVE, SECTORS } from '../data/campaign';
+import { getActForSector, getLocalSectorRoman } from '../data/campaignActs';
 import { AchievementId, PlayerProgress } from '../types/game';
 import { EnemyIllustration } from './EnemyIllustration';
 import { FieldObjectIllustration } from './FieldObjectIllustration';
@@ -178,8 +179,11 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
                 <div className="flex items-center justify-between gap-2">
                   <div>
                     <div className="flex items-center gap-1.5 text-xs text-slate-400">
-                      <span style={{ color: cleared ? sector.palette.accentHex : '#64748B' }}>
-                        Сектор {sector.roman}
+                      <span
+                        style={{ color: cleared ? sector.palette.accentHex : '#64748B' }}
+                        className="whitespace-nowrap font-semibold"
+                      >
+                        {getActForSector(sector.id).shortLabel} · Сектор {getLocalSectorRoman(sector.id)}
                       </span>
                       <span aria-hidden="true">·</span>
                       <span>{cleared ? 'Освобождён' : 'Под контролем Роя'}</span>

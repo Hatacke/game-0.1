@@ -495,7 +495,7 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
             <div className="flex items-center gap-1.5 text-[11px] text-slate-400">
               {!mission.isEndless && !mission.isBaseSiege && !mission.isDeepRaid && (
                 <span
-                  className="shrink-0 rounded border px-1 py-px text-[10px] font-bold whitespace-nowrap"
+                  className="shrink-0 rounded border px-1.5 py-px font-mono-num text-[10px] font-bold whitespace-nowrap"
                   style={{
                     borderColor: `${sector.palette.accentHex}55`,
                     backgroundColor: `${sector.palette.accentHex}16`,

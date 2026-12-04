@@ -2655,7 +2655,7 @@ export default function App() {
                     </button>
                   </div>
 
-                  <div className="flex-1 space-y-2.5 overflow-y-auto pr-0.5">
+                  <div className="flex-1 space-y-2.5 overflow-y-auto custom-scroll pr-0.5">
                     {(diagnosticResults ?? runBalanceDiagnostics()).map((item) => {
                       const isOk = item.status === 'ok';
                       const isWarn = item.status === 'warn';

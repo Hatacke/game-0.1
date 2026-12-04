@@ -21,6 +21,7 @@ import {
 } from '../data/campaign';
 import { SKILL_BRANCHES } from '../data/skillsExpansion';
 import { PlayerProgress, SkillBranch, SkillDef, SkillId } from '../types/game';
+import { HorizontalScrollStrip } from './HorizontalScrollStrip';
 import { SkillEmblem } from './SkillSelector';
 
 const SLOT_KEYS = ['Q', 'W', 'E'] as const;
@@ -136,7 +137,7 @@ export const LabTechTreeView: React.FC<LabTechTreeViewProps> = ({
       </div>
 
       {/* 6 Branch Selector Tabs */}
-      <div className="flex gap-1.5 overflow-x-auto pb-1">
+      <HorizontalScrollStrip className="flex gap-1.5 pb-1 pr-3">
         {SKILL_BRANCHES.map((branch) => {
           const active = selectedBranch === branch.id;
           const branchList = SKILLS_CATALOG.filter((s) => s.branch === branch.id);
@@ -164,7 +165,7 @@ export const LabTechTreeView: React.FC<LabTechTreeViewProps> = ({
             </button>
           );
         })}
-      </div>
+      </HorizontalScrollStrip>
 
       {/* Interactive Branch Tree Canvas Card */}
       <div className="relative overflow-hidden rounded-2xl border border-slate-800 bg-[#070B14] p-3.5">
