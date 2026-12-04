@@ -1403,21 +1403,44 @@ export default function App() {
       const hangar = prev.base.gridItems.find((i) => i.defId === 'expedition_hangar');
       if (!hangar || hangar.level < def.hangarLevelReq) return prev;
       const slots = getExpeditionSlots(hangar.level);
-      if ((prev.base.expeditions || []).length >= slots) return prev;
+      const current = prev.base.expeditions || [];
+      if (current.length >= slots) return prev;
 
-      const speedMult =
-        (hangar.specId === 'b' ? 0.75 : 1.0) * (isItemOverclocked(hangar, now) ? 0.8 : 1.0);
-      const durationMs = Math.max(15000, Math.round(def.durationSec * 1000 * speedMult));
+      if (def.maxConcurrent) {
+        const sameRunning = current.filter((e) => e.expeditionId === expeditionId).length;
+        if (sameRunning >= def.maxConcurrent) return prev;
+      }
+
+      const usedSlots = new Set<number>();
+      current.forEach((e, idx) => {
+        const s = typeof e.slotIndex === 'number' && e.slotIndex >= 0 && e.slotIndex < slots ? e.slotIndex : idx;
+        usedSlots.add(s);
+      });
+      let freeSlot = 0;
+      for (let s = 0; s < slots; s++) {
+        if (!usedSlots.has(s)) {
+          freeSlot = s;
+          break;
+        }
+      }
+
+      const speedMult = def.isDiamondExpedition
+        ? 1.0
+        : (hangar.specId === 'b' ? 0.75 : 1.0) * (isItemOverclocked(hangar, now) ? 0.8 : 1.0);
+      const durationMs = def.isDiamondExpedition
+        ? def.durationSec * 1000
+        : Math.max(15000, Math.round(def.durationSec * 1000 * speedMult));
 
       return {
         ...prev,
         base: {
           ...prev.base,
           expeditions: [
-            ...(prev.base.expeditions || []),
+            ...current,
             {
-              uid: `exp_${now}_${Math.floor(Math.random() * 1000)}`,
+              uid: `exp_${now}_${Math.floor(Math.random() * 10000)}`,
               expeditionId,
+              slotIndex: freeSlot,
               startedAt: now,
               endsAt: now + durationMs,
             },
@@ -1447,6 +1470,7 @@ export default function App() {
       const plasmaAdd = Math.round(def.rewards.plasma * rewardMult);
       const nanitesAdd = Math.round(def.rewards.nanites * rewardMult);
       const coresAdd = def.rewards.swarmCores;
+      const diamondsAdd = def.rewards.diamonds || 0;
 
       return {
         ...prev,
@@ -1455,9 +1479,63 @@ export default function App() {
         plasma: (prev.plasma || 0) + plasmaAdd,
         nanites: (prev.nanites || 0) + nanitesAdd,
         swarmCores: (prev.swarmCores || 0) + coresAdd,
+        diamonds: (prev.diamonds || 0) + diamondsAdd,
         base: {
           ...prev.base,
           expeditions: (prev.base.expeditions || []).filter((e) => e.uid !== uid),
+        },
+        stats: {
+          ...prev.stats,
+          alloyCollectedTotal: prev.stats.alloyCollectedTotal + alloyAdd,
+          techDataCollectedTotal: prev.stats.techDataCollectedTotal + techAdd,
+          plasmaCollectedTotal: (prev.stats.plasmaCollectedTotal || 0) + plasmaAdd,
+          nanitesCollectedTotal: (prev.stats.nanitesCollectedTotal || 0) + nanitesAdd,
+        },
+      };
+    });
+  };
+
+  const handleClaimAllExpeditions = () => {
+    const now = Date.now();
+    setProgress((prev) => {
+      const all = prev.base.expeditions || [];
+      const ready = all.filter((e) => e.endsAt <= now);
+      if (ready.length === 0) return prev;
+
+      const hangar = prev.base.gridItems.find((i) => i.defId === 'expedition_hangar');
+      const rewardMult =
+        (hangar?.specId === 'a' ? 1.3 : 1.0) *
+        (hangar && isItemOverclocked(hangar, now) ? 1.25 : 1.0);
+
+      let alloyAdd = 0;
+      let techAdd = 0;
+      let plasmaAdd = 0;
+      let nanitesAdd = 0;
+      let coresAdd = 0;
+      let diamondsAdd = 0;
+
+      for (const act of ready) {
+        const def = getExpeditionById(act.expeditionId);
+        alloyAdd += Math.round(def.rewards.alloy * rewardMult);
+        techAdd += Math.round(def.rewards.techData * rewardMult);
+        plasmaAdd += Math.round(def.rewards.plasma * rewardMult);
+        nanitesAdd += Math.round(def.rewards.nanites * rewardMult);
+        coresAdd += def.rewards.swarmCores;
+        diamondsAdd += def.rewards.diamonds || 0;
+      }
+
+      const readyUids = new Set(ready.map((e) => e.uid));
+      return {
+        ...prev,
+        alloy: prev.alloy + alloyAdd,
+        techData: prev.techData + techAdd,
+        plasma: (prev.plasma || 0) + plasmaAdd,
+        nanites: (prev.nanites || 0) + nanitesAdd,
+        swarmCores: (prev.swarmCores || 0) + coresAdd,
+        diamonds: (prev.diamonds || 0) + diamondsAdd,
+        base: {
+          ...prev.base,
+          expeditions: all.filter((e) => !readyUids.has(e.uid)),
         },
         stats: {
           ...prev.stats,
@@ -2510,6 +2588,7 @@ export default function App() {
                 onClaimOnboarding={handleClaimOnboarding}
                 onStartExpedition={handleStartExpedition}
                 onClaimExpedition={handleClaimExpedition}
+                onClaimAllExpeditions={handleClaimAllExpeditions}
                 onCraftConsumable={handleCraftConsumable}
                 onSynthesizeSkill={handleSynthesizeSkill}
                 onUpgradeSkill={handleUpgradeSkill}

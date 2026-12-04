@@ -571,11 +571,11 @@ export const GRID_STRUCTURES: GridStructureDef[] = [
     shortName: 'Ангар',
     role: 'Автономные вылазки дронов',
     description:
-      'Открывает отправку дронов на разведку за Сплавом, Плазмой, Нанитами и Ядрами Роя. До 3 слотов (ур. 1 / 4 / 8).',
-    bonusPerLevelLabel: 'До 3 слотов · богатая добыча',
+      'Открывает автономные вылазки дронов за ресурсами. До 4 слотов (ур. 1 / 3 / 6 / 10). На макс. ур. 10 открывается элитная экспедиция за Алмаз.',
+    bonusPerLevelLabel: 'До 4 слотов · ур. 10 — Алмаз',
     accent: '#34D399',
     size: 2,
-    maxLevel: 15,
+    maxLevel: 10,
     baseAlloyCost: 24,
     alloyCostStep: 18,
     baseCrystalCost: 14,
@@ -1563,42 +1563,62 @@ export const CONSUMABLES: ConsumableDef[] = [
   },
 ];
 
+export const EXPEDITION_SLOT_UNLOCK_LEVELS = [1, 3, 6, 10] as const;
+export const EXPEDITION_HANGAR_MAX_LEVEL = 10;
+
 export const EXPEDITIONS: ExpeditionDef[] = [
   {
     id: 'perimeter_scout',
-    name: 'Патруль периметра',
-    description: 'Быстрый вылет лёгких дронов за обломками Сплава и Нанитами.',
-    durationSec: 90, // 1.5 min so player can complete quickly in-session
+    name: 'Разведка периметра',
+    description: 'Быстрый вылет лёгких дронов за ближайшими залежами Сплава и Квантовой плазмы.',
+    durationSec: 900, // 15 мин
+    durationLabel: '15 мин',
     hangarLevelReq: 1,
     accent: '#2DD4BF',
-    rewards: { alloy: 28, techData: 8, plasma: 4, nanites: 10, swarmCores: 0 },
+    rewards: { alloy: 85, techData: 0, plasma: 24, nanites: 0, swarmCores: 0, diamonds: 0 },
   },
   {
-    id: 'alloy_convoy',
-    name: 'Перехват конвоя',
-    description: 'Рейд на склад снабжения Роя: солидный запас Сплава и Техноданных.',
-    durationSec: 300, // 5 min
+    id: 'debris_salvage',
+    name: 'Сбор обломков',
+    description: 'Средний вылет на поля сражений: солидный запас Сплава, Плазмы и немного Нанитов.',
+    durationSec: 3600, // 1 час
+    durationLabel: '1 ч',
     hangarLevelReq: 2,
     accent: '#F59E0B',
-    rewards: { alloy: 58, techData: 20, plasma: 8, nanites: 16, swarmCores: 0 },
+    rewards: { alloy: 240, techData: 0, plasma: 75, nanites: 30, swarmCores: 0, diamonds: 0 },
   },
   {
-    id: 'plasma_rift',
-    name: 'Сбор в Кристальном Разломе',
-    description: 'Опасная экспедиция за концентрированной Квантовой плазмой и Нанитами.',
-    durationSec: 900, // 15 min
+    id: 'deep_scan',
+    name: 'Глубокое сканирование',
+    description: 'Долгий вылет разведывательных дронов: много Плазмы, Нанитов и ценные Техноданные.',
+    durationSec: 10800, // 3 часа
+    durationLabel: '3 ч',
     hangarLevelReq: 4,
     accent: '#38BDF8',
-    rewards: { alloy: 75, techData: 30, plasma: 24, nanites: 28, swarmCores: 0 },
+    rewards: { alloy: 0, techData: 45, plasma: 210, nanites: 95, swarmCores: 0, diamonds: 0 },
   },
   {
-    id: 'core_expedition',
-    name: 'Штурм узла Роя',
-    description: 'Глубокая операция за редким Ядром Роя и крупным контейнером ресурсов.',
-    durationSec: 1800, // 30 min
-    hangarLevelReq: 6,
+    id: 'rift_sweep',
+    name: 'Зачистка Разлома',
+    description: 'Тяжёлый вылет ударных дронов: крупная партия Нанитов, Техноданных и Ядра Роя.',
+    durationSec: 21600, // 6 часов
+    durationLabel: '6 ч',
+    hangarLevelReq: 7,
     accent: '#F43F5E',
-    rewards: { alloy: 110, techData: 48, plasma: 32, nanites: 36, swarmCores: 1 },
+    rewards: { alloy: 0, techData: 110, plasma: 0, nanites: 220, swarmCores: 3, diamonds: 0 },
+  },
+  {
+    id: 'void_crystal_search',
+    name: 'Поиск Кристаллов Пустоты',
+    description:
+      'Эндгейм-экспедиция в глубины Разлома: гарантированный Алмаз, а также бонус Нанитами и Техноданными.',
+    durationSec: 43200, // 12 часов
+    durationLabel: '12 ч',
+    hangarLevelReq: EXPEDITION_HANGAR_MAX_LEVEL,
+    accent: '#A855F7',
+    maxConcurrent: 1,
+    isDiamondExpedition: true,
+    rewards: { alloy: 0, techData: 90, plasma: 0, nanites: 160, swarmCores: 0, diamonds: 1 },
   },
 ];
 
@@ -1616,9 +1636,11 @@ export function getExpeditionById(id: ExpeditionId): ExpeditionDef {
 
 export function getExpeditionSlots(hangarLevel: number): number {
   if (hangarLevel <= 0) return 0;
-  if (hangarLevel >= 8) return 3;
-  if (hangarLevel >= 4) return 2;
-  return 1;
+  let slots = 0;
+  for (const reqLv of EXPEDITION_SLOT_UNLOCK_LEVELS) {
+    if (hangarLevel >= reqLv) slots++;
+  }
+  return slots;
 }
 
 // HQ limits & unlock hints are re-exported from ./baseHqProgression

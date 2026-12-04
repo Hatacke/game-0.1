@@ -23,6 +23,8 @@ import {
   CONSUMABLES,
   EXPANSION_STAGES,
   EXPEDITIONS,
+  EXPEDITION_HANGAR_MAX_LEVEL,
+  EXPEDITION_SLOT_UNLOCK_LEVELS,
   RESOURCE_HINTS,
   computeGridResourceYields,
   formatDurationShort,
@@ -33,6 +35,7 @@ import {
   getGridStructureById,
   getMaxBuilderSlots,
   getResourceStorageCaps,
+  isItemOverclocked,
 } from '../data/baseGridConfig';
 import {
   CombatBoosterId,
@@ -79,6 +82,7 @@ interface BaseViewProps {
   onClaimOnboarding: (taskId: string) => void;
   onStartExpedition: (expeditionId: ExpeditionId) => void;
   onClaimExpedition: (uid: string) => void;
+  onClaimAllExpeditions: () => void;
   onCraftConsumable: (consumableId: ConsumableId) => void;
   onSynthesizeSkill: (skillId: SkillId) => void;
   onUpgradeSkill: (skillId: SkillId) => void;
@@ -114,6 +118,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
   onClaimOnboarding,
   onStartExpedition,
   onClaimExpedition,
+  onClaimAllExpeditions,
   onCraftConsumable,
   onSynthesizeSkill,
   onUpgradeSkill,
@@ -906,129 +911,385 @@ export const BaseView: React.FC<BaseViewProps> = ({
           )}
 
       {/* TAB 3: EXPEDITIONS HANGAR & CONSUMABLES WORKSHOP */}
-      {subTab === 'ops' && (
-        <div className="space-y-4">
-          {/* Expedition Hangar Section */}
-          <section className="rounded-xl border border-slate-800 bg-slate-900/60 p-3.5">
-            <div className="flex items-center justify-between gap-2">
-              <div>
-                <h3 className="font-display text-sm font-bold text-slate-100">
-                  Ангар Экспедиций
-                </h3>
-                <p className="text-[11px] text-slate-400">
-                  {hangarLv > 0
-                    ? `Ур. ${hangarLv} · Слотов дронов: ${(base.expeditions || []).length}/${expeditionSlots}`
-                    : 'Постройте «Ангар Экспедиций» на сетке Цитадели (вкладка Технологии и Герои)'}
-                </p>
+      {subTab === 'ops' && (() => {
+        const activeExpeditions = base.expeditions || [];
+        const hangarRewardMult =
+          (hangarItem?.specId === 'a' ? 1.3 : 1.0) *
+          (hangarItem && isItemOverclocked(hangarItem, now) ? 1.25 : 1.0);
+
+        // Map active expeditions to explicit 0..3 slots
+        const slotMap = new Map<number, (typeof activeExpeditions)[number]>();
+        const unslotted: (typeof activeExpeditions)[number][] = [];
+        for (const act of activeExpeditions) {
+          if (
+            typeof act.slotIndex === 'number' &&
+            act.slotIndex >= 0 &&
+            act.slotIndex < EXPEDITION_SLOT_UNLOCK_LEVELS.length &&
+            !slotMap.has(act.slotIndex)
+          ) {
+            slotMap.set(act.slotIndex, act);
+          } else {
+            unslotted.push(act);
+          }
+        }
+        for (const act of unslotted) {
+          for (let s = 0; s < EXPEDITION_SLOT_UNLOCK_LEVELS.length; s++) {
+            if (!slotMap.has(s)) {
+              slotMap.set(s, act);
+              break;
+            }
+          }
+        }
+
+        return (
+          <div className="space-y-4">
+            {/* Expedition Hangar Section */}
+            <section className="rounded-xl border border-slate-800 bg-slate-900/60 p-3.5">
+              {/* Header */}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <Radar className="h-4 w-4 shrink-0 text-emerald-300" />
+                    <h3 className="font-display text-sm font-bold text-slate-100">
+                      Ангар Экспедиций
+                    </h3>
+                    {hangarLv > 0 && (
+                      <span className="rounded bg-slate-800 px-1.5 py-0.5 font-mono-num text-[10px] font-semibold text-emerald-300">
+                        Ур. {hangarLv}/{EXPEDITION_HANGAR_MAX_LEVEL}
+                      </span>
+                    )}
+                  </div>
+                  <p className="mt-0.5 text-[11px] text-slate-400">
+                    {hangarLv > 0 ? (
+                      <>
+                        <span className="font-semibold text-slate-200">
+                          Активные дроны: {activeExpeditions.length} / {expeditionSlots}
+                        </span>
+                        {hangarRewardMult > 1.01 && (
+                          <span className="ml-2 text-emerald-300">
+                            · Бонус добычи +{Math.round((hangarRewardMult - 1) * 100)}%
+                          </span>
+                        )}
+                      </>
+                    ) : (
+                      'Постройте «Ангар Экспедиций» на сетке Цитадели (вкладка Технологии и Герои)'
+                    )}
+                  </p>
+                </div>
+
+                {hangarLv > 0 && readyExpeditionsCount >= 2 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      soundEngine.victory();
+                      onClaimAllExpeditions();
+                    }}
+                    className="shrink-0 rounded-lg bg-gradient-to-r from-emerald-400 to-teal-300 px-3 py-1.5 text-xs font-bold text-slate-950 shadow-sm active:scale-95"
+                  >
+                    Забрать всё ({readyExpeditionsCount})
+                  </button>
+                )}
               </div>
-              <Radar className="h-4 w-4 text-emerald-300" />
-            </div>
 
-            {hangarLv <= 0 ? (
-              <button
-                type="button"
-                onClick={() => setSubTab('grid')}
-                className="mt-3 w-full rounded-lg border border-emerald-500/40 bg-emerald-500/10 py-2 text-xs font-semibold text-emerald-300"
-              >
-                Перейти к постройке на сетке
-              </button>
-            ) : (
-              <div className="mt-3 space-y-2.5">
-                {/* Active Expeditions */}
-                {(base.expeditions || []).map((act) => {
-                  const def = getExpeditionById(act.expeditionId);
-                  const remSec = Math.max(0, Math.ceil((act.endsAt - now) / 1000));
-                  const done = remSec <= 0;
-                  return (
-                    <div
-                      key={act.uid}
-                      className="flex items-center justify-between gap-2 rounded-lg border border-slate-700/80 bg-slate-950/80 px-3 py-2"
-                    >
-                      <div className="min-w-0">
-                        <div className="truncate text-xs font-semibold text-slate-100">
-                          {def.name}
-                        </div>
-                        <div className="mt-0.5 flex items-center gap-1.5 font-mono-num text-[11px] text-slate-400">
-                          <Clock className="h-3 w-3" />
-                          <span>{done ? 'Дрон вернулся!' : `Осталось ${formatDurationShort(remSec)}`}</span>
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        disabled={!done}
-                        onClick={() => {
-                          soundEngine.victory();
-                          onClaimExpedition(act.uid);
-                        }}
-                        className={`shrink-0 rounded-lg px-3 py-1.5 text-xs font-bold whitespace-nowrap ${
-                          done
-                            ? 'bg-emerald-400 text-slate-950 active:scale-95'
-                            : 'bg-slate-800 text-slate-500 cursor-not-allowed'
-                        }`}
-                      >
-                        {done ? 'Забрать' : 'В пути'}
-                      </button>
+              {hangarLv <= 0 ? (
+                <button
+                  type="button"
+                  onClick={() => setSubTab('grid')}
+                  className="mt-3 w-full rounded-lg border border-emerald-500/40 bg-emerald-500/10 py-2 text-xs font-semibold text-emerald-300"
+                >
+                  Перейти к постройке на сетке
+                </button>
+              ) : (
+                <div className="mt-3 space-y-4">
+                  {/* Top Block: 4 Drone Slots */}
+                  <div>
+                    <div className="mb-2 flex items-center justify-between text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+                      <span>Слоты экспедиций</span>
+                      <span className="font-mono-num text-slate-300">
+                        Открыто {expeditionSlots} из {EXPEDITION_SLOT_UNLOCK_LEVELS.length}
+                      </span>
                     </div>
-                  );
-                })}
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                      {EXPEDITION_SLOT_UNLOCK_LEVELS.map((unlockLv, idx) => {
+                        const isSlotUnlocked = hangarLv >= unlockLv;
+                        const act = slotMap.get(idx);
 
-                {/* Available Routes */}
-                <div className="space-y-2 pt-1">
-                  {EXPEDITIONS.map((ex) => {
-                    const locked = hangarLv < ex.hangarLevelReq;
-                    const slotsFull = (base.expeditions || []).length >= expeditionSlots;
-                    const canStart = !locked && !slotsFull;
-                    return (
-                      <div
-                        key={ex.id}
-                        className="rounded-lg border border-slate-800/90 bg-slate-950/55 p-2.5"
-                      >
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="min-w-0">
-                            <div className="flex items-center gap-2">
-                              <span className="text-xs font-semibold text-slate-100">{ex.name}</span>
-                              <span className="font-mono-num text-[10px] text-slate-400">
-                                {formatDurationShort(ex.durationSec)}
+                        if (!isSlotUnlocked) {
+                          return (
+                            <div
+                              key={idx}
+                              className="flex items-center justify-between gap-2 rounded-lg border border-slate-800/80 bg-slate-950/45 px-3 py-2.5 opacity-70"
+                            >
+                              <div className="flex items-center gap-2 min-w-0">
+                                <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-slate-900 text-slate-500">
+                                  <Lock className="h-3.5 w-3.5" />
+                                </div>
+                                <div className="min-w-0">
+                                  <div className="text-xs font-semibold text-slate-400">
+                                    Слот {idx + 1} · Закрыт
+                                  </div>
+                                  <div className="text-[10.5px] text-slate-500">
+                                    Откроется на Ур. {unlockLv} Ангара
+                                  </div>
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        }
+
+                        if (!act) {
+                          return (
+                            <div
+                              key={idx}
+                              className="flex items-center justify-between gap-2 rounded-lg border border-dashed border-slate-700/80 bg-slate-950/40 px-3 py-2.5"
+                            >
+                              <div className="min-w-0">
+                                <div className="text-xs font-semibold text-slate-300">
+                                  Слот {idx + 1} · Свободен
+                                </div>
+                                <div className="text-[10.5px] text-slate-500">
+                                  Выберите маршрут ниже для запуска дрона
+                                </div>
+                              </div>
+                              <span className="shrink-0 rounded bg-slate-800/90 px-2 py-0.5 text-[10px] font-semibold text-emerald-300">
+                                Готов
                               </span>
                             </div>
-                            <p className="mt-0.5 text-[11px] text-slate-400">{ex.description}</p>
-                            <div className="mt-1.5 flex flex-wrap gap-2 font-mono-num text-[10.5px]">
-                              <span className="text-amber-300">+{ex.rewards.alloy} Сплава</span>
-                              <span className="text-violet-300">+{ex.rewards.techData} Данных</span>
-                              <span className="text-sky-300">+{ex.rewards.plasma} Плазмы</span>
-                              <span className="text-emerald-300">+{ex.rewards.nanites} Нанитов</span>
-                              {ex.rewards.swarmCores > 0 && (
-                                <span className="text-rose-300">+{ex.rewards.swarmCores} Ядро Роя</span>
-                              )}
-                            </div>
-                          </div>
-                          <button
-                            type="button"
-                            disabled={!canStart}
-                            onClick={() => {
-                              soundEngine.uiClick();
-                              onStartExpedition(ex.id);
-                            }}
-                            className={`shrink-0 rounded-lg px-3 py-1.5 text-xs font-bold whitespace-nowrap ${
-                              canStart
-                                ? 'bg-teal-400 text-slate-950 active:scale-95'
-                                : 'bg-slate-800 text-slate-500 cursor-not-allowed'
+                          );
+                        }
+
+                        const def = getExpeditionById(act.expeditionId);
+                        const remSec = Math.max(0, Math.ceil((act.endsAt - now) / 1000));
+                        const totalMs = Math.max(1000, act.endsAt - act.startedAt);
+                        const done = remSec <= 0;
+                        const progressPct = done
+                          ? 100
+                          : Math.min(100, Math.max(2, ((now - act.startedAt) / totalMs) * 100));
+                        const isDiamond = Boolean(def.isDiamondExpedition);
+
+                        return (
+                          <div
+                            key={act.uid}
+                            className={`rounded-lg border p-2.5 transition-colors ${
+                              isDiamond
+                                ? 'border-violet-400/55 bg-gradient-to-br from-cyan-950/40 via-slate-950/90 to-violet-950/50 shadow-[0_0_14px_rgba(139,92,246,0.16)]'
+                                : done
+                                  ? 'border-emerald-400/50 bg-emerald-950/20'
+                                  : 'border-slate-700/85 bg-slate-950/80'
                             }`}
                           >
-                            {locked
-                              ? `Ангар ур.${ex.hangarLevelReq}`
-                              : slotsFull
-                                ? 'Нет слотов'
-                                : 'Отправить'}
-                          </button>
-                        </div>
-                      </div>
-                    );
-                  })}
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="min-w-0">
+                                <div className="flex items-center gap-1.5">
+                                  <span className="rounded bg-slate-800/90 px-1.5 py-0.5 font-mono-num text-[9.5px] font-semibold text-slate-400">
+                                    #{idx + 1}
+                                  </span>
+                                  <span className="truncate text-xs font-semibold text-slate-100">
+                                    {isDiamond ? '💎 ' : ''}
+                                    {def.name}
+                                  </span>
+                                </div>
+                                <div className="mt-1 flex items-center gap-1.5 font-mono-num text-[11px]">
+                                  <Clock
+                                    className={`h-3 w-3 shrink-0 ${
+                                      done
+                                        ? 'text-emerald-300'
+                                        : isDiamond
+                                          ? 'text-violet-300'
+                                          : 'text-slate-400'
+                                    }`}
+                                  />
+                                  <span
+                                    className={
+                                      done
+                                        ? 'font-semibold text-emerald-300'
+                                        : isDiamond
+                                          ? 'text-cyan-200'
+                                          : 'text-slate-300'
+                                    }
+                                  >
+                                    {done ? 'Дрон вернулся!' : formatDurationShort(remSec)}
+                                  </span>
+                                </div>
+                              </div>
+
+                              <button
+                                type="button"
+                                disabled={!done}
+                                onClick={() => {
+                                  soundEngine.victory();
+                                  onClaimExpedition(act.uid);
+                                }}
+                                className={`shrink-0 rounded-lg px-3 py-1.5 text-xs font-bold whitespace-nowrap transition-transform ${
+                                  done
+                                    ? isDiamond
+                                      ? 'bg-gradient-to-r from-cyan-300 via-sky-300 to-violet-300 text-slate-950 active:scale-95'
+                                      : 'bg-emerald-400 text-slate-950 active:scale-95'
+                                    : 'bg-slate-800/90 text-slate-500 cursor-not-allowed'
+                                }`}
+                              >
+                                {done ? 'Забрать' : 'В пути'}
+                              </button>
+                            </div>
+
+                            {/* Progress Bar */}
+                            <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-800/90">
+                              <div
+                                className={`h-full rounded-full transition-all duration-500 ${
+                                  done
+                                    ? 'bg-emerald-400'
+                                    : isDiamond
+                                      ? 'bg-gradient-to-r from-cyan-400 via-sky-400 to-violet-400'
+                                      : 'bg-gradient-to-r from-teal-400 to-emerald-400'
+                                }`}
+                                style={{ width: `${progressPct}%` }}
+                              />
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Bottom Block: Routes Catalog */}
+                  <div>
+                    <div className="mb-2 flex items-center justify-between text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+                      <span>Каталог маршрутов</span>
+                      <span className="text-[10.5px] normal-case text-slate-500">
+                        Чем дольше полёт — тем ценнее награда
+                      </span>
+                    </div>
+                    <div className="space-y-2">
+                      {EXPEDITIONS.map((ex) => {
+                        const isDiamond = Boolean(ex.isDiamondExpedition);
+                        const locked = hangarLv < ex.hangarLevelReq;
+                        const slotsFull = activeExpeditions.length >= expeditionSlots;
+                        const sameRunningCount = activeExpeditions.filter(
+                          (e) => e.expeditionId === ex.id
+                        ).length;
+                        const maxConcurrentReached =
+                          typeof ex.maxConcurrent === 'number' &&
+                          sameRunningCount >= ex.maxConcurrent;
+                        const canStart = !locked && !slotsFull && !maxConcurrentReached;
+
+                        const previewAlloy = Math.round(ex.rewards.alloy * hangarRewardMult);
+                        const previewPlasma = Math.round(ex.rewards.plasma * hangarRewardMult);
+                        const previewNanites = Math.round(ex.rewards.nanites * hangarRewardMult);
+                        const previewTech = Math.round(ex.rewards.techData * hangarRewardMult);
+                        const previewCores = ex.rewards.swarmCores;
+                        const previewDiamonds = ex.rewards.diamonds || 0;
+
+                        return (
+                          <div
+                            key={ex.id}
+                            className={`rounded-lg border p-3 transition-colors ${
+                              isDiamond
+                                ? 'border-violet-400/55 bg-gradient-to-r from-cyan-950/35 via-slate-950/85 to-violet-950/45 shadow-[0_0_16px_rgba(139,92,246,0.14)]'
+                                : 'border-slate-800/90 bg-slate-950/55'
+                            }`}
+                          >
+                            <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+                              <div className="min-w-0 flex-1">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  {isDiamond && <span className="text-sm leading-none">💎</span>}
+                                  <span
+                                    className={`text-xs font-bold ${
+                                      isDiamond ? 'text-cyan-100' : 'text-slate-100'
+                                    }`}
+                                  >
+                                    {ex.name}
+                                  </span>
+                                  <span
+                                    className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-mono-num text-[10px] font-semibold ${
+                                      isDiamond
+                                        ? 'bg-violet-500/20 text-violet-200 border border-violet-400/30'
+                                        : 'bg-slate-800/90 text-slate-300'
+                                    }`}
+                                  >
+                                    <Clock className="h-2.5 w-2.5" />
+                                    {ex.durationLabel}
+                                  </span>
+                                  {isDiamond && (
+                                    <span className="rounded bg-cyan-500/15 px-1.5 py-0.5 text-[9.5px] font-bold uppercase tracking-wide text-cyan-200 border border-cyan-400/25">
+                                      Макс. 1 одновременно
+                                    </span>
+                                  )}
+                                </div>
+
+                                <p className="mt-1 text-[11px] leading-snug text-slate-400">
+                                  {ex.description}
+                                </p>
+
+                                {/* Rewards Row */}
+                                <div className="mt-2 flex flex-wrap items-center gap-1.5 font-mono-num text-[10.5px]">
+                                  {previewDiamonds > 0 && (
+                                    <span className="inline-flex items-center gap-1 rounded-md border border-violet-400/40 bg-violet-500/20 px-2 py-0.5 font-bold text-cyan-100">
+                                      💎 +{previewDiamonds} Алмаз
+                                    </span>
+                                  )}
+                                  {previewAlloy > 0 && (
+                                    <span className="inline-flex items-center gap-1 rounded-md bg-amber-500/10 px-1.5 py-0.5 text-amber-300">
+                                      <Database className="h-3 w-3" />+{previewAlloy} Сплава
+                                    </span>
+                                  )}
+                                  {previewPlasma > 0 && (
+                                    <span className="inline-flex items-center gap-1 rounded-md bg-sky-500/10 px-1.5 py-0.5 text-sky-300">
+                                      <Zap className="h-3 w-3" />+{previewPlasma} Плазмы
+                                    </span>
+                                  )}
+                                  {previewNanites > 0 && (
+                                    <span className="inline-flex items-center gap-1 rounded-md bg-emerald-500/10 px-1.5 py-0.5 text-emerald-300">
+                                      <Cpu className="h-3 w-3" />+{previewNanites} Нанитов
+                                    </span>
+                                  )}
+                                  {previewTech > 0 && (
+                                    <span className="inline-flex items-center gap-1 rounded-md bg-violet-500/10 px-1.5 py-0.5 text-violet-300">
+                                      <Sparkles className="h-3 w-3" />+{previewTech} Техноданных
+                                    </span>
+                                  )}
+                                  {previewCores > 0 && (
+                                    <span className="inline-flex items-center gap-1 rounded-md bg-rose-500/15 px-1.5 py-0.5 font-semibold text-rose-300">
+                                      <Flame className="h-3 w-3" />+{previewCores} Ядра Роя
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+
+                              <button
+                                type="button"
+                                disabled={!canStart}
+                                onClick={() => {
+                                  soundEngine.uiClick();
+                                  onStartExpedition(ex.id);
+                                }}
+                                className={`inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-bold whitespace-nowrap transition-transform ${
+                                  canStart
+                                    ? isDiamond
+                                      ? 'bg-gradient-to-r from-cyan-400 via-sky-400 to-violet-400 text-slate-950 shadow-sm active:scale-95'
+                                      : 'bg-teal-400 text-slate-950 active:scale-95'
+                                    : 'bg-slate-800/90 text-slate-400 cursor-not-allowed'
+                                }`}
+                              >
+                                {locked && <Lock className="h-3.5 w-3.5 shrink-0" />}
+                                {locked
+                                  ? ex.hangarLevelReq >= EXPEDITION_HANGAR_MAX_LEVEL
+                                    ? `Ангар ур. ${ex.hangarLevelReq} (макс.)`
+                                    : `Ангар ур. ${ex.hangarLevelReq}`
+                                  : maxConcurrentReached
+                                    ? 'Уже в пути (макс. 1)'
+                                    : slotsFull
+                                      ? 'Нет свободных слотов'
+                                      : 'Отправить'}
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
                 </div>
-              </div>
-            )}
-          </section>
+              )}
+            </section>
 
           {/* Consumables Workshop Section */}
           <section className="rounded-xl border border-slate-800 bg-slate-900/60 p-3.5">
@@ -1126,7 +1387,8 @@ export const BaseView: React.FC<BaseViewProps> = ({
             )}
           </section>
         </div>
-      )}
+        );
+      })()}
 
       {/* TAB 4: BASE DEFENSE 4.0 LAUNCHER */}
       {subTab === 'siege' && (

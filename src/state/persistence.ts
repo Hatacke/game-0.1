@@ -387,18 +387,81 @@ function sanitizeBaseState(rawBase: Partial<BaseState> | undefined, now = Date.n
   const syncedBuildings = syncBuildingsSummary(gridItems, buildings);
 
   const validExpIds = new Set<ExpeditionId>(EXPEDITIONS.map((e) => e.id));
-  const expeditions: ActiveExpedition[] = [];
+  const legacyExpIdMap: Record<string, ExpeditionId> = {
+    perimeter_scout: 'perimeter_scout',
+    alloy_convoy: 'debris_salvage',
+    plasma_rift: 'deep_scan',
+    core_expedition: 'rift_sweep',
+  };
+  const rawExpeditionsList: any[] = [];
+  const legacySingleExp = (rawBase as Record<string, unknown> | undefined)?.expedition;
   if (Array.isArray(rawBase?.expeditions)) {
-    for (const ex of rawBase.expeditions) {
-      if (!ex || !validExpIds.has(ex.expeditionId)) continue;
-      if (typeof ex.startedAt !== 'number' || typeof ex.endsAt !== 'number') continue;
-      expeditions.push({
-        uid: typeof ex.uid === 'string' ? ex.uid : `exp_${expeditions.length}`,
-        expeditionId: ex.expeditionId,
-        startedAt: ex.startedAt,
-        endsAt: ex.endsAt,
-      });
+    rawExpeditionsList.push(...rawBase.expeditions);
+  } else if (legacySingleExp && typeof legacySingleExp === 'object') {
+    // Legacy single-expedition format -> migrate cleanly to slot 0
+    rawExpeditionsList.push(legacySingleExp);
+  }
+
+  const expeditions: ActiveExpedition[] = [];
+  const usedSlots = new Set<number>();
+  const concurrentCounts = new Map<ExpeditionId, number>();
+
+  for (const ex of rawExpeditionsList) {
+    if (!ex || typeof ex !== 'object') continue;
+    if (expeditions.length >= 4) break;
+
+    const rawId = typeof ex.expeditionId === 'string' ? ex.expeditionId : '';
+    const mappedId: ExpeditionId | undefined = validExpIds.has(rawId as ExpeditionId)
+      ? (rawId as ExpeditionId)
+      : legacyExpIdMap[rawId];
+    if (!mappedId) continue;
+
+    const def = EXPEDITIONS.find((e) => e.id === mappedId);
+    if (def?.maxConcurrent) {
+      const currentCount = concurrentCounts.get(mappedId) || 0;
+      if (currentCount >= def.maxConcurrent) continue;
     }
+
+    const endsAt =
+      typeof ex.endsAt === 'number' && Number.isFinite(ex.endsAt)
+        ? ex.endsAt
+        : typeof ex.endTime === 'number' && Number.isFinite(ex.endTime)
+          ? ex.endTime
+          : null;
+    if (endsAt === null) continue;
+
+    const startedAt =
+      typeof ex.startedAt === 'number' && Number.isFinite(ex.startedAt)
+        ? ex.startedAt
+        : Math.max(0, endsAt - (def ? def.durationSec * 1000 : 900_000));
+
+    let slotIndex =
+      typeof ex.slotIndex === 'number' &&
+      Number.isInteger(ex.slotIndex) &&
+      ex.slotIndex >= 0 &&
+      ex.slotIndex < 4 &&
+      !usedSlots.has(ex.slotIndex)
+        ? ex.slotIndex
+        : -1;
+    if (slotIndex < 0) {
+      for (let s = 0; s < 4; s++) {
+        if (!usedSlots.has(s)) {
+          slotIndex = s;
+          break;
+        }
+      }
+    }
+    if (slotIndex < 0) continue;
+
+    usedSlots.add(slotIndex);
+    concurrentCounts.set(mappedId, (concurrentCounts.get(mappedId) || 0) + 1);
+    expeditions.push({
+      uid: typeof ex.uid === 'string' && ex.uid ? ex.uid : `exp_${expeditions.length}_${endsAt}`,
+      expeditionId: mappedId,
+      slotIndex,
+      startedAt,
+      endsAt,
+    });
   }
 
   const consumables: Record<ConsumableId, number> = { ...DEFAULT_CONSUMABLES };

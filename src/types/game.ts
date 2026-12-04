@@ -380,29 +380,35 @@ export interface ConsumableDef {
 
 export type ExpeditionId =
   | 'perimeter_scout'
-  | 'alloy_convoy'
-  | 'plasma_rift'
-  | 'core_expedition';
+  | 'debris_salvage'
+  | 'deep_scan'
+  | 'rift_sweep'
+  | 'void_crystal_search';
 
 export interface ExpeditionDef {
   id: ExpeditionId;
   name: string;
   description: string;
   durationSec: number;
+  durationLabel: string;
   hangarLevelReq: number;
   accent: string;
+  maxConcurrent?: number;
+  isDiamondExpedition?: boolean;
   rewards: {
     alloy: number;
     techData: number;
     plasma: number;
     nanites: number;
     swarmCores: number;
+    diamonds?: number;
   };
 }
 
 export interface ActiveExpedition {
   uid: string;
   expeditionId: ExpeditionId;
+  slotIndex?: number;
   startedAt: number;
   endsAt: number;
 }
