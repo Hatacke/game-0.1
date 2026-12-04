@@ -1058,34 +1058,28 @@ function drawDiamondMine25D(
     ctx.save();
     ctx.translate(v.x, v.y);
     ctx.rotate(v.a);
-    ctx.fillStyle = `rgba(56, 189, 248, ${(0.65 + pulse * 0.35).toFixed(2)})`;
+    ctx.fillStyle = `rgba(96, 155, 200, ${(0.32 + pulse * 0.14).toFixed(2)})`;
     ctx.beginPath();
-    ctx.moveTo(0, -u * 0.16);
-    ctx.lineTo(u * 0.09, 0);
-    ctx.lineTo(0, u * 0.12);
-    ctx.lineTo(-u * 0.09, 0);
-    ctx.closePath();
-    ctx.fill();
-    ctx.fillStyle = '#E0F2FE';
-    ctx.beginPath();
-    ctx.moveTo(0, -u * 0.1);
-    ctx.lineTo(u * 0.04, 0);
-    ctx.lineTo(0, u * 0.06);
-    ctx.lineTo(-u * 0.04, 0);
+    ctx.moveTo(0, -u * 0.11);
+    ctx.lineTo(u * 0.06, 0);
+    ctx.lineTo(0, u * 0.08);
+    ctx.lineTo(-u * 0.06, 0);
     ctx.closePath();
     ctx.fill();
     ctx.restore();
   }
 
-  const shaftR = u * 0.48;
-  const glowGrad = ctx.createRadialGradient(cx, cy, shaftR * 0.1, cx, cy, shaftR * 1.15);
-  glowGrad.addColorStop(0, `rgba(186, 230, 253, ${(0.85 + pulse * 0.15).toFixed(2)})`);
-  glowGrad.addColorStop(0.42, `rgba(56, 189, 248, ${(0.6 + pulse * 0.25).toFixed(2)})`);
-  glowGrad.addColorStop(0.76, `rgba(168, 85, 247, ${(0.4 + pulse * 0.2).toFixed(2)})`);
-  glowGrad.addColorStop(1, 'rgba(15, 23, 42, 0.95)');
-  ctx.fillStyle = glowGrad;
+  // Restrained deep-bore geological drilling rig (no loud neon blast!)
+  const shaftR = u * 0.36;
+  ctx.fillStyle = '#090F1A';
   ctx.beginPath();
   ctx.arc(cx, cy, shaftR, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Subtle cool cyan-violet crystal glint deep in the borehole
+  ctx.fillStyle = `rgba(110, 175, 225, ${(0.28 + pulse * 0.16).toFixed(2)})`;
+  ctx.beginPath();
+  ctx.arc(cx, cy, shaftR * 0.56, 0, Math.PI * 2);
   ctx.fill();
 
   ctx.strokeStyle = '#64748B';
@@ -1094,22 +1088,21 @@ function drawDiamondMine25D(
   ctx.arc(cx, cy, shaftR, 0, Math.PI * 2);
   ctx.stroke();
 
-  const boxW = u * 0.26;
-  const boxH = u * 0.44;
+  // Left & Right armored winch houses
+  const boxW = u * 0.24;
+  const boxH = u * 0.42;
   for (const side of [-1, 1]) {
-    const bxSide = cx + side * (u * 0.68) - boxW / 2;
+    const bxSide = cx + side * (u * 0.66) - boxW / 2;
     const bySide = cy - boxH / 2;
-    ctx.fillStyle = '#1E293B';
+    ctx.fillStyle = '#243042';
     ctx.strokeStyle = '#475569';
     ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.roundRect(bxSide, bySide, boxW, boxH, 3);
+    ctx.roundRect(bxSide, bySide, boxW, boxH, 2.5);
     ctx.fill();
     ctx.stroke();
-    ctx.fillStyle = '#38BDF8';
-    ctx.fillRect(bxSide + 3, bySide + 4, boxW - 6, boxH * 0.34);
-    ctx.fillStyle = '#C084FC';
-    ctx.fillRect(bxSide + 3, bySide + boxH * 0.48, boxW - 6, boxH * 0.34);
+    ctx.fillStyle = 'rgba(96, 165, 250, 0.45)';
+    ctx.fillRect(bxSide + 3, bySide + 4, boxW - 6, 3);
   }
 
   ctx.strokeStyle = '#94A3B8';

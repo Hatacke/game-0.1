@@ -182,7 +182,11 @@ export function drawLaserTower25D(
   }
   ctx.restore();
 
-  drawRadialBloom(ctx, cx, ty, u * 0.25, 'rgba(245,208,254,0.9)', 'rgba(56,189,248,0.28)', 0.9);
+  // Subdued central focusing prism (no giant idle neon bloom)
+  ctx.fillStyle = 'rgba(192, 132, 252, 0.55)';
+  ctx.beginPath();
+  ctx.arc(cx, ty, u * 0.09, 0, Math.PI * 2);
+  ctx.fill();
 }
 
 export function drawCryoTower25D(
@@ -296,7 +300,9 @@ export function drawTeslaCoil25D(
 
   // Polished steel high-voltage terminal sphere on top
   const sphereY = coil.topY - u * 0.06;
-  drawRadialBloom(ctx, cx, sphereY, u * (muzzleFlash > 0.01 ? 0.46 : 0.28), 'rgba(224,242,254,0.95)', 'rgba(34,211,238,0.35)', 0.9);
+  if (muzzleFlash > 0.01) {
+    drawRadialBloom(ctx, cx, sphereY, u * 0.42, 'rgba(224,242,254,0.85)', 'rgba(56,189,248,0.28)', Math.min(1, muzzleFlash * 6));
+  }
   ctx.fillStyle = flash ? '#FFFFFF' : '#E0F2FE';
   ctx.strokeStyle = '#38BDF8';
   ctx.lineWidth = 1.1;
@@ -500,7 +506,14 @@ export function drawInfernoEmitter25D(
   ctx.restore();
 
   const glow = 0.78 + Math.sin(time * 9) * 0.22;
-  drawRadialBloom(ctx, cx, ty, u * (muzzleFlash > 0 ? 0.42 : 0.3), 'rgba(254,240,138,0.95)', 'rgba(239,68,68,0.45)', glow);
+  if (muzzleFlash > 0.01) {
+    drawRadialBloom(ctx, cx, ty, u * 0.4, 'rgba(254,240,138,0.85)', 'rgba(239,68,68,0.35)', glow);
+  } else {
+    ctx.fillStyle = `rgba(217, 119, 6, ${(0.38 * glow).toFixed(2)})`;
+    ctx.beginPath();
+    ctx.arc(cx, ty, u * 0.14, 0, Math.PI * 2);
+    ctx.fill();
+  }
   ctx.fillStyle = '#FEF08A';
   ctx.beginPath();
   ctx.arc(cx, ty, u * 0.105, 0, Math.PI * 2);
@@ -578,7 +591,10 @@ export function drawDomeGenerator25D(
   const ty = ped.topCy;
 
   const pulse = 0.72 + Math.sin(time * 3.8) * 0.25;
-  drawRadialBloom(ctx, cx, ty, u * 0.44, 'rgba(186,230,253,0.8)', 'rgba(56,189,248,0.22)', pulse);
+  ctx.fillStyle = `rgba(76, 139, 174, ${(0.28 * pulse).toFixed(2)})`;
+  ctx.beginPath();
+  ctx.arc(cx, ty, u * 0.24, 0, Math.PI * 2);
+  ctx.fill();
 
   // 3 orbiting shield emitter pylons
   for (let i = 0; i < 3; i++) {
