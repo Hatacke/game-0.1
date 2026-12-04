@@ -105,6 +105,10 @@ interface RuntimeEnemy {
   jumpCd: number;
   summonCd: number;
   wallMult: number;
+  // Cached pathfinding state (recomputed every 0.35-0.48s or when structureVersion changes)
+  pathRecalcTimer?: number;
+  pathStructVer?: number;
+  cachedMoveAngle?: number;
 }
 
 interface RuntimeProjectile {
@@ -495,6 +499,23 @@ export class BaseDefenseEngine {
   // Flow field toward Command Center
   private flowField: number[][] = [];
   private flowDirty = true;
+  private structureVersion = 0;
+
+  // Offscreen Static Layer Cache (terrain + dimmed peaceful buildings + walls + rubble)
+  private staticCacheCanvas: HTMLCanvasElement | null = null;
+  private staticCacheCtx: CanvasRenderingContext2D | null = null;
+  private staticCacheDirty = true;
+  private staticCacheScale = 0;
+  private dynamicStructures: RuntimeStructure[] = [];
+  private staticStructures: RuntimeStructure[] = [];
+
+  // Particle & Floating Note Ring-Buffer Cursors (hard caps: <=100 particles total, <=25 notes)
+  private static readonly MAX_SPARKS = 75;
+  private static readonly MAX_SMOKES = 25;
+  private static readonly MAX_NOTES = 25;
+  private sparkRingIdx = 0;
+  private smokeRingIdx = 0;
+  private noteRingIdx = 0;
 
   // Hero Sentinel Drone
   private heroX = BD_WORLD_W / 2;
@@ -778,12 +799,166 @@ export class BaseDefenseEngine {
       );
       for (const st of this.structures) {
         if (st.isTrap) continue;
-        if (Math.hypot(st.cx - dome.cx, st.cy - dome.cy) <= domeRadius) {
+        const dx = st.cx - dome.cx;
+        const dy = st.cy - dome.cy;
+        if (dx * dx + dy * dy <= domeRadius * domeRadius) {
           st.maxShieldHp += shieldBonus;
           st.shieldHp += shieldBonus;
         }
       }
     }
+
+    // Partition & pre-sort structures once for fast rendering (zero per-frame sort allocation)
+    const rank = (s: RuntimeStructure) =>
+      s.isTrap ? 0 : s.defId === 'command_center' ? 4 : s.isDefense ? 3 : s.isWall ? 2 : 1;
+    const sorted = [...this.structures].sort((a, b) => rank(a) - rank(b));
+    this.dynamicStructures = [];
+    this.staticStructures = [];
+    for (const st of sorted) {
+      if (st.isDefense || st.defId === 'command_center' || st.isTrap) {
+        this.dynamicStructures.push(st);
+      } else {
+        this.staticStructures.push(st);
+      }
+    }
+    this.staticCacheDirty = true;
+  }
+
+  private rebuildStaticCache() {
+    if (typeof document === 'undefined') return;
+    const scale = Math.min(1.5, Math.max(1, this.dpr));
+    const targetW = Math.round(BD_WORLD_W * scale);
+    const targetH = Math.round(BD_WORLD_H * scale);
+
+    if (!this.staticCacheCanvas) {
+      this.staticCacheCanvas = document.createElement('canvas');
+      this.staticCacheCtx = this.staticCacheCanvas.getContext('2d');
+    }
+    const sctx = this.staticCacheCtx;
+    if (!this.staticCacheCanvas || !sctx) return;
+
+    if (
+      this.staticCacheCanvas.width !== targetW ||
+      this.staticCacheCanvas.height !== targetH ||
+      this.staticCacheScale !== scale
+    ) {
+      this.staticCacheCanvas.width = targetW;
+      this.staticCacheCanvas.height = targetH;
+      this.staticCacheScale = scale;
+    }
+
+    sctx.save();
+    sctx.setTransform(scale, 0, 0, scale, 0, 0);
+    sctx.clearRect(0, 0, BD_WORLD_W, BD_WORLD_H);
+
+    // 1. Tactical Outpost Terrain (drawn once into cache, not 60x/sec!)
+    const bounds = getUnlockedBounds(this.expansionStage);
+    sctx.save();
+    sctx.translate(BD_OFFSET_X, BD_OFFSET_Y);
+    drawBaseOutpostTerrain(sctx, {
+      gridSize: GRID_SIZE,
+      cellPx: BD_CELL,
+      bounds,
+      time: 0,
+      showSharpGrid: false,
+      isCombat: true,
+    });
+    sctx.restore();
+
+    // 2. Dome Shield & Overclock Tower static radius rings
+    for (const dome of this.structures) {
+      if (!dome.alive) continue;
+      if (dome.defId === 'dome_generator') {
+        const rPx = (dome.specId === 'b' ? 3.3 : 2.6) * BD_CELL;
+        sctx.beginPath();
+        sctx.arc(dome.cx, dome.cy, rPx, 0, Math.PI * 2);
+        sctx.fillStyle = 'rgba(34, 211, 238, 0.04)';
+        sctx.fill();
+        sctx.strokeStyle = 'rgba(34, 211, 238, 0.22)';
+        sctx.lineWidth = 0.9;
+        sctx.stroke();
+      } else if (dome.defId === 'overclock_tower') {
+        const rPx = (dome.specId === 'a' ? 5.2 : 4.0) * BD_CELL;
+        sctx.beginPath();
+        sctx.arc(dome.cx, dome.cy, rPx, 0, Math.PI * 2);
+        sctx.fillStyle = 'rgba(250, 204, 21, 0.035)';
+        sctx.fill();
+        sctx.strokeStyle = 'rgba(250, 204, 21, 0.24)';
+        sctx.lineWidth = 0.9;
+        sctx.setLineDash([4, 4]);
+        sctx.stroke();
+        sctx.setLineDash([]);
+      }
+    }
+
+    // 3. O(1) wall adjacency lookup (replaces 100k+ iterations/frame)
+    const wallCells = new Set<number>();
+    for (const st of this.staticStructures) {
+      if (st.alive && st.isWall) {
+        wallCells.add(st.gy * GRID_SIZE + st.gx);
+      }
+    }
+
+    // 4. Rubble footprints for destroyed dynamic structures
+    for (const st of this.dynamicStructures) {
+      if (st.alive) continue;
+      const px = BD_OFFSET_X + st.gx * BD_CELL;
+      const py = BD_OFFSET_Y + st.gy * BD_CELL;
+      sctx.fillStyle = 'rgba(15, 23, 42, 0.36)';
+      sctx.fillRect(px + 3, py + 3, st.w * BD_CELL - 6, st.h * BD_CELL - 6);
+    }
+
+    // 5. All static structures: dimmed peaceful buildings (NO ctx.filter!) + energy walls
+    for (const st of this.staticStructures) {
+      const px = BD_OFFSET_X + st.gx * BD_CELL;
+      const py = BD_OFFSET_Y + st.gy * BD_CELL;
+      const pw = st.w * BD_CELL;
+      const ph = st.h * BD_CELL;
+
+      if (!st.alive) {
+        sctx.fillStyle = 'rgba(15, 23, 42, 0.36)';
+        sctx.fillRect(px + 3, py + 3, pw - 6, ph - 6);
+        continue;
+      }
+
+      const wallNeighbors = st.isWall
+        ? {
+            up: wallCells.has((st.gy - 1) * GRID_SIZE + st.gx),
+            down: wallCells.has((st.gy + 1) * GRID_SIZE + st.gx),
+            left: wallCells.has(st.gy * GRID_SIZE + (st.gx - 1)),
+            right: wallCells.has(st.gy * GRID_SIZE + (st.gx + 1)),
+          }
+        : undefined;
+
+      drawBaseStructureCanvas(sctx, {
+        defId: st.defId,
+        x: px,
+        y: py,
+        w: pw,
+        h: ph,
+        level: st.level,
+        time: 0,
+        specId: st.specId,
+        overclocked: false,
+        selected: false,
+        aimAngle: st.aimAngle,
+        hitFlash: 0,
+        muzzleFlash: 0,
+        hasShield: false,
+        trapTriggered: false,
+        wallNeighbors,
+        defenseMode: true,
+      });
+
+      // Dim peaceful buildings by ~40% with a fast translucent dusk veil (ZERO ctx.filter!)
+      if (!st.isWall) {
+        sctx.fillStyle = 'rgba(4, 8, 18, 0.44)';
+        sctx.fillRect(px + 1, py + 1, pw - 2, ph - 2);
+      }
+    }
+
+    sctx.restore();
+    this.staticCacheDirty = false;
   }
 
   private initDefenseHeroes() {
@@ -1216,7 +1391,11 @@ export class BaseDefenseEngine {
     if (cssW <= 10 || cssH <= 10) return;
     this.viewW = cssW;
     this.viewH = cssH;
-    this.dpr = Math.min(3, window.devicePixelRatio || 1);
+    const nextDpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    if (nextDpr !== this.dpr) {
+      this.dpr = nextDpr;
+      this.staticCacheDirty = true;
+    }
 
     const backingW = Math.round(cssW * this.dpr);
     const backingH = Math.round(cssH * this.dpr);
@@ -1273,7 +1452,6 @@ export class BaseDefenseEngine {
   public zoomByWheel(deltaY: number) {
     const factor = deltaY < 0 ? 1.12 : 1 / 1.12;
     this.targetZoom = Math.max(this.minZoom, Math.min(this.maxZoom, this.targetZoom * factor));
-    this.emitHud();
   }
 
   public resetCamera() {
@@ -1310,8 +1488,16 @@ export class BaseDefenseEngine {
 
       if (!this.paused && !this.ended) {
         // 0.2x tactical slow-mo when aiming a hero active skill!
-        const simScale = this.pendingSkillId ? 0.2 : this.speedMult;
-        this.update(rawDt * simScale, rawDt);
+        if (this.pendingSkillId) {
+          this.update(Math.min(rawDt * 0.2, 0.05), rawDt);
+        } else if (this.speedMult === 2) {
+          // 2 clamped substeps (each <= 0.05s) so 2x speed never tunnels or spikes physics
+          const stepDt = Math.min(rawDt, 0.05);
+          this.update(stepDt, rawDt * 0.5);
+          if (!this.ended) this.update(stepDt, rawDt * 0.5);
+        } else {
+          this.update(Math.min(rawDt, 0.05), rawDt);
+        }
       }
       this.render();
       this.rafId = requestAnimationFrame(loop);
@@ -2095,15 +2281,15 @@ export class BaseDefenseEngine {
     // Update Projectiles
     this.updateProjectiles(dt);
 
-    // Emit light dark smoke above damaged buildings for instant battlefield readability
+    // Emit light dark smoke above damaged buildings (capped at MAX_SMOKES ring buffer)
     this.smokeEmitCd -= dt;
     if (this.smokeEmitCd <= 0) {
-      this.smokeEmitCd = 0.24;
+      this.smokeEmitCd = 0.28;
       for (const st of this.structures) {
         if (!st.alive || st.isTrap || st.hp >= st.maxHp * 0.88) continue;
         const dmgRatio = 1 - st.hp / st.maxHp;
-        if (Math.random() < 0.28 + dmgRatio * 0.55 && this.smokes.length < 75) {
-          this.smokes.push({
+        if (Math.random() < 0.25 + dmgRatio * 0.45) {
+          this.pushSmoke({
             x: st.cx + (Math.random() - 0.5) * Math.min(18, st.w * BD_CELL * 0.45),
             y: st.cy - Math.min(10, st.h * BD_CELL * 0.22),
             vx: (Math.random() - 0.35) * 8,
@@ -2117,11 +2303,13 @@ export class BaseDefenseEngine {
       }
     }
 
-    // Update Effects, Sparks, Smoke & Floating Notes
+    // Update Effects, Sparks, Smoke & Floating Notes using O(1) swap-and-pop
     for (let i = this.effects.length - 1; i >= 0; i--) {
       this.effects[i].timer += dt;
       if (this.effects[i].timer >= this.effects[i].duration) {
-        this.effects.splice(i, 1);
+        const last = this.effects.length - 1;
+        if (i !== last) this.effects[i] = this.effects[last];
+        this.effects.pop();
       }
     }
     for (let i = this.sparks.length - 1; i >= 0; i--) {
@@ -2131,7 +2319,11 @@ export class BaseDefenseEngine {
       sp.y += sp.vy * dt;
       sp.vx *= 0.9;
       sp.vy *= 0.9;
-      if (sp.timer >= sp.duration) this.sparks.splice(i, 1);
+      if (sp.timer >= sp.duration) {
+        const last = this.sparks.length - 1;
+        if (i !== last) this.sparks[i] = this.sparks[last];
+        this.sparks.pop();
+      }
     }
     for (let i = this.smokes.length - 1; i >= 0; i--) {
       const sm = this.smokes[i];
@@ -2139,13 +2331,19 @@ export class BaseDefenseEngine {
       sm.x += sm.vx * dt;
       sm.y += sm.vy * dt;
       sm.radius += 4.2 * dt;
-      if (sm.timer >= sm.duration) this.smokes.splice(i, 1);
+      if (sm.timer >= sm.duration) {
+        const last = this.smokes.length - 1;
+        if (i !== last) this.smokes[i] = this.smokes[last];
+        this.smokes.pop();
+      }
     }
     for (let i = this.notes.length - 1; i >= 0; i--) {
       this.notes[i].timer += dt;
       this.notes[i].y -= 18 * dt;
       if (this.notes[i].timer >= this.notes[i].duration) {
-        this.notes.splice(i, 1);
+        const last = this.notes.length - 1;
+        if (i !== last) this.notes[i] = this.notes[last];
+        this.notes.pop();
       }
     }
 
@@ -2162,32 +2360,40 @@ export class BaseDefenseEngine {
     }
 
     this.hudThrottle += realDt;
-    if (this.hudThrottle >= 0.1) {
+    if (this.hudThrottle >= 0.14) {
       this.hudThrottle = 0;
       this.emitHud();
     }
   }
 
   private findTurretTarget(st: RuntimeStructure): RuntimeEnemy | null {
-    // 1. Focus Fire priority: if focused enemy is inside turret range, lock immediately!
+    // 1. Focus Fire priority: squared-distance check (zero Math.sqrt!)
     if (this.focusedEnemyId !== null) {
       const focused = this.enemies.find((e) => e.id === this.focusedEnemyId);
-      if (focused && Math.hypot(focused.x - st.cx, focused.y - st.cy) <= st.rangePx + focused.radius) {
-        return focused;
+      if (focused) {
+        const dx = focused.x - st.cx;
+        const dy = focused.y - st.cy;
+        const maxR = st.rangePx + focused.radius;
+        if (dx * dx + dy * dy <= maxR * maxR) {
+          return focused;
+        }
       }
     }
 
-    // 2. Apply configured turret fire priority ('nearest' | 'strongest' | 'fastest')
+    // 2. Apply configured turret fire priority ('nearest' | 'strongest' | 'fastest') using squared distance
     let target: RuntimeEnemy | null = null;
     let bestScore = -Infinity;
     for (const e of this.enemies) {
-      const d = Math.hypot(e.x - st.cx, e.y - st.cy);
-      if (d > st.rangePx + e.radius) continue;
-      let score = -d;
+      const dx = e.x - st.cx;
+      const dy = e.y - st.cy;
+      const dSq = dx * dx + dy * dy;
+      const maxR = st.rangePx + e.radius;
+      if (dSq > maxR * maxR) continue;
+      let score = -dSq;
       if (st.priority === 'strongest') {
-        score = e.hp + e.shield * 1.15 - d * 0.01;
+        score = e.hp + e.shield * 1.15 - dSq * 0.0001;
       } else if (st.priority === 'fastest') {
-        score = e.speed * 10 - d * 0.01;
+        score = e.speed * 10 - dSq * 0.0001;
       }
       if (score > bestScore) {
         bestScore = score;
@@ -2206,12 +2412,15 @@ export class BaseDefenseEngine {
       if (st.hitFlash > 0) st.hitFlash = Math.max(0, st.hitFlash - dt);
       if (st.muzzleFlash > 0) st.muzzleFlash = Math.max(0, st.muzzleFlash - dt);
 
-      // Dome generator passive shield recharge
+      // Dome generator passive shield recharge (squared distance)
       if (st.defId === 'dome_generator') {
         const domeRadius = (st.specId === 'b' ? 3.3 : 2.6) * BD_CELL;
+        const domeRadiusSq = domeRadius * domeRadius;
         for (const other of this.structures) {
           if (!other.alive || other.isTrap || other.maxShieldHp <= 0) continue;
-          if (Math.hypot(other.cx - st.cx, other.cy - st.cy) <= domeRadius) {
+          const dx = other.cx - st.cx;
+          const dy = other.cy - st.cy;
+          if (dx * dx + dy * dy <= domeRadiusSq) {
             other.shieldHp = Math.min(other.maxShieldHp, other.shieldHp + 11 * dt);
           }
         }
@@ -2729,19 +2938,20 @@ export class BaseDefenseEngine {
     }>;
   } {
     const SYN_R = 3.5 * BD_CELL; // 84px
+    const SYN_R_SQ = SYN_R * SYN_R;
     const titan = this.defenseHeroes.find((h) => h.deployed && h.alive && h.kind === 'titan');
     const valk = this.defenseHeroes.find((h) => h.deployed && h.alive && h.kind === 'valkyrie');
     const nova = this.defenseHeroes.find((h) => h.deployed && h.alive && h.kind === 'nova');
 
-    const titanValkyrie = Boolean(
-      titan && valk && Math.hypot(titan.x - valk.x, titan.y - valk.y) <= SYN_R
-    );
-    const titanNova = Boolean(
-      titan && nova && Math.hypot(titan.x - nova.x, titan.y - nova.y) <= SYN_R
-    );
-    const valkyrieNova = Boolean(
-      valk && nova && Math.hypot(valk.x - nova.x, valk.y - nova.y) <= SYN_R
-    );
+    const distSq = (a: RuntimeDefenseHero, b: RuntimeDefenseHero) => {
+      const dx = a.x - b.x;
+      const dy = a.y - b.y;
+      return dx * dx + dy * dy;
+    };
+
+    const titanValkyrie = Boolean(titan && valk && distSq(titan, valk) <= SYN_R_SQ);
+    const titanNova = Boolean(titan && nova && distSq(titan, nova) <= SYN_R_SQ);
+    const valkyrieNova = Boolean(valk && nova && distSq(valk, nova) <= SYN_R_SQ);
 
     const pairs: Array<{
       id: 'titan_valkyrie' | 'titan_nova' | 'valkyrie_nova';
@@ -3341,18 +3551,20 @@ export class BaseDefenseEngine {
         continue;
       }
 
-      // 3. Check adjacent structure (walls / buildings) in attack range
+      // 3. Check adjacent structure (walls / buildings) in attack range using squared distance
       let blockingTarget: RuntimeStructure | null = null;
-      let bestBlockDist = Infinity;
+      let bestBlockDistSq = Infinity;
+      const reach = e.rangePx + e.radius * 0.5;
+      const reachSq = reach * reach;
       for (const st of this.structures) {
         if (!st.alive || st.isTrap) continue;
-        const halfW = (st.w * BD_CELL) / 2;
-        const halfH = (st.h * BD_CELL) / 2;
+        const halfW = (st.w * BD_CELL) * 0.5;
+        const halfH = (st.h * BD_CELL) * 0.5;
         const dx = Math.max(0, Math.abs(e.x - st.cx) - halfW);
         const dy = Math.max(0, Math.abs(e.y - st.cy) - halfH);
-        const edgeDist = Math.hypot(dx, dy);
-        if (edgeDist <= e.rangePx + e.radius * 0.5 && edgeDist < bestBlockDist) {
-          bestBlockDist = edgeDist;
+        const edgeDistSq = dx * dx + dy * dy;
+        if (edgeDistSq <= reachSq && edgeDistSq < bestBlockDistSq) {
+          bestBlockDistSq = edgeDistSq;
           blockingTarget = st;
         }
       }
@@ -3369,43 +3581,48 @@ export class BaseDefenseEngine {
         continue;
       }
 
-      // 4. Move toward exposed aggroed Hero if in clear LOS, otherwise follow flow field to Command Center
-      let moveAngle = Math.atan2(cc.cy - e.y, cc.cx - e.x);
+      // 4. Move toward exposed aggroed Hero if in clear LOS, otherwise follow cached flow-field angle (recalc every 0.35-0.45s or on structure destruction)
+      let moveAngle: number;
       if (aggroHero) {
         moveAngle = Math.atan2(aggroHero.y - e.y, aggroHero.x - e.x);
       } else {
-        const gx = Math.floor((e.x - BD_OFFSET_X) / BD_CELL);
-        const gy = Math.floor((e.y - BD_OFFSET_Y) / BD_CELL);
-        if (gx >= 0 && gx < GRID_SIZE && gy >= 0 && gy < GRID_SIZE && this.flowField[gy]) {
-          let bestVal = this.flowField[gy][gx];
-          let bestNx = gx;
-          let bestNy = gy;
-          for (const [ox, oy] of [
-            [1, 0],
-            [-1, 0],
-            [0, 1],
-            [0, -1],
-            [1, 1],
-            [-1, 1],
-            [1, -1],
-            [-1, -1],
-          ]) {
-            const nx = gx + ox;
-            const ny = gy + oy;
-            if (nx < 0 || nx >= GRID_SIZE || ny < 0 || ny >= GRID_SIZE) continue;
-            const v = this.flowField[ny][nx];
-            if (v < bestVal) {
-              bestVal = v;
-              bestNx = nx;
-              bestNy = ny;
+        e.pathRecalcTimer = (e.pathRecalcTimer ?? 0) - dt;
+        if (
+          e.cachedMoveAngle === undefined ||
+          e.pathRecalcTimer <= 0 ||
+          e.pathStructVer !== this.structureVersion
+        ) {
+          e.pathRecalcTimer = 0.35 + (e.id % 5) * 0.025;
+          e.pathStructVer = this.structureVersion;
+          let nextAngle = Math.atan2(cc.cy - e.y, cc.cx - e.x);
+          const gx = Math.floor((e.x - BD_OFFSET_X) / BD_CELL);
+          const gy = Math.floor((e.y - BD_OFFSET_Y) / BD_CELL);
+          if (gx >= 0 && gx < GRID_SIZE && gy >= 0 && gy < GRID_SIZE && this.flowField[gy]) {
+            let bestVal = this.flowField[gy][gx];
+            let bestNx = gx;
+            let bestNy = gy;
+            for (let oi = 0; oi < 8; oi++) {
+              const ox = oi === 0 || oi === 4 || oi === 6 ? 1 : oi === 1 || oi === 5 || oi === 7 ? -1 : 0;
+              const oy = oi === 2 || oi === 4 || oi === 5 ? 1 : oi === 3 || oi === 6 || oi === 7 ? -1 : 0;
+              const nx = gx + ox;
+              const ny = gy + oy;
+              if (nx < 0 || nx >= GRID_SIZE || ny < 0 || ny >= GRID_SIZE) continue;
+              const v = this.flowField[ny][nx];
+              if (v < bestVal) {
+                bestVal = v;
+                bestNx = nx;
+                bestNy = ny;
+              }
+            }
+            if (bestNx !== gx || bestNy !== gy) {
+              const tx = BD_OFFSET_X + (bestNx + 0.5) * BD_CELL;
+              const ty = BD_OFFSET_Y + (bestNy + 0.5) * BD_CELL;
+              nextAngle = Math.atan2(ty - e.y, tx - e.x);
             }
           }
-          if (bestNx !== gx || bestNy !== gy) {
-            const tx = BD_OFFSET_X + (bestNx + 0.5) * BD_CELL;
-            const ty = BD_OFFSET_Y + (bestNy + 0.5) * BD_CELL;
-            moveAngle = Math.atan2(ty - e.y, tx - e.x);
-          }
+          e.cachedMoveAngle = nextAngle;
         }
+        moveAngle = e.cachedMoveAngle;
       }
 
       if (e.slowTimer <= 0) {
@@ -3426,18 +3643,20 @@ export class BaseDefenseEngine {
       p.prevX = p.x;
       p.prevY = p.y;
 
-      // Homing steering for Valkyrie's micro-missiles
+      // Homing steering for Valkyrie's micro-missiles (squared distance)
       if (p.homing && !p.fromEnemy) {
         let target =
           p.targetEnemyId !== undefined
             ? this.enemies.find((e) => e.id === p.targetEnemyId) || null
             : null;
         if (!target && this.enemies.length > 0) {
-          let bestD = Infinity;
+          let bestDSq = Infinity;
           for (const e of this.enemies) {
-            const d = Math.hypot(e.x - p.x, e.y - p.y);
-            if (d < bestD) {
-              bestD = d;
+            const dx = e.x - p.x;
+            const dy = e.y - p.y;
+            const dSq = dx * dx + dy * dy;
+            if (dSq < bestDSq) {
+              bestDSq = dSq;
               target = e;
             }
           }
@@ -3458,7 +3677,9 @@ export class BaseDefenseEngine {
       p.life -= dt;
 
       if (p.life <= 0 || p.x < -30 || p.x > BD_WORLD_W + 30 || p.y < -30 || p.y > BD_WORLD_H + 30) {
-        this.projectiles.splice(i, 1);
+        const last = this.projectiles.length - 1;
+        if (i !== last) this.projectiles[i] = this.projectiles[last];
+        this.projectiles.pop();
         continue;
       }
 
@@ -3482,31 +3703,41 @@ export class BaseDefenseEngine {
         if (blockedByStruct) {
           this.spawnSparks(p.x, p.y, '#FB923C', 4, 52);
           blockedByStruct.hitFlash = 0.08;
-          this.projectiles.splice(i, 1);
+          const last = this.projectiles.length - 1;
+          if (i !== last) this.projectiles[i] = this.projectiles[last];
+          this.projectiles.pop();
           continue;
         }
 
-        // Hit deployed alive Hero
+        // Hit deployed alive Hero (squared distance)
         let hitHero: RuntimeDefenseHero | null = null;
         for (const h of this.defenseHeroes) {
           if (!h.deployed || !h.alive || h.dead) continue;
-          if (Math.hypot(h.x - p.x, h.y - p.y) <= h.radius + p.radius + 3) {
+          const dx = h.x - p.x;
+          const dy = h.y - p.y;
+          const r = h.radius + p.radius + 3;
+          if (dx * dx + dy * dy <= r * r) {
             hitHero = h;
             break;
           }
         }
         if (hitHero) {
           this.damageDefenseHero(hitHero, p.damage);
-          this.projectiles.splice(i, 1);
+          const last = this.projectiles.length - 1;
+          if (i !== last) this.projectiles[i] = this.projectiles[last];
+          this.projectiles.pop();
         }
         continue;
       }
 
-      // Friendly projectile hitting enemies
+      // Friendly projectile hitting enemies (squared distance)
       let hitEnemy: RuntimeEnemy | null = null;
       for (const e of this.enemies) {
         if (p.hitIds && p.hitIds.has(e.id)) continue;
-        if (Math.hypot(e.x - p.x, e.y - p.y) <= e.radius + p.radius + 4) {
+        const dx = e.x - p.x;
+        const dy = e.y - p.y;
+        const r = e.radius + p.radius + 4;
+        if (dx * dx + dy * dy <= r * r) {
           hitEnemy = e;
           break;
         }
@@ -3532,9 +3763,13 @@ export class BaseDefenseEngine {
             timer: 0,
             duration: 0.3,
           });
-          this.spawnSparks(p.x, p.y, p.color, 7, 82);
-          for (const e of [...this.enemies]) {
-            if (Math.hypot(e.x - p.x, e.y - p.y) <= p.splash + e.radius * 0.5) {
+          this.spawnSparks(p.x, p.y, p.color, 6, 82);
+          for (let ei = this.enemies.length - 1; ei >= 0; ei--) {
+            const e = this.enemies[ei];
+            const dx = e.x - p.x;
+            const dy = e.y - p.y;
+            const r = p.splash + e.radius * 0.5;
+            if (dx * dx + dy * dy <= r * r) {
               this.damageEnemy(e, p.damage, p.isCrit, p.color);
             }
           }
@@ -3546,18 +3781,39 @@ export class BaseDefenseEngine {
           p.pierceLeft -= 1;
           p.damage = Math.round(p.damage * 0.72);
         } else {
-          this.projectiles.splice(i, 1);
+          const last = this.projectiles.length - 1;
+          if (i !== last) this.projectiles[i] = this.projectiles[last];
+          this.projectiles.pop();
         }
       }
     }
   }
 
+  private pushSmoke(smoke: SmokeParticle) {
+    if (this.smokes.length < BaseDefenseEngine.MAX_SMOKES) {
+      this.smokes.push(smoke);
+    } else {
+      const idx = this.smokeRingIdx % BaseDefenseEngine.MAX_SMOKES;
+      this.smokes[idx] = smoke;
+      this.smokeRingIdx = idx + 1;
+    }
+  }
+
+  private pushNote(note: FloatingNote) {
+    if (this.notes.length < BaseDefenseEngine.MAX_NOTES) {
+      this.notes.push(note);
+    } else {
+      const idx = this.noteRingIdx % BaseDefenseEngine.MAX_NOTES;
+      this.notes[idx] = note;
+      this.noteRingIdx = idx + 1;
+    }
+  }
+
   private spawnSparks(x: number, y: number, color: string, count: number, speed = 72) {
-    if (this.sparks.length > 140) return;
     for (let i = 0; i < count; i++) {
       const ang = Math.random() * Math.PI * 2;
       const spd = speed * (0.45 + Math.random() * 0.75);
-      this.sparks.push({
+      const spark: SparkParticle = {
         x,
         y,
         vx: Math.cos(ang) * spd,
@@ -3566,7 +3822,14 @@ export class BaseDefenseEngine {
         size: 1.4 + Math.random() * 1.4,
         timer: 0,
         duration: 0.16 + Math.random() * 0.14,
-      });
+      };
+      if (this.sparks.length < BaseDefenseEngine.MAX_SPARKS) {
+        this.sparks.push(spark);
+      } else {
+        const idx = this.sparkRingIdx % BaseDefenseEngine.MAX_SPARKS;
+        this.sparks[idx] = spark;
+        this.sparkRingIdx = idx + 1;
+      }
     }
   }
 
@@ -3606,9 +3869,9 @@ export class BaseDefenseEngine {
     }
     enemy.hp -= rem;
 
-    // Show floating damage numbers ONLY on crits and skill explosions (zero bullet spam!)
+    // Show floating damage numbers ONLY on crits and skill explosions (capped at MAX_NOTES)
     if (showNum && amount >= 10) {
-      this.notes.push({
+      this.pushNote({
         x: enemy.x + (Math.random() - 0.5) * 10,
         y: enemy.y - enemy.radius - 6,
         text: `${Math.round(amount)}!`,
@@ -3681,6 +3944,8 @@ export class BaseDefenseEngine {
       st.hp = 0;
       st.alive = false;
       this.flowDirty = true;
+      this.structureVersion += 1;
+      this.staticCacheDirty = true;
       if (this.selectedStructureUid === st.uid) this.selectedStructureUid = null;
       if (st.isWall) this.wallsDamagedToZero = true;
       this.shakeTimer = 0.18;
@@ -3870,17 +4135,14 @@ export class BaseDefenseEngine {
     ctx.save();
     ctx.translate(e.x, e.y);
 
-    // Subtle high-contrast crimson-orange underglow so enemies pop against dimmed base
-    const glowR = r * (e.isBoss ? 1.75 : 1.55);
-    const aura = ctx.createRadialGradient(0, 0, r * 0.25, 0, 0, glowR);
-    if (e.slowTimer > 0) {
-      aura.addColorStop(0, 'rgba(56, 189, 248, 0.34)');
-      aura.addColorStop(1, 'rgba(56, 189, 248, 0)');
-    } else {
-      aura.addColorStop(0, e.isBoss ? 'rgba(244, 63, 94, 0.42)' : 'rgba(255, 68, 56, 0.28)');
-      aura.addColorStop(1, 'rgba(255, 68, 56, 0)');
-    }
-    ctx.fillStyle = aura;
+    // Fast translucent underglow circle (replaces per-enemy per-frame createRadialGradient)
+    const glowR = r * (e.isBoss ? 1.65 : 1.45);
+    ctx.fillStyle =
+      e.slowTimer > 0
+        ? 'rgba(56, 189, 248, 0.26)'
+        : e.isBoss
+          ? 'rgba(244, 63, 94, 0.30)'
+          : 'rgba(255, 68, 56, 0.22)';
     ctx.beginPath();
     ctx.arc(0, 0, glowR, 0, Math.PI * 2);
     ctx.fill();
@@ -4357,20 +4619,7 @@ export class BaseDefenseEngine {
 
     // Deep space-slate backdrop filling entire viewport cleanly
     ctx.fillStyle = '#050811';
-    ctx.fillRect(0, 0, this.viewW, this.viewH);
-
-    // Subtle radial arena depth glow
-    const bgGrad = ctx.createRadialGradient(
-      this.viewW / 2,
-      this.viewH / 2,
-      20,
-      this.viewW / 2,
-      this.viewH / 2,
-      Math.max(this.viewW, this.viewH) * 0.65
-    );
-    bgGrad.addColorStop(0, '#0B1324');
-    bgGrad.addColorStop(1, '#04070F');
-    ctx.fillStyle = bgGrad;
+    ctx.fillStyle = '#060B16';
     ctx.fillRect(0, 0, this.viewW, this.viewH);
 
     // Camera transform: center viewport -> zoom -> pan to camX/camY
@@ -4382,47 +4631,15 @@ export class BaseDefenseEngine {
     ctx.scale(this.camZoom, this.camZoom);
     ctx.translate(-this.camX, -this.camY);
 
-    // 1. Tactical Outpost Terrain (basalt perimeter + concrete-metal floor + ultra-faint grid)
-    const bounds = getUnlockedBounds(this.expansionStage);
-    ctx.save();
-    ctx.translate(BD_OFFSET_X, BD_OFFSET_Y);
-    drawBaseOutpostTerrain(ctx, {
-      gridSize: GRID_SIZE,
-      cellPx: BD_CELL,
-      bounds,
-      time: this.elapsedSec,
-      showSharpGrid: false,
-      isCombat: true,
-    });
-    ctx.restore();
-
-    // 2. Dome Shield & Overclock Tower Radius Rings (subtle)
-    for (const dome of this.structures) {
-      if (!dome.alive) continue;
-      if (dome.defId === 'dome_generator') {
-        const rPx = (dome.specId === 'b' ? 3.3 : 2.6) * BD_CELL;
-        ctx.beginPath();
-        ctx.arc(dome.cx, dome.cy, rPx, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(34, 211, 238, 0.04)';
-        ctx.fill();
-        ctx.strokeStyle = 'rgba(34, 211, 238, 0.22)';
-        ctx.lineWidth = 0.9;
-        ctx.stroke();
-      } else if (dome.defId === 'overclock_tower') {
-        const rPx = (dome.specId === 'a' ? 5.2 : 4.0) * BD_CELL;
-        ctx.beginPath();
-        ctx.arc(dome.cx, dome.cy, rPx, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(250, 204, 21, 0.035)';
-        ctx.fill();
-        ctx.strokeStyle = 'rgba(250, 204, 21, 0.24)';
-        ctx.lineWidth = 0.9;
-        ctx.setLineDash([4, 4]);
-        ctx.stroke();
-        ctx.setLineDash([]);
-      }
+    // 1. Single fast GPU blit of the cached static layer (terrain + dimmed peaceful buildings + walls + static rings)
+    if (this.staticCacheDirty || !this.staticCacheCanvas) {
+      this.rebuildStaticCache();
+    }
+    if (this.staticCacheCanvas) {
+      ctx.drawImage(this.staticCacheCanvas, 0, 0, BD_WORLD_W, BD_WORLD_H);
     }
 
-    // 3. Selected Turret / Aura Tower Range Highlight Ring
+    // 2. Selected Turret / Aura Tower Range Highlight Ring
     if (this.selectedStructureUid) {
       const sel = this.structures.find((s) => s.uid === this.selectedStructureUid && s.alive);
       if (sel) {
@@ -4448,56 +4665,49 @@ export class BaseDefenseEngine {
       }
     }
 
-    // 4. Directional Breach Point Routes & Portals
+    // 3. Directional Breach Point Routes & Portals
     this.drawBreachTelegraphs(ctx);
 
-    // 5. Structures (traps -> dimmed peaceful buildings -> walls -> bright turrets & Command Center!)
-    const orderedStructures = [...this.structures].sort((a, b) => {
-      const rank = (s: RuntimeStructure) =>
-        s.isTrap ? 0 : s.defId === 'command_center' ? 4 : s.isDefense ? 3 : s.isWall ? 2 : 1;
-      return rank(a) - rank(b);
-    });
-
-    for (const st of orderedStructures) {
+    // 4. Static structure hit-flash overlays & damaged HP bars (buildings & walls already blitted from cache!)
+    for (const st of this.staticStructures) {
+      if (!st.alive) continue;
       const px = BD_OFFSET_X + st.gx * BD_CELL;
       const py = BD_OFFSET_Y + st.gy * BD_CELL;
       const pw = st.w * BD_CELL;
       const ph = st.h * BD_CELL;
 
-      if (!st.alive) {
-        ctx.fillStyle = 'rgba(15, 23, 42, 0.36)';
-        ctx.fillRect(px + 3, py + 3, pw - 6, ph - 6);
-        continue;
+      if (st.hitFlash > 0.01) {
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
+        ctx.fillRect(px + 1, py + 1, pw - 2, ph - 2);
       }
 
-      const wallNeighbors = st.isWall
-        ? {
-            up: this.structures.some((o) => o.alive && o.isWall && o.gx === st.gx && o.gy === st.gy - 1),
-            down: this.structures.some((o) => o.alive && o.isWall && o.gx === st.gx && o.gy === st.gy + 1),
-            left: this.structures.some((o) => o.alive && o.isWall && o.gx === st.gx - 1 && o.gy === st.gy),
-            right: this.structures.some((o) => o.alive && o.isWall && o.gx === st.gx + 1 && o.gy === st.gy),
-          }
-        : undefined;
+      if (st.hp < st.maxHp) {
+        const bw = Math.max(16, pw - 4);
+        const bx = st.cx - bw / 2;
+        const by = py - 4.5;
+        ctx.fillStyle = 'rgba(2, 6, 23, 0.92)';
+        ctx.fillRect(bx - 0.6, by - 0.6, bw + 1.2, 3.8);
+        const ratio = Math.max(0, st.hp / st.maxHp);
+        ctx.fillStyle = ratio < 0.35 ? '#FB7185' : '#34D399';
+        ctx.fillRect(bx, by, bw * ratio, 2.6);
+      }
+    }
+
+    // 5. Dynamic Structures ONLY (live turrets with rotating barrels, Command Center, untriggered traps)
+    for (const st of this.dynamicStructures) {
+      if (!st.alive) continue;
+      const px = BD_OFFSET_X + st.gx * BD_CELL;
+      const py = BD_OFFSET_Y + st.gy * BD_CELL;
+      const pw = st.w * BD_CELL;
+      const ph = st.h * BD_CELL;
 
       // Golden overdrive aura around firing turrets
       if (this.overdriveActiveTimer > 0 && st.isDefense) {
-        ctx.save();
         ctx.strokeStyle = 'rgba(250, 204, 21, 0.72)';
         ctx.lineWidth = 1.6;
         ctx.beginPath();
         ctx.arc(st.cx, st.cy, Math.max(pw, ph) * 0.56, 0, Math.PI * 2);
         ctx.stroke();
-        ctx.restore();
-      }
-
-      // Dim peaceful economic/support structures by ~40% darkness & lower saturation during siege
-      const isCombatPriority = st.isDefense || st.defId === 'command_center';
-      const isTacticalWall = st.isWall || st.isTrap;
-      const isPeaceful = !isCombatPriority && !isTacticalWall;
-
-      ctx.save();
-      if (isPeaceful) {
-        ctx.filter = 'brightness(0.58) saturate(0.45)';
       }
 
       drawBaseStructureCanvas(ctx, {
@@ -4516,19 +4726,10 @@ export class BaseDefenseEngine {
         muzzleFlash: st.muzzleFlash,
         hasShield: st.shieldHp > 0,
         trapTriggered: st.trapTriggered,
-        wallNeighbors,
         defenseMode: true,
       });
 
-      ctx.restore();
-
-      // Extra subtle dusk veil on dimmed peaceful buildings for crisp foreground separation
-      if (isPeaceful && st.hitFlash <= 0.01) {
-        ctx.fillStyle = 'rgba(5, 9, 18, 0.24)';
-        ctx.fillRect(px + 1, py + 1, pw - 2, ph - 2);
-      }
-
-      // Juicy turret muzzle flash starburst at barrel tip
+      // Fast translucent turret muzzle flash starburst (zero createRadialGradient!)
       if (st.isDefense && st.muzzleFlash > 0.01) {
         const mf = Math.min(1, st.muzzleFlash / 0.09);
         const dist = Math.max(pw, ph) * 0.44;
@@ -4537,17 +4738,13 @@ export class BaseDefenseEngine {
         ctx.save();
         ctx.translate(mx, my);
         ctx.rotate(st.aimAngle);
-        ctx.globalAlpha = mf;
-        const fg = ctx.createRadialGradient(0, 0, 0.5, 0, 0, 8.5 * mf);
-        fg.addColorStop(0, '#FFFFFF');
-        fg.addColorStop(0.45, '#FDE047');
-        fg.addColorStop(1, 'rgba(251, 146, 60, 0)');
-        ctx.fillStyle = fg;
+        ctx.globalAlpha = 0.32 * mf;
+        ctx.fillStyle = '#FDE047';
         ctx.beginPath();
         ctx.arc(0, 0, 8.5 * mf, 0, Math.PI * 2);
         ctx.fill();
 
-        // Directional muzzle spike
+        ctx.globalAlpha = mf;
         ctx.fillStyle = '#FEF9C3';
         ctx.beginPath();
         ctx.moveTo(9 * mf, 0);
@@ -4577,17 +4774,17 @@ export class BaseDefenseEngine {
       }
     }
 
-    // 5b. Light dark smoke puffs drifting above damaged buildings
-    for (const sm of this.smokes) {
-      const p = Math.min(1, sm.timer / sm.duration);
-      const alpha = (1 - p) * 0.42;
-      ctx.save();
-      ctx.globalAlpha = alpha;
+    // 5b. Light dark smoke puffs drifting above damaged buildings (no per-puff save/restore)
+    if (this.smokes.length > 0) {
       ctx.fillStyle = '#1E293B';
-      ctx.beginPath();
-      ctx.arc(sm.x, sm.y, sm.radius * (0.75 + p * 0.95), 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
+      for (const sm of this.smokes) {
+        const p = Math.min(1, sm.timer / sm.duration);
+        ctx.globalAlpha = (1 - p) * 0.42;
+        ctx.beginPath();
+        ctx.arc(sm.x, sm.y, sm.radius * (0.75 + p * 0.95), 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
     }
 
     // 6. Enemies (High-contrast geometric silhouettes, nose-oriented!)
@@ -4760,25 +4957,26 @@ export class BaseDefenseEngine {
       }
     }
 
-    // 8. Juicy Glowing Projectiles with Crisp Tracers
-    for (const p of this.projectiles) {
-      ctx.save();
-      const trailMult = p.homing ? 0.036 : p.fromEnemy ? 0.028 : 0.024;
-      ctx.strokeStyle = p.color;
-      ctx.lineWidth = p.radius * (p.homing ? 1.85 : 1.65);
+    // 8. Juicy Glowing Projectiles with Crisp Tracers (zero per-projectile save/restore)
+    if (this.projectiles.length > 0) {
       ctx.lineCap = 'round';
-      ctx.globalAlpha = 0.85;
-      ctx.beginPath();
-      ctx.moveTo(p.prevX - p.vx * trailMult, p.prevY - p.vy * trailMult);
-      ctx.lineTo(p.x, p.y);
-      ctx.stroke();
+      for (const p of this.projectiles) {
+        const trailMult = p.homing ? 0.036 : p.fromEnemy ? 0.028 : 0.024;
+        ctx.strokeStyle = p.color;
+        ctx.lineWidth = p.radius * (p.homing ? 1.85 : 1.65);
+        ctx.globalAlpha = 0.85;
+        ctx.beginPath();
+        ctx.moveTo(p.prevX - p.vx * trailMult, p.prevY - p.vy * trailMult);
+        ctx.lineTo(p.x, p.y);
+        ctx.stroke();
 
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = p.coreColor;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.radius * 0.85, 0, Math.PI * 2);
+        ctx.fill();
+      }
       ctx.globalAlpha = 1;
-      ctx.fillStyle = p.coreColor;
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, p.radius * 0.85, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
     }
 
     // 9. Combat Effects (Tracers, Beams, Drop-Pods, Evac Beams, Orbital Pillars, Shockwaves)
@@ -4866,19 +5064,19 @@ export class BaseDefenseEngine {
       ctx.restore();
     }
 
-    // 10. Crisp Impact Sparks
-    for (const sp of this.sparks) {
-      const alpha = Math.max(0, 1 - sp.timer / sp.duration);
-      ctx.save();
-      ctx.globalAlpha = alpha;
-      ctx.strokeStyle = sp.color;
-      ctx.lineWidth = sp.size * 1.15;
+    // 10. Crisp Impact Sparks (zero per-spark save/restore)
+    if (this.sparks.length > 0) {
       ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(sp.x, sp.y);
-      ctx.lineTo(sp.x - sp.vx * 0.036, sp.y - sp.vy * 0.036);
-      ctx.stroke();
-      ctx.restore();
+      for (const sp of this.sparks) {
+        ctx.globalAlpha = Math.max(0, 1 - sp.timer / sp.duration);
+        ctx.strokeStyle = sp.color;
+        ctx.lineWidth = sp.size * 1.15;
+        ctx.beginPath();
+        ctx.moveTo(sp.x, sp.y);
+        ctx.lineTo(sp.x - sp.vx * 0.036, sp.y - sp.vy * 0.036);
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
     }
 
     // 11. Active Skill Targeting Reticle (during 0.2x Slow-Mo!)
@@ -4940,17 +5138,18 @@ export class BaseDefenseEngine {
       }
     }
 
-    // 12. Floating Crits, Skill Impacts & Wave Announcements
-    ctx.textAlign = 'center';
-    for (const n of this.notes) {
-      ctx.save();
-      ctx.globalAlpha = Math.max(0, 1 - n.timer / n.duration);
-      ctx.font = `800 ${n.size}px "JetBrains Mono", sans-serif`;
-      ctx.fillStyle = 'rgba(2, 6, 23, 0.88)';
-      ctx.fillText(n.text, n.x + 0.8, n.y + 0.8);
-      ctx.fillStyle = n.color;
-      ctx.fillText(n.text, n.x, n.y);
-      ctx.restore();
+    // 12. Floating Crits, Skill Impacts & Wave Announcements (zero per-note save/restore)
+    if (this.notes.length > 0) {
+      ctx.textAlign = 'center';
+      for (const n of this.notes) {
+        ctx.globalAlpha = Math.max(0, 1 - n.timer / n.duration);
+        ctx.font = `800 ${n.size}px "JetBrains Mono", sans-serif`;
+        ctx.fillStyle = 'rgba(2, 6, 23, 0.88)';
+        ctx.fillText(n.text, n.x + 0.8, n.y + 0.8);
+        ctx.fillStyle = n.color;
+        ctx.fillText(n.text, n.x, n.y);
+      }
+      ctx.globalAlpha = 1;
     }
 
     ctx.restore(); // end camera transform
