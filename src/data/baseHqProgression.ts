@@ -172,6 +172,7 @@ export function getResourceStorageCaps(base: BaseState | undefined): ResourceSto
   let nanites = 360 + ccLv * 110;
 
   for (const item of items) {
+    if (item.level <= 0) continue;
     if (item.defId === 'alloy_storage') {
       const mult = item.specId === 'b' ? 1.4 : 1.0;
       alloy += Math.round((650 + (item.level - 1) * 380) * mult);

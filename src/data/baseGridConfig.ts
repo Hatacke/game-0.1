@@ -1692,12 +1692,19 @@ export function getGridEnergyStats(gridItems: BaseGridItem[]): {
   for (const item of gridItems) {
     const def = getGridStructureById(item.defId);
     if (def.energyPerLevel < 0) {
-      produced += item.level * Math.abs(def.energyPerLevel);
-      if (item.defId === 'energy_reactor' && item.specId === 'a') {
-        produced += 20;
+      if (item.level > 0) {
+        produced += item.level * Math.abs(def.energyPerLevel);
+        if (item.defId === 'energy_reactor' && item.specId === 'a') {
+          produced += 20;
+        }
       }
     } else if (def.energyPerLevel > 0) {
-      used += item.level * def.energyPerLevel;
+      // Reserve MW immediately when construction or upgrade starts
+      const reservedLevel =
+        typeof item.constructionEndTime === 'number' && item.constructionEndTime > 0
+          ? Math.max(item.level, item.constructionTargetLevel ?? item.level + 1)
+          : item.level;
+      used += reservedLevel * def.energyPerLevel;
     }
   }
   return {
@@ -1726,6 +1733,7 @@ export function computeGridResourceYields(
   let naniteStorageBuffer = 0;
 
   for (const item of base.gridItems) {
+    if (item.level <= 0) continue;
     if (item.defId === 'alloy_storage') {
       if (item.specId === 'a') alloyBonusMult += 0.1;
       alloyStorageBuffer += Math.round(80 * item.level * (item.specId === 'b' ? 1.4 : 1.0));
@@ -1746,6 +1754,7 @@ export function computeGridResourceYields(
   let nanitesCap = 0;
 
   for (const item of base.gridItems) {
+    if (item.level <= 0) continue;
     const ocMult = isItemOverclocked(item, now) ? 1.5 : 1.0;
     if (item.defId === 'alloy_factory') {
       const specYield = item.specId === 'a' ? 1.4 : 1.0;
@@ -1933,9 +1942,23 @@ export function resetBaseGridWithRefund(gridItems: BaseGridItem[]): {
 
   for (const item of gridItems) {
     const def = getGridStructureById(item.defId);
-    if (item.defId === 'command_center') continue;
+    if (item.defId === 'command_center') {
+      // Refund active Command Center upgrade cost if reset happens mid-upgrade
+      if (item.constructionEndTime && item.constructionSpent) {
+        refundAlloy += item.constructionSpent.alloy;
+        refundCrystals += item.constructionSpent.crystals;
+        refundPlasma += item.constructionSpent.plasma;
+      }
+      continue;
+    }
 
     const isStarterFactory = starterFactoryOld && item.uid === starterFactoryOld.uid;
+    if (item.level === 0 && item.constructionSpent) {
+      refundAlloy += item.constructionSpent.alloy;
+      refundCrystals += item.constructionSpent.crystals;
+      refundPlasma += item.constructionSpent.plasma;
+      continue;
+    }
     if (!isStarterFactory) {
       refundAlloy += def.baseAlloyCost;
       refundCrystals += def.baseCrystalCost;
@@ -1945,6 +1968,11 @@ export function resetBaseGridWithRefund(gridItems: BaseGridItem[]): {
       refundAlloy += step.alloy;
       refundCrystals += step.crystals;
       refundPlasma += step.plasma;
+    }
+    if (item.constructionEndTime && item.constructionSpent) {
+      refundAlloy += item.constructionSpent.alloy;
+      refundCrystals += item.constructionSpent.crystals;
+      refundPlasma += item.constructionSpent.plasma;
     }
     if (item.specId) {
       const specOpt = def.specializations.find((s) => s.id === item.specId);
@@ -1991,6 +2019,237 @@ export function formatDurationShort(sec: number): string {
   if (h > 0) return `${h}ч ${m}м`;
   if (m > 0) return `${m}м ${rem.toString().padStart(2, '0')}с`;
   return `${rem}с`;
+}
+
+// ============================================================================
+// CONSTRUCTION & UPGRADE TIMERS (3 sec -> 12 hours, real-time & offline)
+// ============================================================================
+
+const INSTANT_STRUCTURE_IDS: ReadonlySet<GridStructureId> = new Set([
+  'energy_wall',
+  'emp_mine',
+  'cryo_trap',
+]);
+
+const KEY_STRUCTURE_IDS: ReadonlySet<GridStructureId> = new Set([
+  'command_center',
+  'weapon_forge',
+  'inferno_emitter',
+  'rail_tower',
+  'dome_generator',
+  'hero_post_titan',
+  'hero_post_valkyrie',
+  'hero_post_nova',
+]);
+
+const FAST_PRODUCER_STRUCTURE_IDS: ReadonlySet<GridStructureId> = new Set([
+  'alloy_factory',
+  'plasma_synthesizer',
+  'nano_incubator',
+  'alloy_storage',
+  'plasma_storage',
+  'nanite_bunker',
+  'energy_reactor',
+]);
+
+const STARTER_QUICK_LV1_IDS: ReadonlySet<GridStructureId> = new Set([
+  'alloy_factory',
+  'energy_reactor',
+  'alloy_storage',
+  'turret_perimeter',
+]);
+
+// Base curve (seconds) for Key structures at target levels 1..15 (max 12h = 43200s)
+const BUILD_TIME_BASE_TABLE: readonly number[] = [
+  10, // Ур. 1  (3–10с)
+  45, // Ур. 2  (20–45с)
+  180, // Ур. 3  (1–3м)
+  600, // Ур. 4  (5–10м)
+  1500, // Ур. 5  (15–25м)
+  3000, // Ур. 6  (35–50м)
+  4500, // Ур. 7  (1–2ч)
+  7200, // Ур. 8  (1–2ч)
+  12600, // Ур. 9  (3–4.5ч)
+  16200, // Ур. 10 (3–4.5ч)
+  25200, // Ур. 11 (6–8ч)
+  28800, // Ур. 12 (6–8ч)
+  34200, // Ур. 13 (9–10.5ч)
+  37800, // Ур. 14 (9–10.5ч)
+  43200, // Ур. 15 (12ч макс.)
+];
+
+export function getBuildTimeSeconds(
+  buildingId: GridStructureId,
+  targetLevel: number
+): number {
+  if (INSTANT_STRUCTURE_IDS.has(buildingId)) return 0;
+
+  const lv = Math.max(1, Math.min(15, Math.round(targetLevel)));
+  if (lv === 1) {
+    if (STARTER_QUICK_LV1_IDS.has(buildingId)) return 3;
+    if (FAST_PRODUCER_STRUCTURE_IDS.has(buildingId)) return 5;
+    if (KEY_STRUCTURE_IDS.has(buildingId)) return 10;
+    return 7;
+  }
+
+  const baseSec = BUILD_TIME_BASE_TABLE[lv - 1];
+  let mult = 0.9; // standard defensive & tech buildings
+  if (KEY_STRUCTURE_IDS.has(buildingId)) {
+    mult = 1.0;
+  } else if (FAST_PRODUCER_STRUCTURE_IDS.has(buildingId)) {
+    mult = 0.82; // 18% faster for producers & storages
+  }
+
+  const raw = Math.round(baseSec * mult);
+  // Snap cleanly for readable durations while preserving exact 12h cap
+  if (raw >= 3600) {
+    return Math.min(43200, Math.round(raw / 60) * 60);
+  }
+  if (raw >= 120) {
+    return Math.round(raw / 5) * 5;
+  }
+  return Math.max(3, raw);
+}
+
+export function formatDuration(sec: number): string {
+  const s = Math.max(0, Math.ceil(sec));
+  if (s <= 0) return '0с';
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const rem = s % 60;
+  if (h > 0) {
+    return `${h}ч ${m.toString().padStart(2, '0')}м`;
+  }
+  if (m > 0) {
+    return rem > 0 ? `${m}м ${rem.toString().padStart(2, '0')}с` : `${m}м`;
+  }
+  return `${rem}с`;
+}
+
+export function formatBuildTimeLabel(sec: number): string {
+  if (sec <= 0) return 'Мгновенно';
+  return formatDuration(sec);
+}
+
+export function isItemUnderConstruction(item: BaseGridItem, now = Date.now()): boolean {
+  return typeof item.constructionEndTime === 'number' && item.constructionEndTime > now;
+}
+
+export function getItemRemainingConstructionSec(item: BaseGridItem, now = Date.now()): number {
+  if (typeof item.constructionEndTime !== 'number') return 0;
+  return Math.max(0, (item.constructionEndTime - now) / 1000);
+}
+
+export function getMaxBuilderSlots(ccLevel: number): number {
+  if (ccLevel >= 10) return 4;
+  if (ccLevel >= 5) return 3;
+  return 2;
+}
+
+export function getActiveBuildersCount(gridItems: BaseGridItem[], now = Date.now()): number {
+  let count = 0;
+  for (const item of gridItems) {
+    if (isItemUnderConstruction(item, now)) {
+      count += 1;
+    }
+  }
+  return count;
+}
+
+export function getSpeedupCrystalCost(remainingSec: number): number {
+  if (remainingSec < 30) return 0;
+  return Math.max(1, Math.round(Math.pow(remainingSec / 60, 0.72) * 1.45));
+}
+
+export function getCancelRefund(item: BaseGridItem): {
+  alloy: number;
+  crystals: number;
+  plasma: number;
+} {
+  if (item.constructionSpent) {
+    return {
+      alloy: Math.floor(item.constructionSpent.alloy * 0.8),
+      crystals: Math.floor(item.constructionSpent.crystals * 0.8),
+      plasma: Math.floor(item.constructionSpent.plasma * 0.8),
+    };
+  }
+  const def = getGridStructureById(item.defId);
+  if (item.level <= 0) {
+    return {
+      alloy: Math.floor(def.baseAlloyCost * 0.8),
+      crystals: Math.floor(def.baseCrystalCost * 0.8),
+      plasma: 0,
+    };
+  }
+  const step = getGridUpgradeCost(def, item.level);
+  return {
+    alloy: Math.floor(step.alloy * 0.8),
+    crystals: Math.floor(step.crystals * 0.8),
+    plasma: Math.floor(step.plasma * 0.8),
+  };
+}
+
+export interface CompletedConstructionEvent {
+  uid: string;
+  defId: GridStructureId;
+  x: number;
+  y: number;
+  width: 1 | 2 | 3;
+  height: 1 | 2 | 3;
+  newLevel: number;
+}
+
+export function finalizeCompletedConstructions(
+  gridItems: BaseGridItem[],
+  now = Date.now()
+): {
+  nextItems: BaseGridItem[];
+  completed: CompletedConstructionEvent[];
+} {
+  const completed: CompletedConstructionEvent[] = [];
+  let changed = false;
+
+  const nextItems = gridItems.map((item) => {
+    if (
+      typeof item.constructionEndTime === 'number' &&
+      item.constructionEndTime > 0 &&
+      item.constructionEndTime <= now
+    ) {
+      changed = true;
+      const def = getGridStructureById(item.defId);
+      const targetLv = Math.max(
+        1,
+        Math.min(def.maxLevel, item.constructionTargetLevel ?? item.level + 1)
+      );
+      completed.push({
+        uid: item.uid,
+        defId: item.defId,
+        x: item.x,
+        y: item.y,
+        width: item.width,
+        height: item.height,
+        newLevel: targetLv,
+      });
+      const {
+        constructionEndTime: _end,
+        constructionDuration: _dur,
+        constructionTargetLevel: _tgt,
+        constructionSpent: _spent,
+        ...clean
+      } = item;
+      return {
+        ...clean,
+        level: targetLv,
+        constructionEndTime: null,
+      };
+    }
+    return item;
+  });
+
+  return {
+    nextItems: changed ? nextItems : gridItems,
+    completed,
+  };
 }
 
 export interface HeroSynergyDef {
@@ -2057,7 +2316,7 @@ export function getBuiltHeroPosts(base: BaseState | undefined): BuiltHeroPostInf
   const result: BuiltHeroPostInfo[] = [];
   for (const kind of order) {
     const defId = HERO_POST_DEF_IDS[kind];
-    const item = items.find((i) => i.defId === defId);
+    const item = items.find((i) => i.defId === defId && i.level >= 1);
     if (!item) continue;
     const def = getGridStructureById(defId);
     if (!def.heroInfo) continue;

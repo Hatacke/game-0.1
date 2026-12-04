@@ -1,4 +1,4 @@
-import type { WeaponId } from '../types/game';
+import type { BossDefeatAnimType, WeaponId } from '../types/game';
 
 // Lightweight synthesized sound engine using Web Audio API
 
@@ -104,6 +104,48 @@ class SoundEngine {
 
     const gain = ctx.createGain();
     gain.gain.setValueAtTime(scaledPeak, now);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+    source.connect(filter);
+    filter.connect(gain);
+    gain.connect(ctx.destination);
+    source.start(now);
+  }
+
+  private playFilteredNoise(
+    duration: number,
+    gainPeak: number,
+    filterType: BiquadFilterType,
+    freqStart: number,
+    freqEnd: number,
+    delay = 0,
+    q = 1.0
+  ) {
+    if (this.sfxVolume <= 0.001) return;
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const scaledPeak = Math.max(0.0002, gainPeak * this.sfxVolume);
+    const now = ctx.currentTime + delay;
+    const bufferSize = Math.max(64, Math.floor(ctx.sampleRate * duration));
+    const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) {
+      data[i] = Math.random() * 2 - 1;
+    }
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+
+    const filter = ctx.createBiquadFilter();
+    filter.type = filterType;
+    filter.frequency.setValueAtTime(Math.max(30, freqStart), now);
+    if (freqEnd !== freqStart) {
+      filter.frequency.exponentialRampToValueAtTime(Math.max(30, freqEnd), now + duration);
+    }
+    filter.Q.setValueAtTime(q, now);
+
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(scaledPeak, now + Math.min(0.025, duration * 0.15));
     gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
 
     source.connect(filter);
@@ -342,6 +384,90 @@ class SoundEngine {
     notes.forEach((n, i) => {
       this.playTone(n, n, 0.24, 'triangle', 0.075, i * 0.11);
     });
+  }
+
+  bossDefeatHitStop() {
+    // Sharp metallic freeze impact + sub-thud
+    this.playTone(170, 52, 0.2, 'sine', 0.14, 0);
+    this.playTone(1240, 310, 0.12, 'triangle', 0.065, 0);
+    this.playFilteredNoise(0.14, 0.11, 'bandpass', 1600, 420, 0, 1.8);
+  }
+
+  bossDefeatSubBlast(animType: BossDefeatAnimType, stepIndex: number, totalSteps: number) {
+    const intensity = 0.55 + 0.45 * (stepIndex / Math.max(1, totalSteps - 1));
+    if (animType === 'chain_detonation') {
+      // Escalating muffled hull explosions + metallic crackle
+      this.playFilteredNoise(
+        0.24,
+        0.1 * intensity,
+        'lowpass',
+        420 + stepIndex * 45,
+        110,
+        0,
+        0.9
+      );
+      this.playTone(135 + stepIndex * 12, 38, 0.24, 'sawtooth', 0.08 * intensity, 0);
+      this.playTone(92 + stepIndex * 6, 34, 0.22, 'sine', 0.095 * intensity, 0.01);
+    } else if (animType === 'reactor_collapse') {
+      // Rising plasma implosion hum & energetic crackles
+      const baseFreq = 160 + stepIndex * 58;
+      this.playTone(baseFreq, baseFreq * 1.48, 0.22, 'sine', 0.075 * intensity, 0);
+      this.playTone(baseFreq * 2, baseFreq * 2.4, 0.15, 'triangle', 0.045 * intensity, 0.02);
+      this.playFilteredNoise(0.16, 0.065 * intensity, 'bandpass', 900 + stepIndex * 220, 1800, 0, 2.2);
+    } else if (animType === 'rift_collapse') {
+      // Digital RGB glitch tears & dimensional distortion warps
+      const f1 = 360 + (stepIndex % 3) * 210;
+      const f2 = stepIndex % 2 === 0 ? 115 : 880;
+      this.playTone(f1, f2, 0.14, 'square', 0.052 * intensity, 0);
+      this.playTone(120 + stepIndex * 18, 48, 0.19, 'sawtooth', 0.065 * intensity, 0.02);
+      this.playFilteredNoise(0.13, 0.075 * intensity, 'bandpass', 1800, 520, 0, 3.0);
+    } else {
+      // Cryo / armor overload crystalline cracking snaps
+      const f = 780 + stepIndex * 145;
+      this.playTone(f, f * 1.38, 0.13, 'triangle', 0.068 * intensity, 0);
+      this.playTone(f * 1.5, f * 0.82, 0.16, 'sine', 0.055 * intensity, 0.02);
+      this.playFilteredNoise(0.15, 0.08 * intensity, 'highpass', 1700, 2900, 0, 1.5);
+    }
+  }
+
+  bossDefeatClimax(animType: BossDefeatAnimType) {
+    // Deep low-frequency sub-bass final explosion
+    this.playTone(105, 24, 0.92, 'sine', 0.18, 0);
+    this.playTone(148, 30, 0.72, 'triangle', 0.125, 0);
+    this.playTone(76, 22, 0.85, 'sawtooth', 0.075, 0.02);
+    this.playFilteredNoise(0.88, 0.17, 'lowpass', 620, 75, 0, 0.85);
+    this.playFilteredNoise(0.45, 0.11, 'bandpass', 1350, 240, 0.03, 1.2);
+
+    if (animType === 'reactor_collapse') {
+      // Supernova harmonic plasma ring flare
+      this.playTone(220, 980, 0.34, 'sine', 0.07, 0);
+      this.playTone(880, 140, 0.65, 'triangle', 0.075, 0.08);
+    } else if (animType === 'rift_collapse') {
+      // Spatial vortex snap-shut vacuum implosion
+      this.playTone(680, 58, 0.42, 'sawtooth', 0.08, 0);
+      this.playTone(1320, 240, 0.3, 'sine', 0.06, 0.05);
+    } else if (animType === 'cryo_shatter') {
+      // High crystalline armor shatter cascade
+      const shards = [1174.66, 1567.98, 2093.0, 1396.91, 1760.0];
+      shards.forEach((freq, idx) => {
+        this.playTone(freq, freq * 0.72, 0.28, 'triangle', 0.052, idx * 0.045);
+      });
+    }
+  }
+
+  bossDefeatVictoryChord() {
+    // Triumphant warm sci-fi synth chord (D major 9 shimmer)
+    const chord = [
+      { freq: 293.66, type: 'triangle' as OscillatorType, gain: 0.068, delay: 0 },
+      { freq: 440.0, type: 'triangle' as OscillatorType, gain: 0.062, delay: 0.04 },
+      { freq: 587.33, type: 'sine' as OscillatorType, gain: 0.068, delay: 0.08 },
+      { freq: 739.99, type: 'triangle' as OscillatorType, gain: 0.058, delay: 0.12 },
+      { freq: 880.0, type: 'sine' as OscillatorType, gain: 0.052, delay: 0.17 },
+      { freq: 1174.66, type: 'sine' as OscillatorType, gain: 0.042, delay: 0.22 },
+    ];
+    for (const n of chord) {
+      this.playTone(n.freq, n.freq * 1.004, 0.95, n.type, n.gain, n.delay);
+    }
   }
 
   defeat() {

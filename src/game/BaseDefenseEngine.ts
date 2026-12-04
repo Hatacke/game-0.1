@@ -575,7 +575,11 @@ export class BaseDefenseEngine {
   }
 
   private initStructures() {
-    const placed: BaseGridItem[] = this.progress.base?.gridItems || [];
+    // Only completed structures (level >= 1) participate in Citadel Defense;
+    // buildings currently upgrading (level >= 1) operate normally at their current level.
+    const placed: BaseGridItem[] = (this.progress.base?.gridItems || []).filter(
+      (s) => s.level >= 1
+    );
     const reactors = placed.filter((s) => s.defId === 'energy_reactor');
     const earlyRadars = placed.filter((s) => s.defId === 'early_warning_radar');
     const earlyRadarRangeMult =

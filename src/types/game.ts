@@ -347,6 +347,14 @@ export interface BaseGridItem {
   specId?: 'a' | 'b';
   overclockUntil?: number;
   priority?: TurretFirePriority;
+  constructionEndTime?: number | null;
+  constructionDuration?: number;
+  constructionTargetLevel?: number;
+  constructionSpent?: {
+    alloy: number;
+    crystals: number;
+    plasma: number;
+  };
 }
 
 export type ConsumableId =
@@ -945,6 +953,27 @@ export interface DailyQuestsState {
   bonusClaimed: boolean;
 }
 
+export type TutorialStepId =
+  | 'combat_controls'
+  | 'combat_skill'
+  | 'go_base'
+  | 'base_forge'
+  | 'go_hero_arsenal'
+  | 'equip_weapon'
+  | 'boss_dodge'
+  | 'go_citadel_defense'
+  | 'done';
+
+export interface TutorialFlags {
+  combatControlsSeen?: boolean;
+  combatSkillSeen?: boolean;
+  baseCollectSeen?: boolean;
+  baseForgeSeen?: boolean;
+  weaponEquipSeen?: boolean;
+  bossDodgeSeen?: boolean;
+  citadelDefenseSeen?: boolean;
+}
+
 export interface PlayerProgress {
   unlockedMissionIndex: number;
   missionStars: Record<string, number>;
@@ -983,6 +1012,10 @@ export interface PlayerProgress {
   selectedSupportHero?: SupportHeroKind | null;
   campaignGridV2?: boolean;
   campaignGridV3?: boolean;
+  // Interactive Onboarding & Progressive Unlock State
+  tutorialStep?: TutorialStepId;
+  tutorialCompleted?: boolean;
+  tutorialFlags?: TutorialFlags;
 }
 
 export interface HudSnapshot {
@@ -1091,6 +1124,29 @@ export interface HudSnapshot {
     maxCharges: number;
     used: boolean;
   } | null;
+  bossDefeatCinematic?: BossDefeatCinematicHud | null;
+  nextWaveBreather?: {
+    nextWave: number;
+    totalWaves: number | null;
+    remainingSec: number;
+    totalSec: number;
+  } | null;
+}
+
+export type BossDefeatAnimType =
+  | 'chain_detonation'
+  | 'reactor_collapse'
+  | 'rift_collapse'
+  | 'cryo_shatter';
+
+export interface BossDefeatCinematicHud {
+  active: boolean;
+  progress: number;
+  bannerVisible: boolean;
+  bannerTitle: string;
+  bossName: string;
+  animType: BossDefeatAnimType;
+  accentColor: string;
 }
 
 export type HeroDebuffType = 'stun' | 'slow' | 'weaken' | 'skill_lock' | 'aim_glitch';

@@ -3,15 +3,20 @@ import {
   ArrowRightLeft,
   ArrowUpCircle,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  Clock,
   Compass,
   Crosshair,
   Expand,
+  FastForward,
   Flame,
   Gem,
   Lock,
   Move,
   Plus,
   RotateCcw,
+  Shield,
   Sparkles,
   Trash2,
   Wrench,
@@ -32,29 +37,40 @@ import {
   ONBOARDING_TASKS,
   computeGridResourceYields,
   findFreeSpotAroundCenter,
+  formatBuildTimeLabel,
+  formatDuration,
   formatDurationShort,
+  getActiveBuildersCount,
+  getBuildTimeSeconds,
+  getCancelRefund,
   getCatalogTabForCategory,
   getGridEnergyStats,
   getGridStructureById,
   getGridUpgradeCost,
   getHqUpgradePreview,
   getItemAtCell,
+  getItemRemainingConstructionSec,
+  getMaxBuilderSlots,
   getMaxCountForHQ,
   getResourceStorageCaps,
+  getSpeedupCrystalCost,
   getStructureMaxCount,
   getStructureUnlockHint,
   getUnlockCcLevel,
   getUnlockedBounds,
   isAreaFree,
   isItemOverclocked,
+  isItemUnderConstruction,
   resetBaseGridWithRefund,
   resolveSelectedSupportHero,
 } from '../data/baseGridConfig';
 import { getForgeWeapons, getWeaponPowerStats } from '../data/campaign';
 import {
+  BaseConstructionRenderState,
   drawBaseOutpostTerrain,
   drawBaseStructureCanvas,
   drawCitadelHeroUnit,
+  drawConstructionTimerPlate,
 } from '../render/baseBuildingsRenderer';
 import {
   BaseGridItem,
@@ -76,6 +92,8 @@ interface BaseGridViewProps {
   onPlaceStructure: (defId: GridStructureId, x: number, y: number) => boolean;
   onMoveStructure: (uid: string, x: number, y: number) => boolean;
   onUpgradeStructure: (uid: string) => void;
+  onSpeedupStructure: (uid: string) => void;
+  onCancelStructure: (uid: string) => void;
   onRemoveStructure: (uid: string) => void;
   onOverclockStructure: (uid: string) => void;
   onSpecializeStructure: (uid: string, specId: 'a' | 'b') => void;
@@ -89,6 +107,9 @@ interface BaseGridViewProps {
   onOpenLabTab: () => void;
   onOpenWorkshopTab: () => void;
   onSelectSupportHero?: (kind: SupportHeroKind | null) => void;
+  onStartBaseSiege?: () => void;
+  citadelDefenseUnlocked?: boolean;
+  citadelDefenseLockBadge?: string;
 }
 
 const CELL_PX = 24;
@@ -202,6 +223,8 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
   onPlaceStructure,
   onMoveStructure,
   onUpgradeStructure,
+  onSpeedupStructure,
+  onCancelStructure,
   onRemoveStructure,
   onOverclockStructure,
   onSpecializeStructure,
@@ -215,6 +238,9 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
   onOpenLabTab,
   onOpenWorkshopTab,
   onSelectSupportHero,
+  onStartBaseSiege,
+  citadelDefenseUnlocked = true,
+  citadelDefenseLockBadge,
 }) => {
   const gridItems = progress.base.gridItems;
   const expansionStage = Math.max(0, Math.min(4, progress.base.expansionStage ?? 0));
@@ -226,6 +252,8 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
   const [mode, setMode] = useState<'inspect' | 'place' | 'move'>('inspect');
   const [buildModalOpen, setBuildModalOpen] = useState(false);
   const [resetModalOpen, setResetModalOpen] = useState(false);
+  const [expandModalOpen, setExpandModalOpen] = useState(false);
+  const [forgeBlueprintsOpen, setForgeBlueprintsOpen] = useState(false);
   const [buildTab, setBuildTab] = useState<BuildCatalogTabId>('resources');
   const [placingDefId, setPlacingDefId] = useState<GridStructureId | null>(null);
   const [ghostPlace, setGhostPlace] = useState<{
@@ -236,6 +264,10 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
   const [specModalUid, setSpecModalUid] = useState<string | null>(null);
   const [hoverCell, setHoverCell] = useState<{ cx: number; cy: number } | null>(null);
   const [draggingUid, setDraggingUid] = useState<string | null>(null);
+
+  useEffect(() => {
+    setForgeBlueprintsOpen(false);
+  }, [selectedUid]);
 
   const [seenTabCc, setSeenTabCc] = useState<Record<BuildCatalogTabId, number>>(() => {
     try {
@@ -266,6 +298,8 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
   const collectBubbleHitsRef = useRef<CollectBubbleHit[]>([]);
   const flyingOrbsRef = useRef<FlyingOrbParticle[]>([]);
   const collectTextsRef = useRef<FloatingCollectText[]>([]);
+  const completionFlashesRef = useRef<Map<string, number>>(new Map());
+  const prevConstructingRef = useRef<Map<string, number>>(new Map());
 
   // Multi-touch pinch-to-zoom tracking
   const activePointersRef = useRef<Map<number, { x: number; y: number }>>(new Map());
@@ -352,6 +386,48 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
 
   const ccItem = gridItems.find((i) => i.defId === 'command_center');
   const ccLevel = ccItem?.level || 1;
+  const maxBuilders = getMaxBuilderSlots(ccLevel);
+  const activeBuilders = getActiveBuildersCount(gridItems, now);
+  const freeBuilders = Math.max(0, maxBuilders - activeBuilders);
+
+  // Detect construction completions to trigger golden flash + "УР. X ГОТОВО!" floating text
+  useEffect(() => {
+    const prevMap = prevConstructingRef.current;
+    const nextMap = new Map<string, number>();
+
+    for (const item of gridItems) {
+      if (typeof item.constructionEndTime === 'number' && item.constructionEndTime > 0) {
+        nextMap.set(item.uid, item.constructionTargetLevel ?? item.level + 1);
+      } else if (prevMap.has(item.uid)) {
+        const expectedLv = prevMap.get(item.uid) || item.level;
+        if (item.level >= expectedLv && item.level >= 1) {
+          completionFlashesRef.current.set(item.uid, 1.0);
+          const canvas = canvasRef.current;
+          if (canvas) {
+            const rect = canvas.getBoundingClientRect();
+            const displayW = Math.max(240, rect.width || WORLD_PX);
+            const displayH = Math.max(240, rect.height || WORLD_PX);
+            const baseScale = Math.min(displayW, displayH) / WORLD_PX;
+            const wx = (item.x + item.width / 2) * CELL_PX;
+            const wy = item.y * CELL_PX;
+            const sx = (wx - WORLD_PX / 2) * (baseScale * zoomRef.current) + displayW / 2;
+            const sy = (wy - WORLD_PX / 2) * (baseScale * zoomRef.current) + displayH / 2 - 10;
+            collectTextsRef.current.push({
+              x: sx,
+              y: sy,
+              text: `УР. ${item.level} ГОТОВО!`,
+              color: '#FDE047',
+              timer: 0,
+              duration: 1.55,
+            });
+          }
+        }
+      }
+    }
+
+    prevConstructingRef.current = nextMap;
+  }, [gridItems]);
+
   const energyStats = useMemo(() => getGridEnergyStats(gridItems), [gridItems]);
   const yields = useMemo(() => computeGridResourceYields(progress.base, now), [progress.base, now]);
   const storageCaps = useMemo(() => getResourceStorageCaps(progress.base), [progress.base]);
@@ -495,10 +571,11 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
     if (!canvas) return null;
     const rect = canvas.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return null;
-    const viewX = ((clientX - rect.left) / rect.width) * WORLD_PX;
-    const viewY = ((clientY - rect.top) / rect.height) * WORLD_PX;
-    const wx = (viewX - WORLD_PX / 2) / zoom + WORLD_PX / 2;
-    const wy = (viewY - WORLD_PX / 2) / zoom + WORLD_PX / 2;
+    const baseScale = Math.min(rect.width, rect.height) / WORLD_PX;
+    const dx = clientX - rect.left - rect.width / 2;
+    const dy = clientY - rect.top - rect.height / 2;
+    const wx = dx / (baseScale * zoom) + WORLD_PX / 2;
+    const wy = dy / (baseScale * zoom) + WORLD_PX / 2;
     return { wx, wy };
   };
 
@@ -521,36 +598,40 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
     soundEngine.upgradePick();
     onCollectResource(kind);
 
-    const viewX = (worldX - WORLD_PX / 2) * zoom + WORLD_PX / 2;
-    const viewY = (worldY - WORLD_PX / 2) * zoom + WORLD_PX / 2;
+    const rect = canvasRef.current?.getBoundingClientRect();
+    const displayW = rect && rect.width > 0 ? rect.width : 360;
+    const displayH = rect && rect.height > 0 ? rect.height : 460;
+    const baseScale = Math.min(displayW, displayH) / WORLD_PX;
+    const viewX = (worldX - WORLD_PX / 2) * (baseScale * zoom) + displayW / 2;
+    const viewY = (worldY - WORLD_PX / 2) * (baseScale * zoom) + displayH / 2;
     const targetHeaderX =
       kind === 'alloy'
-        ? WORLD_PX * 0.1
+        ? displayW * 0.14
         : kind === 'plasma'
-          ? WORLD_PX * 0.42
-          : WORLD_PX * 0.58;
+          ? displayW * 0.38
+          : displayW * 0.62;
 
     for (let i = 0; i < 6; i++) {
-      const spreadX = (Math.random() - 0.5) * 42;
-      const spreadY = (Math.random() - 0.5) * 26;
+      const spreadX = (Math.random() - 0.5) * 34;
+      const spreadY = (Math.random() - 0.5) * 20;
       flyingOrbsRef.current.push({
         x: viewX + spreadX * 0.35,
         y: viewY + spreadY * 0.35,
         ctrlX: viewX + spreadX * 1.4,
-        ctrlY: viewY - 70 - Math.random() * 60,
+        ctrlY: viewY - 56 - Math.random() * 48,
         targetX: targetHeaderX,
-        targetY: -18,
+        targetY: -12,
         color: accent,
         timer: -i * 0.035,
-        duration: 0.56 + Math.random() * 0.16,
-        size: 4.5 + Math.random() * 2.5,
+        duration: 0.54 + Math.random() * 0.16,
+        size: 3.6 + Math.random() * 2,
       });
     }
 
     const resLabel = kind === 'alloy' ? 'Сплава' : kind === 'plasma' ? 'Плазмы' : 'Нанитов';
     collectTextsRef.current.push({
       x: viewX,
-      y: viewY - 12,
+      y: viewY - 10,
       text: `+${amount} ${resLabel}`,
       color: accent,
       timer: 0,
@@ -774,22 +855,20 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
 
       const d = renderDataRef.current;
       const tSec = nowPerf / 1000;
+      const baseScale = Math.min(displayW, displayH) / WORLD_PX;
 
-      const scaleX = targetW / WORLD_PX;
-      const scaleY = targetH / WORLD_PX;
-      ctx.setTransform(scaleX, 0, 0, scaleY, 0, 0);
+      // Render in crisp CSS pixel space scaled by DPR
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-      // Deep background
-      ctx.fillStyle = '#060B15';
-      ctx.fillRect(0, 0, WORLD_PX, WORLD_PX);
+      // Deep tactical outpost backdrop filling entire rectangular viewport
+      ctx.fillStyle = '#060A13';
+      ctx.fillRect(0, 0, displayW, displayH);
 
       ctx.save();
-      ctx.translate(WORLD_PX / 2, WORLD_PX / 2);
-      ctx.scale(d.zoom, d.zoom);
+      ctx.translate(displayW / 2, displayH / 2);
+      ctx.scale(baseScale * d.zoom, baseScale * d.zoom);
       ctx.translate(-WORLD_PX / 2, -WORLD_PX / 2);
 
-      const bMinX = d.unlockedBounds.min * CELL_PX;
-      const bMinY = d.unlockedBounds.min * CELL_PX;
       const bSpan = d.unlockedBounds.size * CELL_PX;
       const hd = holdDragRef.current;
       const showSharpGrid =
@@ -948,6 +1027,13 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
       });
 
       const nextBubbleHits: CollectBubbleHit[] = [];
+      const liveNowMs = Date.now();
+      const timerPlatesToDraw: Array<{
+        x: number;
+        y: number;
+        w: number;
+        construction: BaseConstructionRenderState;
+      }> = [];
 
       for (const item of orderedItems) {
         const isBeingDragged = hd.active && hd.uid === item.uid;
@@ -958,8 +1044,39 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
         const pw = item.width * CELL_PX;
         const ph = item.height * CELL_PX;
         const isWall = item.defId === 'energy_wall';
-        const oc = isItemOverclocked(item, d.now);
+        const oc = isItemOverclocked(item, liveNowMs);
         const isSel = d.selectedUid === item.uid;
+
+        let constructionRender: BaseConstructionRenderState | null = null;
+        if (
+          typeof item.constructionEndTime === 'number' &&
+          item.constructionEndTime > liveNowMs
+        ) {
+          const remainingSec = Math.max(0, (item.constructionEndTime - liveNowMs) / 1000);
+          const targetLevel = item.constructionTargetLevel ?? item.level + 1;
+          const totalDur = Math.max(
+            1,
+            item.constructionDuration || getBuildTimeSeconds(item.defId, targetLevel)
+          );
+          const progressFrac = Math.max(0, Math.min(1, 1 - remainingSec / totalDur));
+          constructionRender = {
+            progress: progressFrac,
+            remainingSec,
+            isNewBuild: item.level <= 0,
+            targetLevel,
+          };
+        }
+
+        let compFlash = completionFlashesRef.current.get(item.uid) || 0;
+        if (compFlash > 0) {
+          compFlash = Math.max(0, compFlash - dt / 0.9);
+          if (compFlash <= 0.01) {
+            completionFlashesRef.current.delete(item.uid);
+            compFlash = 0;
+          } else {
+            completionFlashesRef.current.set(item.uid, compFlash);
+          }
+        }
 
         if (isBeingDragged) {
           // Elevated drop shadow under lifted building
@@ -994,6 +1111,8 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
           overclocked: oc,
           selected: isSel || isBeingDragged,
           fillRatio: itemFillRatio,
+          construction: constructionRender,
+          completionFlash: compFlash,
           aimAngle: -Math.PI / 2 + Math.sin(tSec * 0.9 + item.x * 0.7) * 0.45,
           wallNeighbors: isWall
             ? {
@@ -1009,8 +1128,17 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
           ctx.restore();
         }
 
-        // Floating Collectable Resource Bubble over producer buildings (>= 10% cap, min 1)
-        if (!isBeingDragged) {
+        if (constructionRender && !isBeingDragged) {
+          timerPlatesToDraw.push({
+            x: px,
+            y: py,
+            w: pw,
+            construction: constructionRender,
+          });
+        }
+
+        // Floating Collectable Resource Bubble over completed producer buildings (skip if constructing)
+        if (!isBeingDragged && item.level >= 1 && !constructionRender) {
           let resKind: CollectKind | null = null;
           let accent = '#F59E0B';
           let glyph = 'А';
@@ -1081,8 +1209,9 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
         }
       }
 
-      // Render Heroes patrolling around their Hero Posts on Base
+      // Render Heroes patrolling around their completed Hero Posts on Base
       for (const item of orderedItems) {
+        if (item.level <= 0) continue;
         const def = getGridStructureById(item.defId);
         if (!def.isHeroPost || !def.heroInfo) continue;
         const isBeingDragged = hd.active && hd.uid === item.uid;
@@ -1104,6 +1233,11 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
         });
       }
 
+      // Top-layer floating construction progress & timer plates (never clipped by adjacent roofs)
+      for (const tp of timerPlatesToDraw) {
+        drawConstructionTimerPlate(ctx, tp.x, tp.y, tp.w, tp.construction, tSec);
+      }
+
       // Interactive Ghost Placement Preview («Призрак»)
       if (d.ghostPlace) {
         const gDef = getGridStructureById(d.ghostPlace.defId);
@@ -1123,22 +1257,25 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
           d.expansionStage
         );
 
-        // Range circle for turrets / dome / overclock aura
+        // Soft translucent range circle for turrets / dome / overclock / radar
         if (
           gDef.attackRange ||
           gDef.id === 'dome_generator' ||
-          gDef.id === 'overclock_tower'
+          gDef.id === 'overclock_tower' ||
+          gDef.id === 'early_warning_radar'
         ) {
           const radCells =
             gDef.id === 'dome_generator'
               ? 2.6
               : gDef.id === 'overclock_tower'
                 ? 4.0
-                : gDef.attackRange ?? 3.5;
+                : gDef.id === 'early_warning_radar'
+                  ? 5.0
+                  : gDef.attackRange ?? 3.5;
           ctx.save();
-          ctx.fillStyle = gValid ? `${gDef.accent}14` : 'rgba(244, 63, 94, 0.12)';
-          ctx.strokeStyle = gValid ? `${gDef.accent}99` : 'rgba(251, 113, 133, 0.8)';
-          ctx.lineWidth = 1.4;
+          ctx.fillStyle = gValid ? `${gDef.accent}18` : 'rgba(244, 63, 94, 0.14)';
+          ctx.strokeStyle = gValid ? `${gDef.accent}AA` : 'rgba(251, 113, 133, 0.85)';
+          ctx.lineWidth = 1.5;
           ctx.setLineDash([5, 3]);
           ctx.beginPath();
           ctx.arc(gpx + gpw / 2, gpy + gph / 2, radCells * CELL_PX, 0, Math.PI * 2);
@@ -1220,15 +1357,7 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
         if (p >= 1) collectTextsRef.current.splice(i, 1);
       }
 
-      // Subtle top-left perimeter indicator
-      if (d.expansionStage < 4) {
-        ctx.fillStyle = 'rgba(148, 163, 184, 0.6)';
-        ctx.font = '600 10.5px system-ui, sans-serif';
-        ctx.textAlign = 'left';
-        ctx.textBaseline = 'top';
-        ctx.fillText(`Сектор ${currentStageDef.label} · Зажмите здание для переноса`, 10, 9);
-      }
-
+      // Clean map without noisy overlay text
       rafId = requestAnimationFrame(render);
     };
 
@@ -1244,18 +1373,18 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
     }
   };
 
-  // Compute detailed current -> next-level stats for the Bottom Sheet
+  // Compute detailed current + green (+delta) upgrade stats for the compact Bottom Sheet
   const buildStatRows = (item: BaseGridItem, def: GridStructureDef) => {
-    const lv = item.level;
+    const lv = Math.max(1, item.level);
     const isMax = lv >= def.maxLevel;
-    const rows: Array<{ label: string; current: string; next?: string }> = [];
+    const rows: Array<{ label: string; current: string; delta?: string }> = [];
 
     const curHp = def.hpBase + (lv - 1) * def.hpPerLevel;
     const nextHp = def.hpBase + lv * def.hpPerLevel;
     rows.push({
       label: 'Прочность',
-      current: `${curHp} ОЗ`,
-      next: !isMax ? `${nextHp}` : undefined,
+      current: `${curHp}`,
+      delta: !isMax && nextHp > curHp ? `+${nextHp - curHp}` : undefined,
     });
 
     if (def.id === 'alloy_factory') {
@@ -1265,73 +1394,56 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
       const nextRate = Math.round((14 + (lv + 1) * 8) * specY);
       const curCap = Math.round((50 + lv * 25) * specC);
       const nextCap = Math.round((50 + (lv + 1) * 25) * specC);
-      rows.push({ label: 'Добыча', current: `${curRate}/ч`, next: !isMax ? `${nextRate}/ч` : undefined });
-      rows.push({ label: 'Склад', current: `${curCap}`, next: !isMax ? `${nextCap}` : undefined });
+      rows.push({ label: 'Добыча', current: `${curRate}/ч`, delta: !isMax ? `+${nextRate - curRate}/ч` : undefined });
+      rows.push({ label: 'Буфер', current: `${curCap}`, delta: !isMax ? `+${nextCap - curCap}` : undefined });
     } else if (def.id === 'plasma_synthesizer') {
       const specY = item.specId === 'a' ? 1.45 : 1.0;
       const curRate = Math.round((4 + lv * 3) * specY);
       const nextRate = Math.round((4 + (lv + 1) * 3) * specY);
-      rows.push({ label: 'Добыча', current: `${curRate}/ч`, next: !isMax ? `${nextRate}/ч` : undefined });
-      rows.push({ label: 'Склад', current: `${16 + lv * 8}`, next: !isMax ? `${16 + (lv + 1) * 8}` : undefined });
+      rows.push({ label: 'Добыча', current: `${curRate}/ч`, delta: !isMax ? `+${nextRate - curRate}/ч` : undefined });
+      rows.push({ label: 'Буфер', current: `${16 + lv * 8}`, delta: !isMax ? `+8` : undefined });
     } else if (def.id === 'nano_incubator') {
       const specY = item.specId === 'a' ? 1.45 : 1.0;
       const curRate = Math.round((6 + lv * 4) * specY);
       const nextRate = Math.round((6 + (lv + 1) * 4) * specY);
-      rows.push({ label: 'Добыча', current: `${curRate}/ч`, next: !isMax ? `${nextRate}/ч` : undefined });
-      rows.push({ label: 'Склад', current: `${24 + lv * 12}`, next: !isMax ? `${24 + (lv + 1) * 12}` : undefined });
+      rows.push({ label: 'Добыча', current: `${curRate}/ч`, delta: !isMax ? `+${nextRate - curRate}/ч` : undefined });
+      rows.push({ label: 'Буфер', current: `${24 + lv * 12}`, delta: !isMax ? `+12` : undefined });
     } else if (def.id === 'alloy_storage') {
       const mult = item.specId === 'b' ? 1.4 : 1.0;
       const curBonus = Math.round((650 + (lv - 1) * 380) * mult);
       const nextBonus = Math.round((650 + lv * 380) * mult);
       rows.push({
-        label: 'Ёмкость Сплава',
+        label: 'Склад Сплава',
         current: `+${curBonus}`,
-        next: !isMax ? `+${nextBonus}` : undefined,
+        delta: !isMax ? `+${nextBonus - curBonus}` : undefined,
       });
-      rows.push({
-        label: 'На складе',
-        current: `${progress.alloy}/${storageCaps.alloy}`,
-      });
+      rows.push({ label: 'Занято', current: `${progress.alloy}/${storageCaps.alloy}` });
     } else if (def.id === 'plasma_storage') {
       const mult = item.specId === 'b' ? 1.4 : 1.0;
       const curBonus = Math.round((200 + (lv - 1) * 125) * mult);
       const nextBonus = Math.round((200 + lv * 125) * mult);
       rows.push({
-        label: 'Ёмкость Плазмы',
+        label: 'Склад Плазмы',
         current: `+${curBonus}`,
-        next: !isMax ? `+${nextBonus}` : undefined,
+        delta: !isMax ? `+${nextBonus - curBonus}` : undefined,
       });
-      rows.push({
-        label: 'На складе',
-        current: `${progress.plasma || 0}/${storageCaps.plasma}`,
-      });
+      rows.push({ label: 'Занято', current: `${progress.plasma || 0}/${storageCaps.plasma}` });
     } else if (def.id === 'nanite_bunker') {
       const mult = item.specId === 'b' ? 1.4 : 1.0;
       const curBonus = Math.round((240 + (lv - 1) * 145) * mult);
       const nextBonus = Math.round((240 + lv * 145) * mult);
       rows.push({
-        label: 'Ёмкость Нанитов',
+        label: 'Склад Нанитов',
         current: `+${curBonus}`,
-        next: !isMax ? `+${nextBonus}` : undefined,
+        delta: !isMax ? `+${nextBonus - curBonus}` : undefined,
       });
-      rows.push({
-        label: 'На складе',
-        current: `${progress.nanites || 0}/${storageCaps.nanites}`,
-      });
+      rows.push({ label: 'Занято', current: `${progress.nanites || 0}/${storageCaps.nanites}` });
     } else if (def.id === 'energy_reactor') {
       const curMw = lv * 25 + (item.specId === 'a' ? 20 : 0);
-      const nextMw = (lv + 1) * 25 + (item.specId === 'a' ? 20 : 0);
-      rows.push({ label: 'Выработка', current: `+${curMw} МВт`, next: !isMax ? `+${nextMw} МВт` : undefined });
+      rows.push({ label: 'Выработка', current: `+${curMw} МВт`, delta: !isMax ? `+25 МВт` : undefined });
     } else if (def.id === 'early_warning_radar') {
-      rows.push({
-        label: 'Дальность башен',
-        current: item.specId === 'a' ? '+20%' : '+10%',
-      });
-      rows.push({
-        label: 'Бонус Данных',
-        current: `+${lv * 8}%`,
-        next: !isMax ? `+${(lv + 1) * 8}%` : undefined,
-      });
+      rows.push({ label: 'Дальность башен', current: item.specId === 'a' ? '+20%' : '+10%' });
+      rows.push({ label: 'Бонус Данных', current: `+${lv * 8}%`, delta: !isMax ? `+8%` : undefined });
     } else if (def.id === 'overclock_tower') {
       const baseHaste = item.specId === 'b' ? 28 : 15;
       const curPct = Math.round(baseHaste + (lv - 1) * 1.5);
@@ -1339,42 +1451,37 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
       rows.push({
         label: 'Аура темпа',
         current: `+${curPct}%`,
-        next: !isMax ? `+${nextPct}%` : undefined,
+        delta: !isMax && nextPct > curPct ? `+${nextPct - curPct}%` : undefined,
       });
-      rows.push({
-        label: 'Радиус ауры',
-        current: `${item.specId === 'a' ? '5.2' : '4.0'} кл.`,
-      });
+      rows.push({ label: 'Радиус', current: `${item.specId === 'a' ? '5.2' : '4.0'} кл.` });
     } else if (def.isTurret && def.attackDamage) {
       const curDmg = Math.round(def.attackDamage * (1 + (lv - 1) * 0.28));
       const nextDmg = Math.round(def.attackDamage * (1 + lv * 0.28));
-      rows.push({ label: 'Урон', current: `${curDmg}`, next: !isMax ? `${nextDmg}` : undefined });
+      rows.push({ label: 'Урон', current: `${curDmg}`, delta: !isMax ? `+${nextDmg - curDmg}` : undefined });
       if (def.attackRange) {
         rows.push({ label: 'Дальность', current: `${def.attackRange} кл.` });
       }
     } else if (def.id === 'dome_generator') {
       const curShield = 240 + lv * 120;
-      const nextShield = 240 + (lv + 1) * 120;
-      rows.push({ label: 'Щит', current: `${curShield}`, next: !isMax ? `${nextShield}` : undefined });
+      rows.push({ label: 'Щит', current: `${curShield}`, delta: !isMax ? `+120` : undefined });
     } else if (def.isHeroPost && def.heroInfo) {
       const hi = def.heroInfo;
       const curHeroHp = hi.hpBase + (lv - 1) * hi.hpPerLevel;
-      const nextHeroHp = hi.hpBase + lv * hi.hpPerLevel;
       const curDmg = Math.round(hi.attackDamage * (1 + (lv - 1) * 0.25));
       const nextDmg = Math.round(hi.attackDamage * (1 + lv * 0.25));
       rows.push({ label: 'Герой', current: hi.heroName });
-      rows.push({ label: 'ОЗ героя', current: `${curHeroHp}`, next: !isMax ? `${nextHeroHp}` : undefined });
-      rows.push({ label: 'Урон героя', current: `${curDmg}`, next: !isMax ? `${nextDmg}` : undefined });
+      rows.push({ label: 'ОЗ героя', current: `${curHeroHp}`, delta: !isMax ? `+${hi.hpPerLevel}` : undefined });
+      rows.push({ label: 'Урон героя', current: `${curDmg}`, delta: !isMax ? `+${nextDmg - curDmg}` : undefined });
       rows.push({ label: 'Навык', current: `${hi.skillCooldown}с КД` });
     } else if (def.id === 'command_center') {
-      rows.push({ label: 'Бонус ОЗ', current: `+${lv * 5}%`, next: !isMax ? `+${(lv + 1) * 5}%` : undefined });
-      rows.push({ label: 'Выработка', current: `+${lv * 10} МВт`, next: !isMax ? `+${(lv + 1) * 10} МВт` : undefined });
+      rows.push({ label: 'Бонус ОЗ', current: `+${lv * 5}%`, delta: !isMax ? `+5%` : undefined });
+      rows.push({ label: 'Выработка', current: `+${lv * 10} МВт`, delta: !isMax ? `+10 МВт` : undefined });
     } else if (def.id === 'weapon_forge') {
-      rows.push({ label: 'Крит-шанс', current: `+${lv * 2}%`, next: !isMax ? `+${(lv + 1) * 2}%` : undefined });
+      rows.push({ label: 'Крит-шанс', current: `+${lv * 2}%`, delta: !isMax ? `+2%` : undefined });
       rows.push({
         label: 'Чертежи',
         current: `${Math.min(10, lv)}/10`,
-        next: lv < 10 ? `${lv + 1}/10` : undefined,
+        delta: lv < 10 ? `+1` : undefined,
       });
     }
 
@@ -1382,38 +1489,78 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
       rows.push({
         label: 'Питание',
         current: `${lv * def.energyPerLevel} МВт`,
-        next: !isMax ? `${(lv + 1) * def.energyPerLevel} МВт` : undefined,
+        delta: !isMax ? `+${def.energyPerLevel}` : undefined,
       });
     }
 
     return rows;
   };
 
-  // Bottom Sheet Inspector for Short-Tapped Building
+  // Compact Glassmorphic Bottom Sheet Inspector for Selected Building
   const renderBottomSheet = () => {
-    if (mode !== 'inspect' || !selectedItem || !selectedDef || buildModalOpen || resetModalOpen || specModalUid) {
+    if (
+      mode !== 'inspect' ||
+      !selectedItem ||
+      !selectedDef ||
+      buildModalOpen ||
+      resetModalOpen ||
+      expandModalOpen ||
+      specModalUid
+    ) {
       return null;
     }
 
+    const underConstruction = isItemUnderConstruction(selectedItem, now);
+    const constructionTargetLv =
+      selectedItem.constructionTargetLevel ?? Math.min(selectedDef.maxLevel, selectedItem.level + 1);
+    const constructionRemSec = underConstruction
+      ? getItemRemainingConstructionSec(selectedItem, now)
+      : 0;
+    const constructionTotalSec = Math.max(
+      1,
+      selectedItem.constructionDuration || getBuildTimeSeconds(selectedDef.id, constructionTargetLv)
+    );
+    const constructionProgressPct = underConstruction
+      ? Math.max(2, Math.min(100, Math.round((1 - constructionRemSec / constructionTotalSec) * 100)))
+      : 0;
+    const speedupCost = underConstruction ? getSpeedupCrystalCost(constructionRemSec) : 0;
+    const isFreeSpeedup = underConstruction && speedupCost === 0;
+    const canAffordSpeedup = progress.crystals >= speedupCost;
+    const cancelRefund = underConstruction ? getCancelRefund(selectedItem) : null;
+
     const isMax = selectedItem.level >= selectedDef.maxLevel;
-    const upCost = getGridUpgradeCost(selectedDef, selectedItem.level);
+    const upCost = getGridUpgradeCost(selectedDef, Math.max(1, selectedItem.level));
+    const upgradeTimeSec = !isMax
+      ? getBuildTimeSeconds(selectedDef.id, Math.max(1, selectedItem.level) + 1)
+      : 0;
     const needsCc = selectedDef.id !== 'command_center' && selectedItem.level >= ccLevel;
     const needsEnergy =
       selectedDef.energyPerLevel > 0 && energyStats.free < selectedDef.energyPerLevel;
+    const needsBuilder = upgradeTimeSec > 0 && freeBuilders <= 0;
     const canAffordUpgrade =
       progress.alloy >= upCost.alloy &&
       progress.crystals >= upCost.crystals &&
       (progress.plasma || 0) >= upCost.plasma;
-    const canUpgrade = !isMax && !needsCc && !needsEnergy && canAffordUpgrade;
+    const canUpgrade =
+      !underConstruction &&
+      !isMax &&
+      !needsCc &&
+      !needsEnergy &&
+      !needsBuilder &&
+      canAffordUpgrade;
 
     const overclocked = isItemOverclocked(selectedItem, now);
     const ocRemSec = overclocked
       ? Math.max(0, Math.floor(((selectedItem.overclockUntil || 0) - now) / 1000))
       : 0;
     const canOverclock =
-      !overclocked && (progress.plasma || 0) >= selectedDef.overclockPlasmaCost;
+      !underConstruction &&
+      selectedItem.level >= 1 &&
+      !overclocked &&
+      (progress.plasma || 0) >= selectedDef.overclockPlasmaCost;
 
     const canDemolish =
+      !underConstruction &&
       selectedItem.defId !== 'command_center' &&
       (selectedDef.isWall ||
         selectedDef.isTrap ||
@@ -1433,39 +1580,55 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
         : null;
 
     return (
-      <div className="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex justify-center px-2 pb-2">
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 z-30 flex justify-center px-2 pb-2">
         <div
-          className="pointer-events-auto max-h-[82dvh] w-full max-w-[420px] overflow-y-auto custom-scroll rounded-2xl border bg-[#0B1120]/96 p-3.5 shadow-[0_-12px_36px_rgba(2,6,23,0.92)] backdrop-blur-md"
-          style={{ borderColor: `${selectedDef.accent}55` }}
+          className="pointer-events-auto max-h-[60dvh] w-full overflow-y-auto custom-scroll rounded-2xl border bg-slate-900/92 p-3 shadow-[0_-12px_36px_rgba(2,6,23,0.92)] backdrop-blur-md"
+          style={{ borderColor: underConstruction ? 'rgba(250, 204, 21, 0.55)' : `${selectedDef.accent}66` }}
         >
-          {/* Sheet Header */}
+          {/* Compact Header: 2.5D Preview + Name + Level + 1-line Role */}
           <div className="flex items-start justify-between gap-2.5">
-            <div className="flex min-w-0 items-start gap-2.5">
+            <div className="flex min-w-0 items-center gap-2.5">
               {selectedDef.isHeroPost && selectedDef.heroInfo ? (
                 <DefenseHeroCanvasPreview kind={selectedDef.heroInfo.heroKind} size={50} />
               ) : (
-                <StructureThumb defId={selectedDef.id} size={46} level={selectedItem.level} />
+                <StructureThumb
+                  defId={selectedDef.id}
+                  size={50}
+                  level={Math.max(1, selectedItem.level)}
+                />
               )}
               <div className="min-w-0">
-                <h3 className="font-display truncate text-sm font-bold text-slate-100">
-                  {selectedDef.name}
-                </h3>
-                <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-400">
+                <div className="flex items-center gap-1.5">
+                  <h3 className="font-display truncate text-sm font-bold text-slate-100">
+                    {selectedDef.name}
+                  </h3>
+                  {underConstruction ? (
+                    <span className="shrink-0 rounded bg-amber-400/20 px-1.5 py-0.5 font-mono-num text-[10px] font-bold text-amber-300 ring-1 ring-amber-400/40">
+                      {selectedItem.level <= 0
+                        ? 'Стройка Ур. 1'
+                        : `Ур. ${selectedItem.level} → ${constructionTargetLv}`}
+                    </span>
+                  ) : (
+                    <span className="shrink-0 rounded bg-slate-800 px-1.5 py-0.5 font-mono-num text-[10px] font-bold text-cyan-300">
+                      Ур. {selectedItem.level}/{selectedDef.maxLevel}
+                    </span>
+                  )}
+                </div>
+                <p className="mt-0.5 truncate text-[11px] text-slate-300">
+                  {selectedDef.role}
+                </p>
+                <div className="mt-0.5 flex items-center gap-1.5 text-[10px] text-slate-400">
                   <span style={{ color: selectedDef.accent }}>
                     {CATEGORY_NAMES[selectedDef.category]}
                   </span>
                   <span>·</span>
-                  <span>
+                  <span className="font-mono-num">
                     {selectedDef.size}×{selectedDef.size}
-                  </span>
-                  <span>·</span>
-                  <span className="font-mono-num font-semibold text-slate-200">
-                    Ур. {selectedItem.level}/{selectedDef.maxLevel}
                   </span>
                   {overclocked && (
                     <>
                       <span>·</span>
-                      <span className="font-mono-num text-amber-300">
+                      <span className="font-mono-num font-semibold text-amber-300">
                         Разгон {formatDurationShort(ocRemSec)}
                       </span>
                     </>
@@ -1481,44 +1644,43 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                 setSelectedUid(null);
               }}
               aria-label="Закрыть панель здания"
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-800 bg-slate-900 text-slate-400 hover:text-slate-200"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-slate-950/80 text-slate-400 hover:text-slate-100"
             >
               <X className="h-4 w-4" />
             </button>
           </div>
 
-          <p className="mt-2 text-[11.5px] leading-snug text-slate-300">
-            {selectedDef.description}
-          </p>
-
-          {/* Compact Stats + Green Next-Level Delta */}
-          <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 border-y border-slate-800/80 py-2 font-mono-num text-[11px]">
+          {/* Stats Grid with Green (+Delta) Upgrade Increments */}
+          <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 border-y border-white/10 py-2 font-mono-num text-[11px]">
             {statRows.map((row) => (
               <div key={row.label} className="flex items-center justify-between gap-1">
-                <span className="text-slate-400">{row.label}:</span>
-                <span className="font-semibold text-slate-100">
+                <span className="truncate text-slate-400">{row.label}:</span>
+                <span className="shrink-0 font-semibold text-slate-100">
                   {row.current}
-                  {row.next && <span className="text-emerald-400"> → {row.next}</span>}
+                  {row.delta && (
+                    <span className="ml-1 text-emerald-400">({row.delta})</span>
+                  )}
                 </span>
               </div>
             ))}
           </div>
 
           {activeSpec && (
-            <div className="mt-2 text-[11px] text-slate-300">
+            <div className="mt-1.5 text-[10.5px] text-slate-300">
               <span className="font-semibold text-rose-300">Спец.: {activeSpec.name}</span> —{' '}
               {activeSpec.effectSummary}
             </div>
           )}
 
+          {/* Hero Companion Selector */}
           {selectedDef.isHeroPost && selectedDef.heroInfo && (
-            <div className="mt-2 space-y-1.5 rounded-lg border border-slate-800 bg-slate-950/75 p-2.5">
+            <div className="mt-2 space-y-1.5 rounded-xl border border-white/10 bg-slate-950/75 p-2">
               <div className="flex items-center justify-between gap-2">
                 <div className="min-w-0">
                   <div className="text-[11px] font-bold" style={{ color: selectedDef.accent }}>
-                    {selectedDef.heroInfo.heroName} · Напарник в кампании
+                    {selectedDef.heroInfo.heroName} · Напарник
                   </div>
-                  <div className="text-[10.5px] leading-snug text-slate-400">
+                  <div className="truncate text-[10px] text-slate-400">
                     {selectedDef.heroInfo.campaignSupportSummary}
                   </div>
                 </div>
@@ -1529,7 +1691,7 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                       soundEngine.uiClick();
                       onSelectSupportHero(selectedDef.heroInfo!.heroKind);
                     }}
-                    className={`shrink-0 rounded-md px-2.5 py-1 text-[10.5px] font-bold whitespace-nowrap transition-all ${
+                    className={`shrink-0 rounded-lg px-2.5 py-1 text-[10.5px] font-bold whitespace-nowrap transition-all ${
                       resolveSelectedSupportHero(progress)?.kind === selectedDef.heroInfo.heroKind
                         ? 'border border-emerald-400/60 bg-emerald-500/20 text-emerald-200'
                         : 'bg-teal-400 text-slate-950 active:scale-95'
@@ -1541,38 +1703,13 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                   </button>
                 )}
               </div>
-              {selectedDef.heroInfo.perks && (
-                <div className="grid grid-cols-1 gap-1 border-t border-slate-800/80 pt-1.5 text-[10px]">
-                  {selectedDef.heroInfo.perks.map((p) => {
-                    const unlocked = selectedItem.level >= p.level;
-                    return (
-                      <div
-                        key={p.level}
-                        className={`flex items-center gap-1.5 ${
-                          unlocked ? 'text-slate-200' : 'text-slate-500'
-                        }`}
-                      >
-                        <span
-                          className="font-mono-num shrink-0 font-bold"
-                          style={{ color: unlocked ? selectedDef.accent : undefined }}
-                        >
-                          Ур.{p.level}
-                        </span>
-                        <span className="truncate">
-                          <strong>{p.name}:</strong> {p.description}
-                        </span>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
             </div>
           )}
 
-          {/* Contextual Actions (Turret Priority / Plasma Craft / Open Menu) */}
+          {/* Contextual Actions */}
           {selectedDef.isTurret && (
-            <div className="mt-2 flex items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-950/70 px-2.5 py-1.5">
-              <span className="text-[11px] text-slate-400">Приоритет огня башни:</span>
+            <div className="mt-2 flex items-center justify-between gap-2 rounded-lg border border-white/10 bg-slate-950/70 px-2.5 py-1.5">
+              <span className="text-[11px] text-slate-400">Приоритет цели:</span>
               <button
                 type="button"
                 onClick={() => {
@@ -1588,16 +1725,12 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
           )}
 
           {selectedDef.id === 'plasma_synthesizer' && (
-            <div className="mt-2 flex items-center justify-between gap-2 rounded-lg border border-sky-500/30 bg-sky-500/10 px-2.5 py-1.5">
-              <div className="text-[11px] text-sky-200">
+            <div className="mt-2 flex items-center justify-between gap-2 rounded-lg border border-purple-500/30 bg-purple-500/10 px-2.5 py-1.5">
+              <div className="text-[11px] text-purple-200">
                 Переработка:{' '}
-                <span className="font-mono-num font-bold">{ALLOY_TO_PLASMA_COST} Сплава</span> →{' '}
+                <span className="font-mono-num font-bold">{ALLOY_TO_PLASMA_COST} Спл.</span> →{' '}
                 <span className="font-mono-num font-bold">
-                  +
-                  {selectedItem.specId === 'b'
-                    ? Math.round(ALLOY_TO_PLASMA_YIELD * 1.5)
-                    : ALLOY_TO_PLASMA_YIELD}{' '}
-                  Плазмы
+                  +{selectedItem.specId === 'b' ? Math.round(ALLOY_TO_PLASMA_YIELD * 1.5) : ALLOY_TO_PLASMA_YIELD} Плазмы
                 </span>
               </div>
               <button
@@ -1609,7 +1742,7 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                 }}
                 className={`flex shrink-0 items-center gap-1 rounded-md px-2.5 py-1 text-[11px] font-bold whitespace-nowrap ${
                   progress.alloy >= ALLOY_TO_PLASMA_COST
-                    ? 'bg-sky-400 text-slate-950 active:scale-95'
+                    ? 'bg-purple-400 text-slate-950 active:scale-95'
                     : 'bg-slate-800 text-slate-500 cursor-not-allowed'
                 }`}
               >
@@ -1629,264 +1762,376 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                 if (selectedDef.id === 'synthesis_lab') onOpenLabTab();
                 else onOpenWorkshopTab();
               }}
-              className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-lg border border-slate-700 bg-slate-950/90 py-1.5 text-xs font-semibold text-teal-300 hover:border-teal-400/60"
+              className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-xl border border-cyan-500/35 bg-cyan-500/12 py-2 text-xs font-semibold text-cyan-200 hover:bg-cyan-500/20"
             >
               <Sparkles className="h-3.5 w-3.5" />
               <span>
                 {selectedDef.id === 'synthesis_lab'
-                  ? 'Открыть Древо синтеза'
+                  ? 'Навыки — Древо синтеза'
                   : selectedDef.id === 'expedition_hangar'
-                    ? 'Управление дронами'
-                    : 'Открыть Цех расходников'}
+                    ? 'Дроны — Экспедиции'
+                    : 'Цех расходников'}
               </span>
             </button>
           )}
 
+          {/* Weapon Forge: Contextual Blueprint Toggle + Compact Expandable Drawer */}
           {selectedDef.id === 'weapon_forge' && (
-            <div className="mt-2.5 rounded-xl border border-orange-500/30 bg-slate-950/80 p-2.5">
-              <div className="mb-2 flex items-center justify-between gap-2">
-                <span className="text-[11px] font-bold text-orange-300">
-                  Чертежи Кузницы (Ур. 1–10)
+            <div className="mt-2">
+              <button
+                type="button"
+                onClick={() => {
+                  soundEngine.uiClick();
+                  setForgeBlueprintsOpen((v) => !v);
+                }}
+                className="flex w-full items-center justify-between gap-2 rounded-xl border border-orange-500/40 bg-orange-500/12 px-3 py-2 text-xs font-semibold text-orange-200 hover:bg-orange-500/20"
+              >
+                <span className="flex items-center gap-1.5">
+                  <Flame className="h-3.5 w-3.5 text-orange-400" />
+                  <span>Чертежи оружия ({Math.min(10, selectedItem.level)}/10)</span>
                 </span>
-                <span className="font-mono-num text-[10px] text-slate-400">
-                  Открыто {Math.min(10, selectedItem.level)}/10
-                </span>
-              </div>
-              <div className="max-h-[168px] space-y-1.5 overflow-y-auto custom-scroll pr-0.5">
-                {getForgeWeapons().map((w) => {
-                  const reqLv = w.forgeUnlockLevel || 1;
-                  const isUnlocked =
-                    selectedItem.level >= reqLv || progress.unlockedWeapons.includes(w.id);
-                  const isNextGoal = !isUnlocked && reqLv === selectedItem.level + 1;
-                  const pStats = getWeaponPowerStats(w);
-                  return (
-                    <div
-                      key={w.id}
-                      className={`flex items-center gap-2 rounded-lg border px-2 py-1.5 transition-colors ${
-                        isNextGoal
-                          ? 'border-orange-400/75 bg-orange-500/14 shadow-[0_0_12px_-4px_rgba(251,146,60,0.65)]'
-                          : isUnlocked
-                            ? 'border-emerald-500/30 bg-emerald-950/20'
-                            : 'border-slate-800/80 bg-slate-900/50 opacity-70'
-                      }`}
-                    >
-                      <span
-                        className={`w-10 shrink-0 rounded px-1 py-0.5 text-center font-mono-num text-[9.5px] font-bold ${
-                          isUnlocked
-                            ? 'bg-emerald-500/20 text-emerald-300'
-                            : isNextGoal
-                              ? 'bg-orange-400 text-slate-950'
-                              : 'bg-slate-800 text-slate-400'
+                {forgeBlueprintsOpen ? (
+                  <ChevronUp className="h-4 w-4 text-orange-300" />
+                ) : (
+                  <ChevronDown className="h-4 w-4 text-orange-300" />
+                )}
+              </button>
+
+              {forgeBlueprintsOpen && (
+                <div className="mt-1.5 max-h-[156px] space-y-1.5 overflow-y-auto custom-scroll rounded-xl border border-orange-500/25 bg-slate-950/85 p-2">
+                  {getForgeWeapons().map((w) => {
+                    const reqLv = w.forgeUnlockLevel || 1;
+                    const isUnlocked =
+                      selectedItem.level >= reqLv || progress.unlockedWeapons.includes(w.id);
+                    const isNextGoal = !isUnlocked && reqLv === selectedItem.level + 1;
+                    const pStats = getWeaponPowerStats(w);
+                    return (
+                      <div
+                        key={w.id}
+                        className={`flex items-center gap-2 rounded-lg border px-2 py-1 ${
+                          isNextGoal
+                            ? 'border-orange-400/75 bg-orange-500/14'
+                            : isUnlocked
+                              ? 'border-emerald-500/30 bg-emerald-950/20'
+                              : 'border-slate-800/80 bg-slate-900/50 opacity-70'
                         }`}
                       >
-                        Ур.{reqLv}
-                      </span>
-                      <div className="h-[24px] w-[58px] shrink-0 overflow-hidden rounded border border-slate-800/80 bg-[#060B16] px-0.5">
-                        <WeaponArtwork
-                          weaponId={w.id}
-                          accentColor={w.projectileColor}
-                          showBackdrop={false}
-                          className="h-full w-full"
-                        />
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <div className="truncate text-[11px] font-semibold text-slate-100">
-                          {w.name}
-                        </div>
-                        <div className="flex items-center gap-1.5 text-[9.5px] text-slate-400">
-                          <span className="truncate">{w.tagline}</span>
-                          <span className="font-mono-num shrink-0 text-teal-300">
-                            {pStats.powerPct}%
-                          </span>
-                        </div>
-                      </div>
-                      {isUnlocked ? (
-                        <CheckCircle2
-                          className="h-4 w-4 shrink-0 text-emerald-400"
-                          aria-label="Открыто"
-                        />
-                      ) : isNextGoal ? (
-                        <span className="shrink-0 rounded bg-orange-400/20 px-1.5 py-0.5 text-[9px] font-bold text-orange-300 whitespace-nowrap">
-                          След. цель
+                        <span
+                          className={`w-9 shrink-0 rounded px-1 py-0.5 text-center font-mono-num text-[9.5px] font-bold ${
+                            isUnlocked
+                              ? 'bg-emerald-500/20 text-emerald-300'
+                              : isNextGoal
+                                ? 'bg-orange-400 text-slate-950'
+                                : 'bg-slate-800 text-slate-400'
+                          }`}
+                        >
+                          Ур.{reqLv}
                         </span>
-                      ) : (
-                        <Lock className="h-3.5 w-3.5 shrink-0 text-slate-600" />
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
-          {hqPreview &&
-            (hqPreview.unlockedExpansion ||
-              hqPreview.newlyUnlocked.length > 0 ||
-              hqPreview.limitIncreases.length > 0) && (
-              <div className="mt-2.5 rounded-xl border border-teal-500/30 bg-slate-950/80 p-2.5">
-                <div className="mb-1.5 flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-bold text-teal-300">
-                    Откроется на Ур. {hqPreview.nextHqLevel}
-                  </span>
-                  {hqPreview.unlockedExpansion && (
-                    <span className="font-mono-num text-[10.5px] font-semibold text-emerald-300">
-                      Сектор {hqPreview.unlockedExpansion.label}
-                    </span>
-                  )}
-                </div>
-
-                {hqPreview.newlyUnlocked.length > 0 && (
-                  <div className="mb-1.5 space-y-1">
-                    {hqPreview.newlyUnlocked.map((uDef) => (
-                      <div
-                        key={uDef.id}
-                        className="flex items-center gap-2 rounded-lg border border-emerald-500/25 bg-emerald-950/20 px-2 py-1"
-                      >
-                        <StructureThumb defId={uDef.id} size={26} />
-                        <div className="min-w-0 flex-1">
-                          <div className="truncate text-[11px] font-semibold text-emerald-200">
-                            Новое: {uDef.name}
-                          </div>
-                          <div className="truncate text-[9.5px] text-slate-400">{uDef.role}</div>
+                        <div className="h-[22px] w-[52px] shrink-0 overflow-hidden rounded border border-slate-800 bg-[#060B16] px-0.5">
+                          <WeaponArtwork
+                            weaponId={w.id}
+                            accentColor={w.projectileColor}
+                            showBackdrop={false}
+                            className="h-full w-full"
+                          />
                         </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="truncate text-[11px] font-semibold text-slate-100">
+                            {w.name}
+                          </div>
+                          <div className="font-mono-num text-[9.5px] text-teal-300">
+                            Мощь {pStats.powerPct}%
+                          </div>
+                        </div>
+                        {isUnlocked ? (
+                          <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
+                        ) : (
+                          <Lock className="h-3.5 w-3.5 shrink-0 text-slate-600" />
+                        )}
                       </div>
-                    ))}
-                  </div>
-                )}
-
-                {hqPreview.limitIncreases.length > 0 && (
-                  <div className="flex flex-wrap gap-x-3 gap-y-1 text-[10.5px]">
-                    {hqPreview.limitIncreases.map((inc) => (
-                      <span key={inc.def.id} className="text-slate-300">
-                        {inc.def.shortName}:{' '}
-                        <span className="font-mono-num font-bold text-emerald-400">
-                          +{inc.delta}
-                        </span>{' '}
-                        <span className="font-mono-num text-slate-500">(до {inc.nextMax})</span>
-                      </span>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
-
-          {/* Upgrade Cost Line */}
-          {!isMax && (
-            <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px]">
-              <div className="flex flex-wrap items-center gap-2.5 font-mono-num">
-                <span className={progress.alloy >= upCost.alloy ? 'text-amber-300' : 'text-rose-400'}>
-                  Сплав {upCost.alloy}
-                </span>
-                <span
-                  className={
-                    progress.crystals >= upCost.crystals ? 'text-cyan-300' : 'text-rose-400'
-                  }
-                >
-                  Крист. {upCost.crystals}
-                </span>
-                {upCost.plasma > 0 && (
-                  <span
-                    className={
-                      (progress.plasma || 0) >= upCost.plasma ? 'text-sky-300' : 'text-rose-400'
-                    }
-                  >
-                    Плазма {upCost.plasma}
-                  </span>
-                )}
-              </div>
-              {(needsCc || needsEnergy) && (
-                <span className="text-[10.5px] font-medium text-rose-300">
-                  {needsCc
-                    ? `Нужен Штаб ур.${selectedItem.level + 1}`
-                    : `Нужно ${selectedDef.energyPerLevel} МВт`}
-                </span>
+                    );
+                  })}
+                </div>
               )}
             </div>
           )}
 
-          {/* Primary + Secondary Action Buttons */}
-          <div className="mt-2.5 grid grid-cols-4 gap-1.5">
-            <button
-              type="button"
-              disabled={!canUpgrade}
-              onClick={() => {
-                soundEngine.upgradePick();
-                onUpgradeStructure(selectedItem.uid);
-              }}
-              className={`col-span-2 flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold transition-all ${
-                isMax
-                  ? 'bg-slate-800/70 text-slate-500 cursor-default'
-                  : canUpgrade
-                    ? 'bg-teal-400 text-slate-950 active:scale-95'
-                    : 'bg-slate-800 text-slate-400 cursor-not-allowed'
-              }`}
-            >
-              <ArrowUpCircle className="h-4 w-4 shrink-0" />
-              <span>{isMax ? 'Макс. уровень' : 'Улучшить'}</span>
-            </button>
-
-            <button
-              type="button"
-              disabled={!canOverclock}
-              onClick={() => {
-                soundEngine.skillCoreOvercharge();
-                onOverclockStructure(selectedItem.uid);
-              }}
-              className={`flex flex-col items-center justify-center gap-0.5 rounded-xl border py-1.5 text-[10px] font-semibold transition-all ${
-                overclocked
-                  ? 'border-amber-400/50 bg-amber-400/15 text-amber-200 cursor-default'
-                  : canOverclock
-                    ? 'border-sky-500/50 bg-sky-500/15 text-sky-200 active:scale-95'
-                    : 'border-slate-800 bg-slate-950 text-slate-500 cursor-not-allowed'
-              }`}
-            >
-              <Zap className="h-3.5 w-3.5" />
-              <span>{overclocked ? 'Активен' : `Разгон (${selectedDef.overclockPlasmaCost})`}</span>
-            </button>
-
-            {selectedItem.level >= 5 && !selectedItem.specId ? (
-              <button
-                type="button"
-                onClick={() => {
-                  soundEngine.uiClick();
-                  setSpecModalUid(selectedItem.uid);
-                }}
-                className="flex flex-col items-center justify-center gap-0.5 rounded-xl border border-rose-500/60 bg-rose-500/15 py-1.5 text-[10px] font-semibold text-rose-200 active:scale-95"
-              >
-                <Flame className="h-3.5 w-3.5" />
-                <span>Спец. (5+)</span>
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => {
-                  soundEngine.uiClick();
-                  setMode('move');
-                }}
-                className="flex flex-col items-center justify-center gap-0.5 rounded-xl border border-slate-700 bg-slate-950 py-1.5 text-[10px] font-semibold text-slate-200 hover:border-sky-400/50 active:scale-95"
-              >
-                <Move className="h-3.5 w-3.5 text-sky-300" />
-                <span>Перенос</span>
-              </button>
+          {/* Compact HQ Unlock Preview */}
+          {hqPreview &&
+            (hqPreview.unlockedExpansion ||
+              hqPreview.newlyUnlocked.length > 0 ||
+              hqPreview.limitIncreases.length > 0) && (
+              <div className="mt-2 rounded-xl border border-teal-500/30 bg-slate-950/80 px-2.5 py-2 text-[10.5px]">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-bold text-teal-300">
+                    На Ур. {hqPreview.nextHqLevel}:
+                  </span>
+                  {hqPreview.unlockedExpansion && (
+                    <span className="font-mono-num font-semibold text-emerald-300">
+                      Сектор {hqPreview.unlockedExpansion.label}
+                    </span>
+                  )}
+                </div>
+                {hqPreview.newlyUnlocked.length > 0 && (
+                  <div className="mt-1 flex flex-wrap gap-1.5 text-emerald-200">
+                    {hqPreview.newlyUnlocked.map((uDef) => (
+                      <span key={uDef.id} className="rounded bg-emerald-500/15 px-1.5 py-0.5 font-medium">
+                        + {uDef.name}
+                      </span>
+                    ))}
+                  </div>
+                )}
+                {hqPreview.limitIncreases.length > 0 && (
+                  <div className="mt-1 flex flex-wrap gap-x-2.5 gap-y-0.5 text-slate-300">
+                    {hqPreview.limitIncreases.map((inc) => (
+                      <span key={inc.def.id}>
+                        {inc.def.shortName}{' '}
+                        <span className="font-mono-num font-bold text-emerald-400">+{inc.delta}</span>
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
             )}
-          </div>
 
-          {canDemolish && (
-            <div className="mt-1.5 flex items-center justify-between text-[10.5px] text-slate-500">
-              <span>Зажмите здание на карте (0.25с) для переноса</span>
-              <button
-                type="button"
-                onClick={() => {
-                  soundEngine.uiClick();
-                  onRemoveStructure(selectedItem.uid);
-                  setSelectedUid(null);
-                }}
-                className="flex items-center gap-1 font-semibold text-rose-400 hover:text-rose-300"
-              >
-                <Trash2 className="h-3 w-3" />
-                <span>Снести</span>
-              </button>
+          {/* Construction In-Progress Panel (Speedup / Free Finish & Cancel with 80% Refund) */}
+          {underConstruction ? (
+            <div className="mt-2.5 rounded-xl border border-amber-400/35 bg-slate-950/90 p-2.5">
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span className="flex items-center gap-1.5 font-bold text-amber-300">
+                  <Clock className="h-3.5 w-3.5 shrink-0" />
+                  <span>
+                    {selectedItem.level <= 0
+                      ? 'Идёт строительство (Ур. 1)'
+                      : `Улучшение до Ур. ${constructionTargetLv}`}
+                  </span>
+                </span>
+                <span className="font-mono-num font-extrabold text-slate-100">
+                  {formatDuration(constructionRemSec)}
+                </span>
+              </div>
+
+              <div className="mt-2 h-2.5 w-full overflow-hidden rounded-full bg-slate-800/95 ring-1 ring-white/10">
+                <div
+                  className={`h-full rounded-full transition-all duration-300 ${
+                    isFreeSpeedup
+                      ? 'bg-gradient-to-r from-emerald-500 to-emerald-300'
+                      : 'bg-gradient-to-r from-cyan-400 via-sky-400 to-amber-400'
+                  }`}
+                  style={{ width: `${constructionProgressPct}%` }}
+                />
+              </div>
+
+              {selectedItem.level >= 1 && (
+                <p className="mt-1.5 text-[10px] text-slate-400">
+                  Здание продолжает работать на текущем Ур. {selectedItem.level} до завершения стройки.
+                </p>
+              )}
+
+              <div className="mt-2.5 grid grid-cols-5 gap-2">
+                <button
+                  type="button"
+                  disabled={!canAffordSpeedup}
+                  onClick={() => onSpeedupStructure(selectedItem.uid)}
+                  className={`col-span-3 flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-extrabold transition-all ${
+                    isFreeSpeedup
+                      ? 'bg-emerald-400 text-slate-950 shadow-lg shadow-emerald-950/60 active:scale-95'
+                      : canAffordSpeedup
+                        ? 'bg-cyan-400 text-slate-950 shadow-lg shadow-cyan-950/60 active:scale-95'
+                        : 'bg-slate-800 text-slate-500 cursor-not-allowed'
+                  }`}
+                >
+                  <FastForward className="h-4 w-4 shrink-0" />
+                  {isFreeSpeedup ? (
+                    <span>Бесплатно!</span>
+                  ) : (
+                    <>
+                      <span>Ускорить</span>
+                      <span className="inline-flex items-center gap-0.5 rounded bg-slate-950/20 px-1.5 py-0.5 font-mono-num text-[11px]">
+                        <Gem className="h-3 w-3" />
+                        {speedupCost}
+                      </span>
+                    </>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    const isNew = selectedItem.level <= 0;
+                    onCancelStructure(selectedItem.uid);
+                    if (isNew) setSelectedUid(null);
+                  }}
+                  className="col-span-2 flex min-h-[42px] flex-col items-center justify-center rounded-xl border border-rose-500/40 bg-rose-950/35 px-2 py-1 text-rose-200 transition-all hover:bg-rose-950/55 active:scale-95"
+                >
+                  <span className="text-[11px] font-bold leading-tight">Отменить</span>
+                  {cancelRefund && (
+                    <span className="font-mono-num text-[9px] text-rose-300/90 leading-tight">
+                      возврат 80%
+                    </span>
+                  )}
+                </button>
+              </div>
+
+              {cancelRefund &&
+                (cancelRefund.alloy > 0 || cancelRefund.crystals > 0 || cancelRefund.plasma > 0) && (
+                  <div className="mt-1.5 flex flex-wrap items-center justify-end gap-2 font-mono-num text-[10px] text-slate-400">
+                    <span>При отмене вернётся:</span>
+                    {cancelRefund.alloy > 0 && (
+                      <span className="text-amber-300">+{cancelRefund.alloy} Спл.</span>
+                    )}
+                    {cancelRefund.crystals > 0 && (
+                      <span className="text-cyan-300">+{cancelRefund.crystals} Кр.</span>
+                    )}
+                    {cancelRefund.plasma > 0 && (
+                      <span className="text-purple-300">+{cancelRefund.plasma} Пл.</span>
+                    )}
+                  </div>
+                )}
             </div>
+          ) : (
+            <>
+              {/* Upgrade Cost & Duration Line (Red highlights for missing resources) */}
+              {!isMax && (
+                <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                  <div className="flex flex-wrap items-center gap-2.5 font-mono-num font-semibold">
+                    <span
+                      className={progress.alloy >= upCost.alloy ? 'text-amber-300' : 'text-rose-400'}
+                    >
+                      Сплав {upCost.alloy}
+                    </span>
+                    <span
+                      className={
+                        progress.crystals >= upCost.crystals ? 'text-cyan-300' : 'text-rose-400'
+                      }
+                    >
+                      Крист. {upCost.crystals}
+                    </span>
+                    {upCost.plasma > 0 && (
+                      <span
+                        className={
+                          (progress.plasma || 0) >= upCost.plasma
+                            ? 'text-purple-300'
+                            : 'text-rose-400'
+                        }
+                      >
+                        Плазма {upCost.plasma}
+                      </span>
+                    )}
+                    <span className="inline-flex items-center gap-1 text-slate-300">
+                      <Clock className="h-3 w-3 text-cyan-300" />
+                      <span className={upgradeTimeSec === 0 ? 'text-emerald-300' : 'text-slate-200'}>
+                        {formatBuildTimeLabel(upgradeTimeSec)}
+                      </span>
+                    </span>
+                  </div>
+                  {(needsCc || needsEnergy || needsBuilder) && (
+                    <span className="text-[10.5px] font-semibold text-rose-400">
+                      {needsCc
+                        ? `Нужен Штаб Ур.${selectedItem.level + 1}`
+                        : needsEnergy
+                          ? `Нужно +${selectedDef.energyPerLevel} МВт`
+                          : `Все строители заняты (0/${maxBuilders})`}
+                    </span>
+                  )}
+                </div>
+              )}
+
+              {/* Bottom Sheet Action Buttons */}
+              <div className="mt-2 grid grid-cols-4 gap-1.5">
+                <button
+                  type="button"
+                  disabled={!canUpgrade}
+                  onClick={() => {
+                    soundEngine.upgradePick();
+                    onUpgradeStructure(selectedItem.uid);
+                  }}
+                  className={`col-span-2 flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl px-2.5 py-2 text-xs font-bold transition-all ${
+                    isMax
+                      ? 'bg-slate-800/70 text-slate-500 cursor-default'
+                      : canUpgrade
+                        ? 'bg-emerald-400 text-slate-950 shadow-lg shadow-emerald-950/50 active:scale-95'
+                        : 'bg-slate-800 text-slate-400 cursor-not-allowed'
+                  }`}
+                >
+                  <ArrowUpCircle className="h-4 w-4 shrink-0" />
+                  <span className="truncate">
+                    {isMax
+                      ? 'Макс. ур.'
+                      : needsBuilder
+                        ? 'Нет строителей'
+                        : upgradeTimeSec > 0
+                          ? `Улучшить · ${formatDuration(upgradeTimeSec)}`
+                          : 'Улучшить'}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundEngine.uiClick();
+                    setMode('move');
+                  }}
+                  className="flex flex-col items-center justify-center gap-0.5 rounded-xl border border-white/10 bg-slate-950/85 py-1.5 text-[10px] font-semibold text-slate-200 hover:border-sky-400/50 active:scale-95"
+                >
+                  <Move className="h-3.5 w-3.5 text-sky-300" />
+                  <span>Переместить</span>
+                </button>
+
+                {selectedItem.level >= 5 && !selectedItem.specId ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      soundEngine.uiClick();
+                      setSpecModalUid(selectedItem.uid);
+                    }}
+                    className="flex flex-col items-center justify-center gap-0.5 rounded-xl border border-rose-500/60 bg-rose-500/15 py-1.5 text-[10px] font-semibold text-rose-200 active:scale-95"
+                  >
+                    <Flame className="h-3.5 w-3.5" />
+                    <span>Спец. 5+</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={!canOverclock}
+                    onClick={() => {
+                      soundEngine.skillCoreOvercharge();
+                      onOverclockStructure(selectedItem.uid);
+                    }}
+                    className={`flex flex-col items-center justify-center gap-0.5 rounded-xl border py-1.5 text-[10px] font-semibold transition-all ${
+                      overclocked
+                        ? 'border-amber-400/50 bg-amber-400/15 text-amber-200 cursor-default'
+                        : canOverclock
+                          ? 'border-sky-500/45 bg-sky-500/15 text-sky-200 active:scale-95'
+                          : 'border-white/10 bg-slate-950/80 text-slate-500 cursor-not-allowed'
+                    }`}
+                  >
+                    <Zap className="h-3.5 w-3.5" />
+                    <span>
+                      {overclocked ? 'Активен' : `Разгон (${selectedDef.overclockPlasmaCost})`}
+                    </span>
+                  </button>
+                )}
+              </div>
+
+              {canDemolish && (
+                <div className="mt-1.5 flex items-center justify-between text-[10px] text-slate-500">
+                  <span>Удерживайте здание на карте для быстрого переноса</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      soundEngine.uiClick();
+                      onRemoveStructure(selectedItem.uid);
+                      setSelectedUid(null);
+                    }}
+                    className="flex items-center gap-1 font-semibold text-rose-400 hover:text-rose-300"
+                  >
+                    <Trash2 className="h-3 w-3" />
+                    <span>Снести</span>
+                  </button>
+                </div>
+              )}
+            </>
           )}
         </div>
       </div>
@@ -1902,578 +2147,656 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
       (progress.plasma || 0) >= nextStageDef.plasmaCost
     : false;
 
+  const bottomSheetVisible =
+    mode === 'inspect' &&
+    Boolean(selectedItem && selectedDef) &&
+    !buildModalOpen &&
+    !resetModalOpen &&
+    !expandModalOpen &&
+    !specModalUid;
+
   return (
-    <div className="space-y-3 pb-24">
-      {/* 4-Step Guided Onboarding Banner */}
-      {activeOnboarding && (
-        <div className="rounded-xl border border-teal-500/35 bg-[#0A1826] p-3">
-          <div className="flex items-start justify-between gap-2">
-            <div className="min-w-0">
-              <div className="font-mono-num text-[10px] font-bold text-teal-300">
-                Инструктаж · Шаг {activeOnboarding.task.step}/4 ({claimedOnboardingCount}/4)
-              </div>
-              <div className="mt-0.5 text-xs font-bold text-slate-100">
-                {activeOnboarding.task.title}
-              </div>
-              <p className="mt-0.5 text-[11px] text-slate-400">{activeOnboarding.task.hint}</p>
-            </div>
-            {activeOnboarding.completed ? (
-              <button
-                type="button"
-                onClick={() => {
-                  soundEngine.victory();
-                  onClaimOnboarding(activeOnboarding.task.id);
-                }}
-                className="flex shrink-0 items-center gap-1 rounded-lg bg-emerald-400 px-3 py-1.5 font-mono-num text-xs font-bold text-slate-950 whitespace-nowrap active:scale-95"
-              >
-                <CheckCircle2 className="h-3.5 w-3.5" />
-                <span>+{activeOnboarding.task.alloyReward}</span>
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => {
-                  soundEngine.uiClick();
-                  const sid = activeOnboarding.task.structureToPlace;
-                  if (sid) {
-                    const def = getGridStructureById(sid);
-                    const built = countsByDef[sid] || 0;
-                    const max = getStructureMaxCount(sid, ccLevel, expansionStage);
-                    if (
-                      built < max &&
-                      progress.alloy >= def.baseAlloyCost &&
-                      progress.crystals >= def.baseCrystalCost
-                    ) {
-                      startPlacementMode(sid);
-                      return;
-                    }
-                    setBuildTab(getCatalogTabForCategory(def.category));
-                  }
-                  setBuildModalOpen(true);
-                }}
-                className="shrink-0 rounded-lg border border-teal-400/50 bg-teal-400/15 px-2.5 py-1.5 text-xs font-semibold text-teal-200 whitespace-nowrap"
-              >
-                Построить
-              </button>
-            )}
-          </div>
-        </div>
-      )}
+    <div className="relative flex flex-1 min-h-0 flex-col overflow-hidden bg-[#060A13]">
+      {/* FULL-VIEWPORT INTERACTIVE 2.5D BASE CANVAS */}
+      <div className="relative flex-1 min-h-0 w-full overflow-hidden">
+        <canvas
+          ref={canvasRef}
+          onWheel={(e) => {
+            e.preventDefault();
+            applyZoom(zoom + (e.deltaY < 0 ? 0.15 : -0.15));
+          }}
+          onPointerDown={(e) => {
+            e.currentTarget.setPointerCapture(e.pointerId);
+            activePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
-      {/* Top Toolbar */}
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-1.5 font-mono-num text-xs text-slate-400">
-          <span className="font-semibold text-teal-300">{currentStageDef.label}</span>
-          <span>·</span>
-          <span>
-            Стены {countsByDef.energy_wall || 0}/
-            {getStructureMaxCount('energy_wall', ccLevel, expansionStage)}
-          </span>
-        </div>
-
-        <div className="flex items-center gap-1.5">
-          {totalPending > 0 && (
-            <button
-              type="button"
-              onClick={() => {
-                soundEngine.upgradePick();
-                onCollectAllResources();
-              }}
-              className="flex items-center gap-1 rounded-lg bg-amber-400 px-2.5 py-1.5 font-mono-num text-xs font-bold text-slate-950 whitespace-nowrap active:scale-95"
-            >
-              <span>Собрать +{totalPending}</span>
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={() => {
-              soundEngine.uiClick();
-              cancelPlacementMode();
-              setBuildModalOpen(true);
-            }}
-            className="flex items-center gap-1 rounded-lg bg-teal-400 px-3 py-1.5 text-xs font-bold text-slate-950 whitespace-nowrap active:scale-95"
-          >
-            <Plus className="h-3.5 w-3.5" />
-            <span>Построить</span>
-            {totalUnlockBadges > 0 && (
-              <span className="ml-0.5 rounded bg-emerald-950/85 px-1.5 py-0.5 font-mono-num text-[10px] font-bold text-emerald-300">
-                +{totalUnlockBadges}
-              </span>
-            )}
-          </button>
-        </div>
-      </div>
-
-      {/* Mode Banner for Wall Line / Ghost Placement / Manual Move / Long-Press Drag */}
-      {mode === 'place' && placingDefId === 'energy_wall' && (
-        <div className="flex items-center justify-between gap-2 rounded-xl border border-teal-400/50 bg-[#0D1628] px-3 py-2.5">
-          <div className="min-w-0">
-            <div className="text-xs font-bold text-teal-300">
-              Линия стен — тапайте или ведите по клеткам
-            </div>
-            <div className="mt-0.5 font-mono-num text-[11px] text-slate-400">
-              Построено {countsByDef.energy_wall || 0}/
-              {getStructureMaxCount('energy_wall', ccLevel, expansionStage)}
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={() => {
-              soundEngine.uiClick();
-              cancelPlacementMode();
-            }}
-            className="shrink-0 rounded-lg bg-teal-400 px-3 py-1.5 text-xs font-bold text-slate-950 whitespace-nowrap"
-          >
-            Готово
-          </button>
-        </div>
-      )}
-
-      {mode === 'place' && ghostPlace && (
-        <div className="flex items-center justify-between gap-2 rounded-xl border border-emerald-400/50 bg-[#0D1628] px-3 py-2">
-          <div className="min-w-0">
-            <div className="truncate text-xs font-bold text-emerald-300">
-              Размещение: {getGridStructureById(ghostPlace.defId).name}
-            </div>
-            <div className="mt-0.5 text-[11px] text-slate-400">
-              Перетащите призрак на карте и нажмите «Построить»
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={() => {
-              soundEngine.uiClick();
-              cancelPlacementMode();
-            }}
-            className="shrink-0 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs font-semibold text-slate-200 whitespace-nowrap"
-          >
-            Отмена
-          </button>
-        </div>
-      )}
-
-      {mode === 'move' && selectedDef && (
-        <div className="flex items-center justify-between gap-2 rounded-xl border border-sky-400/50 bg-[#0D1628] px-3 py-2.5">
-          <div className="min-w-0">
-            <div className="text-xs font-bold text-sky-300">
-              Перемещение: {selectedDef.name}
-            </div>
-            <div className="mt-0.5 text-[11px] text-slate-400">
-              Тапните по свободной подсвеченной зоне ({currentStageDef.label})
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={() => {
-              soundEngine.uiClick();
-              setMode('inspect');
-              setHoverCell(null);
-            }}
-            className="shrink-0 rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-semibold text-slate-200"
-          >
-            Отмена
-          </button>
-        </div>
-      )}
-
-      {draggingUid && (
-        <div className="rounded-xl border border-emerald-400/50 bg-emerald-950/40 px-3 py-2 text-center text-xs font-semibold text-emerald-200">
-          Перетаскивание здания — отпустите на зелёной зоне для установки
-        </div>
-      )}
-
-      {/* Interactive 30x30 Canvas Base Grid + Camera Controls */}
-      <div className="rounded-2xl border border-slate-800 bg-[#060B15] p-2">
-        <div className="mb-1.5 flex items-center justify-between gap-1.5 px-0.5">
-          <div className="flex items-center gap-1">
-            <button
-              type="button"
-              onClick={() => {
-                soundEngine.uiClick();
-                applyZoom(zoom - 0.25);
-              }}
-              aria-label="Отдалить камеру"
-              className="flex h-7 w-7 items-center justify-center rounded-md border border-slate-800 bg-slate-900 text-slate-300 hover:border-slate-700"
-            >
-              <ZoomOut className="h-3.5 w-3.5" />
-            </button>
-            <span className="min-w-[38px] text-center font-mono-num text-[10.5px] text-slate-400">
-              {zoom.toFixed(2)}×
-            </span>
-            <button
-              type="button"
-              onClick={() => {
-                soundEngine.uiClick();
-                applyZoom(zoom + 0.25);
-              }}
-              aria-label="Приблизить камеру"
-              className="flex h-7 w-7 items-center justify-center rounded-md border border-slate-800 bg-slate-900 text-slate-300 hover:border-slate-700"
-            >
-              <ZoomIn className="h-3.5 w-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={resetCamera}
-              className="flex h-7 items-center gap-1 rounded-md border border-slate-800 bg-slate-900 px-2 text-[10.5px] font-medium text-slate-300 hover:border-teal-500/40 whitespace-nowrap"
-            >
-              <Compass className="h-3 w-3 text-teal-300" />
-              <span>Центр</span>
-            </button>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => {
-              soundEngine.uiClick();
-              setResetModalOpen(true);
-            }}
-            className="flex h-7 items-center gap-1 rounded-md border border-slate-800 bg-slate-900 px-2 text-[10.5px] font-medium text-rose-300 hover:border-rose-500/40 whitespace-nowrap"
-          >
-            <RotateCcw className="h-3 w-3" />
-            <span>Сброс базы</span>
-          </button>
-        </div>
-
-        <div className="relative">
-          <canvas
-            ref={canvasRef}
-            onWheel={(e) => {
-              e.preventDefault();
-              applyZoom(zoom + (e.deltaY < 0 ? 0.15 : -0.15));
-            }}
-            onPointerDown={(e) => {
-              e.currentTarget.setPointerCapture(e.pointerId);
-              activePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
-
-              // 2-finger pinch-to-zoom -> strictly lock out drag & bottom sheet!
-              if (activePointersRef.current.size >= 2) {
-                if (holdTimerRef.current !== null) {
-                  window.clearTimeout(holdTimerRef.current);
-                  holdTimerRef.current = null;
-                }
-                holdDragRef.current.active = false;
-                holdDragRef.current.uid = null;
-                setDraggingUid(null);
-                dragStateRef.current.active = false;
-                wasDraggingRef.current = false;
-
-                const pts = Array.from(activePointersRef.current.values());
-                const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
-                pinchRef.current = {
-                  active: true,
-                  startDist: Math.max(10, dist),
-                  startZoom: zoomRef.current,
-                };
-                return;
-              }
-
-              const pt = clientToWorld(e.clientX, e.clientY);
-              const cell = getCellFromClient(e.clientX, e.clientY);
-              setHoverCell(cell);
-
-              if (holdTimerRef.current !== null) {
-                window.clearTimeout(holdTimerRef.current);
-                holdTimerRef.current = null;
-              }
-              wasDraggingRef.current = false;
-
-              const isWallPaint = mode === 'place' && placingDefId === 'energy_wall';
-              dragStateRef.current = {
-                active: true,
-                pointerId: e.pointerId,
-                startClientX: e.clientX,
-                startClientY: e.clientY,
-                moved: false,
-                paintingWalls: isWallPaint,
-                lastPaintedCell: isWallPaint && cell ? `${cell.cx},${cell.cy}` : null,
-              };
-
-              if (mode === 'place' && ghostPlace && pt) {
-                moveGhostToWorld(pt.wx, pt.wy);
-                return;
-              }
-
-              if (isWallPaint && cell) {
-                handleCellAction(cell.cx, cell.cy, pt || undefined);
-                return;
-              }
-
-              // Setup clean 250ms Hold-to-Drag in inspect mode (never opens bottom sheet!)
-              if (mode === 'inspect' && cell && pt) {
-                const tappedBubble = collectBubbleHitsRef.current.some(
-                  (b) => Math.hypot(pt.wx - b.worldX, pt.wy - b.worldY) <= b.hitRadius
-                );
-                const hit = !tappedBubble ? getItemAtCell(gridItems, cell.cx, cell.cy) : undefined;
-                if (hit) {
-                  const grabOffsetCellsX = Math.max(0, Math.min(hit.width - 1, cell.cx - hit.x));
-                  const grabOffsetCellsY = Math.max(0, Math.min(hit.height - 1, cell.cy - hit.y));
-                  holdTimerRef.current = window.setTimeout(() => {
-                    holdTimerRef.current = null;
-                    const ds = dragStateRef.current;
-                    if (!ds.active || ds.moved || pinchRef.current.active) return;
-                    soundEngine.uiClick();
-                    wasDraggingRef.current = true;
-                    holdDragRef.current = {
-                      active: true,
-                      uid: hit.uid,
-                      width: hit.width,
-                      height: hit.height,
-                      origX: hit.x,
-                      origY: hit.y,
-                      targetX: hit.x,
-                      targetY: hit.y,
-                      grabOffsetCellsX,
-                      grabOffsetCellsY,
-                      valid: true,
-                    };
-                    setSelectedUid(null);
-                    setDraggingUid(hit.uid);
-                  }, HOLD_DRAG_DELAY_MS);
-                }
-              }
-            }}
-            onPointerMove={(e) => {
-              if (activePointersRef.current.has(e.pointerId)) {
-                activePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
-              }
-
-              // Pinch-to-zoom strictly toward base center
-              if (pinchRef.current.active && activePointersRef.current.size >= 2) {
-                const pts = Array.from(activePointersRef.current.values());
-                const curDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
-                if (curDist > 5) {
-                  applyZoom(pinchRef.current.startZoom * (curDist / pinchRef.current.startDist));
-                }
-                return;
-              }
-
-              const pt = clientToWorld(e.clientX, e.clientY);
-              const cell = getCellFromClient(e.clientX, e.clientY);
-              setHoverCell(cell);
-              const ds = dragStateRef.current;
-              if (!ds.active || ds.pointerId !== e.pointerId) return;
-
-              if (mode === 'place' && ghostPlace && pt) {
-                moveGhostToWorld(pt.wx, pt.wy);
-                ds.moved = true;
-                return;
-              }
-
-              if (ds.paintingWalls && mode === 'place' && placingDefId === 'energy_wall') {
-                if (!cell) return;
-                const key = `${cell.cx},${cell.cy}`;
-                if (ds.lastPaintedCell !== key) {
-                  ds.lastPaintedCell = key;
-                  handleCellAction(cell.cx, cell.cy, pt || undefined);
-                }
-                return;
-              }
-
-              // If 250ms Hold-to-Drag is active, move footprint smoothly without panning!
-              const hd = holdDragRef.current;
-              if (hd.active && hd.uid && pt) {
-                const rawX = Math.floor(pt.wx / CELL_PX - hd.grabOffsetCellsX);
-                const rawY = Math.floor(pt.wy / CELL_PX - hd.grabOffsetCellsY);
-                const tx = Math.max(0, Math.min(GRID_SIZE - hd.width, rawX));
-                const ty = Math.max(0, Math.min(GRID_SIZE - hd.height, rawY));
-                hd.targetX = tx;
-                hd.targetY = ty;
-                hd.valid = isAreaFree(
-                  gridItems,
-                  tx,
-                  ty,
-                  hd.width,
-                  hd.height,
-                  hd.uid,
-                  expansionStage
-                );
-                ds.moved = true;
-                wasDraggingRef.current = true;
-                return;
-              }
-
-              // Camera panning is disabled; movement > 7px cancels pending hold timer
-              const dx = e.clientX - ds.startClientX;
-              const dy = e.clientY - ds.startClientY;
-              if (Math.hypot(dx, dy) > 7) {
-                ds.moved = true;
-                if (holdTimerRef.current !== null) {
-                  window.clearTimeout(holdTimerRef.current);
-                  holdTimerRef.current = null;
-                }
-              }
-            }}
-            onPointerUp={(e) => {
-              activePointersRef.current.delete(e.pointerId);
-              if (activePointersRef.current.size < 2) {
-                pinchRef.current.active = false;
-              }
-
-              if (holdTimerRef.current !== null) {
-                window.clearTimeout(holdTimerRef.current);
-                holdTimerRef.current = null;
-              }
-              const ds = dragStateRef.current;
-              if (!ds.active || ds.pointerId !== e.pointerId) return;
-
-              const hd = holdDragRef.current;
-              const didDrag = hd.active || wasDraggingRef.current;
-              if (hd.active && hd.uid) {
-                if (hd.valid && (hd.targetX !== hd.origX || hd.targetY !== hd.origY)) {
-                  if (onMoveStructure(hd.uid, hd.targetX, hd.targetY)) {
-                    soundEngine.upgradePick();
-                  }
-                } else {
-                  soundEngine.uiClick();
-                }
-                holdDragRef.current.active = false;
-                holdDragRef.current.uid = null;
-                setDraggingUid(null);
-              } else if (!didDrag && !ds.moved && !ds.paintingWalls) {
-                // Short tap (< 250ms, no drag): collect resource bubble or open bottom sheet
-                const pt = clientToWorld(e.clientX, e.clientY);
-                const cell = getCellFromClient(e.clientX, e.clientY);
-                if (cell) handleCellAction(cell.cx, cell.cy, pt || undefined);
-              }
-
-              wasDraggingRef.current = false;
-              ds.active = false;
-              ds.paintingWalls = false;
-              ds.lastPaintedCell = null;
-            }}
-            onPointerCancel={(e) => {
-              activePointersRef.current.delete(e.pointerId);
-              if (activePointersRef.current.size < 2) {
-                pinchRef.current.active = false;
-              }
+            if (activePointersRef.current.size >= 2) {
               if (holdTimerRef.current !== null) {
                 window.clearTimeout(holdTimerRef.current);
                 holdTimerRef.current = null;
               }
               holdDragRef.current.active = false;
               holdDragRef.current.uid = null;
-              wasDraggingRef.current = false;
               setDraggingUid(null);
               dragStateRef.current.active = false;
-              dragStateRef.current.paintingWalls = false;
-              dragStateRef.current.lastPaintedCell = null;
-            }}
-            onPointerLeave={() => {
-              setHoverCell(null);
-            }}
-            className="aspect-square w-full cursor-pointer select-none touch-none rounded-xl border border-slate-800/80 bg-[#050A14]"
-          />
+              wasDraggingRef.current = false;
 
-          {mode === 'place' &&
-            ghostPlace &&
-            (() => {
-              const gDef = getGridStructureById(ghostPlace.defId);
-              const gValid = isAreaFree(
+              const pts = Array.from(activePointersRef.current.values());
+              const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+              pinchRef.current = {
+                active: true,
+                startDist: Math.max(10, dist),
+                startZoom: zoomRef.current,
+              };
+              return;
+            }
+
+            const pt = clientToWorld(e.clientX, e.clientY);
+            const cell = getCellFromClient(e.clientX, e.clientY);
+            setHoverCell(cell);
+
+            if (holdTimerRef.current !== null) {
+              window.clearTimeout(holdTimerRef.current);
+              holdTimerRef.current = null;
+            }
+            wasDraggingRef.current = false;
+
+            const isWallPaint = mode === 'place' && placingDefId === 'energy_wall';
+            dragStateRef.current = {
+              active: true,
+              pointerId: e.pointerId,
+              startClientX: e.clientX,
+              startClientY: e.clientY,
+              moved: false,
+              paintingWalls: isWallPaint,
+              lastPaintedCell: isWallPaint && cell ? `${cell.cx},${cell.cy}` : null,
+            };
+
+            if (mode === 'place' && ghostPlace && pt) {
+              moveGhostToWorld(pt.wx, pt.wy);
+              return;
+            }
+
+            if (isWallPaint && cell) {
+              handleCellAction(cell.cx, cell.cy, pt || undefined);
+              return;
+            }
+
+            if (mode === 'inspect' && cell && pt) {
+              const tappedBubble = collectBubbleHitsRef.current.some(
+                (b) => Math.hypot(pt.wx - b.worldX, pt.wy - b.worldY) <= b.hitRadius
+              );
+              const hit = !tappedBubble ? getItemAtCell(gridItems, cell.cx, cell.cy) : undefined;
+              if (hit) {
+                const grabOffsetCellsX = Math.max(0, Math.min(hit.width - 1, cell.cx - hit.x));
+                const grabOffsetCellsY = Math.max(0, Math.min(hit.height - 1, cell.cy - hit.y));
+                holdTimerRef.current = window.setTimeout(() => {
+                  holdTimerRef.current = null;
+                  const ds = dragStateRef.current;
+                  if (!ds.active || ds.moved || pinchRef.current.active) return;
+                  soundEngine.uiClick();
+                  wasDraggingRef.current = true;
+                  holdDragRef.current = {
+                    active: true,
+                    uid: hit.uid,
+                    width: hit.width,
+                    height: hit.height,
+                    origX: hit.x,
+                    origY: hit.y,
+                    targetX: hit.x,
+                    targetY: hit.y,
+                    grabOffsetCellsX,
+                    grabOffsetCellsY,
+                    valid: true,
+                  };
+                  setSelectedUid(null);
+                  setDraggingUid(hit.uid);
+                }, HOLD_DRAG_DELAY_MS);
+              }
+            }
+          }}
+          onPointerMove={(e) => {
+            if (activePointersRef.current.has(e.pointerId)) {
+              activePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+            }
+
+            if (pinchRef.current.active && activePointersRef.current.size >= 2) {
+              const pts = Array.from(activePointersRef.current.values());
+              const curDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+              if (curDist > 5) {
+                applyZoom(pinchRef.current.startZoom * (curDist / pinchRef.current.startDist));
+              }
+              return;
+            }
+
+            const pt = clientToWorld(e.clientX, e.clientY);
+            const cell = getCellFromClient(e.clientX, e.clientY);
+            setHoverCell(cell);
+            const ds = dragStateRef.current;
+            if (!ds.active || ds.pointerId !== e.pointerId) return;
+
+            if (mode === 'place' && ghostPlace && pt) {
+              moveGhostToWorld(pt.wx, pt.wy);
+              ds.moved = true;
+              return;
+            }
+
+            if (ds.paintingWalls && mode === 'place' && placingDefId === 'energy_wall') {
+              if (!cell) return;
+              const key = `${cell.cx},${cell.cy}`;
+              if (ds.lastPaintedCell !== key) {
+                ds.lastPaintedCell = key;
+                handleCellAction(cell.cx, cell.cy, pt || undefined);
+              }
+              return;
+            }
+
+            const hd = holdDragRef.current;
+            if (hd.active && hd.uid && pt) {
+              const rawX = Math.floor(pt.wx / CELL_PX - hd.grabOffsetCellsX);
+              const rawY = Math.floor(pt.wy / CELL_PX - hd.grabOffsetCellsY);
+              const tx = Math.max(0, Math.min(GRID_SIZE - hd.width, rawX));
+              const ty = Math.max(0, Math.min(GRID_SIZE - hd.height, rawY));
+              hd.targetX = tx;
+              hd.targetY = ty;
+              hd.valid = isAreaFree(
                 gridItems,
-                ghostPlace.x,
-                ghostPlace.y,
-                gDef.size,
-                gDef.size,
-                undefined,
+                tx,
+                ty,
+                hd.width,
+                hd.height,
+                hd.uid,
                 expansionStage
               );
-              const viewCenterX =
-                ((ghostPlace.x + gDef.size / 2) * CELL_PX - WORLD_PX / 2) * zoom + WORLD_PX / 2;
-              const viewTopY = (ghostPlace.y * CELL_PX - WORLD_PX / 2) * zoom + WORLD_PX / 2;
-              const viewBottomY =
-                ((ghostPlace.y + gDef.size) * CELL_PX - WORLD_PX / 2) * zoom + WORLD_PX / 2;
-              const leftPct = Math.max(22, Math.min(78, (viewCenterX / WORLD_PX) * 100));
-              const placeBelow = viewTopY < 54;
-              const topPct = placeBelow
-                ? Math.min(88, ((viewBottomY + 8) / WORLD_PX) * 100)
-                : Math.max(5, ((viewTopY - 40) / WORLD_PX) * 100);
+              ds.moved = true;
+              wasDraggingRef.current = true;
+              return;
+            }
 
-              return (
-                <div
-                  style={{
-                    left: `${leftPct}%`,
-                    top: `${topPct}%`,
-                    transform: 'translateX(-50%)',
-                  }}
-                  className="pointer-events-auto absolute z-20 flex items-center gap-1.5 rounded-xl border border-slate-700/90 bg-[#070D19]/95 p-1 shadow-[0_8px_24px_rgba(2,6,23,0.9)] backdrop-blur-sm"
-                >
-                  <button
-                    type="button"
-                    disabled={!gValid}
-                    onClick={() => confirmGhostPlacement()}
-                    className={`rounded-lg px-2.5 py-1.5 text-[11px] font-bold whitespace-nowrap ${
-                      gValid
-                        ? 'bg-emerald-400 text-slate-950 active:scale-95'
-                        : 'bg-slate-800 text-slate-500 cursor-not-allowed'
-                    }`}
-                  >
-                    ✓ Построить
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      soundEngine.uiClick();
-                      cancelPlacementMode();
-                    }}
-                    className="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-[11px] font-semibold text-slate-200 whitespace-nowrap"
-                  >
-                    ✕ Отмена
-                  </button>
+            const dx = e.clientX - ds.startClientX;
+            const dy = e.clientY - ds.startClientY;
+            if (Math.hypot(dx, dy) > 7) {
+              ds.moved = true;
+              if (holdTimerRef.current !== null) {
+                window.clearTimeout(holdTimerRef.current);
+                holdTimerRef.current = null;
+              }
+            }
+          }}
+          onPointerUp={(e) => {
+            activePointersRef.current.delete(e.pointerId);
+            if (activePointersRef.current.size < 2) {
+              pinchRef.current.active = false;
+            }
+
+            if (holdTimerRef.current !== null) {
+              window.clearTimeout(holdTimerRef.current);
+              holdTimerRef.current = null;
+            }
+            const ds = dragStateRef.current;
+            if (!ds.active || ds.pointerId !== e.pointerId) return;
+
+            const hd = holdDragRef.current;
+            const didDrag = hd.active || wasDraggingRef.current;
+            if (hd.active && hd.uid) {
+              if (hd.valid && (hd.targetX !== hd.origX || hd.targetY !== hd.origY)) {
+                if (onMoveStructure(hd.uid, hd.targetX, hd.targetY)) {
+                  soundEngine.upgradePick();
+                }
+              } else {
+                soundEngine.uiClick();
+              }
+              holdDragRef.current.active = false;
+              holdDragRef.current.uid = null;
+              setDraggingUid(null);
+            } else if (!didDrag && !ds.moved && !ds.paintingWalls) {
+              const pt = clientToWorld(e.clientX, e.clientY);
+              const cell = getCellFromClient(e.clientX, e.clientY);
+              if (cell) handleCellAction(cell.cx, cell.cy, pt || undefined);
+            }
+
+            wasDraggingRef.current = false;
+            ds.active = false;
+            ds.paintingWalls = false;
+            ds.lastPaintedCell = null;
+          }}
+          onPointerCancel={(e) => {
+            activePointersRef.current.delete(e.pointerId);
+            if (activePointersRef.current.size < 2) {
+              pinchRef.current.active = false;
+            }
+            if (holdTimerRef.current !== null) {
+              window.clearTimeout(holdTimerRef.current);
+              holdTimerRef.current = null;
+            }
+            holdDragRef.current.active = false;
+            holdDragRef.current.uid = null;
+            wasDraggingRef.current = false;
+            setDraggingUid(null);
+            dragStateRef.current.active = false;
+            dragStateRef.current.paintingWalls = false;
+            dragStateRef.current.lastPaintedCell = null;
+          }}
+          onPointerLeave={() => {
+            setHoverCell(null);
+          }}
+          className="block h-full w-full cursor-pointer select-none touch-none bg-[#060A13]"
+        />
+
+        {/* FLOATING TOP STRIP: Active Mode or Compact Guided Onboarding */}
+        <div className="pointer-events-none absolute inset-x-2.5 top-2 z-10 flex flex-col gap-1.5">
+          {mode === 'place' && placingDefId === 'energy_wall' && (
+            <div className="pointer-events-auto flex items-center justify-between gap-2 rounded-xl border border-cyan-400/50 bg-slate-900/90 px-3 py-2 shadow-xl backdrop-blur-md">
+              <div className="min-w-0">
+                <div className="text-xs font-bold text-cyan-300">
+                  Линия стен ({countsByDef.energy_wall || 0}/
+                  {getStructureMaxCount('energy_wall', ccLevel, expansionStage)})
                 </div>
-              );
-            })()}
+                <div className="text-[10.5px] text-slate-400">
+                  Тапайте или проведите по свободным клеткам
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  soundEngine.uiClick();
+                  cancelPlacementMode();
+                }}
+                className="shrink-0 rounded-lg bg-cyan-400 px-3 py-1.5 text-xs font-bold text-slate-950 whitespace-nowrap"
+              >
+                Готово
+              </button>
+            </div>
+          )}
+
+          {mode === 'place' && ghostPlace && (
+            <div className="pointer-events-auto flex items-center justify-between gap-2 rounded-xl border border-emerald-400/50 bg-slate-900/90 px-3 py-2 shadow-xl backdrop-blur-md">
+              <div className="min-w-0">
+                <div className="truncate text-xs font-bold text-emerald-300">
+                  {getGridStructureById(ghostPlace.defId).name}
+                </div>
+                <div className="text-[10.5px] text-slate-400">
+                  Перетащите призрак и подтвердите установку
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  soundEngine.uiClick();
+                  cancelPlacementMode();
+                }}
+                className="shrink-0 rounded-lg border border-white/15 bg-slate-950/80 px-2.5 py-1 text-[11px] font-semibold text-slate-200 whitespace-nowrap"
+              >
+                Отмена
+              </button>
+            </div>
+          )}
+
+          {mode === 'move' && selectedDef && (
+            <div className="pointer-events-auto flex items-center justify-between gap-2 rounded-xl border border-sky-400/50 bg-slate-900/90 px-3 py-2 shadow-xl backdrop-blur-md">
+              <div className="min-w-0">
+                <div className="text-xs font-bold text-sky-300">
+                  Перемещение: {selectedDef.name}
+                </div>
+                <div className="text-[10.5px] text-slate-400">
+                  Тапните по свободной клетке сектора {currentStageDef.label}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  soundEngine.uiClick();
+                  setMode('inspect');
+                  setHoverCell(null);
+                }}
+                className="shrink-0 rounded-lg border border-white/15 bg-slate-950/80 px-2.5 py-1 text-[11px] font-semibold text-slate-200"
+              >
+                Отмена
+              </button>
+            </div>
+          )}
+
+          {draggingUid && (
+            <div className="pointer-events-auto rounded-xl border border-emerald-400/50 bg-emerald-950/85 px-3 py-1.5 text-center text-[11px] font-semibold text-emerald-200 backdrop-blur-md">
+              Отпустите здание на зелёной зоне для установки
+            </div>
+          )}
+
+          {mode === 'inspect' && !draggingUid && !bottomSheetVisible && activeOnboarding && (
+            <div className="pointer-events-auto flex items-center justify-between gap-2 rounded-xl border border-teal-400/40 bg-slate-900/85 px-2.5 py-2 shadow-lg backdrop-blur-md">
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5 text-[10.5px] font-bold text-teal-300">
+                  <span>
+                    Задача {activeOnboarding.task.step}/4 ({claimedOnboardingCount}/4)
+                  </span>
+                  <span>·</span>
+                  <span className="truncate text-slate-100">{activeOnboarding.task.title}</span>
+                </div>
+                <p className="truncate text-[10px] text-slate-400">{activeOnboarding.task.hint}</p>
+              </div>
+              {activeOnboarding.completed ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundEngine.victory();
+                    onClaimOnboarding(activeOnboarding.task.id);
+                  }}
+                  className="flex shrink-0 items-center gap-1 rounded-lg bg-emerald-400 px-2.5 py-1.5 font-mono-num text-[11px] font-bold text-slate-950 whitespace-nowrap active:scale-95"
+                >
+                  <CheckCircle2 className="h-3.5 w-3.5" />
+                  <span>+{activeOnboarding.task.alloyReward}</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundEngine.uiClick();
+                    const sid = activeOnboarding.task.structureToPlace;
+                    if (sid) {
+                      const def = getGridStructureById(sid);
+                      const built = countsByDef[sid] || 0;
+                      const max = getStructureMaxCount(sid, ccLevel, expansionStage);
+                      if (
+                        built < max &&
+                        progress.alloy >= def.baseAlloyCost &&
+                        progress.crystals >= def.baseCrystalCost
+                      ) {
+                        startPlacementMode(sid);
+                        return;
+                      }
+                      setBuildTab(getCatalogTabForCategory(def.category));
+                    }
+                    setBuildModalOpen(true);
+                  }}
+                  className="shrink-0 rounded-lg border border-teal-400/50 bg-teal-400/15 px-2.5 py-1 text-[11px] font-semibold text-teal-200 whitespace-nowrap"
+                >
+                  К цели
+                </button>
+              )}
+            </div>
+          )}
         </div>
+
+        {/* FLOATING RIGHT-EDGE CAMERA & UTILITY CONTROLS (+ / - / Центр / Расширить / Сброс) */}
+        {!bottomSheetVisible && (
+          <div className="absolute right-2.5 top-1/2 z-10 flex -translate-y-1/2 flex-col gap-1.5">
+            <div className="flex flex-col gap-1 rounded-xl border border-white/15 bg-slate-900/80 p-1 shadow-xl backdrop-blur-md">
+              <button
+                type="button"
+                onClick={() => {
+                  soundEngine.uiClick();
+                  applyZoom(zoom + 0.25);
+                }}
+                aria-label="Приблизить камеру"
+                title="Приблизить"
+                className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-200 transition-colors hover:bg-white/10 active:scale-95"
+              >
+                <ZoomIn className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  soundEngine.uiClick();
+                  applyZoom(zoom - 0.25);
+                }}
+                aria-label="Отдалить камеру"
+                title="Отдалить"
+                className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-200 transition-colors hover:bg-white/10 active:scale-95"
+              >
+                <ZoomOut className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                onClick={resetCamera}
+                aria-label="Центрировать камеру"
+                title="Центр"
+                className="flex h-8 w-8 items-center justify-center rounded-lg text-cyan-300 transition-colors hover:bg-white/10 active:scale-95"
+              >
+                <Compass className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="flex flex-col gap-1 rounded-xl border border-white/15 bg-slate-900/80 p-1 shadow-xl backdrop-blur-md">
+              {nextStageDef && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundEngine.uiClick();
+                    setExpandModalOpen(true);
+                  }}
+                  aria-label="Расширить сектор"
+                  title={`Расширить до ${nextStageDef.label}`}
+                  className={`relative flex h-8 w-8 items-center justify-center rounded-lg transition-colors active:scale-95 ${
+                    canAffordExpand
+                      ? 'bg-emerald-400/20 text-emerald-300 hover:bg-emerald-400/30'
+                      : 'text-slate-400 hover:bg-white/10 hover:text-slate-200'
+                  }`}
+                >
+                  <Expand className="h-4 w-4" />
+                  {canAffordExpand && (
+                    <span className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-emerald-400" />
+                  )}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  soundEngine.uiClick();
+                  setResetModalOpen(true);
+                }}
+                aria-label="Сброс базы"
+                title="Сброс планировки"
+                className="flex h-8 w-8 items-center justify-center rounded-lg text-rose-300/85 transition-colors hover:bg-rose-500/15 hover:text-rose-300 active:scale-95"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* FLOATING GHOST CONFIRMATION BAR (✓ Построить / ✕ Отмена) */}
+        {mode === 'place' &&
+          ghostPlace &&
+          (() => {
+            const gDef = getGridStructureById(ghostPlace.defId);
+            const gValid = isAreaFree(
+              gridItems,
+              ghostPlace.x,
+              ghostPlace.y,
+              gDef.size,
+              gDef.size,
+              undefined,
+              expansionStage
+            );
+            const rect = canvasRef.current?.getBoundingClientRect();
+            const displayW = rect && rect.width > 0 ? rect.width : 360;
+            const displayH = rect && rect.height > 0 ? rect.height : 460;
+            const baseScale = Math.min(displayW, displayH) / WORLD_PX;
+            const sx =
+              ((ghostPlace.x + gDef.size / 2) * CELL_PX - WORLD_PX / 2) * (baseScale * zoom) +
+              displayW / 2;
+            const syTop =
+              (ghostPlace.y * CELL_PX - WORLD_PX / 2) * (baseScale * zoom) + displayH / 2;
+            const syBot =
+              ((ghostPlace.y + gDef.size) * CELL_PX - WORLD_PX / 2) * (baseScale * zoom) +
+              displayH / 2;
+            const leftPx = Math.max(96, Math.min(displayW - 96, sx));
+            const placeBelow = syTop < 92;
+            const topPx = placeBelow
+              ? Math.min(displayH - 96, syBot + 10)
+              : Math.max(66, syTop - 44);
+
+            return (
+              <div
+                style={{
+                  left: `${leftPx}px`,
+                  top: `${topPx}px`,
+                  transform: 'translateX(-50%)',
+                }}
+                className="pointer-events-auto absolute z-20 flex items-center gap-1.5 rounded-xl border border-white/15 bg-slate-900/95 p-1 shadow-[0_10px_28px_rgba(2,6,23,0.92)] backdrop-blur-md"
+              >
+                <button
+                  type="button"
+                  disabled={!gValid}
+                  onClick={() => confirmGhostPlacement()}
+                  className={`rounded-lg px-3 py-1.5 text-xs font-bold whitespace-nowrap ${
+                    gValid
+                      ? 'bg-emerald-400 text-slate-950 active:scale-95'
+                      : 'bg-slate-800 text-slate-500 cursor-not-allowed'
+                  }`}
+                >
+                  {(() => {
+                    const sec = getBuildTimeSeconds(gDef.id, 1);
+                    return sec > 0 ? `✓ Построить · ${formatDuration(sec)}` : '✓ Построить';
+                  })()}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundEngine.uiClick();
+                    cancelPlacementMode();
+                  }}
+                  className="rounded-lg border border-white/15 bg-slate-950 px-2.5 py-1.5 text-xs font-semibold text-slate-200 whitespace-nowrap"
+                >
+                  ✕ Отмена
+                </button>
+              </div>
+            );
+          })()}
+
+        {/* FLOATING BOTTOM ACTION DOCK («Собрать всё», «Строить», «Оборона Цитадели») */}
+        {!bottomSheetVisible && mode === 'inspect' && !draggingUid && (
+          <div className="pointer-events-none absolute inset-x-3 bottom-3 z-20 flex flex-col items-center gap-2">
+            {totalPending > 0 && (
+              <button
+                type="button"
+                data-tutorial-target="base-collect-all"
+                onClick={() => {
+                  soundEngine.upgradePick();
+                  onCollectAllResources();
+                }}
+                className="pointer-events-auto flex items-center gap-1.5 rounded-full border border-amber-300/60 bg-amber-400 px-4 py-1.5 font-mono-num text-xs font-bold text-slate-950 shadow-[0_6px_22px_rgba(245,158,11,0.45)] transition-transform active:scale-95"
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+                <span>Собрать всё (+{totalPending})</span>
+              </button>
+            )}
+
+            <div className="pointer-events-auto grid w-full grid-cols-2 gap-2 rounded-2xl border border-white/15 bg-slate-900/82 p-1.5 shadow-[0_10px_30px_rgba(2,6,23,0.85)] backdrop-blur-md">
+              <button
+                type="button"
+                data-tutorial-target="base-build-btn"
+                onClick={() => {
+                  soundEngine.uiClick();
+                  cancelPlacementMode();
+                  setBuildModalOpen(true);
+                }}
+                className="relative flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-teal-400 px-3 py-2 text-xs font-bold text-slate-950 whitespace-nowrap shadow-md transition-transform hover:bg-teal-300 active:scale-[0.98]"
+              >
+                <Plus className="h-4 w-4 shrink-0" />
+                <span>Строить</span>
+                {totalUnlockBadges > 0 && (
+                  <span className="inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-emerald-950 px-1.5 font-mono-num text-[10px] font-extrabold text-emerald-300 ring-1 ring-emerald-400/60">
+                    +{totalUnlockBadges}
+                  </span>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  soundEngine.uiClick();
+                  onStartBaseSiege?.();
+                }}
+                className={`flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold whitespace-nowrap transition-transform active:scale-[0.98] ${
+                  citadelDefenseUnlocked
+                    ? 'bg-rose-500 text-white shadow-md shadow-rose-950/60 hover:bg-rose-400'
+                    : 'border border-white/10 bg-slate-800/90 text-slate-400'
+                }`}
+                title={!citadelDefenseUnlocked ? citadelDefenseLockBadge : 'Запустить 2D-оборону базы'}
+              >
+                {citadelDefenseUnlocked ? (
+                  <Shield className="h-4 w-4 shrink-0" />
+                ) : (
+                  <Lock className="h-3.5 w-3.5 shrink-0" />
+                )}
+                <span>Оборона Цитадели</span>
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* COMPACT SELECTED BUILDING BOTTOM SHEET */}
+        {renderBottomSheet()}
       </div>
 
-      {/* Expand Perimeter Strip (16x16 -> 20x20 -> 24x24 -> 28x28 -> 30x30) */}
-      {nextStageDef && (
-        <div className="flex items-center justify-between gap-2 rounded-xl border border-slate-800 bg-[#0B1120] px-3 py-2.5">
-          <div className="min-w-0">
-            <div className="flex items-center gap-1.5 text-xs font-bold text-slate-100">
-              <Expand className="h-3.5 w-3.5 text-teal-300" />
-              <span>Расширить сектор до {nextStageDef.label}</span>
-            </div>
-            <div className="mt-0.5 flex flex-wrap items-center gap-2.5 font-mono-num text-[10.5px]">
-              <span className={ccLevel >= nextStageDef.ccLevelReq ? 'text-teal-300' : 'text-rose-400'}>
-                Штаб ур.{nextStageDef.ccLevelReq}
-              </span>
-              <span
-                className={
-                  progress.alloy >= nextStageDef.alloyCost ? 'text-amber-300' : 'text-rose-400'
-                }
+      {/* EXPAND SECTOR MODAL (from right-side utility dock) */}
+      {expandModalOpen && nextStageDef && (
+        <div
+          className="fixed inset-0 z-40 flex items-center justify-center bg-slate-950/80 p-4 backdrop-blur-xs"
+          onClick={() => setExpandModalOpen(false)}
+        >
+          <div
+            className="w-full max-w-[350px] rounded-2xl border border-teal-500/40 bg-slate-900/95 p-4 shadow-2xl backdrop-blur-md"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Expand className="h-4 w-4 text-teal-300" />
+                <h3 className="font-display text-sm font-bold text-slate-100">
+                  Расширить до {nextStageDef.label}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setExpandModalOpen(false)}
+                className="flex h-7 w-7 items-center justify-center rounded-lg border border-white/10 bg-slate-950 text-slate-400"
               >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <p className="mt-2 text-xs leading-relaxed text-slate-300">
+              Открывает дополнительную территорию вокруг аванпоста и увеличивает лимит защитных стен.
+            </p>
+            <div className="mt-3 flex flex-wrap gap-3 rounded-xl border border-white/10 bg-slate-950/80 px-3 py-2 font-mono-num text-xs font-semibold">
+              <span className={ccLevel >= nextStageDef.ccLevelReq ? 'text-teal-300' : 'text-rose-400'}>
+                Штаб Ур.{nextStageDef.ccLevelReq}
+              </span>
+              <span className={progress.alloy >= nextStageDef.alloyCost ? 'text-amber-300' : 'text-rose-400'}>
                 Сплав {nextStageDef.alloyCost}
               </span>
-              <span
-                className={
-                  (progress.plasma || 0) >= nextStageDef.plasmaCost
-                    ? 'text-sky-300'
-                    : 'text-rose-400'
-                }
-              >
+              <span className={(progress.plasma || 0) >= nextStageDef.plasmaCost ? 'text-purple-300' : 'text-rose-400'}>
                 Плазма {nextStageDef.plasmaCost}
               </span>
             </div>
+            <div className="mt-3.5 grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setExpandModalOpen(false)}
+                className="rounded-xl border border-white/15 bg-slate-950 py-2 text-xs font-semibold text-slate-200"
+              >
+                Отмена
+              </button>
+              <button
+                type="button"
+                disabled={!canAffordExpand}
+                onClick={() => {
+                  handleExpandClick();
+                  setExpandModalOpen(false);
+                }}
+                className={`rounded-xl py-2 text-xs font-bold ${
+                  canAffordExpand
+                    ? 'bg-emerald-400 text-slate-950 active:scale-95'
+                    : 'bg-slate-800 text-slate-500 cursor-not-allowed'
+                }`}
+              >
+                Расширить
+              </button>
+            </div>
           </div>
-          <button
-            type="button"
-            disabled={!canAffordExpand}
-            onClick={handleExpandClick}
-            className={`shrink-0 rounded-lg px-3 py-1.5 text-xs font-bold whitespace-nowrap ${
-              canAffordExpand
-                ? 'bg-teal-400 text-slate-950 active:scale-95'
-                : 'bg-slate-800 text-slate-500 cursor-not-allowed'
-            }`}
-          >
-            Расширить
-          </button>
         </div>
       )}
 
-      {/* Sleek Bottom Sheet Interaction Card (on short tap) */}
-      {renderBottomSheet()}
-
-      {/* Polished 4-Tab Build Catalog Modal */}
+      {/* 2-COLUMN 4-TAB BUILD CATALOG MODAL («Строить») */}
       {buildModalOpen && (
         <div
           className="fixed inset-0 z-40 flex items-end justify-center bg-slate-950/80 backdrop-blur-xs"
@@ -2483,16 +2806,16 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
           }}
         >
           <div
-            className="flex max-h-[82vh] w-full max-w-[430px] flex-col rounded-t-2xl border-t border-slate-700 bg-[#0B1120] p-4 shadow-2xl"
+            className="flex max-h-[82dvh] w-full max-w-[430px] flex-col rounded-t-2xl border-t border-white/15 bg-slate-900/95 p-3.5 shadow-2xl backdrop-blur-md"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="mb-3 flex items-center justify-between">
+            <div className="mb-2.5 flex items-center justify-between">
               <div>
                 <h3 className="font-display text-sm font-bold text-slate-100">
-                  Постройка сооружений
+                  Строительство базы
                 </h3>
                 <p className="text-[11px] text-slate-400">
-                  Сектор {currentStageDef.label} · выберите объект и разместите на карте
+                  Сектор {currentStageDef.label} · выберите объект для размещения
                 </p>
               </div>
               <button
@@ -2502,14 +2825,14 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                   setBuildModalOpen(false);
                 }}
                 aria-label="Закрыть каталог"
-                className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-800 bg-slate-900 text-slate-400"
+                className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 bg-slate-950 text-slate-400 hover:text-slate-100"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
             {/* 4 Clean Category Tabs with Green Unlock Badges */}
-            <div className="mb-3 grid grid-cols-2 gap-1 rounded-xl border border-slate-800 bg-[#070C17] p-1">
+            <div className="mb-3 grid grid-cols-2 gap-1 rounded-xl border border-white/10 bg-slate-950/80 p-1">
               {BUILD_CATALOG_TABS.map((tab) => {
                 const badge = badgeCountByTab[tab.id] || 0;
                 const active = buildTab === tab.id;
@@ -2525,13 +2848,13 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                     }}
                     className={`flex items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-[11px] font-semibold whitespace-nowrap transition-colors ${
                       active
-                        ? 'bg-teal-400/18 text-teal-300'
+                        ? 'bg-teal-400/20 text-teal-200 ring-1 ring-teal-400/40'
                         : 'text-slate-400 hover:text-slate-200'
                     }`}
                   >
                     <span className="truncate">{tab.label}</span>
                     {badge > 0 && (
-                      <span className="inline-flex h-4 min-w-[16px] shrink-0 items-center justify-center rounded bg-emerald-400 px-1 font-mono-num text-[10px] font-bold text-slate-950">
+                      <span className="inline-flex h-4 min-w-[16px] shrink-0 items-center justify-center rounded-full bg-emerald-400 px-1 font-mono-num text-[9.5px] font-extrabold text-slate-950">
                         +{badge}
                       </span>
                     )}
@@ -2540,46 +2863,115 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
               })}
             </div>
 
-            <div className="flex-1 space-y-2 overflow-y-auto custom-scroll pr-0.5">
-              {(() => {
-                const activeTabDef =
-                  BUILD_CATALOG_TABS.find((t) => t.id === buildTab) || BUILD_CATALOG_TABS[0];
-                return GRID_STRUCTURES.filter(
-                  (d) =>
-                    activeTabDef.categories.includes(d.category) && d.id !== 'command_center'
-                ).map((def) => {
-                  const built = countsByDef[def.id] || 0;
-                  const maxCount = getStructureMaxCount(def.id, ccLevel, expansionStage);
-                  const unlockReq = getUnlockCcLevel(def.id);
-                  const unlockHint = maxCount === 0 ? getStructureUnlockHint(def.id) : null;
-                  const atLimit = built >= maxCount;
-                  const needsEnergy =
-                    def.energyPerLevel > 0 && energyStats.free < def.energyPerLevel;
-                  const canAfford =
-                    progress.alloy >= def.baseAlloyCost &&
-                    progress.crystals >= def.baseCrystalCost;
-                  const canPlace = !atLimit && !needsEnergy && canAfford;
+            {/* 2-Column 2.5D Card Grid */}
+            <div className="flex-1 overflow-y-auto custom-scroll pr-0.5">
+              <div className="grid grid-cols-2 gap-2.5 pb-2">
+                {(() => {
+                  const activeTabDef =
+                    BUILD_CATALOG_TABS.find((t) => t.id === buildTab) || BUILD_CATALOG_TABS[0];
+                  return GRID_STRUCTURES.filter(
+                    (d) =>
+                      activeTabDef.categories.includes(d.category) && d.id !== 'command_center'
+                  ).map((def) => {
+                    const built = countsByDef[def.id] || 0;
+                    const maxCount = getStructureMaxCount(def.id, ccLevel, expansionStage);
+                    const unlockReq = getUnlockCcLevel(def.id);
+                    const unlockHint = maxCount === 0 ? getStructureUnlockHint(def.id) : null;
+                    const isLocked = Boolean(unlockHint);
+                    const atLimit = !isLocked && built >= maxCount;
+                    const buildSec = getBuildTimeSeconds(def.id, 1);
+                    const needsBuilder = buildSec > 0 && freeBuilders <= 0;
+                    const needsEnergy =
+                      def.energyPerLevel > 0 && energyStats.free < def.energyPerLevel;
+                    const canAfford =
+                      progress.alloy >= def.baseAlloyCost &&
+                      progress.crystals >= def.baseCrystalCost;
+                    const canPlace =
+                      !isLocked && !atLimit && !needsEnergy && !needsBuilder && canAfford;
 
-                  return (
-                    <div
-                      key={def.id}
-                      className="rounded-xl border border-slate-800 bg-slate-900/60 p-3"
-                    >
-                      <div className="flex items-start justify-between gap-2.5">
-                        <div className="flex min-w-0 items-start gap-2.5">
-                          <StructureThumb defId={def.id} size={42} />
-                          <div className="min-w-0">
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <span className="text-sm font-semibold text-slate-100">
-                                {def.name}
-                              </span>
-                              <span className="font-mono-num text-[11px] text-slate-400">
-                                · {def.size}×{def.size} · Построено: {built}/{maxCount}
-                              </span>
-                            </div>
-                            <p className="mt-0.5 truncate text-xs text-slate-400">{def.role}</p>
+                    return (
+                      <div
+                        key={def.id}
+                        className={`relative flex flex-col justify-between rounded-xl border p-2.5 transition-colors ${
+                          isLocked
+                            ? 'border-slate-800/80 bg-slate-950/60 opacity-75'
+                            : canPlace
+                              ? 'border-white/12 bg-slate-950/85 hover:border-teal-400/45'
+                              : 'border-slate-800 bg-slate-950/75'
+                        }`}
+                      >
+                        {/* Top Meta Row: Size + Build Time + Built Counter */}
+                        <div className="flex items-center justify-between gap-1 font-mono-num text-[10px]">
+                          <span className="rounded bg-slate-800/90 px-1.5 py-0.5 text-slate-300">
+                            {def.size}×{def.size}
+                          </span>
+                          <span
+                            className={`inline-flex items-center gap-0.5 font-semibold ${
+                              buildSec === 0 ? 'text-emerald-300' : 'text-cyan-300'
+                            }`}
+                          >
+                            <Clock className="h-2.5 w-2.5 shrink-0" />
+                            <span>{formatBuildTimeLabel(buildSec)}</span>
+                          </span>
+                          <span className={atLimit ? 'text-amber-300 font-bold' : 'text-slate-400'}>
+                            {built}/{maxCount}
+                          </span>
+                        </div>
+
+                        {/* Live 2.5D Preview */}
+                        <div className="my-2 flex justify-center">
+                          <div className="relative">
+                            <StructureThumb defId={def.id} size={56} />
+                            {isLocked && (
+                              <div className="absolute inset-0 flex items-center justify-center rounded-xl bg-slate-950/70">
+                                <Lock className="h-5 w-5 text-slate-300" />
+                              </div>
+                            )}
                           </div>
                         </div>
+
+                        {/* Title + 1-line role */}
+                        <div className="text-center">
+                          <div className="truncate text-xs font-bold text-slate-100">
+                            {def.name}
+                          </div>
+                          <div className="mt-0.5 truncate text-[10px] text-slate-400">
+                            {def.role}
+                          </div>
+                        </div>
+
+                        {/* Cost Strip */}
+                        <div className="mt-2 flex flex-wrap items-center justify-center gap-2 font-mono-num text-[10px] font-semibold">
+                          <span
+                            className={
+                              progress.alloy >= def.baseAlloyCost ? 'text-amber-300' : 'text-rose-400'
+                            }
+                          >
+                            <Wrench className="mr-0.5 inline h-2.5 w-2.5" />
+                            {def.baseAlloyCost}
+                          </span>
+                          {def.baseCrystalCost > 0 && (
+                            <span
+                              className={
+                                progress.crystals >= def.baseCrystalCost
+                                  ? 'text-cyan-300'
+                                  : 'text-rose-400'
+                              }
+                            >
+                              <Gem className="mr-0.5 inline h-2.5 w-2.5" />
+                              {def.baseCrystalCost}
+                            </span>
+                          )}
+                          {def.energyPerLevel !== 0 && (
+                            <span className={needsEnergy ? 'text-rose-400' : 'text-emerald-300'}>
+                              {def.energyPerLevel < 0
+                                ? `+${Math.abs(def.energyPerLevel)}МВт`
+                                : `${def.energyPerLevel}МВт`}
+                            </span>
+                          )}
+                        </div>
+
+                        {/* Action Button */}
                         <button
                           type="button"
                           disabled={!canPlace}
@@ -2588,57 +2980,34 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                             markTabSeen(buildTab, ccLevel);
                             startPlacementMode(def.id);
                           }}
-                          className={`shrink-0 rounded-lg px-3 py-2 text-xs font-bold whitespace-nowrap ${
+                          className={`mt-2 flex min-h-[34px] w-full items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-[11px] font-bold whitespace-nowrap transition-transform ${
                             canPlace
                               ? 'bg-teal-400 text-slate-950 active:scale-95'
-                              : 'bg-slate-800 text-slate-500 cursor-not-allowed'
+                              : 'bg-slate-800/90 text-slate-500 cursor-not-allowed'
                           }`}
                         >
-                          {unlockHint
-                            ? `Штаб ${unlockReq}`
-                            : atLimit
-                              ? 'Лимит'
-                              : def.id === 'energy_wall'
-                                ? 'Линия'
-                                : 'Выбрать'}
+                          {isLocked ? (
+                            <>
+                              <Lock className="h-3 w-3 shrink-0" />
+                              <span>Штаб Ур.{unlockReq}</span>
+                            </>
+                          ) : atLimit ? (
+                            <span>Лимит ({maxCount})</span>
+                          ) : needsBuilder ? (
+                            <span>Строители 0/{maxBuilders}</span>
+                          ) : needsEnergy ? (
+                            <span>Мало МВт</span>
+                          ) : def.id === 'energy_wall' ? (
+                            <span>Линия стен</span>
+                          ) : (
+                            <span>Построить</span>
+                          )}
                         </button>
                       </div>
-
-                      <div className="mt-2 flex flex-wrap items-center gap-3 font-mono-num text-[11px]">
-                        <span
-                          className={
-                            progress.alloy >= def.baseAlloyCost ? 'text-amber-300' : 'text-rose-400'
-                          }
-                        >
-                          <Wrench className="mr-1 inline h-3 w-3" />
-                          {def.baseAlloyCost}
-                        </span>
-                        <span
-                          className={
-                            progress.crystals >= def.baseCrystalCost
-                              ? 'text-cyan-300'
-                              : 'text-rose-400'
-                          }
-                        >
-                          <Gem className="mr-1 inline h-3 w-3" />
-                          {def.baseCrystalCost}
-                        </span>
-                        {def.energyPerLevel !== 0 && (
-                          <span className={needsEnergy ? 'text-rose-400' : 'text-sky-300'}>
-                            {def.energyPerLevel < 0
-                              ? `+${Math.abs(def.energyPerLevel)} МВт`
-                              : `${def.energyPerLevel} МВт`}
-                          </span>
-                        )}
-                        {unlockHint && <span className="text-rose-300">{unlockHint}</span>}
-                        {!unlockHint && needsEnergy && (
-                          <span className="text-rose-300">Недостаточно энергии</span>
-                        )}
-                      </div>
-                    </div>
-                  );
-                });
-              })()}
+                    );
+                  });
+                })()}
+              </div>
             </div>
           </div>
         </div>
