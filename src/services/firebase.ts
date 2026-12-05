@@ -4,13 +4,27 @@ import { Firestore, getFirestore } from 'firebase/firestore';
 
 const env = import.meta.env;
 
+// Public Firebase Web App config for «Рубеж: Хроники Разлома» (oblako-60fa5).
+// Security is enforced by Firebase Auth + Firestore Security Rules (firestore.rules).
+// Environment variables VITE_FIREBASE_* override these defaults when provided.
+const DEFAULT_FIREBASE_CONFIG = {
+  apiKey: 'AIzaSyDvHeb1oYCuLzvcg37CYrfn3Lfqrtvuj50',
+  authDomain: 'oblako-60fa5.firebaseapp.com',
+  projectId: 'oblako-60fa5',
+  storageBucket: 'oblako-60fa5.firebasestorage.app',
+  messagingSenderId: '628687625414',
+  appId: '1:628687625414:web:bd4028a0934dab2e48cbc7',
+};
+
 const firebaseConfig = {
-  apiKey: (env.VITE_FIREBASE_API_KEY || '').trim(),
-  authDomain: (env.VITE_FIREBASE_AUTH_DOMAIN || '').trim(),
-  projectId: (env.VITE_FIREBASE_PROJECT_ID || '').trim(),
-  storageBucket: (env.VITE_FIREBASE_STORAGE_BUCKET || '').trim(),
-  messagingSenderId: (env.VITE_FIREBASE_MESSAGING_SENDER_ID || '').trim(),
-  appId: (env.VITE_FIREBASE_APP_ID || '').trim(),
+  apiKey: (env.VITE_FIREBASE_API_KEY || DEFAULT_FIREBASE_CONFIG.apiKey).trim(),
+  authDomain: (env.VITE_FIREBASE_AUTH_DOMAIN || DEFAULT_FIREBASE_CONFIG.authDomain).trim(),
+  projectId: (env.VITE_FIREBASE_PROJECT_ID || DEFAULT_FIREBASE_CONFIG.projectId).trim(),
+  storageBucket: (env.VITE_FIREBASE_STORAGE_BUCKET || DEFAULT_FIREBASE_CONFIG.storageBucket).trim(),
+  messagingSenderId: (
+    env.VITE_FIREBASE_MESSAGING_SENDER_ID || DEFAULT_FIREBASE_CONFIG.messagingSenderId
+  ).trim(),
+  appId: (env.VITE_FIREBASE_APP_ID || DEFAULT_FIREBASE_CONFIG.appId).trim(),
 };
 
 export const isFirebaseConfigured = Boolean(
