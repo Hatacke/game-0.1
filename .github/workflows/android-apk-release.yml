@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Тег версии для релиза (например v1.0.1)'
+        description: 'Тег версии для релиза (например v1.0.2)'
         required: true
-        default: 'v1.0.1'
+        default: 'v1.0.2'
 
 permissions:
   contents: write
@@ -46,22 +46,68 @@ jobs:
           fi
           npx cap sync android
 
-      - name: Сборка Android APK
-        working-directory: android
+      - name: Применение родной иконки игры (public/icon-512.png)
         run: |
-          chmod +x gradlew
-          ./gradlew assembleDebug
+          mkdir -p assets
+          cp public/icon-512.png assets/icon-only.png
+          cp public/icon-512.png assets/icon-foreground.png
+          cp public/icon-512.png assets/icon-background.png
+          cp public/icon-512.png assets/splash.png
+          npx -y @capacitor/assets generate --android --iconBackgroundColor '#050810' --splashBackgroundColor '#050810'
 
-      - name: Подготовка файла APK
-        id: apk
+      - name: Обновление versionCode и versionName для обновлений поверх старой версии
+        id: ver
         run: |
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             TAG="${{ github.event.inputs.tag }}"
           else
             TAG="${GITHUB_REF_NAME}"
           fi
+          VERSION_NAME="${TAG#v}"
+          VERSION_CODE="${{ github.run_number }}"
+          sed -i "s/versionCode [0-9]\+/versionCode ${VERSION_CODE}/g" android/app/build.gradle
+          sed -i "s/versionName \"[^\"]*\"/versionName \"${VERSION_NAME}\"/g" android/app/build.gradle
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "version_name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
+          echo "version_code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
+
+      - name: Сборка и подпись Android APK
+        id: apk
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          TAG="${{ steps.ver.outputs.tag }}"
           APK_NAME="rubezh-${TAG}.apk"
-          cp android/app/build/outputs/apk/debug/app-debug.apk "${APK_NAME}"
+          chmod +x android/gradlew
+
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASS" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASS" ]; then
+            echo "Сборка релизного APK с постоянной подписью..."
+            echo "$KEYSTORE_B64" | base64 -d > android/release.jks
+            (cd android && ./gradlew assembleRelease)
+
+            BUILD_TOOLS_DIR=$(ls -d "${ANDROID_HOME}/build-tools/"* | sort -V | tail -n 1)
+            "${BUILD_TOOLS_DIR}/zipalign" -v -p 4 \
+              android/app/build/outputs/apk/release/app-release-unsigned.apk \
+              android/app-release-aligned.apk
+
+            "${BUILD_TOOLS_DIR}/apksigner" sign \
+              --ks android/release.jks \
+              --ks-pass "pass:${KEYSTORE_PASS}" \
+              --ks-key-alias "${KEY_ALIAS}" \
+              --key-pass "pass:${KEY_PASS}" \
+              --out "${APK_NAME}" \
+              android/app-release-aligned.apk
+
+            rm -f android/release.jks android/app-release-aligned.apk
+          else
+            echo "ВНИМАНИЕ: Секреты подписи не заданы — собирается debug APK (для обновлений поверх старой версии добавьте ANDROID_KEYSTORE_* в Secrets)."
+            (cd android && ./gradlew assembleDebug)
+            cp android/app/build/outputs/apk/debug/app-debug.apk "${APK_NAME}"
+          fi
+
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
           echo "apk_name=${APK_NAME}" >> "$GITHUB_OUTPUT"
 
