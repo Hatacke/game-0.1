@@ -133,12 +133,16 @@ export const DEFAULT_PROGRESS: PlayerProgress = {
   swarmCores: 0,
   diamonds: 0,
   claimedBossDiamondIds: [],
-  garrison: { firepowerLevel: 0, armorLevel: 0, tacticalAiLevel: 0 },
+  garrison: { firepowerLevel: 0, armorLevel: 0, tacticalAiLevel: 0, nanoArmorLevel: 0 },
   techProtocols: {
     build_optimization: 0,
     drone_logistics: 0,
     skill_sync: 0,
     crit_calibration: 0,
+    bastion_nano_regen: 0,
+    perimeter_self_repair: 0,
+    hero_nano_revive: 0,
+    consumable_trap_amp: 0,
   },
   base: createDefaultBaseState(),
   metaUpgrades: {
@@ -1081,6 +1085,11 @@ export function loadProgress(): PlayerProgress {
           Number.isFinite(parsed.garrison.tacticalAiLevel)
             ? Math.max(0, Math.min(50, Math.floor(parsed.garrison.tacticalAiLevel)))
             : 0,
+        nanoArmorLevel:
+          typeof parsed.garrison?.nanoArmorLevel === 'number' &&
+          Number.isFinite(parsed.garrison.nanoArmorLevel)
+            ? Math.max(0, Math.min(50, Math.floor(parsed.garrison.nanoArmorLevel)))
+            : 0,
       },
       techProtocols: {
         build_optimization:
@@ -1102,6 +1111,26 @@ export function loadProgress(): PlayerProgress {
           typeof parsed.techProtocols?.crit_calibration === 'number' &&
           Number.isFinite(parsed.techProtocols.crit_calibration)
             ? Math.max(0, Math.min(15, Math.floor(parsed.techProtocols.crit_calibration)))
+            : 0,
+        bastion_nano_regen:
+          typeof parsed.techProtocols?.bastion_nano_regen === 'number' &&
+          Number.isFinite(parsed.techProtocols.bastion_nano_regen)
+            ? Math.max(0, Math.min(10, Math.floor(parsed.techProtocols.bastion_nano_regen)))
+            : 0,
+        perimeter_self_repair:
+          typeof parsed.techProtocols?.perimeter_self_repair === 'number' &&
+          Number.isFinite(parsed.techProtocols.perimeter_self_repair)
+            ? Math.max(0, Math.min(10, Math.floor(parsed.techProtocols.perimeter_self_repair)))
+            : 0,
+        hero_nano_revive:
+          typeof parsed.techProtocols?.hero_nano_revive === 'number' &&
+          Number.isFinite(parsed.techProtocols.hero_nano_revive)
+            ? Math.max(0, Math.min(10, Math.floor(parsed.techProtocols.hero_nano_revive)))
+            : 0,
+        consumable_trap_amp:
+          typeof parsed.techProtocols?.consumable_trap_amp === 'number' &&
+          Number.isFinite(parsed.techProtocols.consumable_trap_amp)
+            ? Math.max(0, Math.min(10, Math.floor(parsed.techProtocols.consumable_trap_amp)))
             : 0,
       },
       base,

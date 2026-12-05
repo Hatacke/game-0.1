@@ -1,5 +1,5 @@
 import React from 'react';
-import { Crosshair, Flame, Shield, Sparkles, Zap } from 'lucide-react';
+import { Cpu, Crosshair, Flame, HeartPulse, Shield, Sparkles, Zap } from 'lucide-react';
 import { soundEngine } from '../audio/soundEngine';
 import { COMBAT_BOOSTERS, getCombatBoostersTotalCost } from '../data/resourceSinks';
 import { CombatBoosterId, PlayerProgress } from '../types/game';
@@ -16,10 +16,12 @@ export const CombatBoostersPanel: React.FC<CombatBoostersPanelProps> = ({
   onChange,
 }) => {
   const totalCost = getCombatBoostersTotalCost(selected);
+  const nanitesBal = progress.nanites || 0;
   const canAffordAll =
     progress.alloy >= totalCost.alloy &&
     (progress.plasma || 0) >= totalCost.plasma &&
-    progress.techData >= totalCost.techData;
+    progress.techData >= totalCost.techData &&
+    nanitesBal >= totalCost.nanites;
 
   const toggle = (id: CombatBoosterId) => {
     soundEngine.uiClick();
@@ -35,6 +37,8 @@ export const CombatBoostersPanel: React.FC<CombatBoostersPanelProps> = ({
     if (id === 'armor') return <Shield className="h-3.5 w-3.5 shrink-0 text-sky-400" />;
     if (id === 'beacon') return <Zap className="h-3.5 w-3.5 shrink-0 text-fuchsia-400" />;
     if (id === 'weakpoint') return <Crosshair className="h-3.5 w-3.5 shrink-0 text-rose-400" />;
+    if (id === 'phoenix') return <HeartPulse className="h-3.5 w-3.5 shrink-0 text-emerald-400" />;
+    if (id === 'nano_field') return <Cpu className="h-3.5 w-3.5 shrink-0 text-emerald-300" />;
     return <Sparkles className="h-3.5 w-3.5 shrink-0 text-violet-400" />;
   };
 
@@ -50,7 +54,8 @@ export const CombatBoostersPanel: React.FC<CombatBoostersPanelProps> = ({
           >
             {totalCost.alloy > 0 && `⚙ ${totalCost.alloy} `}
             {totalCost.plasma > 0 && `⚡ ${totalCost.plasma} `}
-            {totalCost.techData > 0 && `🔷 ${totalCost.techData}`}
+            {totalCost.techData > 0 && `🔷 ${totalCost.techData} `}
+            {totalCost.nanites > 0 && `🧬 ${totalCost.nanites}`}
           </span>
         )}
       </div>
@@ -64,7 +69,9 @@ export const CombatBoostersPanel: React.FC<CombatBoostersPanelProps> = ({
             active ||
             (progress.alloy >= nextCost.alloy &&
               (progress.plasma || 0) >= nextCost.plasma &&
-              progress.techData >= nextCost.techData);
+              progress.techData >= nextCost.techData &&
+              nanitesBal >= nextCost.nanites);
+          const isNaniteBooster = b.costNanites > 0;
 
           return (
             <button
@@ -75,9 +82,13 @@ export const CombatBoostersPanel: React.FC<CombatBoostersPanelProps> = ({
               title={b.description}
               className={`flex items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-left transition-all ${
                 active
-                  ? 'border-teal-400/70 bg-teal-500/15 text-slate-100'
+                  ? isNaniteBooster
+                    ? 'border-emerald-400/80 bg-emerald-500/20 text-slate-100'
+                    : 'border-teal-400/70 bg-teal-500/15 text-slate-100'
                   : affordable
-                    ? 'border-slate-800 bg-slate-900/70 text-slate-300 hover:border-slate-700'
+                    ? isNaniteBooster
+                      ? 'border-emerald-500/30 bg-emerald-950/20 text-slate-200 hover:border-emerald-400/50'
+                      : 'border-slate-800 bg-slate-900/70 text-slate-300 hover:border-slate-700'
                     : 'cursor-not-allowed border-slate-800/60 bg-slate-950/50 text-slate-500 opacity-60'
               }`}
             >
@@ -98,7 +109,9 @@ export const CombatBoostersPanel: React.FC<CombatBoostersPanelProps> = ({
                     ⚙{b.costAlloy}
                   </span>
                 )}
-                {b.costAlloy > 0 && (b.costPlasma > 0 || b.costTechData > 0) && ' '}
+                {b.costAlloy > 0 &&
+                  (b.costPlasma > 0 || b.costTechData > 0 || b.costNanites > 0) &&
+                  ' '}
                 {b.costPlasma > 0 && (
                   <span
                     className={
@@ -108,7 +121,7 @@ export const CombatBoostersPanel: React.FC<CombatBoostersPanelProps> = ({
                     ⚡{b.costPlasma}
                   </span>
                 )}
-                {b.costPlasma > 0 && b.costTechData > 0 && ' '}
+                {b.costPlasma > 0 && (b.costTechData > 0 || b.costNanites > 0) && ' '}
                 {b.costTechData > 0 && (
                   <span
                     className={
@@ -116,6 +129,16 @@ export const CombatBoostersPanel: React.FC<CombatBoostersPanelProps> = ({
                     }
                   >
                     🔷{b.costTechData}
+                  </span>
+                )}
+                {b.costTechData > 0 && b.costNanites > 0 && ' '}
+                {b.costNanites > 0 && (
+                  <span
+                    className={
+                      nanitesBal >= b.costNanites ? 'text-emerald-300' : 'text-rose-400'
+                    }
+                  >
+                    🧬{b.costNanites}
                   </span>
                 )}
               </div>

@@ -849,21 +849,33 @@ export interface MissionConfig {
   activeBoosters?: CombatBoosterId[];
 }
 
-export type CombatBoosterId = 'ammo' | 'armor' | 'beacon' | 'weakpoint' | 'loot_scanner';
+export type CombatBoosterId =
+  | 'ammo'
+  | 'armor'
+  | 'beacon'
+  | 'weakpoint'
+  | 'loot_scanner'
+  | 'phoenix'
+  | 'nano_field';
 
-export type GarrisonBranch = 'firepower' | 'armor' | 'tactical_ai';
+export type GarrisonBranch = 'firepower' | 'armor' | 'tactical_ai' | 'nano_armor';
 
 export interface GarrisonUpgradesState {
   firepowerLevel: number;
   armorLevel: number;
   tacticalAiLevel?: number;
+  nanoArmorLevel?: number;
 }
 
 export type TechProtocolId =
   | 'build_optimization'
   | 'drone_logistics'
   | 'skill_sync'
-  | 'crit_calibration';
+  | 'crit_calibration'
+  | 'bastion_nano_regen'
+  | 'perimeter_self_repair'
+  | 'hero_nano_revive'
+  | 'consumable_trap_amp';
 
 export type TechProtocolsState = Record<TechProtocolId, number>;
 

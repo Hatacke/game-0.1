@@ -721,7 +721,10 @@ export const BaseView: React.FC<BaseViewProps> = ({
                     <span className="font-display text-xs font-bold text-slate-200">
                       Центр Синтеза
                     </span>
-                    <div className="flex flex-wrap items-center gap-2 font-mono-num text-[11px] font-semibold">
+                    <div className="flex flex-wrap items-center gap-1.5 font-mono-num text-[11px] font-semibold">
+                      <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-emerald-300 border border-emerald-400/30">
+                        🧬 {(progress.nanites || 0).toLocaleString('ru-RU')} Нанитов
+                      </span>
                       <span className="rounded bg-violet-500/15 px-1.5 py-0.5 text-violet-300 border border-violet-400/25">
                         🔷 {progress.techData.toLocaleString('ru-RU')} Техноданных
                       </span>
@@ -768,7 +771,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
                           Переработка избытков
                         </h3>
                         <p className="text-[11px] text-slate-400">
-                          Мгновенный обмен Сплава, Плазмы и Техноданных без строителей
+                          Мгновенный обмен Сплава, Плазмы, Техноданных и Нанитов без строителей
                         </p>
                       </div>
                       <Zap className="h-4 w-4 shrink-0 text-sky-300" />
@@ -776,22 +779,37 @@ export const BaseView: React.FC<BaseViewProps> = ({
 
                     <div className="mt-3 space-y-2">
                       {SURPLUS_RECIPES.map((rec) => {
+                        const nanitesBal = progress.nanites || 0;
                         const can1 =
                           progress.alloy >= rec.costAlloy &&
                           (progress.plasma || 0) >= rec.costPlasma &&
-                          progress.techData >= rec.costTechData;
+                          progress.techData >= rec.costTechData &&
+                          nanitesBal >= rec.costNanites;
                         const can5 =
                           progress.alloy >= rec.costAlloy * 5 &&
                           (progress.plasma || 0) >= rec.costPlasma * 5 &&
-                          progress.techData >= rec.costTechData * 5;
+                          progress.techData >= rec.costTechData * 5 &&
+                          nanitesBal >= rec.costNanites * 5;
+                        const isNaniteRecipe = rec.costNanites > 0;
                         return (
                           <div
                             key={rec.id}
-                            className="flex flex-col gap-2 rounded-lg border border-slate-800/90 bg-slate-950/70 p-2.5 sm:flex-row sm:items-center sm:justify-between"
+                            className={`flex flex-col gap-2 rounded-lg border p-2.5 sm:flex-row sm:items-center sm:justify-between ${
+                              isNaniteRecipe
+                                ? 'border-emerald-500/35 bg-emerald-950/20'
+                                : 'border-slate-800/90 bg-slate-950/70'
+                            }`}
                           >
                             <div className="min-w-0">
-                              <div className="text-xs font-bold" style={{ color: rec.accent }}>
-                                → {rec.rewardLabel}
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="text-xs font-bold" style={{ color: rec.accent }}>
+                                  → {rec.rewardLabel}
+                                </span>
+                                {isNaniteRecipe && (
+                                  <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[9.5px] font-bold text-emerald-300 border border-emerald-400/25">
+                                    Нано-слив
+                                  </span>
+                                )}
                               </div>
                               <div className="mt-0.5 flex flex-wrap items-center gap-2 font-mono-num text-[11px]">
                                 {rec.costAlloy > 0 && (
@@ -827,6 +845,17 @@ export const BaseView: React.FC<BaseViewProps> = ({
                                     🔷 {rec.costTechData.toLocaleString('ru-RU')} Техноданных
                                   </span>
                                 )}
+                                {rec.costNanites > 0 && (
+                                  <span
+                                    className={
+                                      nanitesBal >= rec.costNanites
+                                        ? 'text-emerald-300'
+                                        : 'font-bold text-rose-400'
+                                    }
+                                  >
+                                    🧬 {rec.costNanites.toLocaleString('ru-RU')} Нанитов
+                                  </span>
+                                )}
                               </div>
                             </div>
                             <div className="flex shrink-0 items-center gap-1.5">
@@ -839,7 +868,9 @@ export const BaseView: React.FC<BaseViewProps> = ({
                                 }}
                                 className={`rounded-lg px-2.5 py-1.5 font-mono-num text-xs font-bold transition-transform ${
                                   can1
-                                    ? 'bg-teal-400 text-slate-950 active:scale-95'
+                                    ? isNaniteRecipe
+                                      ? 'bg-emerald-400 text-slate-950 active:scale-95'
+                                      : 'bg-teal-400 text-slate-950 active:scale-95'
                                     : 'cursor-not-allowed bg-slate-800 text-slate-500'
                                 }`}
                               >
@@ -868,101 +899,137 @@ export const BaseView: React.FC<BaseViewProps> = ({
                   </section>
                 )}
 
-                {/* SUBTAB 2: ТЕХНОЛОГИЧЕСКИЕ ПРОТОКОЛЫ (ЗА ТЕХНОДАННЫЕ) */}
-                {labSection === 'protocols' && onUpgradeTechProtocol && (
-                  <section className="rounded-xl border border-violet-500/35 bg-slate-900/70 p-3.5">
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <h3 className="font-display text-sm font-bold text-slate-100">
-                          Технологические протоколы
-                        </h3>
-                        <p className="mt-0.5 text-[11px] text-slate-400">
-                          Постоянные глобальные улучшения строго за Техноданные (мгновенно, без строителей)
-                        </p>
-                      </div>
-                      <Cpu className="h-4 w-4 shrink-0 text-violet-300" />
-                    </div>
+                {/* SUBTAB 2: ТЕХНОЛОГИЧЕСКИЕ И НАНО-ПРОТОКОЛЫ */}
+                {labSection === 'protocols' && onUpgradeTechProtocol && (() => {
+                  const techDataProtos = TECH_PROTOCOLS.filter((p) => p.currency === 'techData');
+                  const naniteProtos = TECH_PROTOCOLS.filter((p) => p.currency === 'nanites');
+                  const renderProtoCard = (proto: (typeof TECH_PROTOCOLS)[number]) => {
+                    const isNano = proto.currency === 'nanites';
+                    const lv = techBonuses.levels[proto.id] || 0;
+                    const isMax = lv >= proto.maxLevel;
+                    const cost = getTechProtocolUpgradeCost(proto.id, lv);
+                    const balance = isNano ? (progress.nanites || 0) : progress.techData;
+                    const canAfford = !isMax && balance >= cost;
+                    const pct = Math.min(100, (lv / proto.maxLevel) * 100);
 
-                    <div className="mt-3 space-y-2.5">
-                      {TECH_PROTOCOLS.map((proto) => {
-                        const lv = techBonuses.levels[proto.id] || 0;
-                        const isMax = lv >= proto.maxLevel;
-                        const cost = getTechProtocolUpgradeCost(proto.id, lv);
-                        const canAfford = !isMax && progress.techData >= cost;
-                        const pct = Math.min(100, (lv / proto.maxLevel) * 100);
-
-                        return (
-                          <div
-                            key={proto.id}
-                            className="rounded-lg border border-slate-800/90 bg-slate-950/75 p-2.5"
-                          >
-                            <div className="flex items-start justify-between gap-2">
-                              <div className="min-w-0 flex-1">
-                                <div className="flex flex-wrap items-center gap-1.5">
-                                  <span
-                                    className="text-xs font-bold"
-                                    style={{ color: proto.accent }}
-                                  >
-                                    {proto.title}
-                                  </span>
-                                  <span className="rounded bg-slate-800 px-1.5 py-0.5 font-mono-num text-[10px] font-bold text-slate-200">
-                                    Ур. {lv}/{proto.maxLevel}
-                                  </span>
-                                </div>
-                                <p className="mt-0.5 text-[10.5px] leading-snug text-slate-400">
-                                  {proto.description}
-                                </p>
-                                <div className="mt-1.5 flex flex-wrap items-center gap-2 font-mono-num text-[10.5px]">
-                                  <span className="rounded bg-slate-900 px-1.5 py-0.5 font-semibold text-emerald-300">
-                                    Текущий бонус: {proto.formatEffect(lv)}
-                                  </span>
-                                  {!isMax && (
-                                    <span
-                                      className={
-                                        canAfford
-                                          ? 'text-violet-300 font-semibold'
-                                          : 'font-bold text-rose-400'
-                                      }
-                                    >
-                                      🔷 {cost.toLocaleString('ru-RU')} Техноданных
-                                    </span>
-                                  )}
-                                </div>
-                              </div>
-
-                              <button
-                                type="button"
-                                disabled={!canAfford}
-                                onClick={() => {
-                                  soundEngine.upgradePick();
-                                  onUpgradeTechProtocol(proto.id);
-                                }}
-                                className={`shrink-0 rounded-lg px-3 py-1.5 text-xs font-bold whitespace-nowrap transition-transform ${
-                                  isMax
-                                    ? 'cursor-default bg-slate-800 text-slate-500'
-                                    : canAfford
-                                      ? 'bg-violet-400 text-slate-950 active:scale-95'
-                                      : 'cursor-not-allowed bg-slate-800 text-slate-500'
-                                }`}
+                    return (
+                      <div
+                        key={proto.id}
+                        className={`rounded-lg border p-2.5 ${
+                          isNano
+                            ? 'border-emerald-500/35 bg-emerald-950/20'
+                            : 'border-slate-800/90 bg-slate-950/75'
+                        }`}
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span
+                                className="text-xs font-bold"
+                                style={{ color: proto.accent }}
                               >
-                                {isMax ? 'Макс.' : 'Исследовать'}
-                              </button>
+                                {proto.title}
+                              </span>
+                              <span className="rounded bg-slate-800 px-1.5 py-0.5 font-mono-num text-[10px] font-bold text-slate-200">
+                                Ур. {lv}/{proto.maxLevel}
+                              </span>
                             </div>
-
-                            <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-800/90">
-                              <div
-                                className="h-full rounded-full transition-all duration-300"
-                                style={{ width: `${pct}%`, backgroundColor: proto.accent }}
-                              />
+                            <p className="mt-0.5 text-[10.5px] leading-snug text-slate-400">
+                              {proto.description}
+                            </p>
+                            <div className="mt-1.5 flex flex-wrap items-center gap-2 font-mono-num text-[10.5px]">
+                              <span className="rounded bg-slate-900 px-1.5 py-0.5 font-semibold text-emerald-300">
+                                Текущий бонус: {proto.formatEffect(lv)}
+                              </span>
+                              {!isMax && (
+                                <span
+                                  className={
+                                    canAfford
+                                      ? isNano
+                                        ? 'text-emerald-300 font-semibold'
+                                        : 'text-violet-300 font-semibold'
+                                      : 'font-bold text-rose-400'
+                                  }
+                                >
+                                  {isNano
+                                    ? `🧬 ${cost.toLocaleString('ru-RU')} Нанитов`
+                                    : `🔷 ${cost.toLocaleString('ru-RU')} Техноданных`}
+                                </span>
+                              )}
                             </div>
                           </div>
-                        );
-                      })}
-                    </div>
-                  </section>
-                )}
 
-                {/* SUBTAB 3: УСИЛЕНИЕ ГАРНИЗОНА (3 ВЕТКИ ДО 50 УР.) */}
+                          <button
+                            type="button"
+                            disabled={!canAfford}
+                            onClick={() => {
+                              soundEngine.upgradePick();
+                              onUpgradeTechProtocol(proto.id);
+                            }}
+                            className={`shrink-0 rounded-lg px-3 py-1.5 text-xs font-bold whitespace-nowrap transition-transform ${
+                              isMax
+                                ? 'cursor-default bg-slate-800 text-slate-500'
+                                : canAfford
+                                  ? isNano
+                                    ? 'bg-emerald-400 text-slate-950 active:scale-95'
+                                    : 'bg-violet-400 text-slate-950 active:scale-95'
+                                  : 'cursor-not-allowed bg-slate-800 text-slate-500'
+                            }`}
+                          >
+                            {isMax ? 'Макс.' : 'Исследовать'}
+                          </button>
+                        </div>
+
+                        <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-800/90">
+                          <div
+                            className="h-full rounded-full transition-all duration-300"
+                            style={{ width: `${pct}%`, backgroundColor: proto.accent }}
+                          />
+                        </div>
+                      </div>
+                    );
+                  };
+
+                  return (
+                    <div className="space-y-3">
+                      <section className="rounded-xl border border-emerald-500/40 bg-slate-900/75 p-3.5">
+                        <div className="flex items-start justify-between gap-2">
+                          <div>
+                            <h3 className="font-display text-sm font-bold text-emerald-200">
+                              Нано-протоколы выживаемости
+                            </h3>
+                            <p className="mt-0.5 text-[11px] text-slate-400">
+                              Постоянные улучшения строго за Наниты (мгновенно, без строителей)
+                            </p>
+                          </div>
+                          <Shield className="h-4 w-4 shrink-0 text-emerald-300" />
+                        </div>
+                        <div className="mt-3 space-y-2.5">
+                          {naniteProtos.map(renderProtoCard)}
+                        </div>
+                      </section>
+
+                      <section className="rounded-xl border border-violet-500/35 bg-slate-900/70 p-3.5">
+                        <div className="flex items-start justify-between gap-2">
+                          <div>
+                            <h3 className="font-display text-sm font-bold text-slate-100">
+                              Технологические протоколы
+                            </h3>
+                            <p className="mt-0.5 text-[11px] text-slate-400">
+                              Постоянные глобальные улучшения строго за Техноданные (мгновенно, без строителей)
+                            </p>
+                          </div>
+                          <Cpu className="h-4 w-4 shrink-0 text-violet-300" />
+                        </div>
+                        <div className="mt-3 space-y-2.5">
+                          {techDataProtos.map(renderProtoCard)}
+                        </div>
+                      </section>
+                    </div>
+                  );
+                })()}
+
+                {/* SUBTAB 3: УСИЛЕНИЕ ГАРНИЗОНА (4 ВЕТКИ ДО 50 УР.) */}
                 {labSection === 'garrison' && onUpgradeGarrison && (
                   <section className="rounded-xl border border-amber-500/30 bg-slate-900/70 p-3.5">
                     <div className="flex items-start justify-between gap-2">
@@ -973,19 +1040,24 @@ export const BaseView: React.FC<BaseViewProps> = ({
                         <p className="mt-0.5 font-mono-num text-[11px] font-semibold text-amber-300">
                           Урон +{gb.defenseDamagePct}% · Броня +{gb.fortificationHpPct}% · Скорость ИИ +{gb.defenseAttackSpeedPct}%
                         </p>
+                        <p className="mt-0.5 font-mono-num text-[11px] font-semibold text-emerald-300">
+                          Нано-броня: HP Героев +{gb.defenseHeroHpPct}% · Снижение урона -{gb.damageReductionPct}%
+                        </p>
                       </div>
                       <Shield className="h-4 w-4 shrink-0 text-amber-300" />
                     </div>
 
                     <div className="mt-3 space-y-2.5">
-                      {(['firepower', 'armor', 'tactical_ai'] as const).map((branch) => {
+                      {(['firepower', 'armor', 'tactical_ai', 'nano_armor'] as const).map((branch) => {
                         const meta = getGarrisonBranchMeta(branch);
                         const lv =
                           branch === 'firepower'
                             ? gb.firepowerLevel
                             : branch === 'armor'
                               ? gb.armorLevel
-                              : gb.tacticalAiLevel;
+                              : branch === 'tactical_ai'
+                                ? gb.tacticalAiLevel
+                                : gb.nanoArmorLevel;
                         const isMax = lv >= GARRISON_MAX_LEVEL;
                         const cost = getGarrisonUpgradeCost(lv, branch);
                         const canAfford =
@@ -998,7 +1070,11 @@ export const BaseView: React.FC<BaseViewProps> = ({
                         return (
                           <div
                             key={branch}
-                            className="rounded-lg border border-slate-800/90 bg-slate-950/75 p-2.5"
+                            className={`rounded-lg border p-2.5 ${
+                              branch === 'nano_armor'
+                                ? 'border-emerald-500/35 bg-emerald-950/20'
+                                : 'border-slate-800/90 bg-slate-950/75'
+                            }`}
                           >
                             <div className="flex items-start justify-between gap-2">
                               <div className="min-w-0">
@@ -1028,9 +1104,11 @@ export const BaseView: React.FC<BaseViewProps> = ({
                                   isMax
                                     ? 'cursor-default bg-slate-800 text-slate-500'
                                     : canAfford
-                                      ? branch === 'tactical_ai'
-                                        ? 'bg-violet-400 text-slate-950 active:scale-95'
-                                        : 'bg-amber-400 text-slate-950 active:scale-95'
+                                      ? branch === 'nano_armor'
+                                        ? 'bg-emerald-400 text-slate-950 active:scale-95'
+                                        : branch === 'tactical_ai'
+                                          ? 'bg-violet-400 text-slate-950 active:scale-95'
+                                          : 'bg-amber-400 text-slate-950 active:scale-95'
                                       : 'cursor-not-allowed bg-slate-800 text-slate-500'
                                 }`}
                               >

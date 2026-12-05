@@ -355,6 +355,22 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
               {activeBoosters.includes('beacon') && <span title="-20% КД">⚡</span>}
               {activeBoosters.includes('weakpoint') && <span title="+20% урон по Боссам и элите">🎯</span>}
               {activeBoosters.includes('loot_scanner') && <span title="+35% ресурсов за бой">📦</span>}
+              {activeBoosters.includes('phoenix') && (
+                <span
+                  title="Протокол «Феникс»: авто-спасение КЦ при <25% HP (+35% HP и щит 3с)"
+                  className="rounded bg-emerald-500/25 px-0.5 text-emerald-200"
+                >
+                  🧬🔥
+                </span>
+              )}
+              {activeBoosters.includes('nano_field') && (
+                <span
+                  title="Нано-усиление ловушек: 2-й заряд мин и +30% урона"
+                  className="rounded bg-emerald-500/25 px-0.5 text-emerald-200"
+                >
+                  🧬⚡
+                </span>
+              )}
             </span>
           )}
           <div className="flex-1 h-2 rounded-full bg-slate-900 overflow-hidden border border-slate-800">
@@ -584,23 +600,34 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
                 );
               }
 
-              // State 2: Permanently Fallen hero ("Выбыл")
+              // State 2: Fallen hero (Reanimating or Выбыл)
               if (hero.dead || !hero.alive) {
+                const reviving = hero.reviveTimer > 0.05;
                 return (
                   <div
                     key={hero.uid}
-                    className="flex-1 min-w-[116px] h-[46px] px-2 rounded-xl border border-slate-800 bg-slate-950/90 opacity-60 grayscale flex items-center gap-2"
+                    className={`flex-1 min-w-[116px] h-[46px] px-2 rounded-xl border flex items-center gap-2 ${
+                      reviving
+                        ? 'border-emerald-500/40 bg-emerald-950/35 opacity-85'
+                        : 'border-slate-800 bg-slate-950/90 opacity-60 grayscale'
+                    }`}
                   >
                     <div className="w-8 h-8 rounded-lg bg-slate-900 border border-slate-800 flex items-center justify-center shrink-0 overflow-hidden">
                       <DefenseHeroPortraitSvg kind={hero.kind} size={28} />
                     </div>
                     <div className="min-w-0 flex-1">
-                      <div className="text-[11px] font-bold text-slate-400 truncate leading-tight">
+                      <div className="text-[11px] font-bold text-slate-300 truncate leading-tight">
                         {hero.name}
                       </div>
-                      <div className="mt-0.5 flex items-center gap-1 text-[10px] font-extrabold text-rose-400 leading-none">
+                      <div
+                        className={`mt-0.5 flex items-center gap-1 text-[10px] font-extrabold leading-none ${
+                          reviving ? 'text-emerald-300 font-mono-num' : 'text-rose-400'
+                        }`}
+                      >
                         <Skull className="w-2.5 h-2.5 shrink-0" />
-                        <span>Выбыл</span>
+                        <span>
+                          {reviving ? `Реанимация ${Math.ceil(hero.reviveTimer)}с` : 'Выбыл'}
+                        </span>
                       </div>
                     </div>
                   </div>

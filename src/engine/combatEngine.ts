@@ -445,6 +445,9 @@ export class CombatEngine {
   private bastionMaxShield = 60;
   private bastionShieldTimer = 0;
   private bastionHitFlash = 0;
+  private bastionNanoRegenTimer = 0;
+  private phoenixUsed = false;
+  private phoenixShieldTimer = 0;
   private stasisTimer = 0;
   private stasisMaxTimer = 6;
   private stasisStrikeTimer = 0;
@@ -1780,7 +1783,8 @@ export class CombatEngine {
       this.goldSpentInMatch += cost;
       this.tacticalUpgradesBoughtInMatch += 1;
       this.tacticalRepairCount += 1;
-      const amount = Math.round(this.bastionMaxHp * 0.2);
+      const consumableAmp = getTechProtocolBonuses(this.progress.techProtocols).consumableAndTrapMult;
+      const amount = Math.round(this.bastionMaxHp * 0.2 * consumableAmp);
 
       let hpGain = 0;
       let shieldGain = 0;
@@ -1800,7 +1804,7 @@ export class CombatEngine {
       }
 
       if (this.isBaseSiege && this.baseWallMaxHp > 0) {
-        const wallRestore = Math.round(this.baseWallMaxHp * 0.3);
+        const wallRestore = Math.round(this.baseWallMaxHp * 0.3 * consumableAmp);
         this.baseWallHp = Math.min(this.baseWallMaxHp, this.baseWallHp + wallRestore);
       }
 
@@ -4597,6 +4601,23 @@ export class CombatEngine {
       this.bastionShieldTimer = Math.max(0, this.bastionShieldTimer - dt);
       if (this.bastionShieldTimer <= 0) {
         this.bastionShield = 0;
+      }
+    }
+    if (this.phoenixShieldTimer > 0) {
+      this.phoenixShieldTimer = Math.max(0, this.phoenixShieldTimer - dt);
+    }
+    // Нано-протокол «Нано-регенерация Бастиона» (+0.5%/ур. макс. HP каждые 5с)
+    const bastionRegenPct = getTechProtocolBonuses(this.progress.techProtocols).bastionRegenPctPer5s;
+    if (bastionRegenPct > 0 && !this.ended && this.bastionHp > 0) {
+      this.bastionNanoRegenTimer += dt;
+      if (this.bastionNanoRegenTimer >= 5) {
+        this.bastionNanoRegenTimer -= 5;
+        if (this.bastionHp < this.bastionMaxHp) {
+          const heal = Math.max(1, Math.round(this.bastionMaxHp * bastionRegenPct));
+          this.bastionHp = Math.min(this.bastionMaxHp, this.bastionHp + heal);
+          this.spawnFloatingText(WORLD_W / 2, BASTION_Y - 26, `🧬 +${heal} ОЗ`, '#34D399', 0.9);
+          this.emitHud();
+        }
       }
     }
     if (this.overdriveActiveTimer > 0)
@@ -8674,6 +8695,25 @@ export class CombatEngine {
     }
     if (enemy.isBoss) this.bossDefeatedInMatch = true;
 
+    // Бустер «Нано-усиление поля»: +15% восстановление щита/HP за убийство элиты или Босса
+    if ((enemy.elite || enemy.isBoss) && this.mission.activeBoosters?.includes('nano_field')) {
+      const shieldAdd = Math.max(4, Math.round(this.bastionMaxShield * 0.15));
+      const hpAdd = Math.max(2, Math.round(this.bastionMaxHp * 0.06));
+      this.bastionShield = Math.min(this.bastionMaxShield, this.bastionShield + shieldAdd);
+      this.bastionShieldTimer = Math.max(this.bastionShieldTimer, 12);
+      if (this.bastionHp < this.bastionMaxHp) {
+        this.bastionHp = Math.min(this.bastionMaxHp, this.bastionHp + hpAdd);
+      }
+      this.spawnBurst(WORLD_W / 2, BASTION_Y - 10, '#34D399', 8);
+      this.spawnFloatingText(
+        WORLD_W / 2,
+        BASTION_Y - 30,
+        `🧬 +${hpAdd} ОЗ · +${shieldAdd} ЩИТ`,
+        '#34D399',
+        0.92
+      );
+    }
+
     const goldEarned = Math.round(enemy.goldValue * this.getGoldMultiplier());
     this.gold += goldEarned;
     this.goldEarnedInMatch += goldEarned;
@@ -8979,7 +9019,10 @@ export class CombatEngine {
           y: fo.y,
           color: fo.kind === 'emp_mine' ? '#38BDF8' : '#F59E0B',
         });
-        const empDmg = Math.round((fo.kind === 'emp_mine' ? 88 : 68) * this.getSkillPowerMultiplier());
+        const trapAmp = getTechProtocolBonuses(this.progress.techProtocols).consumableAndTrapMult;
+        const empDmg = Math.round(
+          (fo.kind === 'emp_mine' ? 88 : 68) * this.getSkillPowerMultiplier() * trapAmp
+        );
         const rad = fo.kind === 'emp_mine' ? 210 : 165;
         for (const e of [...this.enemies]) {
           if (Math.hypot(e.x - fo.x, e.y - fo.y) < rad) {
@@ -8997,7 +9040,8 @@ export class CombatEngine {
         soundEngine.enemyExplode(true);
         this.triggerShake(9);
         this.effects.push({ kind: 'sapper_blast', timer: 0, duration: 0.5, x: fo.x, y: fo.y, color: '#FB923C' });
-        const blastDmg = Math.round(115 * this.getSkillPowerMultiplier());
+        const trapAmp = getTechProtocolBonuses(this.progress.techProtocols).consumableAndTrapMult;
+        const blastDmg = Math.round(115 * this.getSkillPowerMultiplier() * trapAmp);
         for (const e of [...this.enemies]) {
           if (Math.hypot(e.x - fo.x, e.y - fo.y) < 180) {
             this.damageEnemy(e, blastDmg, true, true);
@@ -9013,9 +9057,15 @@ export class CombatEngine {
         this.spawnFloatingText(fo.x, fo.y - 10, '+4 ТЕХНО · +4 СПЛАВ', '#C4B5FD', 1.05);
       } else if (fo.kind === 'repair_pod' || fo.kind === 'repair_container') {
         soundEngine.upgradePick();
-        const healAmt = Math.round(this.bastionMaxHp * (fo.kind === 'repair_container' ? 0.17 : 0.11));
+        const consumableAmp = getTechProtocolBonuses(this.progress.techProtocols).consumableAndTrapMult;
+        const healAmt = Math.round(
+          this.bastionMaxHp * (fo.kind === 'repair_container' ? 0.17 : 0.11) * consumableAmp
+        );
         this.bastionHp = Math.min(this.bastionMaxHp, this.bastionHp + healAmt);
-        const shieldAdd = fo.kind === 'repair_container' ? Math.round(this.bastionMaxShield * 0.2) : 0;
+        const shieldAdd =
+          fo.kind === 'repair_container'
+            ? Math.round(this.bastionMaxShield * 0.2 * consumableAmp)
+            : 0;
         if (shieldAdd > 0) {
           this.bastionShield = Math.min(this.bastionMaxShield, this.bastionShield + shieldAdd);
           this.bastionShieldTimer = 12;
@@ -9054,6 +9104,22 @@ export class CombatEngine {
         this.spawnFloatingText(fo.x, fo.y - 10, `СЕЙФ +${bonusGold} ЗОЛ!`, '#FDE047', 1.15);
       }
 
+      // Бустер «Нано-усиление поля»: +15% к щиту (или HP при полном щите) за разрушение объекта поля
+      if (this.mission.activeBoosters?.includes('nano_field')) {
+        const shieldAdd = Math.max(4, Math.round(this.bastionMaxShield * 0.15));
+        const prevShield = this.bastionShield;
+        this.bastionShield = Math.min(this.bastionMaxShield, this.bastionShield + shieldAdd);
+        this.bastionShieldTimer = Math.max(this.bastionShieldTimer, 11);
+        const actualShield = this.bastionShield - prevShield;
+        if (actualShield > 0) {
+          this.spawnFloatingText(WORLD_W / 2, BASTION_Y - 26, `🧬 +${actualShield} ЩИТ`, '#34D399', 0.9);
+        } else if (this.bastionHp < this.bastionMaxHp) {
+          const hpAdd = Math.max(2, Math.round(this.bastionMaxHp * 0.05));
+          this.bastionHp = Math.min(this.bastionMaxHp, this.bastionHp + hpAdd);
+          this.spawnFloatingText(WORLD_W / 2, BASTION_Y - 26, `🧬 +${hpAdd} ОЗ`, '#34D399', 0.9);
+        }
+      }
+
       const frostStacks = this.upgradeStacks['frost_nova'] || 0;
       if (frostStacks > 0) {
         const novaDmg = Math.round(40 * frostStacks * this.getSkillPowerMultiplier());
@@ -9076,8 +9142,18 @@ export class CombatEngine {
       this.spawnFloatingText(WORLD_W / 2, BASTION_Y - 18, 'НЕУЯЗВИМОСТЬ!', '#FDE047', 0.95);
       return;
     }
+    if (this.phoenixShieldTimer > 0) {
+      this.spawnBurst(WORLD_W / 2, BASTION_Y - 10, '#34D399', 6);
+      this.spawnFloatingText(WORLD_W / 2, BASTION_Y - 18, 'ЩИТ «ФЕНИКС»!', '#34D399', 0.95);
+      return;
+    }
 
     let remaining = this.crimsonOverdriveActive ? Math.round(amount * 1.15) : amount;
+    // Гарнизон «Нано-броня и живучесть»: снижение входящего урона Бастиону (до -35%)
+    const nanoArmorDr = getGarrisonBonuses(this.progress.garrison).damageReduction;
+    if (nanoArmorDr > 0) {
+      remaining = Math.max(1, Math.round(remaining * (1 - nanoArmorDr)));
+    }
     if (this.reflectiveDomeTimer > 0) {
       const reflected = Math.round(remaining);
       remaining = 0;
@@ -9126,6 +9202,35 @@ export class CombatEngine {
     this.vibrate([35, 30, 50]);
     this.triggerShake(6.5);
     this.spawnFloatingText(WORLD_W / 2, BASTION_Y - 16, `-${remaining}`, '#FB7185', 1.15);
+
+    // Бустер «Протокол «Феникс»»: 1 раз за бой при HP < 25% восстанавливает 35% макс. HP + щит на 3с
+    if (
+      !this.phoenixUsed &&
+      this.mission.activeBoosters?.includes('phoenix') &&
+      this.bastionHp < this.bastionMaxHp * 0.25
+    ) {
+      this.phoenixUsed = true;
+      const restoreHp = Math.round(this.bastionMaxHp * 0.35);
+      this.bastionHp = Math.min(this.bastionMaxHp, Math.max(1, this.bastionHp) + restoreHp);
+      this.phoenixShieldTimer = 3.0;
+      this.bastionShield = Math.min(
+        this.bastionMaxShield,
+        this.bastionShield + Math.round(this.bastionMaxShield * 0.4)
+      );
+      this.bastionShieldTimer = Math.max(this.bastionShieldTimer, 6);
+      soundEngine.skillCoreOvercharge();
+      this.triggerShake(8);
+      this.spawnBurst(WORLD_W / 2, BASTION_Y - 10, '#10B981', 26);
+      this.spawnFloatingText(
+        WORLD_W / 2,
+        BASTION_Y - 34,
+        `ПРОТОКОЛ «ФЕНИКС»! +${restoreHp} ОЗ`,
+        '#34D399',
+        1.22
+      );
+      this.emitHud();
+      return;
+    }
 
     if (this.bastionHp <= 0) {
       this.finishMission(false);

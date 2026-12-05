@@ -59,6 +59,8 @@ interface RuntimeStructure {
   isWall: boolean;
   isTrap: boolean;
   trapTriggered: boolean;
+  trapCharges: number;
+  trapRearmTimer: number;
   isDefense: boolean;
   damage: number;
   rangePx: number;
@@ -221,6 +223,7 @@ export interface BaseDefenseHeroHud {
   deployed: boolean;
   alive: boolean;
   dead: boolean;
+  reviveTimer: number;
   deploying: boolean;
   skillCooldown: number;
   skillMaxCooldown: number;
@@ -300,6 +303,7 @@ interface RuntimeDefenseHero {
   deployed: boolean;
   alive: boolean;
   dead: boolean;
+  reviveTimer: number;
   deployAnimTimer: number;
   damageReductionTimer: number;
   tauntActiveTimer: number;
@@ -563,6 +567,9 @@ export class BaseDefenseEngine {
   private wallsDamagedToZero = false;
   private shakeTimer = 0;
   private activeBoosters: CombatBoosterId[] = [];
+  private perimeterRepairTimer = 0;
+  private phoenixUsed = false;
+  private ccPhoenixShieldTimer = 0;
 
   constructor(
     canvas: HTMLCanvasElement,
@@ -775,6 +782,8 @@ export class BaseDefenseEngine {
         isWall: ps.defId === 'energy_wall',
         isTrap: ps.defId === 'emp_mine' || ps.defId === 'cryo_trap',
         trapTriggered: false,
+        trapCharges: this.activeBoosters.includes('nano_field') ? 2 : 1,
+        trapRearmTimer: 0,
         isDefense,
         damage,
         rangePx: rangeCells * BD_CELL,
@@ -964,6 +973,8 @@ export class BaseDefenseEngine {
   private initDefenseHeroes() {
     const bastionMult = 1 + (this.progress.metaUpgrades?.bastionHp || 0) * 0.05;
     const attackMult = 1 + (this.progress.metaUpgrades?.attack || 0) * 0.06;
+    const garrisonBonuses = getGarrisonBonuses(this.progress.garrison);
+    const techBonuses = getTechProtocolBonuses(this.progress.techProtocols);
     const heroes: RuntimeDefenseHero[] = [];
     const kindOrder: Record<DefenseHeroKind, number> = { titan: 0, valkyrie: 1, nova: 2 };
 
@@ -974,7 +985,12 @@ export class BaseDefenseEngine {
       const info = def.heroInfo;
       const kind = info.heroKind;
       const lv = st.level;
-      let maxHp = Math.round((info.hpBase + (lv - 1) * info.hpPerLevel) * bastionMult);
+      let maxHp = Math.round(
+        (info.hpBase + (lv - 1) * info.hpPerLevel) *
+          bastionMult *
+          techBonuses.heroMaxHpMult *
+          garrisonBonuses.defenseHeroHpMult
+      );
       if (kind === 'titan' && lv >= 3) {
         maxHp = Math.round(maxHp * 1.15);
       }
@@ -988,7 +1004,8 @@ export class BaseDefenseEngine {
         info.attackRate * (kind === 'valkyrie' && st.specId === 'b' ? 1.2 : 1.0);
       const rangeCells = info.attackRange + (kind === 'valkyrie' && lv >= 3 ? 1.0 : 0);
       const skillCdReduction =
-        (kind === 'titan' || kind === 'valkyrie') && lv >= 10 ? 0.8 : 1.0;
+        ((kind === 'titan' || kind === 'valkyrie') && lv >= 10 ? 0.8 : 1.0) *
+        techBonuses.skillCooldownMult;
 
       const initMaxShield = kind === 'titan' ? Math.round(maxHp * 0.55) : 0;
 
@@ -1045,6 +1062,7 @@ export class BaseDefenseEngine {
         deployed: false,
         alive: true,
         dead: false,
+        reviveTimer: 0,
         deployAnimTimer: 0,
         damageReductionTimer: 0,
         tauntActiveTimer: 0,
@@ -2218,6 +2236,45 @@ export class BaseDefenseEngine {
     if (this.overdriveActiveTimer > 0) {
       this.overdriveActiveTimer = Math.max(0, this.overdriveActiveTimer - dt);
     }
+    if (this.ccPhoenixShieldTimer > 0) {
+      this.ccPhoenixShieldTimer = Math.max(0, this.ccPhoenixShieldTimer - dt);
+    }
+    // Нано-протокол «Самовосстановление периметра»: пассивный ремонт стен и турелей каждые 5с
+    const perimeterRepairPct = getTechProtocolBonuses(
+      this.progress.techProtocols
+    ).perimeterRepairPctPer5s;
+    if (perimeterRepairPct > 0) {
+      this.perimeterRepairTimer += dt;
+      if (this.perimeterRepairTimer >= 5) {
+        this.perimeterRepairTimer -= 5;
+        let repairedCount = 0;
+        for (const st of this.structures) {
+          if (!st.alive || st.isTrap || (!st.isWall && !st.isDefense)) continue;
+          if (st.hp < st.maxHp) {
+            const heal = Math.max(1, Math.round(st.maxHp * perimeterRepairPct));
+            st.hp = Math.min(st.maxHp, st.hp + heal);
+            repairedCount += 1;
+            if (repairedCount <= 4) {
+              this.spawnSparks(st.cx, st.cy, '#34D399', 3, 28);
+            }
+          }
+        }
+        if (repairedCount > 0) {
+          const cc = this.structures.find((s) => s.defId === 'command_center');
+          if (cc) {
+            this.notes.push({
+              x: cc.cx,
+              y: cc.cy - 28,
+              text: `🧬 РЕМОНТ ПЕРИМЕТРА (+${Number((perimeterRepairPct * 100).toFixed(1))}%)`,
+              color: '#34D399',
+              size: 9.5,
+              timer: 0,
+              duration: 1.15,
+            });
+          }
+        }
+      }
+    }
 
     // Skill cooldowns
     for (const sk of this.skills) {
@@ -2428,11 +2485,19 @@ export class BaseDefenseEngine {
 
       // Traps (EMP mine & Cryo trap)
       if (st.isTrap && !st.trapTriggered) {
+        if (st.trapRearmTimer > 0) {
+          st.trapRearmTimer = Math.max(0, st.trapRearmTimer - dt);
+          continue;
+        }
         const triggerEnemy = this.enemies.find((e) => Math.hypot(e.x - st.cx, e.y - st.cy) <= 18);
         if (triggerEnemy) {
-          st.trapTriggered = true;
+          const trapProtocolMult = getTechProtocolBonuses(
+            this.progress.techProtocols
+          ).consumableAndTrapMult;
+          const nanoFieldMult = this.activeBoosters.includes('nano_field') ? 1.3 : 1.0;
           const radius = st.defId === 'emp_mine' ? 62 : 70;
-          const trapDmg = st.defId === 'emp_mine' ? 75 + st.level * 30 : 34 + st.level * 14;
+          const baseTrapDmg = st.defId === 'emp_mine' ? 75 + st.level * 30 : 34 + st.level * 14;
+          const trapDmg = Math.round(baseTrapDmg * trapProtocolMult * nanoFieldMult);
           for (const e of [...this.enemies]) {
             if (Math.hypot(e.x - st.cx, e.y - st.cy) <= radius) {
               if (st.defId === 'emp_mine') {
@@ -2443,6 +2508,21 @@ export class BaseDefenseEngine {
               }
               this.damageEnemy(e, trapDmg, true, st.defId === 'emp_mine' ? '#FACC15' : '#60A5FA');
             }
+          }
+          st.trapCharges = Math.max(0, st.trapCharges - 1);
+          if (st.trapCharges > 0) {
+            st.trapRearmTimer = 1.6;
+            this.notes.push({
+              x: st.cx,
+              y: st.cy - 14,
+              text: `🧬 2-Й ЗАРЯД ГОТОВ!`,
+              color: '#34D399',
+              size: 9.5,
+              timer: 0,
+              duration: 1.05,
+            });
+          } else {
+            st.trapTriggered = true;
           }
           this.effects.push({
             kind: 'ring',
@@ -2878,6 +2958,8 @@ export class BaseDefenseEngine {
       hero.hp = 0;
       hero.alive = false;
       hero.dead = true;
+      const reviveMult = getTechProtocolBonuses(this.progress.techProtocols).heroReviveTimeMult;
+      hero.reviveTimer = Number((24 * reviveMult).toFixed(1));
       hero.hasMoveOrder = false;
       hero.focusedEnemyId = null;
       hero.skillTimer = 0;
@@ -2887,7 +2969,6 @@ export class BaseDefenseEngine {
       if (this.selectedHeroUid === hero.uid) {
         this.selectedHeroUid = null;
       }
-      // Dramatic emergency evacuation / shutdown animation (permanently out for this Siege!)
       this.effects.push({
         kind: 'evac_beam',
         x: hero.x,
@@ -2911,11 +2992,11 @@ export class BaseDefenseEngine {
       this.notes.push({
         x: hero.x,
         y: hero.y - 16,
-        text: `${hero.name.toUpperCase()} ВЫБЫЛ!`,
+        text: `${hero.name.toUpperCase()} — РЕАНИМАЦИЯ ${Math.ceil(hero.reviveTimer)}С`,
         color: '#FDA4AF',
-        size: 11,
+        size: 10.5,
         timer: 0,
-        duration: 1.4,
+        duration: 1.5,
       });
       soundEngine.empBlast();
       this.emitHud();
@@ -3016,7 +3097,47 @@ export class BaseDefenseEngine {
     const syn = this.getActiveHeroSynergies();
 
     for (const h of this.defenseHeroes) {
-      if (!h.deployed || !h.alive || h.dead) {
+      if (h.dead) {
+        h.activeSynergies = [];
+        if (h.reviveTimer > 0) {
+          h.reviveTimer = Math.max(0, h.reviveTimer - dt);
+          if (h.reviveTimer <= 0) {
+            h.dead = false;
+            h.alive = true;
+            h.deployed = true;
+            h.hp = h.maxHp;
+            h.shieldHp = h.maxShieldHp > 0 ? Math.round(h.maxShieldHp * 0.5) : 0;
+            h.x = h.postX;
+            h.y = h.postY;
+            h.targetX = h.postX;
+            h.targetY = h.postY;
+            h.hasMoveOrder = false;
+            h.deployAnimTimer = 0.55;
+            this.effects.push({
+              kind: 'ring',
+              x: h.x,
+              y: h.y,
+              radius: 36,
+              color: '#10B981',
+              timer: 0,
+              duration: 0.55,
+            });
+            this.spawnSparks(h.x, h.y, '#34D399', 14, 78);
+            this.notes.push({
+              x: h.x,
+              y: h.y - 18,
+              text: `🧬 ${h.name.toUpperCase()} В СТРОЮ!`,
+              color: '#34D399',
+              size: 10.5,
+              timer: 0,
+              duration: 1.4,
+            });
+            soundEngine.upgradePick();
+          }
+        }
+        continue;
+      }
+      if (!h.deployed || !h.alive) {
         h.activeSynergies = [];
         continue;
       }
@@ -3904,8 +4025,18 @@ export class BaseDefenseEngine {
   }
 
   private damageStructure(st: RuntimeStructure, amount: number, attacker: RuntimeEnemy) {
+    if (st.defId === 'command_center' && this.ccPhoenixShieldTimer > 0) {
+      this.spawnSparks(st.cx, st.cy, '#34D399', 5, 50);
+      return;
+    }
     st.hitFlash = 0.12;
     let rem = amount;
+    if (st.defId === 'command_center') {
+      const nanoArmorDr = getGarrisonBonuses(this.progress.garrison).damageReduction;
+      if (nanoArmorDr > 0) {
+        rem = Math.max(1, Math.round(rem * (1 - nanoArmorDr)));
+      }
+    }
 
     if (st.shieldHp > 0) {
       const absorbed = Math.min(st.shieldHp, rem);
@@ -3939,6 +4070,41 @@ export class BaseDefenseEngine {
       timer: 0,
       duration: 0.14,
     });
+
+    // Бустер «Протокол «Феникс»» для Штаба: 1 раз за бой при HP < 25% -> +35% HP и щит 3с
+    if (
+      st.defId === 'command_center' &&
+      !this.phoenixUsed &&
+      this.activeBoosters.includes('phoenix') &&
+      st.hp < st.maxHp * 0.25
+    ) {
+      this.phoenixUsed = true;
+      const restore = Math.round(st.maxHp * 0.35);
+      st.hp = Math.min(st.maxHp, Math.max(1, st.hp) + restore);
+      this.ccPhoenixShieldTimer = 3.0;
+      this.shakeTimer = 0.22;
+      this.effects.push({
+        kind: 'ring',
+        x: st.cx,
+        y: st.cy,
+        radius: 68,
+        color: '#10B981',
+        timer: 0,
+        duration: 0.65,
+      });
+      this.spawnSparks(st.cx, st.cy, '#34D399', 22, 110);
+      this.notes.push({
+        x: st.cx,
+        y: st.cy - 26,
+        text: `ПРОТОКОЛ «ФЕНИКС»! +${restore} ОЗ`,
+        color: '#34D399',
+        size: 12,
+        timer: 0,
+        duration: 1.8,
+      });
+      soundEngine.skillCoreOvercharge();
+      return;
+    }
 
     if (st.hp <= 0) {
       st.hp = 0;
@@ -4071,6 +4237,7 @@ export class BaseDefenseEngine {
         deployed: h.deployed,
         alive: h.alive,
         dead: h.dead,
+        reviveTimer: h.reviveTimer,
         deploying: this.deployingHeroUid === h.uid,
         skillCooldown: h.skillCooldown,
         skillMaxCooldown: h.skillMaxCooldown,

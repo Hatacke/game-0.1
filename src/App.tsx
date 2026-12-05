@@ -1870,7 +1870,8 @@ export default function App() {
     if (
       progress.alloy < cost.alloy ||
       (progress.plasma || 0) < cost.plasma ||
-      progress.techData < cost.techData
+      progress.techData < cost.techData ||
+      (progress.nanites || 0) < cost.nanites
     ) {
       showLockedNotice('Недостаточно ресурсов для выбранных бустеров');
       return [];
@@ -1879,7 +1880,8 @@ export default function App() {
       if (
         prev.alloy < cost.alloy ||
         (prev.plasma || 0) < cost.plasma ||
-        prev.techData < cost.techData
+        prev.techData < cost.techData ||
+        (prev.nanites || 0) < cost.nanites
       ) {
         return prev;
       }
@@ -1888,6 +1890,7 @@ export default function App() {
         alloy: prev.alloy - cost.alloy,
         plasma: (prev.plasma || 0) - cost.plasma,
         techData: prev.techData - cost.techData,
+        nanites: (prev.nanites || 0) - cost.nanites,
       };
     });
     return uniq;
@@ -1991,13 +1994,15 @@ export default function App() {
     const costAlloy = rec.costAlloy * times;
     const costPlasma = rec.costPlasma * times;
     const costTechData = rec.costTechData * times;
+    const costNanites = rec.costNanites * times;
     const gain = rec.rewardAmount * times;
 
     setProgress((prev) => {
       if (
         prev.alloy < costAlloy ||
         (prev.plasma || 0) < costPlasma ||
-        prev.techData < costTechData
+        prev.techData < costTechData ||
+        (prev.nanites || 0) < costNanites
       ) {
         return prev;
       }
@@ -2006,8 +2011,10 @@ export default function App() {
         alloy: prev.alloy - costAlloy,
         plasma:
           (prev.plasma || 0) - costPlasma + (rec.rewardKind === 'plasma' ? gain : 0),
-        nanites: (prev.nanites || 0) + (rec.rewardKind === 'nanites' ? gain : 0),
+        nanites:
+          (prev.nanites || 0) - costNanites + (rec.rewardKind === 'nanites' ? gain : 0),
         techData: prev.techData - costTechData,
+        crystals: prev.crystals + (rec.rewardKind === 'crystals' ? gain : 0),
         swarmCores: (prev.swarmCores || 0) + (rec.rewardKind === 'swarmCores' ? gain : 0),
         stats: {
           ...prev.stats,
@@ -2026,11 +2033,22 @@ export default function App() {
       const currentProtocols = { ...DEFAULT_TECH_PROTOCOLS, ...(prev.techProtocols || {}) };
       const curLv = currentProtocols[protocolId] || 0;
       if (curLv >= def.maxLevel) return prev;
-      const costTechData = getTechProtocolUpgradeCost(protocolId, curLv);
-      if (prev.techData < costTechData) return prev;
+      const cost = getTechProtocolUpgradeCost(protocolId, curLv);
+      if (def.currency === 'nanites') {
+        if ((prev.nanites || 0) < cost) return prev;
+        return {
+          ...prev,
+          nanites: (prev.nanites || 0) - cost,
+          techProtocols: {
+            ...currentProtocols,
+            [protocolId]: curLv + 1,
+          },
+        };
+      }
+      if (prev.techData < cost) return prev;
       return {
         ...prev,
-        techData: prev.techData - costTechData,
+        techData: prev.techData - cost,
         techProtocols: {
           ...currentProtocols,
           [protocolId]: curLv + 1,
@@ -2045,13 +2063,16 @@ export default function App() {
         firepowerLevel: prev.garrison?.firepowerLevel || 0,
         armorLevel: prev.garrison?.armorLevel || 0,
         tacticalAiLevel: prev.garrison?.tacticalAiLevel || 0,
+        nanoArmorLevel: prev.garrison?.nanoArmorLevel || 0,
       };
       const curLv =
         branch === 'firepower'
           ? curGarrison.firepowerLevel
           : branch === 'armor'
             ? curGarrison.armorLevel
-            : curGarrison.tacticalAiLevel;
+            : branch === 'tactical_ai'
+              ? curGarrison.tacticalAiLevel
+              : curGarrison.nanoArmorLevel;
       if (curLv >= GARRISON_MAX_LEVEL) return prev;
       const cost = getGarrisonUpgradeCost(curLv, branch);
       if (
@@ -2076,6 +2097,10 @@ export default function App() {
             branch === 'tactical_ai'
               ? curGarrison.tacticalAiLevel + 1
               : curGarrison.tacticalAiLevel,
+          nanoArmorLevel:
+            branch === 'nano_armor'
+              ? curGarrison.nanoArmorLevel + 1
+              : curGarrison.nanoArmorLevel,
         },
       };
     });
