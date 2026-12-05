@@ -29,6 +29,8 @@ import { BaseDefenseView } from './components/BaseDefenseView';
 import { BaseView } from './components/BaseView';
 import { BriefingModal } from './components/BriefingModal';
 import { CampaignMap } from './components/CampaignMap';
+import { CloudAccountPanel, CloudSyncStatus } from './components/CloudAccountPanel';
+import { CloudConflictModal } from './components/CloudConflictModal';
 import { CombatScreen } from './components/CombatScreen';
 import {
   createDeepRaidMissionConfig,
@@ -134,6 +136,16 @@ import {
   resetEndlessProgress,
   saveEndlessProgress,
 } from './state/endlessPersistence';
+import {
+  applyCloudPayloadToLocal,
+  buildSaveSummary,
+  CloudSaveRecord,
+  CloudSaveSummary,
+  loadFromCloud,
+  saveToCloud,
+  subscribeToAuth,
+} from './services/cloudSave';
+import { isFirebaseConfigured, translateFirebaseError } from './services/firebase';
 import {
   collectAllBaseResources,
   collectSingleBaseResource,
@@ -342,6 +354,31 @@ export default function App() {
   const lockedNoticeTimerRef = useRef<number | null>(null);
   const mapScrollTopRef = useRef<number | null>(null);
 
+  // Cloud Account & Cross-Device Sync State (Firebase Auth + Firestore)
+  const [cloudUser, setCloudUser] = useState<{ uid: string; email: string | null } | null>(null);
+  const [cloudSyncStatus, setCloudSyncStatus] = useState<CloudSyncStatus>('idle');
+  const [lastCloudSyncAt, setLastCloudSyncAt] = useState<number | null>(null);
+  const [cloudSyncError, setCloudSyncError] = useState<string | null>(null);
+  const [cloudConflict, setCloudConflict] = useState<{
+    uid: string;
+    cloudRecord: CloudSaveRecord;
+    localSummary: CloudSaveSummary;
+  } | null>(null);
+  const [cloudConflictBusy, setCloudConflictBusy] = useState(false);
+
+  const progressRef = useRef(progress);
+  const endlessProgressRef = useRef(endlessProgress);
+  const cloudUserRef = useRef(cloudUser);
+  const cloudConflictRef = useRef(cloudConflict);
+  const uploadInFlightRef = useRef(false);
+  const lastCloudUploadMsRef = useRef(0);
+  const autoSaveTimerRef = useRef<number | null>(null);
+
+  progressRef.current = progress;
+  endlessProgressRef.current = endlessProgress;
+  cloudUserRef.current = cloudUser;
+  cloudConflictRef.current = cloudConflict;
+
   const unlocks = useMemo(() => getFeatureUnlocks(progress), [progress]);
 
   const showLockedNotice = useCallback((message: string) => {
@@ -354,6 +391,169 @@ export default function App() {
       lockedNoticeTimerRef.current = null;
     }, 2800);
   }, []);
+
+  const performCloudUpload = useCallback(
+    async (uid: string, opts?: { force?: boolean; showToast?: boolean }) => {
+      if (!isFirebaseConfigured) return;
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        setCloudSyncStatus('offline');
+        return;
+      }
+      if (uploadInFlightRef.current) return;
+      const now = Date.now();
+      const minCooldown = opts?.force ? 0 : 8000;
+      if (now - lastCloudUploadMsRef.current < minCooldown) return;
+
+      uploadInFlightRef.current = true;
+      setCloudSyncStatus('syncing');
+      setCloudSyncError(null);
+      try {
+        const summary = await saveToCloud(uid, progressRef.current, endlessProgressRef.current);
+        lastCloudUploadMsRef.current = Date.now();
+        setLastCloudSyncAt(summary.updatedAt);
+        setCloudSyncStatus('synced');
+        if (opts?.showToast) {
+          showLockedNotice('Прогресс сохранён в облако');
+        }
+      } catch (err) {
+        setCloudSyncStatus(
+          typeof navigator !== 'undefined' && !navigator.onLine ? 'offline' : 'error'
+        );
+        setCloudSyncError(translateFirebaseError(err));
+      } finally {
+        uploadInFlightRef.current = false;
+      }
+    },
+    [showLockedNotice]
+  );
+
+  const triggerImportantCloudSync = useCallback(() => {
+    const u = cloudUserRef.current;
+    if (!u || cloudConflictRef.current) return;
+    // Slight defer so React state & refs reflect the updated progress first
+    window.setTimeout(() => {
+      if (cloudUserRef.current && !cloudConflictRef.current) {
+        void performCloudUpload(cloudUserRef.current.uid);
+      }
+    }, 350);
+  }, [performCloudUpload]);
+
+  // Subscribe to Firebase Auth state & online/offline events
+  useEffect(() => {
+    const unsub = subscribeToAuth((user) => {
+      if (user) {
+        setCloudUser({ uid: user.uid, email: user.email });
+      } else {
+        setCloudUser(null);
+        setCloudSyncStatus('idle');
+        setCloudSyncError(null);
+        setCloudConflict(null);
+      }
+    });
+    const onOffline = () => setCloudSyncStatus('offline');
+    const onOnline = () => {
+      if (cloudUserRef.current) setCloudSyncStatus('idle');
+    };
+    window.addEventListener('offline', onOffline);
+    window.addEventListener('online', onOnline);
+    return () => {
+      unsub();
+      window.removeEventListener('offline', onOffline);
+      window.removeEventListener('online', onOnline);
+    };
+  }, []);
+
+  // Debounced auto-save to Firestore (every 50 seconds after changes, with anti-spam protection)
+  useEffect(() => {
+    if (!isFirebaseConfigured || !cloudUser || cloudConflict) return;
+    if (autoSaveTimerRef.current !== null) {
+      window.clearTimeout(autoSaveTimerRef.current);
+    }
+    const elapsedSinceLast = Date.now() - lastCloudUploadMsRef.current;
+    const delayMs = Math.max(50000, 50000 - elapsedSinceLast);
+    autoSaveTimerRef.current = window.setTimeout(() => {
+      autoSaveTimerRef.current = null;
+      if (cloudUserRef.current && !cloudConflictRef.current) {
+        void performCloudUpload(cloudUserRef.current.uid);
+      }
+    }, delayMs);
+
+    return () => {
+      if (autoSaveTimerRef.current !== null) {
+        window.clearTimeout(autoSaveTimerRef.current);
+        autoSaveTimerRef.current = null;
+      }
+    };
+  }, [progress, endlessProgress, cloudUser, cloudConflict, performCloudUpload]);
+
+  const handleCloudPostRegister = useCallback(
+    async (uid: string) => {
+      await performCloudUpload(uid, { force: true });
+      showLockedNotice('Аккаунт создан! Локальный прогресс сохранён в облако');
+    },
+    [performCloudUpload, showLockedNotice]
+  );
+
+  const handleCloudPostLogin = useCallback(
+    async (uid: string) => {
+      setCloudSyncStatus('syncing');
+      setCloudSyncError(null);
+      try {
+        const cloudRecord = await loadFromCloud(uid);
+        if (cloudRecord) {
+          setCloudConflict({
+            uid,
+            cloudRecord,
+            localSummary: buildSaveSummary(progressRef.current, Date.now()),
+          });
+          setCloudSyncStatus('idle');
+        } else {
+          // No cloud save yet for this account -> upload current local save
+          await performCloudUpload(uid, { force: true });
+          showLockedNotice('Вход выполнен! Локальный прогресс выгружен в облако');
+        }
+      } catch (err) {
+        setCloudSyncStatus('error');
+        setCloudSyncError(translateFirebaseError(err));
+      }
+    },
+    [performCloudUpload, showLockedNotice]
+  );
+
+  const handleResolveUseCloud = useCallback(() => {
+    if (!cloudConflict) return;
+    setCloudConflictBusy(true);
+    try {
+      const applied = applyCloudPayloadToLocal(cloudConflict.cloudRecord.payload);
+      if (applied) {
+        setProgress(applied.progress);
+        if (applied.endlessProgress) {
+          setEndlessProgress(applied.endlessProgress);
+        }
+        setLastCloudSyncAt(cloudConflict.cloudRecord.updatedAt);
+        lastCloudUploadMsRef.current = Date.now();
+        setCloudSyncStatus('synced');
+        showLockedNotice('Облачное сохранение загружено');
+      } else {
+        showLockedNotice('Не удалось прочитать облачное сохранение');
+      }
+    } finally {
+      setCloudConflictBusy(false);
+      setCloudConflict(null);
+    }
+  }, [cloudConflict, showLockedNotice]);
+
+  const handleResolveUseLocal = useCallback(async () => {
+    if (!cloudConflict) return;
+    setCloudConflictBusy(true);
+    try {
+      await performCloudUpload(cloudConflict.uid, { force: true });
+      showLockedNotice('Локальный прогресс сохранён в облако');
+    } finally {
+      setCloudConflictBusy(false);
+      setCloudConflict(null);
+    }
+  }, [cloudConflict, performCloudUpload, showLockedNotice]);
 
   useEffect(() => {
     return () => {
@@ -1516,6 +1716,7 @@ export default function App() {
         diamonds: diamondsAdd,
       })
     );
+    triggerImportantCloudSync();
   };
 
   const handleClaimAllExpeditions = () => {
@@ -1587,6 +1788,7 @@ export default function App() {
         diamonds: diamondsAdd,
       })
     );
+    triggerImportantCloudSync();
   };
 
   const handleCraftConsumable = (consumableId: ConsumableId) => {
@@ -1905,6 +2107,7 @@ export default function App() {
         },
       };
     });
+    triggerImportantCloudSync();
   };
 
   const handleMissionComplete = (mission: MissionConfig, outcome: MissionOutcome) => {
@@ -2081,6 +2284,9 @@ export default function App() {
         unlockedSkins: evaluateUnlockedSkins(next),
       };
     });
+    if (outcome.victory) {
+      triggerImportantCloudSync();
+    }
   };
 
   const handleStartEndless = (boosters?: CombatBoosterId[]) => {
@@ -2395,6 +2601,7 @@ export default function App() {
         selectedWeapon: weaponId,
       };
     });
+    triggerImportantCloudSync();
   };
 
   const handleBuyDiamondSkin = (skinId: HeroSkinId) => {
@@ -2410,6 +2617,7 @@ export default function App() {
         selectedSkin: skinId,
       };
     });
+    triggerImportantCloudSync();
   };
 
   const handleResetProgress = () => {
@@ -2923,7 +3131,7 @@ export default function App() {
                 }}
               >
                 <div
-                  className="w-full max-w-[350px] rounded-2xl border border-slate-700/80 bg-[#0C1322] p-4 shadow-2xl"
+                  className="max-h-[90dvh] w-full max-w-[360px] overflow-y-auto custom-scroll rounded-2xl border border-slate-700/80 bg-[#0C1322] p-4 shadow-2xl"
                   onClick={(e) => e.stopPropagation()}
                 >
                   <div className="mb-3.5 flex items-center justify-between">
@@ -2932,7 +3140,7 @@ export default function App() {
                         Настройки
                       </h3>
                       <p className="mt-0.5 text-[11px] text-slate-400">
-                        Раздельная регулировка музыки и эффектов
+                        Звук, графика и облачная синхронизация
                       </p>
                     </div>
                     <button
@@ -2959,6 +3167,20 @@ export default function App() {
                     onChangeSfxVolume={handleChangeSfxVolume}
                     onToggleHaptics={handleToggleHaptics}
                     onTogglePerformanceMode={handleTogglePerformanceMode}
+                  />
+
+                  <CloudAccountPanel
+                    userEmail={cloudUser?.email ?? null}
+                    syncStatus={cloudSyncStatus}
+                    lastSyncedAt={lastCloudSyncAt}
+                    syncError={cloudSyncError}
+                    onManualUpload={async () => {
+                      if (cloudUser) {
+                        await performCloudUpload(cloudUser.uid, { force: true, showToast: true });
+                      }
+                    }}
+                    onPostRegister={handleCloudPostRegister}
+                    onPostLogin={handleCloudPostLogin}
                   />
 
                   <div className="mt-4 flex flex-col gap-2">
@@ -2997,6 +3219,17 @@ export default function App() {
                   </div>
                 </div>
               </div>
+            )}
+
+            {/* Cloud Save Conflict Modal (Cross-Device Sync) */}
+            {cloudConflict && (
+              <CloudConflictModal
+                cloudSummary={cloudConflict.cloudRecord.summary}
+                localSummary={cloudConflict.localSummary}
+                busy={cloudConflictBusy}
+                onUseCloud={handleResolveUseCloud}
+                onUseLocal={handleResolveUseLocal}
+              />
             )}
 
             {/* Balance Diagnostics Modal */}

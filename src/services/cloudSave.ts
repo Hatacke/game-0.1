@@ -1,0 +1,203 @@
+import {
+  User,
+  createUserWithEmailAndPassword,
+  onAuthStateChanged,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
+  signOut,
+} from 'firebase/auth';
+import { Timestamp, doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore';
+import { MISSIONS } from '../data/campaign';
+import { formatActLevelLabel } from '../data/campaignActs';
+import { saveEndlessProgress } from '../state/endlessPersistence';
+import { importProgressJson } from '../state/persistence';
+import { EndlessProgress, PlayerProgress } from '../types/game';
+import { auth, db, isFirebaseConfigured } from './firebase';
+
+export interface CloudSaveSummary {
+  hqLevel: number;
+  actLevel: string;
+  diamonds: number;
+  updatedAt: number;
+}
+
+export interface CloudSaveRecord {
+  payload: string;
+  updatedAt: number;
+  summary: CloudSaveSummary;
+}
+
+export function buildSaveSummary(
+  progress: PlayerProgress,
+  timestamp = Date.now()
+): CloudSaveSummary {
+  const ccItem = (progress.base?.gridItems || []).find((i) => i.defId === 'command_center');
+  const hqLevel = Math.max(1, ccItem?.level || progress.base?.buildings?.command_center || 1);
+  const idx = Math.max(0, Math.min(MISSIONS.length - 1, progress.unlockedMissionIndex || 0));
+  const mission = MISSIONS[idx];
+  const actLevel = mission ? formatActLevelLabel(mission, true) : 'Акт 1 · Ур. 1';
+  const diamonds = Math.max(0, Math.floor(progress.diamonds || 0));
+  return {
+    hqLevel,
+    actLevel,
+    diamonds,
+    updatedAt: timestamp,
+  };
+}
+
+export function serializeCloudPayload(
+  progress: PlayerProgress,
+  endlessProgress: EndlessProgress
+): string {
+  return JSON.stringify({
+    version: 1,
+    progress,
+    endlessProgress,
+  });
+}
+
+export function applyCloudPayloadToLocal(
+  payload: string
+): { progress: PlayerProgress; endlessProgress?: EndlessProgress } | null {
+  try {
+    const parsed = JSON.parse(payload);
+    if (!parsed || typeof parsed !== 'object') return null;
+
+    const rawProgress =
+      'progress' in parsed && parsed.progress && typeof parsed.progress === 'object'
+        ? parsed.progress
+        : parsed;
+
+    const imported = importProgressJson(JSON.stringify(rawProgress));
+    if (!imported) return null;
+
+    let endlessProgress: EndlessProgress | undefined;
+    if (
+      'endlessProgress' in parsed &&
+      parsed.endlessProgress &&
+      typeof parsed.endlessProgress === 'object'
+    ) {
+      endlessProgress = parsed.endlessProgress as EndlessProgress;
+      saveEndlessProgress(endlessProgress);
+    }
+
+    return { progress: imported, endlessProgress };
+  } catch {
+    return null;
+  }
+}
+
+export function subscribeToAuth(callback: (user: User | null) => void): () => void {
+  if (!isFirebaseConfigured || !auth) {
+    callback(null);
+    return () => {};
+  }
+  return onAuthStateChanged(auth, callback);
+}
+
+export async function signInWithEmail(email: string, password: string): Promise<User> {
+  if (!auth) throw new Error('Облако не настроено');
+  const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
+  return cred.user;
+}
+
+export async function registerWithEmail(email: string, password: string): Promise<User> {
+  if (!auth) throw new Error('Облако не настроено');
+  const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
+  return cred.user;
+}
+
+export async function sendPasswordReset(email: string): Promise<void> {
+  if (!auth) throw new Error('Облако не настроено');
+  await sendPasswordResetEmail(auth, email.trim());
+}
+
+export async function signOutAccount(): Promise<void> {
+  if (!auth) return;
+  await signOut(auth);
+}
+
+export async function saveToCloud(
+  uid: string,
+  progress: PlayerProgress,
+  endlessProgress: EndlessProgress
+): Promise<CloudSaveSummary> {
+  if (!db) throw new Error('Облако не настроено');
+  const now = Date.now();
+  const summary = buildSaveSummary(progress, now);
+  const payload = serializeCloudPayload(progress, endlessProgress);
+  const ref = doc(db, 'saves', uid);
+  await setDoc(ref, {
+    payload,
+    updatedAt: serverTimestamp(),
+    clientUpdatedAt: now,
+    summary,
+  });
+  return summary;
+}
+
+export async function loadFromCloud(uid: string): Promise<CloudSaveRecord | null> {
+  if (!db) throw new Error('Облако не настроено');
+  const ref = doc(db, 'saves', uid);
+  const snap = await getDoc(ref);
+  if (!snap.exists()) return null;
+
+  const data = snap.data() as Record<string, unknown>;
+  const payload = typeof data.payload === 'string' ? data.payload : '';
+  if (!payload) return null;
+
+  let updatedAt = Date.now();
+  if (data.updatedAt instanceof Timestamp) {
+    updatedAt = data.updatedAt.toMillis();
+  } else if (typeof data.updatedAt === 'number' && Number.isFinite(data.updatedAt)) {
+    updatedAt = data.updatedAt;
+  } else if (typeof data.clientUpdatedAt === 'number' && Number.isFinite(data.clientUpdatedAt)) {
+    updatedAt = data.clientUpdatedAt;
+  }
+
+  const rawSummary = (data.summary && typeof data.summary === 'object'
+    ? data.summary
+    : {}) as Partial<CloudSaveSummary>;
+
+  const summary: CloudSaveSummary = {
+    hqLevel:
+      typeof rawSummary.hqLevel === 'number' && Number.isFinite(rawSummary.hqLevel)
+        ? rawSummary.hqLevel
+        : 1,
+    actLevel: typeof rawSummary.actLevel === 'string' ? rawSummary.actLevel : 'Акт 1 · Ур. 1',
+    diamonds:
+      typeof rawSummary.diamonds === 'number' && Number.isFinite(rawSummary.diamonds)
+        ? rawSummary.diamonds
+        : 0,
+    updatedAt:
+      typeof rawSummary.updatedAt === 'number' && Number.isFinite(rawSummary.updatedAt)
+        ? rawSummary.updatedAt
+        : updatedAt,
+  };
+
+  return { payload, updatedAt, summary };
+}
+
+export function formatCloudTime(ts: number): string {
+  try {
+    const d = new Date(ts);
+    return d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+  } catch {
+    return '';
+  }
+}
+
+export function formatCloudDateTime(ts: number): string {
+  try {
+    const d = new Date(ts);
+    return d.toLocaleString('ru-RU', {
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+  } catch {
+    return '—';
+  }
+}
