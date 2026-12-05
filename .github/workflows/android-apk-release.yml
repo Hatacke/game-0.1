@@ -22,10 +22,10 @@ jobs:
       - name: Загрузка репозитория
         uses: actions/checkout@v4
 
-      - name: Установка Node.js 22
+      - name: Установка Node.js 24
         uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '24'
 
       - name: Установка Java 21 (для Android Gradle)
         uses: actions/setup-java@v4
