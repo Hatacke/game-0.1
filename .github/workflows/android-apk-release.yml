@@ -85,7 +85,7 @@ jobs:
 
           if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASS" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASS" ]; then
             echo "Сборка релизного APK с постоянной подписью..."
-            echo "$KEYSTORE_B64" | base64 -d > android/release.jks
+            printf '%s' "$KEYSTORE_B64" | tr -d '\r\n ' | base64 -d > android/release.jks
             (cd android && ./gradlew assembleRelease)
 
             BUILD_TOOLS_DIR=$(ls -d "${ANDROID_HOME}/build-tools/"* | sort -V | tail -n 1)
