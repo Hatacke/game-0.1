@@ -43,6 +43,7 @@ import { HeroUpgrades } from './components/HeroUpgrades';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton';
 import { QuestsView } from './components/QuestsView';
 import { TutorialOverlay } from './components/TutorialOverlay';
+import { UpdateCheckerPanel } from './components/UpdateCheckerPanel';
 import { WeaponUnlockModal } from './components/WeaponUnlockModal';
 import {
   ACHIEVEMENTS_100,
@@ -147,6 +148,12 @@ import {
   subscribeToAuth,
 } from './services/cloudSave';
 import { isFirebaseConfigured, translateFirebaseError } from './services/firebase';
+import {
+  checkForUpdates,
+  loadCachedUpdateResult,
+  shouldRunAutoUpdateCheck,
+  UpdateCheckResult,
+} from './services/updateChecker';
 import {
   collectAllBaseResources,
   collectSingleBaseResource,
@@ -366,6 +373,38 @@ export default function App() {
     localSummary: CloudSaveSummary;
   } | null>(null);
   const [cloudConflictBusy, setCloudConflictBusy] = useState(false);
+
+  // GitHub Releases Update Checker State (silent auto-check once per 12h)
+  const [updateChecking, setUpdateChecking] = useState(false);
+  const [updateResult, setUpdateResult] = useState<UpdateCheckResult | null>(() =>
+    loadCachedUpdateResult()
+  );
+
+  const handleCheckForUpdates = useCallback(async () => {
+    setUpdateChecking(true);
+    try {
+      const res = await checkForUpdates();
+      setUpdateResult(res);
+    } finally {
+      setUpdateChecking(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!shouldRunAutoUpdateCheck()) return;
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      void checkForUpdates().then((res) => {
+        if (!cancelled && res.status !== 'error') {
+          setUpdateResult(res);
+        }
+      });
+    }, 1500);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, []);
 
   const progressRef = useRef(progress);
   const endlessProgressRef = useRef(endlessProgress);
@@ -2752,10 +2791,21 @@ export default function App() {
                     soundEngine.uiClick();
                     setShowSettings(true);
                   }}
-                  aria-label="Настройки аудио"
-                  className="flex h-7 w-7 items-center justify-center rounded-lg border border-slate-800 bg-slate-900 text-slate-300 transition-colors hover:border-slate-700 hover:text-white"
+                  aria-label="Настройки"
+                  title={
+                    updateResult?.status === 'available'
+                      ? `Доступно обновление v${updateResult.latestVersion}`
+                      : 'Настройки'
+                  }
+                  className="relative flex h-7 w-7 items-center justify-center rounded-lg border border-slate-800 bg-slate-900 text-slate-300 transition-colors hover:border-slate-700 hover:text-white"
                 >
                   <Settings className="h-3.5 w-3.5" />
+                  {updateResult?.status === 'available' && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full border border-slate-950 bg-teal-400 shadow-[0_0_8px_rgba(45,212,191,0.9)]"
+                    />
+                  )}
                 </button>
                 <button
                   type="button"
@@ -3203,6 +3253,12 @@ export default function App() {
                     }}
                     onPostRegister={handleCloudPostRegister}
                     onPostLogin={handleCloudPostLogin}
+                  />
+
+                  <UpdateCheckerPanel
+                    checking={updateChecking}
+                    result={updateResult}
+                    onCheckNow={handleCheckForUpdates}
                   />
 
                   <div className="mt-4 flex flex-col gap-2">
