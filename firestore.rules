@@ -1,0 +1,129 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// This security rules file assumes the following data structures
+// for «Рубеж: Хроники Разлома» (src/services/cloudSave.ts):
+//
+// Collection: saves
+// Document ID: {uid} (Firebase Auth UID of the player)
+// Fields:
+//   - payload: string (required, non-empty, <= 500000 UTF-8 bytes)
+//       Serialized JSON of { version, progress, endlessProgress }
+//   - updatedAt: timestamp (required, must equal request.time via serverTimestamp())
+//       Authoritative server-side save timestamp
+//   - clientUpdatedAt: int (required, > 0)
+//       Client-side epoch timestamp in milliseconds (Date.now())
+//   - summary: map (required, exact keys: hqLevel, actLevel, diamonds, updatedAt)
+//       - hqLevel: int (required, 1..20) - Command Center level
+//       - actLevel: string (required, 1..60 chars) - Campaign act/level label
+//       - diamonds: int (required, >= 0) - Player diamond balance
+//       - updatedAt: number (required, > 0) - Summary timestamp in ms
+//
+// Access Patterns:
+//   - Single-document get/set by the authenticated owner (saves/{request.auth.uid})
+//   - Collection listing is disabled to prevent enumerating player saves
+//   - Client-side deletion is disabled to protect saves from accidental/malicious wipe
+//   - All other collections are denied by default
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    // Check if the user is authenticated
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Check if user owns the resource (document ID matches auth UID)
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // Verify UID field (if present) matches authenticated user on create
+    function uidUnchanged() {
+      return !('uid' in request.resource.data) ||
+        request.resource.data.uid == request.auth.uid;
+    }
+
+    // Ensure UID field (if present) is not modified on update
+    function uidNotModified() {
+      return !('uid' in request.resource.data) ||
+        request.resource.data.uid == resource.data.uid;
+    }
+
+    // Validate required fields exist on the incoming document
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    // Validate that the incoming document contains only allowed fields
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    // Validate that a map contains exactly the allowed/required keys
+    function isExactMapKeys(mapData, expectedKeys) {
+      return mapData is map &&
+        mapData.keys().hasOnly(expectedKeys) &&
+        mapData.keys().hasAll(expectedKeys);
+    }
+
+    // ===============================================================
+    // Domain Validators (Used in BOTH create and update)
+    // ===============================================================
+
+    function isValidSaveSummary(summary) {
+      return isExactMapKeys(summary, ['hqLevel', 'actLevel', 'diamonds', 'updatedAt']) &&
+        summary.hqLevel is int &&
+        summary.hqLevel >= 1 &&
+        summary.hqLevel <= 20 &&
+        summary.actLevel is string &&
+        summary.actLevel.size() > 0 &&
+        summary.actLevel.size() <= 60 &&
+        summary.diamonds is int &&
+        summary.diamonds >= 0 &&
+        summary.updatedAt is number &&
+        summary.updatedAt > 0;
+    }
+
+    function isValidSave(data) {
+      let allowedFields = ['payload', 'updatedAt', 'clientUpdatedAt', 'summary'];
+      return hasOnlyAllowedFields(allowedFields) &&
+        hasRequiredFields(allowedFields) &&
+        data.payload is string &&
+        data.payload.size() > 0 &&
+        data.payload.toUtf8().size() <= 500000 &&
+        data.updatedAt is timestamp &&
+        data.updatedAt == request.time &&
+        data.clientUpdatedAt is int &&
+        data.clientUpdatedAt > 0 &&
+        isValidSaveSummary(data.summary);
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // Player cloud saves: strictly isolated per authenticated UID
+    match /saves/{uid} {
+      allow get: if isOwner(uid);
+      allow list: if false;
+      allow create: if isOwner(uid) && uidUnchanged() && isValidSave(request.resource.data);
+      allow update: if isOwner(uid) && uidNotModified() && isValidSave(request.resource.data);
+      allow delete: if false;
+    }
+
+    // Default deny for all other collections and subcollections
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
