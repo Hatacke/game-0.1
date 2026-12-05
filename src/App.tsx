@@ -38,6 +38,7 @@ import {
 import { DiamondShopModal } from './components/DiamondShopModal';
 import { EndlessView } from './components/EndlessView';
 import { HeroUpgrades } from './components/HeroUpgrades';
+import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton';
 import { QuestsView } from './components/QuestsView';
 import { TutorialOverlay } from './components/TutorialOverlay';
 import { WeaponUnlockModal } from './components/WeaponUnlockModal';
@@ -2485,8 +2486,25 @@ export default function App() {
         ) : (
           <>
             {/* Main Menu Top Bar */}
-            <header className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-800/90 bg-[#0B1220] px-3.5 py-3">
-              <div className="min-w-0">
+            <header className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-800/90 bg-[#0B1220] px-3 py-2.5">
+              <div className="flex min-w-0 items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundEngine.uiClick();
+                    setActiveTab('hero');
+                  }}
+                  title="Страж Бастиона · Профиль Героя"
+                  aria-label="Аватар игры: открыть экран Героя"
+                  className="relative h-8 w-8 shrink-0 overflow-hidden rounded-lg border border-teal-400/50 bg-[#060B14] shadow-[0_0_12px_rgba(45,212,191,0.22)] transition-transform hover:border-teal-300 active:scale-95"
+                >
+                  <img
+                    src="/src/assets/images/game_avatar_guardian_1796475655911.jpg"
+                    alt="Аватар игры Рубеж: Хроники Разлома"
+                    referrerPolicy="no-referrer"
+                    className="h-full w-full object-cover"
+                  />
+                </button>
                 <h1 className="font-display truncate text-xs font-bold tracking-tight text-slate-100">
                   Рубеж: Хроники Разлома
                 </h1>
@@ -2519,6 +2537,7 @@ export default function App() {
                     <span>{progress.diamonds || 0}</span>
                   </button>
                 </div>
+                <PWAInstallButton variant="icon" />
                 <button
                   type="button"
                   onClick={() => {
@@ -2856,6 +2875,9 @@ export default function App() {
               </button>
             </nav>
 
+            {/* Offline Mode Indicator */}
+            <OfflineIndicator />
+
             {/* Locked Feature Notice Toast */}
             {lockedNotice && (
               <div className="pointer-events-none absolute inset-x-3 bottom-[68px] z-40 flex justify-center">
@@ -2962,6 +2984,8 @@ export default function App() {
                   />
 
                   <div className="mt-4 flex flex-col gap-2">
+                    <PWAInstallButton variant="full" />
+
                     <button
                       type="button"
                       onClick={handleReplayTutorial}
