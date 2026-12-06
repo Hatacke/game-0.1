@@ -10,9 +10,26 @@ import { Timestamp, doc, getDoc, serverTimestamp, setDoc } from 'firebase/firest
 import { MISSIONS } from '../data/campaign';
 import { formatActLevelLabel } from '../data/campaignActs';
 import { saveEndlessProgress } from '../state/endlessPersistence';
-import { importProgressJson } from '../state/persistence';
+import {
+  getLocalUpdatedAt,
+  importProgressJson,
+  LOCAL_UPDATED_AT_KEY,
+  setLocalUpdatedAt,
+} from '../state/persistence';
 import { EndlessProgress, PlayerProgress } from '../types/game';
 import { auth, db, isFirebaseConfigured } from './firebase';
+
+export { getLocalUpdatedAt, LOCAL_UPDATED_AT_KEY, setLocalUpdatedAt };
+
+export const CLOUD_NEWER_THRESHOLD_MS = 5000;
+
+export function isCloudSaveNewer(cloudUpdatedAt: number, localUpdatedAt: number): boolean {
+  return (
+    Number.isFinite(cloudUpdatedAt) &&
+    cloudUpdatedAt > 0 &&
+    cloudUpdatedAt - localUpdatedAt > CLOUD_NEWER_THRESHOLD_MS
+  );
+}
 
 export interface CloudSaveSummary {
   hqLevel: number;
@@ -57,7 +74,8 @@ export function serializeCloudPayload(
 }
 
 export function applyCloudPayloadToLocal(
-  payload: string
+  payload: string,
+  cloudUpdatedAt?: number
 ): { progress: PlayerProgress; endlessProgress?: EndlessProgress } | null {
   try {
     const parsed = JSON.parse(payload);
@@ -79,6 +97,12 @@ export function applyCloudPayloadToLocal(
     ) {
       endlessProgress = parsed.endlessProgress as EndlessProgress;
       saveEndlessProgress(endlessProgress);
+    }
+
+    if (typeof cloudUpdatedAt === 'number' && Number.isFinite(cloudUpdatedAt) && cloudUpdatedAt > 0) {
+      setLocalUpdatedAt(cloudUpdatedAt);
+    } else {
+      setLocalUpdatedAt(Date.now());
     }
 
     return { progress: imported, endlessProgress };
@@ -133,6 +157,7 @@ export async function saveToCloud(
     clientUpdatedAt: now,
     summary,
   });
+  setLocalUpdatedAt(now);
   return summary;
 }
 
@@ -176,6 +201,26 @@ export async function loadFromCloud(uid: string): Promise<CloudSaveRecord | null
   };
 
   return { payload, updatedAt, summary };
+}
+
+export type StartupCloudCheckResult =
+  | { action: 'apply_cloud'; record: CloudSaveRecord }
+  | { action: 'keep_local'; record: CloudSaveRecord; localIsNewer: boolean }
+  | { action: 'no_cloud_save'; record: null };
+
+export async function checkCloudSaveOnStartup(
+  uid: string,
+  localUpdatedAt = getLocalUpdatedAt()
+): Promise<StartupCloudCheckResult> {
+  const record = await loadFromCloud(uid);
+  if (!record) {
+    return { action: 'no_cloud_save', record: null };
+  }
+  if (isCloudSaveNewer(record.updatedAt, localUpdatedAt)) {
+    return { action: 'apply_cloud', record };
+  }
+  const localIsNewer = localUpdatedAt - record.updatedAt > CLOUD_NEWER_THRESHOLD_MS;
+  return { action: 'keep_local', record, localIsNewer };
 }
 
 export function formatCloudTime(ts: number): string {

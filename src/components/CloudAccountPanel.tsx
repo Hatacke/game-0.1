@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import {
   Cloud,
+  CloudDownload,
   CloudOff,
   CloudUpload,
   Loader2,
@@ -26,6 +27,7 @@ interface CloudAccountPanelProps {
   lastSyncedAt: number | null;
   syncError: string | null;
   onManualUpload: () => Promise<void>;
+  onManualDownload: () => Promise<void>;
   onPostRegister: (uid: string) => Promise<void>;
   onPostLogin: (uid: string) => Promise<void>;
 }
@@ -36,6 +38,7 @@ export const CloudAccountPanel: React.FC<CloudAccountPanelProps> = ({
   lastSyncedAt,
   syncError,
   onManualUpload,
+  onManualDownload,
   onPostRegister,
   onPostLogin,
 }) => {
@@ -44,6 +47,7 @@ export const CloudAccountPanel: React.FC<CloudAccountPanelProps> = ({
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [busy, setBusy] = useState(false);
+  const [busyAction, setBusyAction] = useState<'upload' | 'download' | 'logout' | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [infoMsg, setInfoMsg] = useState<string | null>(null);
 
@@ -130,6 +134,7 @@ export const CloudAccountPanel: React.FC<CloudAccountPanelProps> = ({
 
   const handleLogout = async () => {
     setBusy(true);
+    setBusyAction('logout');
     soundEngine.uiClick();
     try {
       await signOutAccount();
@@ -137,6 +142,7 @@ export const CloudAccountPanel: React.FC<CloudAccountPanelProps> = ({
       setErrorMsg(translateFirebaseError(err));
     } finally {
       setBusy(false);
+      setBusyAction(null);
     }
   };
 
@@ -191,32 +197,58 @@ export const CloudAccountPanel: React.FC<CloudAccountPanelProps> = ({
             onClick={async () => {
               soundEngine.uiClick();
               setBusy(true);
+              setBusyAction('upload');
               try {
                 await onManualUpload();
               } finally {
                 setBusy(false);
+                setBusyAction(null);
               }
             }}
-            className="flex items-center justify-center gap-1.5 rounded-lg bg-teal-500/20 border border-teal-400/40 px-2.5 py-1.5 text-[11px] font-semibold text-teal-200 transition-colors hover:bg-teal-500/30 disabled:cursor-not-allowed disabled:opacity-50"
+            className="flex items-center justify-center gap-1.5 rounded-lg border border-teal-400/40 bg-teal-500/20 px-2 py-1.5 text-[11px] font-semibold text-teal-200 transition-colors hover:bg-teal-500/30 disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {syncStatus === 'syncing' || busy ? (
-              <RefreshCw className="h-3.5 w-3.5 animate-spin" />
+            {busyAction === 'upload' || (syncStatus === 'syncing' && busyAction !== 'download') ? (
+              <RefreshCw className="h-3.5 w-3.5 shrink-0 animate-spin" />
             ) : (
-              <CloudUpload className="h-3.5 w-3.5" />
+              <CloudUpload className="h-3.5 w-3.5 shrink-0" />
             )}
-            <span>Сохранить</span>
+            <span className="truncate">Сохранить в облако</span>
           </button>
 
           <button
             type="button"
-            disabled={busy}
-            onClick={handleLogout}
-            className="flex items-center justify-center gap-1.5 rounded-lg border border-slate-700/80 bg-slate-950/70 px-2.5 py-1.5 text-[11px] font-semibold text-slate-300 transition-colors hover:border-rose-400/50 hover:text-rose-200 disabled:opacity-50"
+            disabled={busy || syncStatus === 'syncing' || isOffline}
+            onClick={async () => {
+              soundEngine.uiClick();
+              setBusy(true);
+              setBusyAction('download');
+              try {
+                await onManualDownload();
+              } finally {
+                setBusy(false);
+                setBusyAction(null);
+              }
+            }}
+            className="flex items-center justify-center gap-1.5 rounded-lg border border-sky-400/40 bg-sky-500/20 px-2 py-1.5 text-[11px] font-semibold text-sky-200 transition-colors hover:bg-sky-500/30 disabled:cursor-not-allowed disabled:opacity-50"
           >
-            <LogOut className="h-3.5 w-3.5" />
-            <span>Выйти</span>
+            {busyAction === 'download' ? (
+              <RefreshCw className="h-3.5 w-3.5 shrink-0 animate-spin" />
+            ) : (
+              <CloudDownload className="h-3.5 w-3.5 shrink-0" />
+            )}
+            <span className="truncate">Загрузить из облака</span>
           </button>
         </div>
+
+        <button
+          type="button"
+          disabled={busy}
+          onClick={handleLogout}
+          className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-lg border border-slate-700/80 bg-slate-950/70 px-2.5 py-1.5 text-[11px] font-semibold text-slate-300 transition-colors hover:border-rose-400/50 hover:text-rose-200 disabled:opacity-50"
+        >
+          <LogOut className="h-3.5 w-3.5" />
+          <span>Выйти из аккаунта</span>
+        </button>
       </div>
     );
   }

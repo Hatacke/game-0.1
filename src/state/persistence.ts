@@ -1252,9 +1252,38 @@ export function loadProgress(): PlayerProgress {
   }
 }
 
-export function saveProgress(progress: PlayerProgress): void {
+export const LOCAL_UPDATED_AT_KEY = 'rubezh_local_updated_at_v1';
+
+export function getLocalUpdatedAt(): number {
+  try {
+    const raw = localStorage.getItem(LOCAL_UPDATED_AT_KEY);
+    if (!raw) return 0;
+    const parsed = Number(raw);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+  } catch {
+    return 0;
+  }
+}
+
+export function setLocalUpdatedAt(timestamp = Date.now()): void {
+  try {
+    if (Number.isFinite(timestamp) && timestamp > 0) {
+      localStorage.setItem(LOCAL_UPDATED_AT_KEY, String(Math.floor(timestamp)));
+    }
+  } catch (err) {
+    console.error('[persistence] Failed to save localUpdatedAt:', err);
+  }
+}
+
+export function saveProgress(
+  progress: PlayerProgress,
+  options?: { skipTimestamp?: boolean }
+): void {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(progress));
+    if (!options?.skipTimestamp) {
+      setLocalUpdatedAt(Date.now());
+    }
   } catch (err) {
     console.error('[persistence] Failed to save progress to localStorage:', err);
   }

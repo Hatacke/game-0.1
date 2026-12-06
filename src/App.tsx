@@ -141,10 +141,13 @@ import {
 import {
   applyCloudPayloadToLocal,
   buildSaveSummary,
+  checkCloudSaveOnStartup,
   CloudSaveRecord,
   CloudSaveSummary,
+  getLocalUpdatedAt,
   loadFromCloud,
   saveToCloud,
+  setLocalUpdatedAt,
   subscribeToAuth,
 } from './services/cloudSave';
 import { isFirebaseConfigured, translateFirebaseError } from './services/firebase';
@@ -373,6 +376,7 @@ export default function App() {
     localSummary: CloudSaveSummary;
   } | null>(null);
   const [cloudConflictBusy, setCloudConflictBusy] = useState(false);
+  const [initialCloudCheckDone, setInitialCloudCheckDone] = useState(!isFirebaseConfigured);
 
   // GitHub Releases Update Checker State (silent auto-check once per 12h)
   const [updateChecking, setUpdateChecking] = useState(false);
@@ -410,9 +414,17 @@ export default function App() {
   const endlessProgressRef = useRef(endlessProgress);
   const cloudUserRef = useRef(cloudUser);
   const cloudConflictRef = useRef(cloudConflict);
+  const initialLocalUpdatedAtRef = useRef<number>(getLocalUpdatedAt());
+  const initialCloudCheckDoneRef = useRef(!isFirebaseConfigured);
+  const startupCheckInFlightRef = useRef(false);
   const uploadInFlightRef = useRef(false);
+  const downloadInFlightRef = useRef(false);
   const lastCloudUploadMsRef = useRef(0);
   const autoSaveTimerRef = useRef<number | null>(null);
+  const didMountProgressRef = useRef(false);
+  const skipNextLocalTimestampRef = useRef(false);
+  const skipNextCloudAutoSaveRef = useRef(false);
+  const hasUnsavedCloudChangesRef = useRef(false);
 
   progressRef.current = progress;
   endlessProgressRef.current = endlessProgress;
@@ -432,16 +444,41 @@ export default function App() {
     }, 2800);
   }, []);
 
+  const applyCloudRecordToState = useCallback(
+    (record: CloudSaveRecord, toastMessage?: string): boolean => {
+      const applied = applyCloudPayloadToLocal(record.payload, record.updatedAt);
+      if (!applied) return false;
+      skipNextLocalTimestampRef.current = true;
+      skipNextCloudAutoSaveRef.current = true;
+      hasUnsavedCloudChangesRef.current = false;
+      setProgress(applied.progress);
+      if (applied.endlessProgress) {
+        setEndlessProgress(applied.endlessProgress);
+      }
+      setLastCloudSyncAt(record.updatedAt);
+      lastCloudUploadMsRef.current = Date.now();
+      setCloudSyncStatus('synced');
+      setCloudSyncError(null);
+      if (toastMessage) {
+        showLockedNotice(toastMessage);
+      }
+      return true;
+    },
+    [showLockedNotice]
+  );
+
   const performCloudUpload = useCallback(
     async (uid: string, opts?: { force?: boolean; showToast?: boolean }) => {
       if (!isFirebaseConfigured) return;
+      // Overwrite protection: block automatic cloud upload until initial startup check finishes
+      if (!opts?.force && !initialCloudCheckDoneRef.current) return;
       if (typeof navigator !== 'undefined' && !navigator.onLine) {
         setCloudSyncStatus('offline');
         return;
       }
       if (uploadInFlightRef.current) return;
       const now = Date.now();
-      const minCooldown = opts?.force ? 0 : 8000;
+      const minCooldown = opts?.force ? 0 : 4000;
       if (now - lastCloudUploadMsRef.current < minCooldown) return;
 
       uploadInFlightRef.current = true;
@@ -450,8 +487,13 @@ export default function App() {
       try {
         const summary = await saveToCloud(uid, progressRef.current, endlessProgressRef.current);
         lastCloudUploadMsRef.current = Date.now();
+        hasUnsavedCloudChangesRef.current = false;
         setLastCloudSyncAt(summary.updatedAt);
         setCloudSyncStatus('synced');
+        if (opts?.force && !initialCloudCheckDoneRef.current) {
+          initialCloudCheckDoneRef.current = true;
+          setInitialCloudCheckDone(true);
+        }
         if (opts?.showToast) {
           showLockedNotice('Прогресс сохранён в облако');
         }
@@ -467,53 +509,220 @@ export default function App() {
     [showLockedNotice]
   );
 
+  const performCloudDownload = useCallback(
+    async (uid: string, opts?: { showToast?: boolean }) => {
+      if (!isFirebaseConfigured) return;
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        setCloudSyncStatus('offline');
+        if (opts?.showToast) {
+          showLockedNotice('Нет подключения к интернету');
+        }
+        return;
+      }
+      if (downloadInFlightRef.current) return;
+
+      downloadInFlightRef.current = true;
+      setCloudSyncStatus('syncing');
+      setCloudSyncError(null);
+      try {
+        const record = await loadFromCloud(uid);
+        initialCloudCheckDoneRef.current = true;
+        setInitialCloudCheckDone(true);
+        if (!record) {
+          setCloudSyncStatus('idle');
+          if (opts?.showToast) {
+            showLockedNotice('В облаке пока нет сохранения');
+          }
+          return;
+        }
+        const ok = applyCloudRecordToState(
+          record,
+          opts?.showToast ? 'Прогресс загружен из облака' : undefined
+        );
+        if (!ok) {
+          setCloudSyncStatus('error');
+          setCloudSyncError('Не удалось прочитать облачное сохранение');
+          if (opts?.showToast) {
+            showLockedNotice('Не удалось прочитать облачное сохранение');
+          }
+        }
+      } catch (err) {
+        setCloudSyncStatus(
+          typeof navigator !== 'undefined' && !navigator.onLine ? 'offline' : 'error'
+        );
+        setCloudSyncError(translateFirebaseError(err));
+      } finally {
+        downloadInFlightRef.current = false;
+      }
+    },
+    [applyCloudRecordToState, showLockedNotice]
+  );
+
+  const runStartupCloudCheck = useCallback(
+    async (uid: string) => {
+      if (!isFirebaseConfigured || startupCheckInFlightRef.current) return;
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        setCloudSyncStatus('offline');
+        return;
+      }
+
+      startupCheckInFlightRef.current = true;
+      setCloudSyncStatus('syncing');
+      setCloudSyncError(null);
+      try {
+        const result = await checkCloudSaveOnStartup(uid, initialLocalUpdatedAtRef.current);
+        // Abort if user signed out while check was in flight
+        if (cloudUserRef.current?.uid !== uid) return;
+
+        if (result.action === 'apply_cloud') {
+          const ok = applyCloudRecordToState(result.record, 'Прогресс загружен из облака');
+          if (!ok) {
+            setCloudSyncStatus('error');
+            setCloudSyncError('Не удалось прочитать облачное сохранение');
+          }
+        } else if (result.action === 'keep_local') {
+          setLastCloudSyncAt(result.record.updatedAt);
+          setCloudSyncStatus('synced');
+          if (result.localIsNewer) {
+            hasUnsavedCloudChangesRef.current = true;
+          }
+        } else {
+          setCloudSyncStatus('idle');
+          hasUnsavedCloudChangesRef.current = true;
+        }
+
+        initialCloudCheckDoneRef.current = true;
+        setInitialCloudCheckDone(true);
+      } catch (err) {
+        // Keep initialCloudCheckDoneRef false on network/read failure so stale local data cannot overwrite cloud
+        setCloudSyncStatus(
+          typeof navigator !== 'undefined' && !navigator.onLine ? 'offline' : 'error'
+        );
+        setCloudSyncError(translateFirebaseError(err));
+      } finally {
+        startupCheckInFlightRef.current = false;
+      }
+    },
+    [applyCloudRecordToState]
+  );
+
   const triggerImportantCloudSync = useCallback(() => {
     const u = cloudUserRef.current;
-    if (!u || cloudConflictRef.current) return;
+    if (!u || cloudConflictRef.current || !initialCloudCheckDoneRef.current) return;
     // Slight defer so React state & refs reflect the updated progress first
     window.setTimeout(() => {
-      if (cloudUserRef.current && !cloudConflictRef.current) {
+      if (
+        cloudUserRef.current &&
+        !cloudConflictRef.current &&
+        initialCloudCheckDoneRef.current
+      ) {
         void performCloudUpload(cloudUserRef.current.uid);
       }
     }, 350);
   }, [performCloudUpload]);
 
-  // Subscribe to Firebase Auth state & online/offline events
+  // Subscribe to Firebase Auth state, startup cloud check, online/offline & visibilitychange auto-save
   useEffect(() => {
+    let isFirstAuthEvent = true;
+
     const unsub = subscribeToAuth((user) => {
+      const firstEvent = isFirstAuthEvent;
+      isFirstAuthEvent = false;
+
       if (user) {
-        setCloudUser({ uid: user.uid, email: user.email });
+        const nextUser = { uid: user.uid, email: user.email };
+        cloudUserRef.current = nextUser;
+        setCloudUser(nextUser);
+
+        if (firstEvent) {
+          // User is already logged in on app startup -> check saves/{uid} before enabling auto-save
+          initialCloudCheckDoneRef.current = false;
+          setInitialCloudCheckDone(false);
+          void runStartupCloudCheck(user.uid);
+        }
       } else {
+        cloudUserRef.current = null;
         setCloudUser(null);
         setCloudSyncStatus('idle');
         setCloudSyncError(null);
         setCloudConflict(null);
+        initialCloudCheckDoneRef.current = true;
+        setInitialCloudCheckDone(true);
       }
     });
+
     const onOffline = () => setCloudSyncStatus('offline');
     const onOnline = () => {
-      if (cloudUserRef.current) setCloudSyncStatus('idle');
+      const u = cloudUserRef.current;
+      if (!u) return;
+      if (!initialCloudCheckDoneRef.current) {
+        void runStartupCloudCheck(u.uid);
+      } else {
+        setCloudSyncStatus('idle');
+        if (hasUnsavedCloudChangesRef.current && !cloudConflictRef.current) {
+          void performCloudUpload(u.uid);
+        }
+      }
     };
+
+    const flushOnHide = () => {
+      const u = cloudUserRef.current;
+      if (
+        !u ||
+        !initialCloudCheckDoneRef.current ||
+        cloudConflictRef.current ||
+        !hasUnsavedCloudChangesRef.current
+      ) {
+        return;
+      }
+      if (autoSaveTimerRef.current !== null) {
+        window.clearTimeout(autoSaveTimerRef.current);
+        autoSaveTimerRef.current = null;
+      }
+      void performCloudUpload(u.uid, { force: true });
+    };
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        flushOnHide();
+      }
+    };
+
     window.addEventListener('offline', onOffline);
     window.addEventListener('online', onOnline);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    window.addEventListener('pagehide', flushOnHide);
     return () => {
       unsub();
       window.removeEventListener('offline', onOffline);
       window.removeEventListener('online', onOnline);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.removeEventListener('pagehide', flushOnHide);
     };
-  }, []);
+  }, [performCloudUpload, runStartupCloudCheck]);
 
-  // Debounced auto-save to Firestore (every 50 seconds after changes, with anti-spam protection)
+  // Debounced auto-save to Firestore (12 seconds after changes, strictly gated by initialCloudCheckDone)
   useEffect(() => {
-    if (!isFirebaseConfigured || !cloudUser || cloudConflict) return;
+    if (!isFirebaseConfigured || !cloudUser || !initialCloudCheckDone || cloudConflict) return;
+    if (skipNextCloudAutoSaveRef.current) {
+      skipNextCloudAutoSaveRef.current = false;
+      return;
+    }
+    if (!hasUnsavedCloudChangesRef.current) return;
+
     if (autoSaveTimerRef.current !== null) {
       window.clearTimeout(autoSaveTimerRef.current);
     }
     const elapsedSinceLast = Date.now() - lastCloudUploadMsRef.current;
-    const delayMs = Math.max(50000, 50000 - elapsedSinceLast);
+    const delayMs = Math.max(12000, 12000 - elapsedSinceLast);
     autoSaveTimerRef.current = window.setTimeout(() => {
       autoSaveTimerRef.current = null;
-      if (cloudUserRef.current && !cloudConflictRef.current) {
+      if (
+        cloudUserRef.current &&
+        initialCloudCheckDoneRef.current &&
+        !cloudConflictRef.current &&
+        hasUnsavedCloudChangesRef.current
+      ) {
         void performCloudUpload(cloudUserRef.current.uid);
       }
     }, delayMs);
@@ -524,10 +733,12 @@ export default function App() {
         autoSaveTimerRef.current = null;
       }
     };
-  }, [progress, endlessProgress, cloudUser, cloudConflict, performCloudUpload]);
+  }, [progress, endlessProgress, cloudUser, initialCloudCheckDone, cloudConflict, performCloudUpload]);
 
   const handleCloudPostRegister = useCallback(
     async (uid: string) => {
+      initialCloudCheckDoneRef.current = true;
+      setInitialCloudCheckDone(true);
       await performCloudUpload(uid, { force: true });
       showLockedNotice('Аккаунт создан! Локальный прогресс сохранён в облако');
     },
@@ -540,11 +751,13 @@ export default function App() {
       setCloudSyncError(null);
       try {
         const cloudRecord = await loadFromCloud(uid);
+        initialCloudCheckDoneRef.current = true;
+        setInitialCloudCheckDone(true);
         if (cloudRecord) {
           setCloudConflict({
             uid,
             cloudRecord,
-            localSummary: buildSaveSummary(progressRef.current, Date.now()),
+            localSummary: buildSaveSummary(progressRef.current, getLocalUpdatedAt() || Date.now()),
           });
           setCloudSyncStatus('idle');
         } else {
@@ -564,24 +777,18 @@ export default function App() {
     if (!cloudConflict) return;
     setCloudConflictBusy(true);
     try {
-      const applied = applyCloudPayloadToLocal(cloudConflict.cloudRecord.payload);
-      if (applied) {
-        setProgress(applied.progress);
-        if (applied.endlessProgress) {
-          setEndlessProgress(applied.endlessProgress);
-        }
-        setLastCloudSyncAt(cloudConflict.cloudRecord.updatedAt);
-        lastCloudUploadMsRef.current = Date.now();
-        setCloudSyncStatus('synced');
-        showLockedNotice('Облачное сохранение загружено');
-      } else {
+      const ok = applyCloudRecordToState(
+        cloudConflict.cloudRecord,
+        'Прогресс загружен из облака'
+      );
+      if (!ok) {
         showLockedNotice('Не удалось прочитать облачное сохранение');
       }
     } finally {
       setCloudConflictBusy(false);
       setCloudConflict(null);
     }
-  }, [cloudConflict, showLockedNotice]);
+  }, [applyCloudRecordToState, cloudConflict, showLockedNotice]);
 
   const handleResolveUseLocal = useCallback(async () => {
     if (!cloudConflict) return;
@@ -766,7 +973,18 @@ export default function App() {
     soundEngine.setMuted(progress.muted);
     soundEngine.setSfxVolume(progress.sfxVolume);
     musicEngine.setVolume(progress.musicVolume);
+    if (!didMountProgressRef.current) {
+      didMountProgressRef.current = true;
+      saveProgress(progress, { skipTimestamp: true });
+      return;
+    }
+    if (skipNextLocalTimestampRef.current) {
+      skipNextLocalTimestampRef.current = false;
+      saveProgress(progress, { skipTimestamp: true });
+      return;
+    }
     saveProgress(progress);
+    hasUnsavedCloudChangesRef.current = true;
   }, [progress]);
 
   const handleToggleMute = () => {
@@ -2416,6 +2634,8 @@ export default function App() {
         claimedMilestones: [...prev.claimedMilestones, wave],
       };
       saveEndlessProgress(next);
+      setLocalUpdatedAt(Date.now());
+      hasUnsavedCloudChangesRef.current = true;
       return next;
     });
     setProgress((prev) => ({
@@ -3282,6 +3502,11 @@ export default function App() {
                     onManualUpload={async () => {
                       if (cloudUser) {
                         await performCloudUpload(cloudUser.uid, { force: true, showToast: true });
+                      }
+                    }}
+                    onManualDownload={async () => {
+                      if (cloudUser) {
+                        await performCloudDownload(cloudUser.uid, { showToast: true });
                       }
                     }}
                     onPostRegister={handleCloudPostRegister}
