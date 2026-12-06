@@ -2622,6 +2622,88 @@ function normalizeRegularMissionWaves(mission: MissionConfig): MissionConfig {
   };
 }
 
+/**
+ * Нормализация предбоссовых уровней с Мини-боссом:
+ * - Единая строгая цель `defeat_miniboss` («Цель: Уничтожить мини-босса»), без таймера;
+ * - 2 короткие разогревочные волны в Акте I (Секторы 1–10) или 3 короткие разогревочные волны
+ *   в Актах II–VI (Секторы 11–60) + финальная волна выхода Мини-босса с лёгким эскортом.
+ */
+function normalizeMiniBossMissionWaves(mission: MissionConfig): MissionConfig {
+  const warmupCount = mission.sectorId <= 10 ? 2 : 3;
+  const sourceWaves = mission.waves.length > 0 ? mission.waves : [];
+  const laneCount = mission.laneCount === 4 ? 4 : 3;
+
+  const sanitizeSpawns = (
+    spawns: WaveSpawnEntry[],
+    targetTotal: number,
+    isEscortWave: boolean
+  ): WaveSpawnEntry[] => {
+    const clean = spawns
+      .filter((s) => !s.type.startsWith('boss_'))
+      .map((s) => ({ ...s, count: Math.max(1, s.count) }));
+    const basePool: WaveSpawnEntry[] =
+      clean.length > 0
+        ? clean
+        : [{ type: 'scout', count: targetTotal, interval: isEscortWave ? 1.8 : 1.0 }];
+
+    const sum = basePool.reduce((acc, s) => acc + s.count, 0) || 1;
+    const scaled = basePool.map((s) => Math.max(1, Math.round((s.count / sum) * targetTotal)));
+    let cur = scaled.reduce((a, b) => a + b, 0);
+    let guard = 0;
+    while (cur !== targetTotal && guard < 120) {
+      guard += 1;
+      if (cur > targetTotal) {
+        let maxIdx = 0;
+        for (let i = 1; i < scaled.length; i++) {
+          if (scaled[i] > scaled[maxIdx]) maxIdx = i;
+        }
+        if (scaled[maxIdx] <= 1) break;
+        scaled[maxIdx] -= 1;
+        cur -= 1;
+      } else {
+        scaled[guard % scaled.length] += 1;
+        cur += 1;
+      }
+    }
+
+    return basePool.map((s, idx) => ({
+      ...s,
+      count: scaled[idx],
+      interval: isEscortWave
+        ? Math.max(1.5, Number((s.interval * 1.35).toFixed(2)))
+        : Math.max(0.75, Number(s.interval.toFixed(2))),
+      delay: isEscortWave ? Math.max(1.4, (s.delay ?? 0) + idx * 0.8) : s.delay,
+    }));
+  };
+
+  const warmupWaves: WaveConfig[] = [];
+  for (let i = 0; i < warmupCount; i++) {
+    const src = sourceWaves[i % Math.max(1, sourceWaves.length)] ?? { spawns: [] };
+    const perWaveCount = laneCount === 4 ? 12 + i * 2 : 10 + i * 2;
+    warmupWaves.push({
+      ...src,
+      spawns: sanitizeSpawns(src.spawns, perWaveCount, false),
+    });
+  }
+
+  const lastSrc = sourceWaves[sourceWaves.length - 1] ?? { spawns: [] };
+  const escortCount = laneCount === 4 ? 6 : 5;
+  const miniBossWave: WaveConfig = {
+    ...lastSrc,
+    spawns: sanitizeSpawns(lastSrc.spawns, escortCount, true),
+    iskraHint: undefined,
+  };
+
+  return {
+    ...mission,
+    objectiveType: 'defeat_miniboss',
+    objectiveLabel: 'Цель: Уничтожить мини-босса',
+    targetCount: 1,
+    timeLimitSec: undefined,
+    waves: [...warmupWaves, miniBossWave],
+  };
+}
+
 export const MISSIONS: MissionConfig[] = [
   ...BASE_MISSIONS_SCALED,
   ...EXPANSION_MISSIONS,
@@ -2632,6 +2714,7 @@ export const MISSIONS: MissionConfig[] = [
   const isPreBoss =
     mission.objectiveType !== 'defeat_boss' &&
     mission.numberInSector === getMissionsPerSector(mission.sectorId) - 1;
+  const miniBoss = isPreBoss ? getMiniBossForSector(mission.sectorId) : mission.miniBoss;
   const withIndexAndLanes: MissionConfig = {
     ...mission,
     index: idx,
@@ -2639,11 +2722,15 @@ export const MISSIONS: MissionConfig[] = [
       mission.sectorId,
       mission.objectiveType === 'defeat_boss'
     ),
-    miniBoss: isPreBoss ? getMiniBossForSector(mission.sectorId) : mission.miniBoss,
+    miniBoss,
   };
-  return withIndexAndLanes.objectiveType === 'defeat_boss'
-    ? normalizeBossMissionWaves(withIndexAndLanes)
-    : normalizeRegularMissionWaves(withIndexAndLanes);
+  if (withIndexAndLanes.objectiveType === 'defeat_boss') {
+    return normalizeBossMissionWaves(withIndexAndLanes);
+  }
+  if (withIndexAndLanes.miniBoss) {
+    return normalizeMiniBossMissionWaves(withIndexAndLanes);
+  }
+  return normalizeRegularMissionWaves(withIndexAndLanes);
 });
 
 export const SKILLS_CATALOG: SkillDef[] = [

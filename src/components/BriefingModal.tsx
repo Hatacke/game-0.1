@@ -83,7 +83,11 @@ export const BriefingModal: React.FC<BriefingModalProps> = ({
           <IskraAvatar
             size={44}
             accentColor={sector.palette.accentHex}
-            mood={mission.objectiveType === 'defeat_boss' ? 'alert' : 'calm'}
+            mood={
+              mission.objectiveType === 'defeat_boss' || mission.objectiveType === 'defeat_miniboss'
+                ? 'alert'
+                : 'calm'
+            }
             className="shrink-0"
           />
           <div className="min-w-0">
@@ -98,7 +102,15 @@ export const BriefingModal: React.FC<BriefingModalProps> = ({
         <div className="mt-3.5 space-y-2 border-y border-slate-800/90 py-2.5 text-xs">
           <div className="flex items-baseline justify-between gap-3">
             <span className="text-slate-400">Задача миссии</span>
-            <span className="text-right font-semibold text-slate-100">{mission.objectiveLabel}</span>
+            <span
+              className={`text-right font-semibold ${
+                mission.objectiveType === 'defeat_miniboss'
+                  ? 'text-amber-200'
+                  : 'text-slate-100'
+              }`}
+            >
+              {mission.objectiveLabel}
+            </span>
           </div>
           <div className="flex items-baseline justify-between gap-3">
             <span className="text-slate-400">Условие сектора</span>
@@ -183,11 +195,15 @@ export const BriefingModal: React.FC<BriefingModalProps> = ({
               <span className="text-slate-400">Способности: </span>
               {formatMiniBossAbilitiesSummary(mission.miniBoss.abilities)}
             </div>
-            <div className="mt-1.5 flex items-center gap-2 font-mono-num text-[10px] text-amber-200/90">
-              <span>Бонус за ликвидацию:</span>
-              <span className="text-amber-300">+{mission.miniBoss.bonusAlloy} Сплав</span>
-              <span className="text-slate-600">·</span>
-              <span className="text-cyan-300">+{mission.miniBoss.bonusCrystals} Кр.</span>
+            <div className="mt-1.5 flex flex-wrap items-center justify-between gap-1.5 font-mono-num text-[10px] text-amber-200/90">
+              <span>
+                Волны до выхода: {Math.max(1, mission.waves.length - 1)}
+              </span>
+              <span className="flex items-center gap-1.5">
+                <span className="text-amber-300">+{mission.miniBoss.bonusAlloy} Сплав</span>
+                <span className="text-slate-600">·</span>
+                <span className="text-cyan-300">+{mission.miniBoss.bonusCrystals} Кр.</span>
+              </span>
             </div>
           </div>
         )}

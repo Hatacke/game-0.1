@@ -693,6 +693,7 @@ export type MissionObjectiveType =
   | 'destroy_shieldbearers'
   | 'destroy_medics'
   | 'timed_elimination'
+  | 'defeat_miniboss'
   | 'defeat_boss'
   | 'endless_survival'
   | 'base_siege';

@@ -467,6 +467,8 @@ export const CampaignMap: React.FC<CampaignMapProps> = ({
                           <Crown className="h-5 w-5 text-amber-300" />
                         ) : isBoss ? (
                           <Skull className="h-5 w-5" />
+                        ) : mission.objectiveType === 'defeat_miniboss' || Boolean(miniBoss) ? (
+                          <Crosshair className="h-4 w-4 text-purple-300" />
                         ) : mission.objectiveType === 'collect_crystals' ? (
                           <Sparkles className="h-4 w-4" />
                         ) : mission.objectiveType === 'destroy_shieldbearers' ? (

@@ -607,6 +607,8 @@ export class CombatEngine {
   private laneSwitchDelayTimer = 0;
   private lastBossFastDebuff: HeroDebuffType | null = null;
   private miniBossSpawned = false;
+  private miniBossDefeated = false;
+  private miniBossDefeatTimer = 0;
   private miniBossBonusCrystals = 0;
   private thrownMinions: ThrownMinionArc[] = [];
   private jammedSkill: { skillId: SkillId; remaining: number; duration: number } | null = null;
@@ -945,9 +947,11 @@ export class CombatEngine {
     }
 
     this.densityHoldElapsed = 0;
-    if (this.mission.timeLimitSec && this.mission.timeLimitSec > 0) {
+    if (!this.isMiniBossMission() && this.mission.timeLimitSec && this.mission.timeLimitSec > 0) {
       const safeLimit = Math.max(this.mission.timeLimitSec, this.mission.waves.length * 46);
       this.timeRemaining = safeLimit;
+    } else {
+      this.timeRemaining = null;
     }
 
     this.bossSlowFireTimer = 0;
@@ -2770,7 +2774,7 @@ export class CombatEngine {
           eliteChancePercent: Math.round(bonusEliteChance * 100),
           isFinaleAssault: isFinaleAssault || isMiniBossFinalWave,
           subtitle: isMiniBossFinalWave && this.mission.miniBoss
-            ? `Мини-босс: ${this.mission.miniBoss.name}`
+            ? `⚠ ВНИМАНИЕ: ВЫХОДИТ МИНИ-БОСС — ${this.mission.miniBoss.name}`
             : undefined,
           isBossWave: isMiniBossFinalWave,
         });
@@ -2779,9 +2783,9 @@ export class CombatEngine {
         this.miniBossSpawned = true;
         this.spawnMiniBoss(this.mission.miniBoss);
         this.callbacks.onIskraMessage(
-          `Внимание! Полевой командир «${this.mission.miniBoss.name}» (${this.mission.miniBoss.archetypeLabel}): ${formatMiniBossAbilitiesSummary(this.mission.miniBoss.abilities)}.`,
+          `⚠ ВНИМАНИЕ: ВЫХОДИТ МИНИ-БОСС — ${this.mission.miniBoss.name} (${this.mission.miniBoss.archetypeLabel})! Способности: ${formatMiniBossAbilitiesSummary(this.mission.miniBoss.abilities)}.`,
           'alert',
-          4200
+          4400
         );
       }
     }
@@ -4660,12 +4664,21 @@ export class CombatEngine {
 
     const inInterWaveBreather =
       this.spawnQueue.length === 0 && this.enemies.length === 0 && this.waveClearDelay > 0;
-    if (this.timeRemaining !== null && !inInterWaveBreather) {
+    if (this.timeRemaining !== null && !this.isMiniBossMission() && !inInterWaveBreather) {
       this.timeRemaining = Math.max(0, this.timeRemaining - dt);
       if (this.timeRemaining <= 0 && !this.ended) {
         this.finishMission(false);
         return;
       }
+    }
+
+    if (this.miniBossDefeatTimer > 0) {
+      this.miniBossDefeatTimer = Math.max(0, this.miniBossDefeatTimer - realDt);
+      this.updateEffects(realDt);
+      if (this.miniBossDefeatTimer <= 0 && !this.ended) {
+        this.finishMission(true);
+      }
+      return;
     }
 
     this.updateLocationModifier(dt);
@@ -9507,30 +9520,48 @@ export class CombatEngine {
 
     if (enemy.miniBoss) {
       const mbCfg = enemy.miniBoss.config;
+      this.miniBossDefeated = true;
       this.alloyEarnedInMatch += mbCfg.bonusAlloy;
       this.miniBossBonusCrystals += mbCfg.bonusCrystals;
       this.jammedSkill = null;
-      this.triggerShake(9.5);
+      this.spawnQueue = [];
+      this.thrownMinions = [];
+      this.enemyBolts = [];
+      this.triggerShake(10.5);
       soundEngine.moduleDestroy();
       this.effects.push({
         kind: 'heal_ring',
         timer: 0,
-        duration: 0.6,
+        duration: 0.75,
         x: enemy.x,
         y: enemy.y,
         color: mbCfg.accentColor,
       });
-      this.spawnBurst(enemy.x, enemy.y, mbCfg.accentColor, 24);
-      this.spawnBurst(enemy.x, enemy.y, '#FDE047', 14);
-      this.spawnShards(enemy.x, enemy.y, mbCfg.accentColor, 14);
-      this.spawnFloatingText(enemy.x, enemy.y - 30, 'МИНИ-БОСС ПОВЕРЖЕН!', '#FDE047', 1.2);
+      this.spawnBurst(enemy.x, enemy.y, mbCfg.accentColor, 28);
+      this.spawnBurst(enemy.x, enemy.y, '#FDE047', 18);
+      this.spawnShards(enemy.x, enemy.y, mbCfg.accentColor, 16);
+      this.spawnFloatingText(enemy.x, enemy.y - 30, 'МИНИ-БОСС ПОВЕРЖЕН!', '#FDE047', 1.24);
       this.spawnFloatingText(
         enemy.x,
         enemy.y - 10,
         `+${mbCfg.bonusAlloy} Сплав · +${mbCfg.bonusCrystals} Кр.`,
         '#C084FC',
-        0.96
+        0.98
       );
+
+      // Shockwave cleanly wipes remaining regular mobs so victory triggers smoothly after 1.0s
+      const stragglers = this.enemies.filter((o) => o.id !== enemy.id && !o.isBoss && !o.miniBoss);
+      for (const mob of stragglers) {
+        const mobGold = Math.round(mob.goldValue * this.getGoldMultiplier());
+        this.gold += mobGold;
+        this.goldEarnedInMatch += mobGold;
+        this.enemiesDefeatedTotal += 1;
+        this.spawnBurst(mob.x, mob.y, '#FDE047', 6);
+        this.spawnShards(mob.x, mob.y, mbCfg.accentColor, 4);
+      }
+      this.enemies = this.enemies.filter((o) => o.isBoss || Boolean(o.miniBoss));
+
+      this.miniBossDefeatTimer = 1.0;
       this.emitHud();
     }
 
@@ -10012,36 +10043,44 @@ export class CombatEngine {
     this.emitHud();
   }
 
+  private isMiniBossMission(): boolean {
+    return Boolean(this.mission.miniBoss) || this.mission.objectiveType === 'defeat_miniboss';
+  }
+
   private checkProgression(dt: number) {
-    if (this.ended) return;
+    if (this.ended || this.miniBossDefeatTimer > 0) return;
 
-    const elimProgress = this.mission.objectiveLabel.includes('элит')
-      ? this.eliteDestroyed
-      : this.enemiesDefeatedTotal;
-    if (
-      this.mission.objectiveType === 'timed_elimination' &&
-      elimProgress >= this.mission.targetCount
-    ) {
-      this.finishMission(true);
-      return;
-    }
+    const miniBossMission = this.isMiniBossMission();
 
-    if (
-      this.mission.objectiveType === 'destroy_shieldbearers' &&
-      this.shieldbearersDestroyed >= this.mission.targetCount &&
-      this.enemies.length === 0
-    ) {
-      this.finishMission(true);
-      return;
-    }
+    if (!miniBossMission) {
+      const elimProgress = this.mission.objectiveLabel.includes('элит')
+        ? this.eliteDestroyed
+        : this.enemiesDefeatedTotal;
+      if (
+        this.mission.objectiveType === 'timed_elimination' &&
+        elimProgress >= this.mission.targetCount
+      ) {
+        this.finishMission(true);
+        return;
+      }
 
-    if (
-      this.mission.objectiveType === 'destroy_medics' &&
-      this.medicsDestroyed >= this.mission.targetCount &&
-      this.enemies.length === 0
-    ) {
-      this.finishMission(true);
-      return;
+      if (
+        this.mission.objectiveType === 'destroy_shieldbearers' &&
+        this.shieldbearersDestroyed >= this.mission.targetCount &&
+        this.enemies.length === 0
+      ) {
+        this.finishMission(true);
+        return;
+      }
+
+      if (
+        this.mission.objectiveType === 'destroy_medics' &&
+        this.medicsDestroyed >= this.mission.targetCount &&
+        this.enemies.length === 0
+      ) {
+        this.finishMission(true);
+        return;
+      }
     }
 
     const waveFinished = this.spawnQueue.length === 0 && this.enemies.length === 0;
@@ -10100,6 +10139,26 @@ export class CombatEngine {
     const isLastWave = this.currentWaveIdx >= this.mission.waves.length - 1;
 
     if (isLastWave) {
+      if (miniBossMission) {
+        // Iron-clad failsafe: never finish before Mini-Boss has spawned and been defeated
+        if (!this.miniBossSpawned && this.mission.miniBoss) {
+          this.miniBossSpawned = true;
+          this.spawnMiniBoss(this.mission.miniBoss);
+          this.callbacks.onIskraMessage(
+            `⚠ ВНИМАНИЕ: ВЫХОДИТ МИНИ-БОСС — ${this.mission.miniBoss.name}!`,
+            'alert',
+            4000
+          );
+          this.emitHud();
+          return;
+        }
+        const miniBossAlive = this.enemies.some((e) => Boolean(e.miniBoss) && e.hp > 0);
+        if (miniBossAlive || !this.miniBossDefeated) {
+          return;
+        }
+        this.finishMission(true);
+        return;
+      }
       if (
         this.mission.objectiveType === 'collect_crystals' &&
         this.crystalsDestroyed < this.mission.targetCount
@@ -10141,6 +10200,10 @@ export class CombatEngine {
 
   private finishMission(victory: boolean) {
     if (this.ended) return;
+    // Iron-clad guard: NEVER allow premature victory on a Mini-Boss level before the Mini-Boss is defeated
+    if (victory && this.isMiniBossMission() && (!this.miniBossSpawned || !this.miniBossDefeated)) {
+      return;
+    }
     this.ended = true;
     this.bossDefeatCinematic = null;
     this.heroDebuffs = {
@@ -10522,6 +10585,24 @@ export class CombatEngine {
       objCurrent = Math.min(this.eliteDestroyed, this.mission.targetCount);
       objTarget = this.mission.targetCount;
       objText = `Элита: ${objCurrent}/${objTarget}`;
+    } else if (this.isMiniBossMission()) {
+      const warmupTotal = Math.max(1, this.mission.waves.length - 1);
+      const activeMiniBoss = this.enemies.find((e) => Boolean(e.miniBoss));
+      const mbName = activeMiniBoss?.miniBoss?.config.name || this.mission.miniBoss?.name || 'Мини-босс';
+      if (this.miniBossDefeated) {
+        objCurrent = 1;
+        objTarget = 1;
+        objText = `Мини-босс «${mbName}» ликвидирован!`;
+      } else if (activeMiniBoss || this.miniBossSpawned) {
+        objCurrent = 0;
+        objTarget = 1;
+        objText = `Цель: Уничтожить «${mbName}»`;
+      } else {
+        const waveNum = Math.min(warmupTotal, this.currentWaveIdx + 1);
+        objCurrent = waveNum;
+        objTarget = warmupTotal;
+        objText = `Цель: Уничтожить мини-босса • Волны до выхода: ${waveNum}/${warmupTotal}`;
+      }
     } else if (this.mission.objectiveType === 'defeat_boss') {
       objCurrent = this.bossDefeatCinematic ? 1 : 0;
       objTarget = 1;

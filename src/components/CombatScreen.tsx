@@ -524,10 +524,14 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
               <span className="truncate font-semibold text-slate-200">
                 {mission.isEndless ? sector.name : mission.name}
               </span>
-              <span aria-hidden="true">·</span>
-              <span className="font-mono-num whitespace-nowrap text-slate-300">
-                {hud?.objectiveText || mission.objectiveLabel}
-              </span>
+              {!(mission.objectiveType === 'defeat_miniboss' || Boolean(mission.miniBoss)) && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className="font-mono-num whitespace-nowrap text-slate-300">
+                    {hud?.objectiveText || mission.objectiveLabel}
+                  </span>
+                </>
+              )}
               {mission.isEndless && hud && (
                 <>
                   <span aria-hidden="true">·</span>
@@ -595,6 +599,16 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
             </button>
           </div>
         </div>
+
+        {/* Dedicated Mini-Boss Mission Objective Strip */}
+        {(mission.objectiveType === 'defeat_miniboss' || Boolean(mission.miniBoss)) && (
+          <div className="mt-1 flex items-center justify-between gap-2 rounded-md border border-purple-400/45 bg-gradient-to-r from-purple-950/55 via-slate-900/90 to-amber-950/35 px-2 py-0.5 text-[10.5px]">
+            <span className="flex min-w-0 items-center gap-1.5 font-semibold text-amber-200">
+              <Crosshair className="h-3 w-3 shrink-0 text-purple-300" />
+              <span className="truncate">{hud?.objectiveText || mission.objectiveLabel}</span>
+            </span>
+          </div>
+        )}
 
         {/* Row 2: Bastion HP bar + Gold & Crystals + Timer */}
         <div className="mt-1 flex items-center gap-2.5">
