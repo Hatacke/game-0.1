@@ -2176,97 +2176,173 @@ export default function App() {
   };
 
   const handleMissionComplete = (mission: MissionConfig, outcome: MissionOutcome) => {
-    if (mission.isEndless || outcome.isEndless) {
-      setEndlessProgress((prev) => recordEndlessRun(prev, outcome).next);
+    try {
+      if (mission.isEndless || outcome.isEndless) {
+        setEndlessProgress((prev) => recordEndlessRun(prev, outcome).next);
+
+        setProgress((prev) => {
+          const discovered = Array.from(
+            new Set([...prev.discoveredEnemies, ...outcome.newlyDiscoveredEnemies])
+          );
+          const next: PlayerProgress = {
+            ...prev,
+            crystals: prev.crystals + outcome.crystalsEarned,
+            alloy: prev.alloy + (outcome.alloyEarned || 0),
+            techData: prev.techData + (outcome.techDataEarned || 0),
+            plasma: (prev.plasma || 0) + (outcome.plasmaEarned || 0),
+            swarmCores: (prev.swarmCores || 0) + (outcome.swarmCoresEarned || 0),
+            discoveredEnemies: discovered,
+            stats: accumulateOutcomeStats(prev.stats, mission, outcome),
+            dailyQuests: applyOutcomeToDailyQuests(prev.dailyQuests, outcome),
+          };
+          return {
+            ...next,
+            unlockedSkins: evaluateUnlockedSkins(next),
+          };
+        });
+        return;
+      }
+
+      if (mission.isDeepRaid || outcome.isDeepRaid) {
+        setProgress((prev) => {
+          const discovered = Array.from(
+            new Set([...prev.discoveredEnemies, ...outcome.newlyDiscoveredEnemies])
+          );
+          const depth = outcome.deepRaidDepth ?? mission.deepRaidDepth ?? 1;
+          const score = outcome.victory ? (outcome.deepRaidScore ?? 0) : 0;
+          const record: DeepRaidRecord = {
+            id: `raid_${Date.now()}`,
+            dateIso: new Date().toISOString(),
+            depth,
+            mutatorCount: outcome.deepRaidMutatorCount ?? (mission.deepRaidMutators?.length || 0),
+            score,
+            wavesCleared: outcome.wavesCleared ?? (outcome.victory ? 5 : 0),
+            victory: outcome.victory,
+            sectorName: outcome.deepRaidSectorName || mission.deepRaidSectorName || 'Аномалия',
+          };
+          const prevRaid = prev.deepRaid;
+          const nextRaid = {
+            ...prevRaid,
+            bestDepth: outcome.victory ? Math.max(prevRaid.bestDepth, depth) : prevRaid.bestDepth,
+            bestScore: Math.max(prevRaid.bestScore, score),
+            totalRating: prevRaid.totalRating + score,
+            totalRuns: prevRaid.totalRuns + 1,
+            victories: prevRaid.victories + (outcome.victory ? 1 : 0),
+            recentRuns: [record, ...(prevRaid.recentRuns || [])].slice(0, 12),
+          };
+          const next: PlayerProgress = {
+            ...prev,
+            crystals: prev.crystals + outcome.crystalsEarned,
+            alloy: prev.alloy + (outcome.alloyEarned || 0),
+            techData: prev.techData + (outcome.techDataEarned || 0),
+            plasma: (prev.plasma || 0) + (outcome.plasmaEarned || 0),
+            swarmCores: (prev.swarmCores || 0) + (outcome.swarmCoresEarned || 0),
+            discoveredEnemies: discovered,
+            deepRaid: nextRaid,
+            stats: accumulateOutcomeStats(prev.stats, mission, outcome),
+            dailyQuests: applyOutcomeToDailyQuests(prev.dailyQuests, outcome),
+          };
+          return {
+            ...next,
+            unlockedSkins: evaluateUnlockedSkins(next),
+          };
+        });
+        return;
+      }
+
+      if (mission.isBaseSiege || outcome.isBaseSiege) {
+        setProgress((prev) => {
+          const discovered = Array.from(
+            new Set([...prev.discoveredEnemies, ...outcome.newlyDiscoveredEnemies])
+          );
+          const next: PlayerProgress = {
+            ...prev,
+            crystals: prev.crystals + outcome.crystalsEarned,
+            alloy: prev.alloy + (outcome.alloyEarned || 0),
+            techData: prev.techData + (outcome.techDataEarned || 0),
+            plasma: (prev.plasma || 0) + (outcome.plasmaEarned || 0),
+            swarmCores: (prev.swarmCores || 0) + (outcome.swarmCoresEarned || 0),
+            discoveredEnemies: discovered,
+            base: {
+              ...prev.base,
+              siegeLevel: outcome.victory ? prev.base.siegeLevel + 1 : prev.base.siegeLevel,
+            },
+            stats: accumulateOutcomeStats(prev.stats, mission, outcome),
+            dailyQuests: applyOutcomeToDailyQuests(prev.dailyQuests, outcome),
+          };
+          return {
+            ...next,
+            unlockedSkins: evaluateUnlockedSkins(next),
+          };
+        });
+        return;
+      }
+
+      const nextIdx = outcome.victory
+        ? Math.min(MISSIONS.length - 1, mission.index + 1)
+        : mission.index;
+      setFocusMissionId(MISSIONS[nextIdx]?.id ?? mission.id);
+      mapScrollTopRef.current = null;
 
       setProgress((prev) => {
+        const prevStars = prev.missionStars[mission.id] || 0;
+        const nextStars = outcome.victory ? Math.max(prevStars, outcome.stars) : prevStars;
+        const nextUnlocked = outcome.victory
+          ? Math.min(MISSIONS.length - 1, Math.max(prev.unlockedMissionIndex, mission.index + 1))
+          : prev.unlockedMissionIndex;
+
         const discovered = Array.from(
           new Set([...prev.discoveredEnemies, ...outcome.newlyDiscoveredEnemies])
         );
+
+        const clearedSectors =
+          outcome.victory && mission.objectiveType === 'defeat_boss'
+            ? Array.from(new Set([...prev.clearedSectors, mission.sectorId]))
+            : prev.clearedSectors;
+
+        const bossWeapon = outcome.victory ? getWeaponForMission(mission) : undefined;
+        const unlockedWeapons =
+          bossWeapon && !prev.unlockedWeapons.includes(bossWeapon.id)
+            ? [...prev.unlockedWeapons, bossWeapon.id]
+            : prev.unlockedWeapons;
+
+        const bossKey =
+          outcome.victory && mission.objectiveType === 'defeat_boss'
+            ? getBossDiamondKey(mission.sectorId)
+            : null;
+        const prevClaimedBossDiamonds = prev.claimedBossDiamondIds || [];
+        const shouldAwardBossDiamonds =
+          Boolean(bossKey) && !prevClaimedBossDiamonds.includes(bossKey!);
+        const awardedBossDiamonds = shouldAwardBossDiamonds
+          ? getBossDiamondReward(mission.sectorId)
+          : 0;
+        const nextClaimedBossDiamonds = shouldAwardBossDiamonds
+          ? [...prevClaimedBossDiamonds, bossKey!]
+          : prevClaimedBossDiamonds;
+
         const next: PlayerProgress = {
           ...prev,
+          unlockedMissionIndex: nextUnlocked,
+          missionStars:
+            nextStars > 0
+              ? { ...prev.missionStars, [mission.id]: nextStars }
+              : prev.missionStars,
           crystals: prev.crystals + outcome.crystalsEarned,
           alloy: prev.alloy + (outcome.alloyEarned || 0),
           techData: prev.techData + (outcome.techDataEarned || 0),
           plasma: (prev.plasma || 0) + (outcome.plasmaEarned || 0),
           swarmCores: (prev.swarmCores || 0) + (outcome.swarmCoresEarned || 0),
+          diamonds: (prev.diamonds || 0) + awardedBossDiamonds,
+          claimedBossDiamondIds: nextClaimedBossDiamonds,
           discoveredEnemies: discovered,
-          stats: accumulateOutcomeStats(prev.stats, mission, outcome),
-          dailyQuests: applyOutcomeToDailyQuests(prev.dailyQuests, outcome),
-        };
-        return {
-          ...next,
-          unlockedSkins: evaluateUnlockedSkins(next),
-        };
-      });
-      return;
-    }
-
-    if (mission.isDeepRaid || outcome.isDeepRaid) {
-      setProgress((prev) => {
-        const discovered = Array.from(
-          new Set([...prev.discoveredEnemies, ...outcome.newlyDiscoveredEnemies])
-        );
-        const depth = outcome.deepRaidDepth ?? mission.deepRaidDepth ?? 1;
-        const score = outcome.victory ? (outcome.deepRaidScore ?? 0) : 0;
-        const record: DeepRaidRecord = {
-          id: `raid_${Date.now()}`,
-          dateIso: new Date().toISOString(),
-          depth,
-          mutatorCount: outcome.deepRaidMutatorCount ?? (mission.deepRaidMutators?.length || 0),
-          score,
-          wavesCleared: outcome.wavesCleared ?? (outcome.victory ? 5 : 0),
-          victory: outcome.victory,
-          sectorName: outcome.deepRaidSectorName || mission.deepRaidSectorName || 'Аномалия',
-        };
-        const prevRaid = prev.deepRaid;
-        const nextRaid = {
-          ...prevRaid,
-          bestDepth: outcome.victory ? Math.max(prevRaid.bestDepth, depth) : prevRaid.bestDepth,
-          bestScore: Math.max(prevRaid.bestScore, score),
-          totalRating: prevRaid.totalRating + score,
-          totalRuns: prevRaid.totalRuns + 1,
-          victories: prevRaid.victories + (outcome.victory ? 1 : 0),
-          recentRuns: [record, ...(prevRaid.recentRuns || [])].slice(0, 12),
-        };
-        const next: PlayerProgress = {
-          ...prev,
-          crystals: prev.crystals + outcome.crystalsEarned,
-          alloy: prev.alloy + (outcome.alloyEarned || 0),
-          techData: prev.techData + (outcome.techDataEarned || 0),
-          plasma: (prev.plasma || 0) + (outcome.plasmaEarned || 0),
-          swarmCores: (prev.swarmCores || 0) + (outcome.swarmCoresEarned || 0),
-          discoveredEnemies: discovered,
-          deepRaid: nextRaid,
-          stats: accumulateOutcomeStats(prev.stats, mission, outcome),
-          dailyQuests: applyOutcomeToDailyQuests(prev.dailyQuests, outcome),
-        };
-        return {
-          ...next,
-          unlockedSkins: evaluateUnlockedSkins(next),
-        };
-      });
-      return;
-    }
-
-    if (mission.isBaseSiege || outcome.isBaseSiege) {
-      setProgress((prev) => {
-        const discovered = Array.from(
-          new Set([...prev.discoveredEnemies, ...outcome.newlyDiscoveredEnemies])
-        );
-        const next: PlayerProgress = {
-          ...prev,
-          crystals: prev.crystals + outcome.crystalsEarned,
-          alloy: prev.alloy + (outcome.alloyEarned || 0),
-          techData: prev.techData + (outcome.techDataEarned || 0),
-          plasma: (prev.plasma || 0) + (outcome.plasmaEarned || 0),
-          swarmCores: (prev.swarmCores || 0) + (outcome.swarmCoresEarned || 0),
-          discoveredEnemies: discovered,
-          base: {
-            ...prev.base,
-            siegeLevel: outcome.victory ? prev.base.siegeLevel + 1 : prev.base.siegeLevel,
+          clearedSectors,
+          unlockedWeapons,
+          campaignCompleted: prev.campaignCompleted || outcome.isFinalCampaignVictory,
+          stats: {
+            ...accumulateOutcomeStats(prev.stats, mission, outcome),
+            supportHeroCalls:
+              (prev.stats.supportHeroCalls || 0) + (prev.selectedSupportHero ? 1 : 0),
           },
-          stats: accumulateOutcomeStats(prev.stats, mission, outcome),
           dailyQuests: applyOutcomeToDailyQuests(prev.dailyQuests, outcome),
         };
         return {
@@ -2274,83 +2350,15 @@ export default function App() {
           unlockedSkins: evaluateUnlockedSkins(next),
         };
       });
-      return;
-    }
-
-    const nextIdx = outcome.victory
-      ? Math.min(MISSIONS.length - 1, mission.index + 1)
-      : mission.index;
-    setFocusMissionId(MISSIONS[nextIdx]?.id ?? mission.id);
-    mapScrollTopRef.current = null;
-
-    setProgress((prev) => {
-      const prevStars = prev.missionStars[mission.id] || 0;
-      const nextStars = outcome.victory ? Math.max(prevStars, outcome.stars) : prevStars;
-      const nextUnlocked = outcome.victory
-        ? Math.min(MISSIONS.length - 1, Math.max(prev.unlockedMissionIndex, mission.index + 1))
-        : prev.unlockedMissionIndex;
-
-      const discovered = Array.from(
-        new Set([...prev.discoveredEnemies, ...outcome.newlyDiscoveredEnemies])
-      );
-
-      const clearedSectors =
-        outcome.victory && mission.objectiveType === 'defeat_boss'
-          ? Array.from(new Set([...prev.clearedSectors, mission.sectorId]))
-          : prev.clearedSectors;
-
-      const bossWeapon = outcome.victory ? getWeaponForMission(mission) : undefined;
-      const unlockedWeapons =
-        bossWeapon && !prev.unlockedWeapons.includes(bossWeapon.id)
-          ? [...prev.unlockedWeapons, bossWeapon.id]
-          : prev.unlockedWeapons;
-
-      const bossKey =
-        outcome.victory && mission.objectiveType === 'defeat_boss'
-          ? getBossDiamondKey(mission.sectorId)
-          : null;
-      const prevClaimedBossDiamonds = prev.claimedBossDiamondIds || [];
-      const shouldAwardBossDiamonds =
-        Boolean(bossKey) && !prevClaimedBossDiamonds.includes(bossKey!);
-      const awardedBossDiamonds = shouldAwardBossDiamonds
-        ? getBossDiamondReward(mission.sectorId)
-        : 0;
-      const nextClaimedBossDiamonds = shouldAwardBossDiamonds
-        ? [...prevClaimedBossDiamonds, bossKey!]
-        : prevClaimedBossDiamonds;
-
-      const next: PlayerProgress = {
-        ...prev,
-        unlockedMissionIndex: nextUnlocked,
-        missionStars:
-          nextStars > 0
-            ? { ...prev.missionStars, [mission.id]: nextStars }
-            : prev.missionStars,
-        crystals: prev.crystals + outcome.crystalsEarned,
-        alloy: prev.alloy + (outcome.alloyEarned || 0),
-        techData: prev.techData + (outcome.techDataEarned || 0),
-        plasma: (prev.plasma || 0) + (outcome.plasmaEarned || 0),
-        swarmCores: (prev.swarmCores || 0) + (outcome.swarmCoresEarned || 0),
-        diamonds: (prev.diamonds || 0) + awardedBossDiamonds,
-        claimedBossDiamondIds: nextClaimedBossDiamonds,
-        discoveredEnemies: discovered,
-        clearedSectors,
-        unlockedWeapons,
-        campaignCompleted: prev.campaignCompleted || outcome.isFinalCampaignVictory,
-        stats: {
-          ...accumulateOutcomeStats(prev.stats, mission, outcome),
-          supportHeroCalls:
-            (prev.stats.supportHeroCalls || 0) + (prev.selectedSupportHero ? 1 : 0),
-        },
-        dailyQuests: applyOutcomeToDailyQuests(prev.dailyQuests, outcome),
-      };
-      return {
-        ...next,
-        unlockedSkins: evaluateUnlockedSkins(next),
-      };
-    });
-    if (outcome.victory) {
-      triggerImportantCloudSync();
+      if (outcome.victory) {
+        try {
+          triggerImportantCloudSync();
+        } catch (cloudErr) {
+          console.error('[App] Cloud sync after victory error:', cloudErr);
+        }
+      }
+    } catch (err) {
+      console.error('[App] handleMissionComplete error:', err);
     }
   };
 

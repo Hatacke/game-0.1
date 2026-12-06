@@ -42,15 +42,22 @@ class SoundEngine {
   private ensureContext(): AudioContext | null {
     if (this.muted) return null;
     if (typeof window === 'undefined') return null;
-    if (!this.ctx) {
-      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      if (!AudioCtx) return null;
-      this.ctx = new AudioCtx();
+    try {
+      if (!this.ctx || this.ctx.state === 'closed') {
+        const AudioCtx =
+          window.AudioContext ||
+          (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+        if (!AudioCtx) return null;
+        this.ctx = new AudioCtx();
+      }
+      if (this.ctx.state === 'suspended') {
+        this.ctx.resume().catch(() => {});
+      }
+      return this.ctx;
+    } catch (err) {
+      console.error('[SoundEngine] ensureContext error:', err);
+      return null;
     }
-    if (this.ctx.state === 'suspended') {
-      this.ctx.resume().catch(() => {});
-    }
-    return this.ctx;
   }
 
   private playTone(
@@ -63,53 +70,68 @@ class SoundEngine {
   ) {
     if (this.sfxVolume <= 0.001) return;
     const ctx = this.ensureContext();
-    if (!ctx) return;
-    const scaledPeak = Math.max(0.0002, gainPeak * this.sfxVolume);
-    const now = ctx.currentTime + delay;
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = type;
-    osc.frequency.setValueAtTime(freqStart, now);
-    if (freqEnd !== freqStart) {
-      osc.frequency.exponentialRampToValueAtTime(Math.max(20, freqEnd), now + duration);
+    if (!ctx || ctx.state === 'closed') return;
+    try {
+      const safeDuration = Number.isFinite(duration) ? Math.max(0.02, duration) : 0.08;
+      const safeDelay = Number.isFinite(delay) ? Math.max(0, delay) : 0;
+      const safeStartFreq = Number.isFinite(freqStart) ? Math.max(20, freqStart) : 440;
+      const safeEndFreq = Number.isFinite(freqEnd) ? Math.max(20, freqEnd) : safeStartFreq;
+      const scaledPeak = Math.max(0.0002, (Number.isFinite(gainPeak) ? gainPeak : 0.05) * this.sfxVolume);
+      const now = ctx.currentTime + safeDelay;
+      const attackTime = Math.min(0.008, safeDuration * 0.3);
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(safeStartFreq, now);
+      if (safeEndFreq !== safeStartFreq) {
+        osc.frequency.exponentialRampToValueAtTime(safeEndFreq, now + safeDuration);
+      }
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(scaledPeak, now + attackTime);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + safeDuration);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + safeDuration + 0.015);
+    } catch (err) {
+      console.error('[SoundEngine] playTone error:', err);
     }
-    gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.linearRampToValueAtTime(scaledPeak, now + 0.008);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start(now);
-    osc.stop(now + duration + 0.01);
   }
 
   private playNoise(duration: number, gainPeak = 0.08, filterFreq = 900) {
     if (this.sfxVolume <= 0.001) return;
     const ctx = this.ensureContext();
-    if (!ctx) return;
-    const scaledPeak = Math.max(0.0002, gainPeak * this.sfxVolume);
-    const now = ctx.currentTime;
-    const bufferSize = Math.floor(ctx.sampleRate * duration);
-    const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
-    const data = buffer.getChannelData(0);
-    for (let i = 0; i < bufferSize; i++) {
-      data[i] = Math.random() * 2 - 1;
+    if (!ctx || ctx.state === 'closed') return;
+    try {
+      const safeDuration = Number.isFinite(duration) ? Math.max(0.02, duration) : 0.1;
+      const scaledPeak = Math.max(0.0002, (Number.isFinite(gainPeak) ? gainPeak : 0.05) * this.sfxVolume);
+      const safeFilterFreq = Number.isFinite(filterFreq) ? Math.max(30, filterFreq) : 900;
+      const now = ctx.currentTime;
+      const bufferSize = Math.max(64, Math.floor(ctx.sampleRate * safeDuration));
+      const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < bufferSize; i++) {
+        data[i] = Math.random() * 2 - 1;
+      }
+      const source = ctx.createBufferSource();
+      source.buffer = buffer;
+
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(safeFilterFreq, now);
+      filter.Q.setValueAtTime(1.2, now);
+
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(scaledPeak, now);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + safeDuration);
+
+      source.connect(filter);
+      filter.connect(gain);
+      gain.connect(ctx.destination);
+      source.start(now);
+    } catch (err) {
+      console.error('[SoundEngine] playNoise error:', err);
     }
-    const source = ctx.createBufferSource();
-    source.buffer = buffer;
-
-    const filter = ctx.createBiquadFilter();
-    filter.type = 'bandpass';
-    filter.frequency.setValueAtTime(filterFreq, now);
-    filter.Q.setValueAtTime(1.2, now);
-
-    const gain = ctx.createGain();
-    gain.gain.setValueAtTime(scaledPeak, now);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
-
-    source.connect(filter);
-    filter.connect(gain);
-    gain.connect(ctx.destination);
-    source.start(now);
   }
 
   private playFilteredNoise(
@@ -123,35 +145,44 @@ class SoundEngine {
   ) {
     if (this.sfxVolume <= 0.001) return;
     const ctx = this.ensureContext();
-    if (!ctx) return;
-    const scaledPeak = Math.max(0.0002, gainPeak * this.sfxVolume);
-    const now = ctx.currentTime + delay;
-    const bufferSize = Math.max(64, Math.floor(ctx.sampleRate * duration));
-    const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
-    const data = buffer.getChannelData(0);
-    for (let i = 0; i < bufferSize; i++) {
-      data[i] = Math.random() * 2 - 1;
+    if (!ctx || ctx.state === 'closed') return;
+    try {
+      const safeDuration = Number.isFinite(duration) ? Math.max(0.02, duration) : 0.12;
+      const safeDelay = Number.isFinite(delay) ? Math.max(0, delay) : 0;
+      const safeStartFreq = Number.isFinite(freqStart) ? Math.max(30, freqStart) : 600;
+      const safeEndFreq = Number.isFinite(freqEnd) ? Math.max(30, freqEnd) : safeStartFreq;
+      const scaledPeak = Math.max(0.0002, (Number.isFinite(gainPeak) ? gainPeak : 0.05) * this.sfxVolume);
+      const now = ctx.currentTime + safeDelay;
+      const bufferSize = Math.max(64, Math.floor(ctx.sampleRate * safeDuration));
+      const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < bufferSize; i++) {
+        data[i] = Math.random() * 2 - 1;
+      }
+      const source = ctx.createBufferSource();
+      source.buffer = buffer;
+
+      const filter = ctx.createBiquadFilter();
+      filter.type = filterType;
+      filter.frequency.setValueAtTime(safeStartFreq, now);
+      if (safeEndFreq !== safeStartFreq) {
+        filter.frequency.exponentialRampToValueAtTime(safeEndFreq, now + safeDuration);
+      }
+      filter.Q.setValueAtTime(Number.isFinite(q) ? Math.max(0.1, q) : 1.0, now);
+
+      const gain = ctx.createGain();
+      const attackTime = Math.min(0.025, safeDuration * 0.15);
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(scaledPeak, now + attackTime);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + safeDuration);
+
+      source.connect(filter);
+      filter.connect(gain);
+      gain.connect(ctx.destination);
+      source.start(now);
+    } catch (err) {
+      console.error('[SoundEngine] playFilteredNoise error:', err);
     }
-    const source = ctx.createBufferSource();
-    source.buffer = buffer;
-
-    const filter = ctx.createBiquadFilter();
-    filter.type = filterType;
-    filter.frequency.setValueAtTime(Math.max(30, freqStart), now);
-    if (freqEnd !== freqStart) {
-      filter.frequency.exponentialRampToValueAtTime(Math.max(30, freqEnd), now + duration);
-    }
-    filter.Q.setValueAtTime(q, now);
-
-    const gain = ctx.createGain();
-    gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.linearRampToValueAtTime(scaledPeak, now + Math.min(0.025, duration * 0.15));
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
-
-    source.connect(filter);
-    filter.connect(gain);
-    gain.connect(ctx.destination);
-    source.start(now);
   }
 
   uiClick() {

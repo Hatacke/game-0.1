@@ -204,7 +204,11 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
       },
       onMissionComplete: (res) => {
         setOutcome(res);
-        onMissionCompleteRef.current(mission, res);
+        try {
+          onMissionCompleteRef.current(mission, res);
+        } catch (err) {
+          console.error('[CombatScreen] onMissionComplete callback error:', err);
+        }
       },
     });
 
@@ -235,6 +239,18 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
       setShowFourLaneHint(false);
     }, 2000);
   }, [hud?.laneCount]);
+
+  // UI-level hard failsafe: if boss defeat cinematic stays active without transitioning to Victory, force completion
+  const bossCinematicActive = Boolean(hud?.bossDefeatCinematic?.active);
+  useEffect(() => {
+    if (!bossCinematicActive || outcome) return;
+    const failsafeId = window.setTimeout(() => {
+      engineRef.current?.forceCompleteBossDefeat();
+    }, 3400);
+    return () => {
+      window.clearTimeout(failsafeId);
+    };
+  }, [bossCinematicActive, outcome]);
 
   // Keyboard shortcuts (1/2/3/4 lanes, A/D/Ф/В & Arrows step, Q/W/E skills, R Overdrive, Escape pause)
   useEffect(() => {

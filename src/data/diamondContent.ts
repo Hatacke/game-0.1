@@ -44,7 +44,7 @@ export const DIAMOND_MINE_LEVELS: readonly DiamondMineLevelDef[] = [
   { level: 5, diamondCost: 1000, dailyGainAdd: 10, dailyRate: 21 },
 ];
 
-export const DIAMOND_MINE_CAP_DAYS = 3;
+export const DIAMOND_MINE_CAP_DAYS = 100;
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
 export function getDiamondMineLevelDef(level: number): DiamondMineLevelDef {

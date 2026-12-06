@@ -204,15 +204,15 @@ export function draw25DFoundation(
 
     // Top steel foundation pad
     const g = ctx.createLinearGradient(cx - r, cy - r, cx + r, cy + r);
-    g.addColorStop(0, flash ? '#FFFFFF' : '#2C3A4F');
-    g.addColorStop(0.55, flash ? '#FFFFFF' : '#1E293B');
-    g.addColorStop(1, flash ? '#FFFFFF' : '#131C2D');
+    g.addColorStop(0, flash ? '#FFFFFF' : '#384B6B');
+    g.addColorStop(0.55, flash ? '#FFFFFF' : '#26354F');
+    g.addColorStop(1, flash ? '#FFFFFF' : '#172338');
     ctx.fillStyle = g;
     ctx.beginPath();
     ctx.arc(cx, cy, r, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.strokeStyle = 'rgba(148, 163, 184, 0.32)';
+    ctx.strokeStyle = 'rgba(148, 197, 255, 0.36)';
     ctx.lineWidth = 1;
     ctx.stroke();
 
@@ -239,19 +239,19 @@ export function draw25DFoundation(
 
   // Foundation top concrete-steel slab
   const slabGrad = ctx.createLinearGradient(fx, fy, fx + fw * 0.3, fy + fh);
-  slabGrad.addColorStop(0, flash ? '#FFFFFF' : '#2E3B50');
-  slabGrad.addColorStop(0.5, flash ? '#FFFFFF' : '#1F293B');
-  slabGrad.addColorStop(1, flash ? '#FFFFFF' : '#141D2E');
+  slabGrad.addColorStop(0, flash ? '#FFFFFF' : '#384B6B');
+  slabGrad.addColorStop(0.5, flash ? '#FFFFFF' : '#26354F');
+  slabGrad.addColorStop(1, flash ? '#FFFFFF' : '#172338');
   ctx.fillStyle = slabGrad;
   roundRectPath(ctx, fx, fy, fw, fh, rad);
   ctx.fill();
 
   // Crisp bevel outline & top specular edge
-  ctx.strokeStyle = 'rgba(148, 163, 184, 0.30)';
+  ctx.strokeStyle = 'rgba(148, 197, 255, 0.34)';
   ctx.lineWidth = 1;
   ctx.stroke();
 
-  ctx.strokeStyle = 'rgba(241, 245, 249, 0.16)';
+  ctx.strokeStyle = 'rgba(241, 245, 249, 0.24)';
   ctx.lineWidth = 1;
   ctx.beginPath();
   ctx.moveTo(fx + rad, fy + 0.8);
@@ -261,7 +261,7 @@ export function draw25DFoundation(
   // Subtle corner rivets/bolts
   const boltOff = Math.max(3, u * 0.085);
   const boltR = Math.max(1.0, u * 0.024);
-  ctx.fillStyle = '#64748B';
+  ctx.fillStyle = '#7C93B0';
   for (const [bx, by] of [
     [fx + boltOff, fy + boltOff],
     [fx + fw - boltOff, fy + boltOff],
@@ -273,11 +273,11 @@ export function draw25DFoundation(
     ctx.fill();
   }
 
-  // Subtle role accent technical corner ticks (restrained 5% accent rule)
-  const tick = Math.max(2.5, u * 0.085);
+  // Category-coded technical corner ticks
+  const tick = Math.max(2.8, u * 0.095);
   ctx.strokeStyle = accentColor;
-  ctx.globalAlpha *= 0.28;
-  ctx.lineWidth = 1.0;
+  ctx.globalAlpha *= 0.6;
+  ctx.lineWidth = 1.2;
   ctx.beginPath();
   ctx.moveTo(fx + 2, fy + tick);
   ctx.lineTo(fx + 2, fy + 2);
@@ -402,21 +402,21 @@ export function draw25DVolumeBox(
   roundRectPath(ctx, x, y, w, roofH, rad);
   ctx.fill();
 
-  ctx.strokeStyle = colors.rim ?? 'rgba(148, 163, 184, 0.36)';
-  ctx.lineWidth = 0.95;
+  ctx.strokeStyle = colors.rim ?? 'rgba(148, 184, 218, 0.48)';
+  ctx.lineWidth = 1.05;
   ctx.stroke();
 
-  // Sharp top-edge specular light reflection
-  ctx.strokeStyle = 'rgba(248, 250, 252, 0.28)';
-  ctx.lineWidth = 1;
+  // Sharp top-edge specular light reflection (lifts roof 15-20% lighter)
+  ctx.strokeStyle = 'rgba(248, 250, 252, 0.42)';
+  ctx.lineWidth = 1.1;
   ctx.beginPath();
   ctx.moveTo(x + rad, y + 0.9);
   ctx.lineTo(x + w - rad, y + 0.9);
   ctx.stroke();
 
   // Crisp south roof overhang edge line separating roof from wall
-  ctx.strokeStyle = 'rgba(248, 250, 252, 0.14)';
-  ctx.lineWidth = 0.85;
+  ctx.strokeStyle = 'rgba(248, 250, 252, 0.22)';
+  ctx.lineWidth = 0.9;
   ctx.beginPath();
   ctx.moveTo(x + rad, wallY - 0.5);
   ctx.lineTo(x + w - rad, wallY - 0.5);
@@ -534,33 +534,40 @@ export function draw25DOctagonPedestal(
     ctx.stroke();
   }
 
-  // Top armored deck (unified dark gunmetal concrete-steel)
+  // Top armored deck (lighter cool titanium-steel so defense turrets pop against dark ground)
   const topGrad = ctx.createLinearGradient(cx - r, topCy - r, cx + r, topCy + r);
-  topGrad.addColorStop(0, flash ? '#FFFFFF' : '#334155');
-  topGrad.addColorStop(0.5, flash ? '#FFFFFF' : '#243042');
-  topGrad.addColorStop(1, flash ? '#FFFFFF' : '#161F2E');
+  topGrad.addColorStop(0, flash ? '#FFFFFF' : '#5E7593');
+  topGrad.addColorStop(0.5, flash ? '#FFFFFF' : '#435773');
+  topGrad.addColorStop(1, flash ? '#FFFFFF' : '#2B3B52');
   ctx.fillStyle = topGrad;
   drawPolygon(ctx, cx, topCy, r, sides, rot);
   ctx.fill();
 
-  // Neutral steel bevel rim (replaces loud neon outline on every turret)
-  ctx.strokeStyle = '#475569';
-  ctx.lineWidth = 1.1;
+  // Crisp titanium bevel rim
+  ctx.strokeStyle = '#94A3B8';
+  ctx.lineWidth = 1.15;
   ctx.stroke();
 
-  // Inner recessed turret ring
-  ctx.fillStyle = '#0D1420';
-  ctx.strokeStyle = 'rgba(148, 163, 184, 0.28)';
-  ctx.lineWidth = 0.9;
+  // Inner recessed turret ring with subtle weapon accent collar
+  ctx.fillStyle = '#0D1526';
+  ctx.strokeStyle = 'rgba(186, 230, 253, 0.36)';
+  ctx.lineWidth = 0.95;
   ctx.beginPath();
   ctx.arc(cx, topCy, r * 0.68, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
 
-  // Small restrained 5% functional role stripe on front south bevel
+  // Contrasting weapon-role accent arc on top rim + front south bevel stripe
+  ctx.strokeStyle = accent;
+  ctx.globalAlpha *= 0.72;
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.arc(cx, topCy, r * 0.74, -Math.PI * 0.78, -Math.PI * 0.22);
+  ctx.stroke();
+
   ctx.fillStyle = accent;
-  ctx.globalAlpha *= 0.65;
-  ctx.fillRect(cx - r * 0.26, botCy + r * 0.52, r * 0.52, Math.max(1.5, wallH * 0.22));
+  ctx.globalAlpha = 0.9;
+  ctx.fillRect(cx - r * 0.3, botCy + r * 0.5, r * 0.6, Math.max(1.8, wallH * 0.26));
   ctx.globalAlpha = 1;
 
   return { topCy, botCy };
@@ -667,11 +674,11 @@ export function drawBaseOutpostTerrain(
 
   ctx.save();
 
-  // 1. Deep outer basalt perimeter deck
-  ctx.fillStyle = isCombat ? '#050811' : '#060A13';
+  // 1. Deep outer indigo-graphite perimeter deck
+  ctx.fillStyle = isCombat ? '#060A17' : '#080E1E';
   ctx.fillRect(0, 0, worldPx, worldPx);
 
-  // Outer structural basalt plates (outside unlocked perimeter)
+  // Outer structural indigo-slate plates (outside unlocked perimeter)
   const blockPx = cellPx * 2;
   for (let by = 0; by < gridSize; by += 2) {
     for (let bx = 0; bx < gridSize; bx += 2) {
@@ -682,34 +689,55 @@ export function drawBaseOutpostTerrain(
       const x0 = bx * cellPx;
       const y0 = by * cellPx;
       if (hash % 3 === 0) {
-        ctx.fillStyle = 'rgba(15, 23, 42, 0.5)';
+        ctx.fillStyle = 'rgba(23, 37, 72, 0.52)';
         ctx.fillRect(x0 + 2, y0 + 2, blockPx - 4, blockPx - 4);
       } else if (hash % 5 === 0) {
-        ctx.fillStyle = 'rgba(30, 41, 59, 0.22)';
+        ctx.fillStyle = 'rgba(37, 57, 102, 0.26)';
         ctx.fillRect(x0 + 3, y0 + 3, blockPx - 6, blockPx - 6);
       }
-      ctx.strokeStyle = 'rgba(15, 23, 42, 0.85)';
+      ctx.strokeStyle = 'rgba(30, 48, 86, 0.62)';
       ctx.lineWidth = 1;
       ctx.strokeRect(x0 + 0.5, y0 + 0.5, blockPx - 1, blockPx - 1);
     }
   }
 
-  // 2. Unlocked outpost matte concrete-basalt armor deck (low-contrast military slate)
+  // 2. Unlocked outpost deep dark-blue / indigo-graphite deck with soft radial center lighting around HQ
   const deckGrad = ctx.createRadialGradient(
     centerPx,
     centerPx,
-    unlockedPx * 0.08,
+    unlockedPx * 0.04,
     centerPx,
     centerPx,
-    unlockedPx * 0.75
+    unlockedPx * 0.78
   );
-  deckGrad.addColorStop(0, isCombat ? '#121925' : '#151D2B');
-  deckGrad.addColorStop(0.6, isCombat ? '#0D131E' : '#101722');
-  deckGrad.addColorStop(1, isCombat ? '#080C14' : '#0A0F18');
+  deckGrad.addColorStop(0, isCombat ? '#1A2B4C' : '#1F3359');
+  deckGrad.addColorStop(0.42, isCombat ? '#13203A' : '#162544');
+  deckGrad.addColorStop(0.78, isCombat ? '#0E172C' : '#101B34');
+  deckGrad.addColorStop(1, isCombat ? '#091021' : '#0B1428');
   ctx.fillStyle = deckGrad;
   ctx.fillRect(minPx, minPx, unlockedPx, unlockedPx);
 
-  // Subtle 2x2 matte concrete armor slab texture + faint seams
+  // Soft warm-gold & sky ambient illumination radiating gently from Command Center
+  drawRadialBloom(
+    ctx,
+    centerPx,
+    centerPx,
+    unlockedPx * 0.44,
+    'rgba(56, 189, 248, 0.14)',
+    'rgba(37, 99, 235, 0.04)',
+    1
+  );
+  drawRadialBloom(
+    ctx,
+    centerPx,
+    centerPx,
+    unlockedPx * 0.22,
+    'rgba(251, 191, 36, 0.11)',
+    'rgba(245, 158, 11, 0.02)',
+    1
+  );
+
+  // Subtle low-contrast 2x2 indigo armor slab texture + faint blue-slate seams
   for (let gy = bounds.min; gy <= bounds.max; gy += 2) {
     for (let gx = bounds.min; gx <= bounds.max; gx += 2) {
       const pw = Math.min(2, bounds.max - gx + 1) * cellPx;
@@ -718,25 +746,25 @@ export function drawBaseOutpostTerrain(
       const y0 = gy * cellPx;
       const checker = ((gx + gy) >> 1) & 1;
 
-      ctx.fillStyle = checker ? 'rgba(255, 255, 255, 0.014)' : 'rgba(2, 6, 23, 0.12)';
+      ctx.fillStyle = checker ? 'rgba(148, 197, 255, 0.022)' : 'rgba(5, 10, 26, 0.055)';
       ctx.fillRect(x0 + 1, y0 + 1, pw - 2, ph - 2);
 
-      // Faint concrete plate seam
-      ctx.strokeStyle = 'rgba(148, 163, 184, 0.05)';
+      // Faint blue-slate plate seam
+      ctx.strokeStyle = 'rgba(96, 165, 250, 0.065)';
       ctx.lineWidth = 0.85;
       ctx.strokeRect(x0 + 0.5, y0 + 0.5, pw - 1, ph - 1);
     }
   }
 
-  // Subtle matte concrete service roads (North, South, East, West) leading to HQ — no neon lines
+  // Refined service avenues (North, South, East, West) leading to HQ with subtle cyan center markings
   const roadW = cellPx * 1.25;
-  ctx.fillStyle = 'rgba(30, 41, 59, 0.22)';
+  ctx.fillStyle = 'rgba(30, 52, 92, 0.28)';
   ctx.fillRect(centerPx - roadW / 2, minPx + 6, roadW, unlockedPx - 12);
   ctx.fillRect(minPx + 6, centerPx - roadW / 2, unlockedPx - 12, roadW);
 
-  ctx.strokeStyle = 'rgba(148, 163, 184, 0.08)';
+  ctx.strokeStyle = 'rgba(56, 189, 248, 0.2)';
   ctx.lineWidth = 1;
-  ctx.setLineDash([5, 9]);
+  ctx.setLineDash([6, 10]);
   ctx.beginPath();
   ctx.moveTo(centerPx, minPx + 10);
   ctx.lineTo(centerPx, maxPx - 10);
@@ -745,10 +773,10 @@ export function drawBaseOutpostTerrain(
   ctx.stroke();
   ctx.setLineDash([]);
 
-  // 3. ULTRA-CLEAN GRID (barely visible in normal view; crisp in placement/move mode)
+  // 3. ULTRA-CLEAN GRID (subtle cool blue in normal view; crisp in placement/move mode)
   ctx.strokeStyle = showSharpGrid
-    ? 'rgba(148, 163, 184, 0.28)'
-    : 'rgba(148, 163, 184, 0.045)';
+    ? 'rgba(125, 211, 252, 0.32)'
+    : 'rgba(125, 211, 252, 0.055)';
   ctx.lineWidth = showSharpGrid ? 1 : 0.75;
   ctx.beginPath();
   for (let i = bounds.min; i <= bounds.max + 1; i++) {
@@ -761,7 +789,7 @@ export function drawBaseOutpostTerrain(
   ctx.stroke();
 
   if (showSharpGrid) {
-    ctx.strokeStyle = 'rgba(56, 189, 248, 0.34)';
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.42)';
     ctx.lineWidth = 1.05;
     ctx.beginPath();
     for (let i = bounds.min; i <= bounds.max + 1; i += 2) {
@@ -774,27 +802,54 @@ export function drawBaseOutpostTerrain(
     ctx.stroke();
   }
 
-  // 4. Restrained steel perimeter frame + muted corner brackets (no blinking neon beacons)
-  ctx.strokeStyle = showSharpGrid ? 'rgba(148, 163, 184, 0.55)' : 'rgba(100, 116, 139, 0.35)';
+  // 4. Crisp turquoise/sky-blue perimeter guide frame, directional ticks, and soft corner beacons
+  ctx.strokeStyle = showSharpGrid ? 'rgba(56, 189, 248, 0.72)' : 'rgba(56, 189, 248, 0.38)';
   ctx.lineWidth = 1.8;
   ctx.strokeRect(minPx + 1, minPx + 1, unlockedPx - 2, unlockedPx - 2);
 
-  const bracket = Math.min(20, cellPx * 0.8);
-  ctx.strokeStyle = 'rgba(148, 163, 184, 0.55)';
-  ctx.lineWidth = 2;
-  for (const [cx, cy, dx, dy] of [
+  // Inner thin turquoise perimeter guide rail
+  ctx.strokeStyle = 'rgba(45, 212, 191, 0.16)';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(minPx + 5, minPx + 5, unlockedPx - 10, unlockedPx - 10);
+
+  // Mid-edge tactical guide ticks
+  const midTick = Math.min(14, cellPx * 0.45);
+  ctx.strokeStyle = 'rgba(56, 189, 248, 0.55)';
+  ctx.lineWidth = 1.8;
+  ctx.beginPath();
+  ctx.moveTo(centerPx - midTick, minPx + 1);
+  ctx.lineTo(centerPx + midTick, minPx + 1);
+  ctx.moveTo(centerPx - midTick, maxPx - 1);
+  ctx.lineTo(centerPx + midTick, maxPx - 1);
+  ctx.moveTo(minPx + 1, centerPx - midTick);
+  ctx.lineTo(minPx + 1, centerPx + midTick);
+  ctx.moveTo(maxPx - 1, centerPx - midTick);
+  ctx.lineTo(maxPx - 1, centerPx + midTick);
+  ctx.stroke();
+
+  const bracket = Math.min(22, cellPx * 0.85);
+  ctx.strokeStyle = '#38BDF8';
+  ctx.lineWidth = 2.2;
+  const corners: [number, number, number, number][] = [
     [minPx, minPx, 1, 1],
     [maxPx, minPx, -1, 1],
     [minPx, maxPx, 1, -1],
     [maxPx, maxPx, -1, -1],
-  ]) {
+  ];
+  for (let i = 0; i < corners.length; i++) {
+    const [cx, cy, dx, dy] = corners[i];
     ctx.beginPath();
     ctx.moveTo(cx + dx * bracket, cy);
     ctx.lineTo(cx, cy);
     ctx.lineTo(cx, cy + dy * bracket);
     ctx.stroke();
+
+    // Subtle pulsing turquoise corner beacon
+    const bx = cx + dx * 6;
+    const by = cy + dy * 6;
+    drawRadialBloom(ctx, bx, by, 14, 'rgba(56, 189, 248, 0.36)', 'rgba(45, 212, 191, 0.08)', 0.75);
+    drawAviationBeacon(ctx, bx, by, 3.0, '#67E8F9', time, i * 1.4);
   }
-  void time;
 
   ctx.restore();
 }
@@ -814,10 +869,10 @@ export function drawCommandCenter25D(
   time: number,
   flash: boolean
 ) {
-  const { fx, fy, fw, fh } = draw25DFoundation(ctx, x, y, w, h, u, '#64748B', flash);
+  const { fx, fy, fw, fh } = draw25DFoundation(ctx, x, y, w, h, u, '#FBBF24', flash);
   const wallH = u * 0.16;
 
-  // Main monumental armored Citadel bunker hull
+  // Main monumental armored Citadel bunker hull (noble deep navy-blue metal + gold trim)
   const main = draw25DVolumeBox(
     ctx,
     fx + fw * 0.07,
@@ -826,23 +881,28 @@ export function drawCommandCenter25D(
     fh * 0.88,
     wallH,
     {
-      roofTop: '#3C4A5E',
-      roofMid: '#2B3749',
-      roofBot: '#1B2534',
-      wallTop: '#202B3D',
-      wallBot: '#0D131F',
-      rim: '#64748B',
+      roofTop: '#36568A',
+      roofMid: '#243E6B',
+      roofBot: '#182B4D',
+      wallTop: '#1D3054',
+      wallBot: '#0C1528',
+      rim: '#F59E0B',
     },
     flash,
     {
       radius: 4,
       ribs: 4,
-      gate: { widthRatio: 0.28, color: '#090F1A', glow: 'rgba(100, 180, 210, 0.35)' },
-      windows: { count: 4, color: 'rgba(125, 195, 225, 0.45)' },
+      gate: { widthRatio: 0.28, color: '#090F1A', glow: 'rgba(251, 191, 36, 0.72)' },
+      windows: { count: 4, color: 'rgba(253, 224, 71, 0.72)' },
     }
   );
 
-  // 4 Armored Corner Concrete Bastions (no blinking neon lights)
+  // Noble gold-amber armor trim stripes along north & south main roof edges
+  ctx.fillStyle = 'rgba(245, 158, 11, 0.82)';
+  ctx.fillRect(main.rx + main.rw * 0.24, main.ry + 2.2, main.rw * 0.52, Math.max(2, u * 0.04));
+  ctx.fillRect(main.rx + main.rw * 0.24, main.ry + main.rh - Math.max(4, u * 0.065), main.rw * 0.52, Math.max(2, u * 0.036));
+
+  // 4 Armored Corner Navy-Steel Bastions with golden cap accents
   const bW = fw * 0.22;
   const bH = fh * 0.22;
   const bastions = [
@@ -853,7 +913,7 @@ export function drawCommandCenter25D(
   ];
   for (let i = 0; i < bastions.length; i++) {
     const [bx, by] = bastions[i];
-    draw25DVolumeBox(
+    const bBox = draw25DVolumeBox(
       ctx,
       bx,
       by,
@@ -861,32 +921,34 @@ export function drawCommandCenter25D(
       bH,
       u * 0.11,
       {
-        roofTop: '#4A596E',
-        roofMid: '#374457',
-        roofBot: '#253142',
-        wallTop: '#1D2737',
-        wallBot: '#0B111C',
-        rim: tier === 3 ? '#94A3B8' : '#64748B',
+        roofTop: '#45679E',
+        roofMid: '#314D7D',
+        roofBot: '#1F3459',
+        wallTop: '#1A2B4C',
+        wallBot: '#0B1324',
+        rim: tier === 3 ? '#FDE047' : '#FBBF24',
       },
       flash,
       { radius: 2.5, ribs: 1, castShadow: true }
     );
+    ctx.fillStyle = 'rgba(251, 191, 36, 0.78)';
+    ctx.fillRect(bBox.rx + bBox.rw * 0.22, bBox.ry + bBox.rh * 0.36, bBox.rw * 0.56, Math.max(1.8, u * 0.035));
   }
 
-  // Subdued tactical Helipad "H" on West deck
+  // Crisp golden tactical Helipad "H" on West deck
   const padX = main.rx + main.rw * 0.22;
   const padY = main.ry + main.rh * 0.52;
   const padR = u * 0.14;
-  ctx.fillStyle = '#141C29';
-  ctx.strokeStyle = 'rgba(180, 150, 80, 0.55)';
-  ctx.lineWidth = 1.0;
+  ctx.fillStyle = '#111E36';
+  ctx.strokeStyle = 'rgba(251, 191, 36, 0.85)';
+  ctx.lineWidth = 1.25;
   ctx.beginPath();
   ctx.arc(padX, padY, padR, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
 
-  ctx.strokeStyle = 'rgba(203, 180, 110, 0.65)';
-  ctx.lineWidth = Math.max(1.2, u * 0.028);
+  ctx.strokeStyle = '#FDE047';
+  ctx.lineWidth = Math.max(1.3, u * 0.032);
   ctx.beginPath();
   ctx.moveTo(padX - padR * 0.4, padY - padR * 0.42);
   ctx.lineTo(padX - padR * 0.4, padY + padR * 0.42);
@@ -896,10 +958,14 @@ export function drawCommandCenter25D(
   ctx.lineTo(padX + padR * 0.4, padY);
   ctx.stroke();
 
-  // Elevated Upper Command Bridge Cupola (armored steel + muted smoked-glass skylight)
+  // Warm soft golden-amber aura around central command dome
   const cx = main.rx + main.rw * 0.54;
   const cy = main.ry + main.rh * 0.48;
   const domeR = u * 0.22;
+  const hqPulse = 0.78 + Math.sin(time * 2.2) * 0.14;
+  drawRadialBloom(ctx, cx, cy, domeR * 2.15, 'rgba(251, 191, 36, 0.42)', 'rgba(245, 158, 11, 0.08)', hqPulse);
+
+  // Elevated Upper Command Bridge Cupola (royal navy steel + golden rim + warm glowing dome)
   draw25DCylinder(
     ctx,
     cx,
@@ -908,46 +974,57 @@ export function drawCommandCenter25D(
     domeR * 0.85,
     u * 0.13,
     {
-      wallLeft: '#1B2534',
-      wallMid: '#3C4A5E',
-      wallRight: '#0F1622',
-      topLight: '#4E5D73',
-      topDark: '#232F40',
-      rim: '#64748B',
+      wallLeft: '#1A2D4F',
+      wallMid: '#45679E',
+      wallRight: '#0E192E',
+      topLight: '#5C82BD',
+      topDark: '#243C66',
+      rim: '#FBBF24',
     },
     flash
   );
 
   const domeTopY = cy - u * 0.065;
-  ctx.fillStyle = '#183044';
-  ctx.strokeStyle = 'rgba(125, 200, 230, 0.45)';
-  ctx.lineWidth = 1.0;
+  const skylightGrad = ctx.createRadialGradient(
+    cx - domeR * 0.15,
+    domeTopY - domeR * 0.15,
+    domeR * 0.06,
+    cx,
+    domeTopY,
+    domeR * 0.68
+  );
+  skylightGrad.addColorStop(0, '#FEF08A');
+  skylightGrad.addColorStop(0.55, '#F59E0B');
+  skylightGrad.addColorStop(1, '#78350F');
+  ctx.fillStyle = skylightGrad;
+  ctx.strokeStyle = '#FDE68A';
+  ctx.lineWidth = 1.15;
   ctx.beginPath();
   ctx.ellipse(cx, domeTopY, domeR * 0.64, domeR * 0.52, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
 
-  // Subtle steel cross-struts over bridge skylight
-  ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
-  ctx.lineWidth = 0.85;
+  // Crisp gold-steel cross-struts over bridge skylight
+  ctx.strokeStyle = 'rgba(30, 41, 59, 0.65)';
+  ctx.lineWidth = 1.0;
   ctx.beginPath();
-  ctx.moveTo(cx - domeR * 0.55, domeTopY);
-  ctx.lineTo(cx + domeR * 0.55, domeTopY);
-  ctx.moveTo(cx, domeTopY - domeR * 0.45);
-  ctx.lineTo(cx, domeTopY + domeR * 0.45);
+  ctx.moveTo(cx - domeR * 0.56, domeTopY);
+  ctx.lineTo(cx + domeR * 0.56, domeTopY);
+  ctx.moveTo(cx, domeTopY - domeR * 0.46);
+  ctx.lineTo(cx, domeTopY + domeR * 0.46);
   ctx.stroke();
 
-  // Rotating Steel Radar Dish on East upper deck
+  // Rotating Titanium-Gold Radar Dish on East upper deck
   const radX = main.rx + main.rw * 0.82;
   const radY = main.ry + main.rh * 0.28;
   ctx.save();
   ctx.translate(radX, radY);
   ctx.rotate(time * 1.1);
-  ctx.fillStyle = '#94A3B8';
-  ctx.strokeStyle = '#334155';
-  ctx.lineWidth = 0.9;
+  ctx.fillStyle = '#CBD5E1';
+  ctx.strokeStyle = '#F59E0B';
+  ctx.lineWidth = 1.0;
   ctx.beginPath();
-  ctx.arc(-u * 0.02, 0, u * 0.09, -Math.PI * 0.6, Math.PI * 0.6, true);
+  ctx.arc(-u * 0.02, 0, u * 0.095, -Math.PI * 0.6, Math.PI * 0.6, true);
   ctx.closePath();
   ctx.fill();
   ctx.stroke();
@@ -964,17 +1041,17 @@ export function drawAlloyFactory25D(
   time: number,
   flash: boolean
 ) {
-  const { fx, fy, fw, fh } = draw25DFoundation(ctx, x, y, w, h, u, '#B47B38', flash);
+  const { fx, fy, fw, fh } = draw25DFoundation(ctx, x, y, w, h, u, '#F97316', flash);
 
-  // Open side yard with conveyor belt & stacked dark-steel I-beams (Right 32%)
+  // Open side yard with conveyor belt & stacked steel I-beams (Right 32%)
   const yardX = fx + fw * 0.65;
   const yardW = fw * 0.29;
-  ctx.fillStyle = '#0E1522';
+  ctx.fillStyle = '#11192B';
   ctx.fillRect(yardX, fy + fh * 0.14, yardW, fh * 0.72);
 
   // Animated conveyor belt slats
   const beltOff = (time * 10) % 6;
-  ctx.strokeStyle = '#334155';
+  ctx.strokeStyle = '#475569';
   ctx.lineWidth = 1.0;
   for (let sy = fy + fh * 0.16 + beltOff; sy < fy + fh * 0.56; sy += 6) {
     ctx.beginPath();
@@ -982,21 +1059,23 @@ export function drawAlloyFactory25D(
     ctx.lineTo(yardX + yardW - 2, sy);
     ctx.stroke();
   }
-  // Muted warm alloy ingots moving on belt
+  // Glowing hot alloy ingots moving on belt
   const ingotY = fy + fh * 0.18 + ((time * 10) % (fh * 0.34));
-  ctx.fillStyle = '#C2783A';
-  ctx.fillRect(yardX + yardW * 0.22, ingotY, yardW * 0.56, Math.max(2.4, u * 0.065));
+  ctx.fillStyle = '#F59E0B';
+  ctx.fillRect(yardX + yardW * 0.2, ingotY, yardW * 0.6, Math.max(2.6, u * 0.07));
+  ctx.fillStyle = '#FDE68A';
+  ctx.fillRect(yardX + yardW * 0.28, ingotY + 0.6, yardW * 0.44, Math.max(1.0, u * 0.024));
 
   // Stacked steel I-beams in lower yard
   for (let i = 0; i < 3; i++) {
     const by = fy + fh * 0.64 + i * Math.max(2.6, u * 0.068);
-    ctx.fillStyle = i === 0 ? '#94A3B8' : '#64748B';
+    ctx.fillStyle = i === 0 ? '#CBD5E1' : '#94A3B8';
     ctx.fillRect(yardX + 1.5, by, yardW - 3, Math.max(2, u * 0.048));
-    ctx.fillStyle = '#334155';
+    ctx.fillStyle = '#475569';
     ctx.fillRect(yardX + 1.5, by + Math.max(1.2, u * 0.03), yardW - 3, 1);
   }
 
-  // Main Industrial Foundry Hall (Left 62%) with dark steel facade & muted furnace slit
+  // Main Industrial Foundry Hall (Left 62%) with warm industrial-orange/amber roof armor & vivid furnace glow
   const hall = draw25DVolumeBox(
     ctx,
     fx + fw * 0.06,
@@ -1005,45 +1084,56 @@ export function drawAlloyFactory25D(
     fh * 0.76,
     u * 0.2,
     {
-      roofTop: '#475569',
-      roofMid: '#334155',
-      roofBot: '#243042',
-      wallTop: '#222D3E',
-      wallBot: '#0F1622',
-      rim: '#64748B',
+      roofTop: '#785844',
+      roofMid: '#594032',
+      roofBot: '#3A2921',
+      wallTop: '#2E2627',
+      wallBot: '#141114',
+      rim: '#F59E0B',
     },
     flash,
     {
       radius: 2.5,
       ribs: 3,
-      gate: { widthRatio: 0.44, color: '#16110E', glow: 'rgba(217, 119, 6, 0.55)' },
+      gate: { widthRatio: 0.48, color: '#1F0D06', glow: 'rgba(249, 115, 22, 0.92)' },
       castShadow: true,
     }
   );
 
-  // Sloped corrugated pitched roof ridge
-  const ridgeX = hall.rx + hall.rw * 0.5;
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.07)';
-  ctx.fillRect(hall.rx + 2, hall.ry + 2, hall.rw * 0.48, hall.rh - 4);
-  ctx.strokeStyle = '#94A3B8';
-  ctx.lineWidth = 1.1;
-  ctx.beginPath();
-  ctx.moveTo(ridgeX, hall.ry + 1);
-  ctx.lineTo(ridgeX, hall.ry + hall.rh - 1);
-  ctx.stroke();
+  // Industrial-orange painted roof armor panel & safety stripe
+  ctx.fillStyle = 'rgba(234, 88, 12, 0.52)';
+  ctx.fillRect(hall.rx + hall.rw * 0.52, hall.ry + 2.5, hall.rw * 0.44, hall.rh - 5);
+  ctx.fillStyle = '#F59E0B';
+  ctx.fillRect(hall.rx + hall.rw * 0.5, hall.ry + 1.5, Math.max(2.2, u * 0.05), hall.rh - 3);
 
-  // Corrugated roof ribs
-  ctx.strokeStyle = 'rgba(15, 23, 42, 0.45)';
-  ctx.lineWidth = 0.8;
-  for (let i = 1; i <= 4; i++) {
-    const ry = hall.ry + (hall.rh * i) / 5;
-    ctx.beginPath();
-    ctx.moveTo(hall.rx + 2, ry);
-    ctx.lineTo(hall.rx + hall.rw - 2, ry);
-    ctx.stroke();
+  // Warm molten furnace skylight slits glowing on right roof slope
+  const furnacePulse = 0.72 + Math.sin(time * 4.2) * 0.18;
+  ctx.fillStyle = `rgba(251, 146, 60, ${furnacePulse.toFixed(2)})`;
+  for (let i = 0; i < 3; i++) {
+    const sy = hall.ry + hall.rh * (0.2 + i * 0.26);
+    ctx.fillRect(hall.rx + hall.rw * 0.62, sy, hall.rw * 0.26, Math.max(2.4, hall.rh * 0.11));
   }
+  drawRadialBloom(
+    ctx,
+    hall.rx + hall.rw * 0.72,
+    hall.ry + hall.rh * 0.52,
+    hall.rw * 0.58,
+    'rgba(251, 146, 60, 0.45)',
+    'rgba(234, 88, 12, 0.08)',
+    furnacePulse
+  );
+  // Warm furnace spill at south blast gate
+  drawRadialBloom(
+    ctx,
+    hall.rx + hall.rw * 0.5,
+    hall.wallY + u * 0.14,
+    hall.rw * 0.45,
+    'rgba(251, 146, 60, 0.55)',
+    'rgba(234, 88, 12, 0.08)',
+    furnacePulse
+  );
 
-  // 2 Heavy Gunmetal Smokestacks with soft smoke
+  // 2 Heavy Steel Smokestacks with amber hazard collars & soft smoke
   const stackR = u * 0.088;
   const s1x = hall.rx + hall.rw * 0.26;
   const s1y = hall.ry + hall.rh * 0.28;
@@ -1061,16 +1151,16 @@ export function drawAlloyFactory25D(
       stackR * 0.75,
       u * 0.18,
       {
-        wallLeft: '#263244',
-        wallMid: '#64748B',
-        wallRight: '#161F2E',
-        topLight: '#475569',
-        topDark: '#0F172A',
-        rim: '#94A3B8',
+        wallLeft: '#3A3434',
+        wallMid: '#8C7A6B',
+        wallRight: '#1F1B1D',
+        topLight: '#6B5D54',
+        topDark: '#1C1917',
+        rim: '#F59E0B',
       },
       flash
     );
-    ctx.fillStyle = '#020617';
+    ctx.fillStyle = '#1A0B05';
     ctx.beginPath();
     ctx.ellipse(sx, c.topY, stackR * 0.58, stackR * 0.42, 0, 0, Math.PI * 2);
     ctx.fill();
@@ -1088,9 +1178,9 @@ export function drawPlasmaSynthesizer25D(
   time: number,
   flash: boolean
 ) {
-  const { fx, fy, fw, fh } = draw25DFoundation(ctx, x, y, w, h, u, '#4C8BAE', flash);
+  const { fx, fy, fw, fh } = draw25DFoundation(ctx, x, y, w, h, u, '#C084FC', flash);
 
-  // Unified dark armored concrete-steel industrial station (NO purple roof!)
+  // Violet-indigo armored plasma containment platform
   const base = draw25DVolumeBox(
     ctx,
     fx + fw * 0.07,
@@ -1099,25 +1189,25 @@ export function drawPlasmaSynthesizer25D(
     fh * 0.74,
     u * 0.18,
     {
-      roofTop: '#364457',
-      roofMid: '#263244',
-      roofBot: '#182231',
-      wallTop: '#1E293B',
-      wallBot: '#0C121D',
-      rim: '#64748B',
+      roofTop: '#5B4587',
+      roofMid: '#402F66',
+      roofBot: '#291E45',
+      wallTop: '#2B2145',
+      wallBot: '#120D22',
+      rim: '#C084FC',
     },
     flash,
     {
       radius: 3.5,
       ribs: 3,
-      gate: { widthRatio: 0.28, color: '#09101C' },
+      gate: { widthRatio: 0.28, color: '#140B24', glow: 'rgba(232, 121, 249, 0.75)' },
       castShadow: true,
     }
   );
 
-  // Overhead steel collector pipes connecting twin condensers to central chamber
-  ctx.strokeStyle = '#64748B';
-  ctx.lineWidth = Math.max(1.8, u * 0.055);
+  // Luminous violet-magenta energy conduit pipes connecting twin flasks to central silo
+  ctx.strokeStyle = '#E879F9';
+  ctx.lineWidth = Math.max(2.0, u * 0.06);
   ctx.beginPath();
   ctx.moveTo(base.rx + base.rw * 0.2, base.ry + base.rh * 0.34);
   ctx.lineTo(base.rx + base.rw * 0.8, base.ry + base.rh * 0.34);
@@ -1125,8 +1215,10 @@ export function drawPlasmaSynthesizer25D(
   ctx.lineTo(base.rx + base.rw * 0.8, base.ry + base.rh * 0.66);
   ctx.stroke();
 
-  // Left & Right Armored Cooling Condenser Towers
-  const condR = u * 0.115;
+  const pulse = 0.74 + Math.sin(time * 3.2) * 0.18;
+
+  // Left & Right Violet-Magenta Glowing Plasma Flasks
+  const condR = u * 0.118;
   const cy = base.ry + base.rh * 0.5;
   for (const fracX of [0.2, 0.8]) {
     const cx = base.rx + base.rw * fracX;
@@ -1138,26 +1230,28 @@ export function drawPlasmaSynthesizer25D(
       condR * 0.78,
       u * 0.26,
       {
-        wallLeft: '#243042',
-        wallMid: '#526278',
-        wallRight: '#151E2C',
-        topLight: '#475569',
-        topDark: '#1E293B',
-        rim: '#64748B',
+        wallLeft: '#4C1D95',
+        wallMid: '#C084FC',
+        wallRight: '#3B0764',
+        topLight: '#F0ABFC',
+        topDark: '#7E22CE',
+        rim: '#F5D0FE',
       },
       flash
     );
-    // Cooling louver rings
-    ctx.strokeStyle = 'rgba(15, 23, 42, 0.65)';
-    ctx.lineWidth = 1;
+    // Glowing containment coil rings
+    ctx.strokeStyle = 'rgba(245, 208, 254, 0.65)';
+    ctx.lineWidth = 1.1;
     ctx.beginPath();
-    ctx.ellipse(cx, c.topY + u * 0.09, condR * 0.96, condR * 0.52, 0, 0, Math.PI);
+    ctx.ellipse(cx, c.topY + u * 0.1, condR * 0.96, condR * 0.52, 0, 0, Math.PI);
     ctx.stroke();
   }
 
-  // Central Shielded Plasma Containment Silo with narrow muted blue sight-glass (5% accent)
+  // Central High-Energy Plasma Containment Core with bright magenta-violet bloom
   const midX = base.rx + base.rw * 0.5;
-  const midR = u * 0.145;
+  const midR = u * 0.15;
+  drawRadialBloom(ctx, midX, cy, midR * 2.2, 'rgba(232, 121, 249, 0.52)', 'rgba(168, 85, 247, 0.08)', pulse);
+
   const midCyl = draw25DCylinder(
     ctx,
     midX,
@@ -1166,20 +1260,19 @@ export function drawPlasmaSynthesizer25D(
     midR * 0.78,
     u * 0.3,
     {
-      wallLeft: '#1E293B',
-      wallMid: '#475569',
-      wallRight: '#111827',
-      topLight: '#64748B',
-      topDark: '#263244',
-      rim: '#94A3B8',
+      wallLeft: '#3B1E66',
+      wallMid: '#9333EA',
+      wallRight: '#240E42',
+      topLight: '#E879F9',
+      topDark: '#6B21A8',
+      rim: '#F5D0FE',
     },
     flash
   );
 
-  // Narrow vertical sight-glass slit showing restrained sky-blue plasma inside
-  const pulse = 0.52 + Math.sin(time * 3.2) * 0.14;
-  ctx.fillStyle = `rgba(56, 189, 248, ${pulse.toFixed(2)})`;
-  ctx.fillRect(midX - Math.max(1.8, midR * 0.2), midCyl.topY + u * 0.06, Math.max(3.6, midR * 0.4), u * 0.16);
+  // Glowing vertical magenta-white plasma core window
+  ctx.fillStyle = `rgba(250, 232, 255, ${pulse.toFixed(2)})`;
+  ctx.fillRect(midX - Math.max(2.2, midR * 0.24), midCyl.topY + u * 0.05, Math.max(4.4, midR * 0.48), u * 0.17);
 }
 
 export function drawNanoIncubator25D(
@@ -1192,9 +1285,9 @@ export function drawNanoIncubator25D(
   time: number,
   flash: boolean
 ) {
-  const { fx, fy, fw, fh } = draw25DFoundation(ctx, x, y, w, h, u, '#3B8A70', flash);
+  const { fx, fy, fw, fh } = draw25DFoundation(ctx, x, y, w, h, u, '#34D399', flash);
 
-  // Sealed Biotech Production Module (unified dark gunmetal steel + south airlock)
+  // Lush Emerald Biotech Production Module (emerald-tinted alloy hull + glowing bio-airlock)
   const base = draw25DVolumeBox(
     ctx,
     fx + fw * 0.07,
@@ -1203,47 +1296,62 @@ export function drawNanoIncubator25D(
     fh * 0.76,
     u * 0.18,
     {
-      roofTop: '#364457',
-      roofMid: '#263244',
-      roofBot: '#182231',
-      wallTop: '#1E293B',
-      wallBot: '#0C121D',
-      rim: '#64748B',
+      roofTop: '#336E5E',
+      roofMid: '#224F44',
+      roofBot: '#15362F',
+      wallTop: '#1B3D36',
+      wallBot: '#0B1C19',
+      rim: '#34D399',
     },
     flash,
     {
       radius: 4,
       ribs: 3,
-      gate: { widthRatio: 0.3, color: '#091218', glow: 'rgba(52, 211, 153, 0.35)' },
+      gate: { widthRatio: 0.32, color: '#071A15', glow: 'rgba(52, 211, 153, 0.82)' },
       castShadow: true,
     }
   );
 
-  // Two recessed frosted cylindrical bio-chambers under protective steel arch ribs
-  const pulse = 0.48 + Math.sin(time * 2.8) * 0.14;
-  const chamberW = base.rw * 0.34;
-  const chamberH = base.rh * 0.62;
-  const cy = base.ry + base.rh * 0.19;
+  // Two lush glowing emerald bio-domes under crisp titanium arch ribs
+  const pulse = 0.76 + Math.sin(time * 2.8) * 0.16;
+  const chamberW = base.rw * 0.35;
+  const chamberH = base.rh * 0.66;
+  const cy = base.ry + base.rh * 0.17;
 
-  for (const fracX of [0.12, 0.54]) {
+  for (const fracX of [0.11, 0.54]) {
     const cx0 = base.rx + base.rw * fracX;
-    // Recessed chamber housing
-    ctx.fillStyle = '#0F1824';
-    ctx.strokeStyle = '#475569';
-    ctx.lineWidth = 1;
-    roundRectPath(ctx, cx0, cy, chamberW, chamberH, 4);
+    // Recessed chamber bezel
+    ctx.fillStyle = '#082019';
+    ctx.strokeStyle = '#6EE7B7';
+    ctx.lineWidth = 1.05;
+    roundRectPath(ctx, cx0, cy, chamberW, chamberH, 5);
     ctx.fill();
     ctx.stroke();
 
-    // Frosted muted emerald glass cylinder inside
-    ctx.fillStyle = `rgba(45, 160, 120, ${pulse.toFixed(2)})`;
-    roundRectPath(ctx, cx0 + 2.5, cy + 3, chamberW - 5, chamberH - 6, 3);
+    // Rich emerald-green glowing nanite bio-chamber
+    const bioGrad = ctx.createLinearGradient(cx0, cy, cx0 + chamberW, cy + chamberH);
+    bioGrad.addColorStop(0, `rgba(110, 231, 183, ${pulse.toFixed(2)})`);
+    bioGrad.addColorStop(0.5, `rgba(16, 185, 129, ${(pulse * 0.92).toFixed(2)})`);
+    bioGrad.addColorStop(1, 'rgba(6, 95, 70, 0.92)');
+    ctx.fillStyle = bioGrad;
+    roundRectPath(ctx, cx0 + 2, cy + 2.5, chamberW - 4, chamberH - 5, 4);
     ctx.fill();
 
-    // Protective steel reinforcement bands across glass
-    ctx.fillStyle = '#334155';
-    ctx.fillRect(cx0 + 1, cy + chamberH * 0.32, chamberW - 2, 2);
-    ctx.fillRect(cx0 + 1, cy + chamberH * 0.66, chamberW - 2, 2);
+    // Soft emerald light halo over each dome
+    drawRadialBloom(
+      ctx,
+      cx0 + chamberW / 2,
+      cy + chamberH / 2,
+      chamberW * 0.85,
+      'rgba(52, 211, 153, 0.35)',
+      'rgba(16, 185, 129, 0.04)',
+      pulse
+    );
+
+    // Protective titanium reinforcement bands across bio-dome
+    ctx.fillStyle = '#1E3A34';
+    ctx.fillRect(cx0 + 1, cy + chamberH * 0.32, chamberW - 2, 2.2);
+    ctx.fillRect(cx0 + 1, cy + chamberH * 0.66, chamberW - 2, 2.2);
   }
 }
 
@@ -1257,9 +1365,9 @@ export function drawEnergyReactor25D(
   time: number,
   flash: boolean
 ) {
-  const { fx, fy, fw, fh } = draw25DFoundation(ctx, x, y, w, h, u, '#4C8BAE', flash);
+  const { fx, fy, fw, fh } = draw25DFoundation(ctx, x, y, w, h, u, '#2DD4BF', flash);
 
-  // Heavy Rectangular Turbine Substation Hall
+  // Heavy Teal-Steel Turbine Substation Hall with turquoise energy contours
   const hall = draw25DVolumeBox(
     ctx,
     fx + fw * 0.08,
@@ -1268,57 +1376,69 @@ export function drawEnergyReactor25D(
     fh * 0.74,
     u * 0.19,
     {
-      roofTop: '#3B495C',
-      roofMid: '#293548',
-      roofBot: '#1A2434',
-      wallTop: '#1E293B',
-      wallBot: '#0C121D',
-      rim: '#64748B',
+      roofTop: '#316578',
+      roofMid: '#214A5A',
+      roofBot: '#15323F',
+      wallTop: '#1A3B4A',
+      wallBot: '#0B1A24',
+      rim: '#2DD4BF',
     },
     flash,
-    { radius: 3, ribs: 4, castShadow: true }
+    {
+      radius: 3,
+      ribs: 4,
+      windows: { count: 3, color: 'rgba(94, 234, 212, 0.78)' },
+      castShadow: true,
+    }
   );
 
-  // Massive cooling radiator fins along left & right flanks
-  ctx.fillStyle = '#18212F';
-  ctx.strokeStyle = '#475569';
-  ctx.lineWidth = 0.9;
-  const finW = hall.rw * 0.16;
-  const finH = hall.rh * 0.72;
-  const finY = hall.ry + hall.rh * 0.14;
-  for (const fx0 of [hall.rx + hall.rw * 0.06, hall.rx + hall.rw * 0.78]) {
+  // Cooling radiator fins along left & right flanks with turquoise energy conduits
+  const finW = hall.rw * 0.17;
+  const finH = hall.rh * 0.74;
+  const finY = hall.ry + hall.rh * 0.13;
+  for (const fx0 of [hall.rx + hall.rw * 0.05, hall.rx + hall.rw * 0.78]) {
+    ctx.fillStyle = '#0F2533';
+    ctx.strokeStyle = '#2DD4BF';
+    ctx.lineWidth = 1.0;
     ctx.fillRect(fx0, finY, finW, finH);
     ctx.strokeRect(fx0, finY, finW, finH);
+    ctx.strokeStyle = 'rgba(94, 234, 212, 0.65)';
     for (let i = 1; i <= 4; i++) {
       const ly = finY + (finH * i) / 5;
       ctx.beginPath();
-      ctx.moveTo(fx0, ly);
-      ctx.lineTo(fx0 + finW, ly);
+      ctx.moveTo(fx0 + 1, ly);
+      ctx.lineTo(fx0 + finW - 1, ly);
       ctx.stroke();
     }
   }
 
-  // Central Shielded Core Grate with restrained muted cyan glow underneath
+  // Central Shielded Turquoise Energy Reactor Core with luminous aura
   const cx = hall.rx + hall.rw * 0.5;
   const cy = hall.ry + hall.rh * 0.5;
-  const rOut = Math.min(hall.rw, hall.rh) * 0.34;
-  const pulse = 0.45 + Math.sin(time * 3.6) * 0.15;
+  const rOut = Math.min(hall.rw, hall.rh) * 0.36;
+  const pulse = 0.76 + Math.sin(time * 3.6) * 0.16;
 
-  ctx.fillStyle = '#0A1220';
-  ctx.strokeStyle = '#64748B';
-  ctx.lineWidth = 1.4;
+  drawRadialBloom(ctx, cx, cy, rOut * 1.9, 'rgba(45, 212, 191, 0.5)', 'rgba(6, 182, 212, 0.08)', pulse);
+
+  ctx.fillStyle = '#071B26';
+  ctx.strokeStyle = '#5EEAD4';
+  ctx.lineWidth = 1.5;
   ctx.beginPath();
   ctx.arc(cx, cy, rOut, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
 
-  ctx.fillStyle = `rgba(56, 189, 248, ${pulse.toFixed(2)})`;
+  const coreGrad = ctx.createRadialGradient(cx, cy, rOut * 0.08, cx, cy, rOut * 0.75);
+  coreGrad.addColorStop(0, '#CCFBF1');
+  coreGrad.addColorStop(0.55, '#2DD4BF');
+  coreGrad.addColorStop(1, '#0F766E');
+  ctx.fillStyle = coreGrad;
   ctx.beginPath();
-  ctx.arc(cx, cy, rOut * 0.62, 0, Math.PI * 2);
+  ctx.arc(cx, cy, rOut * 0.7, 0, Math.PI * 2);
   ctx.fill();
 
-  // Heavy protective steel grate bars over core
-  ctx.strokeStyle = '#334155';
+  // Protective steel turbine cross-bars over glowing turquoise core
+  ctx.strokeStyle = '#1E3A4A';
   ctx.lineWidth = Math.max(1.5, u * 0.04);
   ctx.beginPath();
   ctx.moveTo(cx - rOut * 0.85, cy);
@@ -1352,7 +1472,7 @@ export function drawStorage25D(
   const { fx, fy, fw, fh } = draw25DFoundation(ctx, x, y, w, h, u, accent, flash);
 
   if (defId === 'alloy_storage') {
-    // Realistic Cargo Terminal Bay with visible alloy crate stacks scaled by fillRatio
+    // Realistic Cargo Terminal Bay with warm industrial-amber roof & bright alloy ingot stacks
     const bay = draw25DVolumeBox(
       ctx,
       fx + fw * 0.07,
@@ -1361,23 +1481,23 @@ export function drawStorage25D(
       fh * 0.8,
       u * 0.17,
       {
-        roofTop: '#475569',
-        roofMid: '#334155',
-        roofBot: '#243042',
-        wallTop: '#202B3D',
-        wallBot: '#0D131F',
-        rim: '#64748B',
+        roofTop: '#6E5544',
+        roofMid: '#523E32',
+        roofBot: '#362821',
+        wallTop: '#2B2426',
+        wallBot: '#131015',
+        rim: '#F59E0B',
       },
       flash,
-      { radius: 2.5, ribs: 3, gate: { widthRatio: 0.36, color: '#0B1120' } }
+      { radius: 2.5, ribs: 3, gate: { widthRatio: 0.36, color: '#140E0A', glow: 'rgba(245, 158, 11, 0.55)' } }
     );
 
-    // Open cargo recess on roof revealing stacked gunmetal-amber alloy bars
+    // Open cargo recess on roof revealing stacked bright amber-gold alloy bars
     const innerX = bay.rx + bay.rw * 0.1;
     const innerY = bay.ry + bay.rh * 0.12;
     const innerW = bay.rw * 0.8;
     const innerH = bay.rh * 0.76;
-    ctx.fillStyle = '#0D1420';
+    ctx.fillStyle = '#0F1524';
     ctx.fillRect(innerX, innerY, innerW, innerH);
 
     const visibleCrates = Math.max(1, Math.round(ratio * 6));
@@ -1396,12 +1516,12 @@ export function drawStorage25D(
         ch - 1,
         Math.max(2.5, ch * 0.28),
         {
-          roofTop: '#B47B38',
-          roofMid: '#8C5B26',
-          roofBot: '#6B441B',
-          wallTop: '#543516',
-          wallBot: '#2B1A0B',
-          rim: '#C89B5B',
+          roofTop: '#F59E0B',
+          roofMid: '#D97706',
+          roofBot: '#92400E',
+          wallTop: '#78350F',
+          wallBot: '#3B1806',
+          rim: '#FDE68A',
         },
         flash,
         { radius: 1.5, ribs: 0 }
@@ -1410,7 +1530,35 @@ export function drawStorage25D(
     return;
   }
 
-  // Pressurized Steel Cistern Tanks / Armored Vault for Plasma / Nanite / Energy Storage
+  // Category-coded Pressurized Cistern Tanks / Armored Vault for Plasma / Nanite / Energy Storage
+  const vaultColors =
+    defId === 'plasma_storage'
+      ? {
+          roofTop: '#564180',
+          roofMid: '#3C2D5E',
+          roofBot: '#261C40',
+          wallTop: '#292042',
+          wallBot: '#120D22',
+          rim: '#C084FC',
+        }
+      : defId === 'nanite_bunker'
+        ? {
+            roofTop: '#2F6557',
+            roofMid: '#1F493F',
+            roofBot: '#14322B',
+            wallTop: '#1A3A33',
+            wallBot: '#0B1A17',
+            rim: '#34D399',
+          }
+        : {
+            roofTop: '#2E6073',
+            roofMid: '#1F4657',
+            roofBot: '#142F3D',
+            wallTop: '#193747',
+            wallBot: '#0B1924',
+            rim: '#2DD4BF',
+          };
+
   const rack = draw25DVolumeBox(
     ctx,
     fx + fw * 0.08,
@@ -1418,14 +1566,7 @@ export function drawStorage25D(
     fw * 0.84,
     fh * 0.74,
     u * 0.15,
-    {
-      roofTop: '#364457',
-      roofMid: '#263244',
-      roofBot: '#182231',
-      wallTop: '#1E293B',
-      wallBot: '#0C121D',
-      rim: '#64748B',
-    },
+    vaultColors,
     flash,
     { radius: 3.5, ribs: 2, castShadow: true }
   );
@@ -1435,10 +1576,16 @@ export function drawStorage25D(
   const tankH = rack.rh * 0.72;
   const liquidColor =
     defId === 'plasma_storage'
-      ? 'rgba(56, 189, 248, 0.55)'
+      ? 'rgba(232, 121, 249, 0.88)'
       : defId === 'nanite_bunker'
-        ? 'rgba(52, 180, 130, 0.55)'
-        : 'rgba(76, 139, 174, 0.55)';
+        ? 'rgba(52, 211, 153, 0.88)'
+        : 'rgba(45, 212, 191, 0.88)';
+  const tankBorder =
+    defId === 'plasma_storage'
+      ? '#C084FC'
+      : defId === 'nanite_bunker'
+        ? '#34D399'
+        : '#2DD4BF';
   void time;
 
   for (let i = 0; i < count; i++) {
@@ -1446,17 +1593,17 @@ export function drawStorage25D(
     const ty = rack.ry + rack.rh * 0.14;
 
     // Pressurized steel tank body
-    ctx.fillStyle = '#182231';
+    ctx.fillStyle = '#121B2D';
     roundRectPath(ctx, tx, ty, tankW, tankH, 4);
     ctx.fill();
-    ctx.strokeStyle = '#64748B';
-    ctx.lineWidth = 1.0;
+    ctx.strokeStyle = tankBorder;
+    ctx.lineWidth = 1.05;
     ctx.stroke();
 
-    // Narrow vertical sight-glass fill gauge
-    const gaugeW = Math.max(2.5, tankW * 0.28);
+    // Glowing vertical sight-glass fill gauge
+    const gaugeW = Math.max(3.0, tankW * 0.34);
     const gaugeX = tx + (tankW - gaugeW) / 2;
-    ctx.fillStyle = '#090F1A';
+    ctx.fillStyle = '#070D19';
     ctx.fillRect(gaugeX, ty + 3, gaugeW, tankH - 6);
     const fillH = Math.max(2, (tankH - 8) * ratio);
     ctx.fillStyle = liquidColor;
@@ -1479,9 +1626,9 @@ export function drawWeaponForge25D(
   time: number,
   flash: boolean
 ) {
-  const { fx, fy, fw, fh } = draw25DFoundation(ctx, x, y, w, h, u, '#B47B38', flash);
+  const { fx, fy, fw, fh } = draw25DFoundation(ctx, x, y, w, h, u, '#F97316', flash);
 
-  // Heavy Military Assembly Hangar with ribbed roof & roll-up blast gate
+  // Heavy Industrial-Orange Weapon Forge Hangar with glowing molten assembly pit
   const hall = draw25DVolumeBox(
     ctx,
     fx + fw * 0.06,
@@ -1490,23 +1637,23 @@ export function drawWeaponForge25D(
     fh * 0.84,
     u * 0.2,
     {
-      roofTop: '#414F63',
-      roofMid: '#2D3A4D',
-      roofBot: '#1E293B',
-      wallTop: '#222D3E',
-      wallBot: '#0E1522',
-      rim: '#64748B',
+      roofTop: '#6E5548',
+      roofMid: '#513D35',
+      roofBot: '#352724',
+      wallTop: '#2B2326',
+      wallBot: '#130F14',
+      rim: '#F97316',
     },
     flash,
     {
       radius: 3.5,
       ribs: 4,
-      gate: { widthRatio: 0.44, color: '#14110F', glow: 'rgba(217, 119, 6, 0.5)' },
+      gate: { widthRatio: 0.46, color: '#1F0E07', glow: 'rgba(249, 115, 22, 0.9)' },
       castShadow: true,
     }
   );
 
-  // Recessed Assembly Bay inside retracted roof doors
+  // Recessed Forge Pit inside retracted roof doors with warm molten glow
   const pitX = hall.rx + hall.rw * 0.16;
   const pitY = hall.ry + hall.rh * 0.22;
   const pitW = hall.rw * 0.68;
@@ -1514,29 +1661,35 @@ export function drawWeaponForge25D(
   const cx = pitX + pitW / 2;
   const cy = pitY + pitH / 2;
 
-  ctx.fillStyle = '#111622';
+  ctx.fillStyle = '#1D0E0A';
   roundRectPath(ctx, pitX, pitY, pitW, pitH, 2.5);
   ctx.fill();
 
-  // Sliding armored roof panels
-  ctx.fillStyle = '#475569';
+  const forgePulse = 0.75 + Math.sin(time * 3.8) * 0.18;
+  drawRadialBloom(ctx, cx, cy, pitW * 0.68, 'rgba(251, 146, 60, 0.62)', 'rgba(234, 88, 12, 0.1)', forgePulse);
+
+  // Sliding industrial-orange armored roof panels
+  ctx.fillStyle = '#C2591A';
   ctx.fillRect(hall.rx + hall.rw * 0.08, hall.ry + 2, hall.rw * 0.84, hall.rh * 0.15);
   ctx.fillRect(hall.rx + hall.rw * 0.08, hall.ry + hall.rh * 0.83, hall.rw * 0.84, hall.rh * 0.14);
+  ctx.fillStyle = '#FDBA74';
+  ctx.fillRect(hall.rx + hall.rw * 0.08, hall.ry + 2, hall.rw * 0.84, 1.2);
 
-  // Overhead steel gantry crane beam
-  ctx.fillStyle = '#64748B';
+  // Overhead titanium gantry crane beam
+  ctx.fillStyle = '#94A3B8';
   ctx.fillRect(pitX - 2, cy - u * 0.04, pitW + 4, Math.max(2.5, u * 0.07));
 
   // Articulated welding crane trolley moving along beam
   const swing = Math.sin(time * 2.2) * pitW * 0.24;
-  ctx.fillStyle = '#94A3B8';
+  ctx.fillStyle = '#CBD5E1';
   ctx.fillRect(cx + swing - 3, cy - u * 0.06, 6, Math.max(4, u * 0.11));
 
-  // Subtle warm welding spark
-  if (Math.sin(time * 10) > 0.55) {
-    ctx.fillStyle = 'rgba(251, 191, 36, 0.78)';
+  // Bright molten welding spark
+  if (Math.sin(time * 10) > 0.3) {
+    drawRadialBloom(ctx, cx + swing, cy + u * 0.03, Math.max(5, u * 0.14), 'rgba(254, 240, 138, 0.9)', 'rgba(249, 115, 22, 0.15)', 0.9);
+    ctx.fillStyle = '#FEF08A';
     ctx.beginPath();
-    ctx.arc(cx + swing, cy + u * 0.03, Math.max(1.4, u * 0.035), 0, Math.PI * 2);
+    ctx.arc(cx + swing, cy + u * 0.03, Math.max(1.6, u * 0.04), 0, Math.PI * 2);
     ctx.fill();
   }
 }
@@ -1551,9 +1704,9 @@ export function drawSynthesisLab25D(
   time: number,
   flash: boolean
 ) {
-  const { fx, fy, fw, fh } = draw25DFoundation(ctx, x, y, w, h, u, '#4C8BAE', flash);
+  const { fx, fy, fw, fh } = draw25DFoundation(ctx, x, y, w, h, u, '#38BDF8', flash);
 
-  // Clean Matte Slate-Steel Science Complex with narrow lab window strip
+  // Bright Titanium-Cyan Science Complex with illuminated lab window strip
   const lab = draw25DVolumeBox(
     ctx,
     fx + fw * 0.07,
@@ -1562,58 +1715,64 @@ export function drawSynthesisLab25D(
     fh * 0.82,
     u * 0.19,
     {
-      roofTop: '#64748B',
-      roofMid: '#4B5B70',
-      roofBot: '#334155',
-      wallTop: '#2B3749',
-      wallBot: '#141D2B',
-      rim: '#94A3B8',
+      roofTop: '#6483A8',
+      roofMid: '#486487',
+      roofBot: '#2E4360',
+      wallTop: '#2B3F5E',
+      wallBot: '#131E33',
+      rim: '#38BDF8',
     },
     flash,
     {
       radius: 4,
       ribs: 2,
-      windows: { count: 4, color: 'rgba(125, 200, 230, 0.5)' },
+      windows: { count: 4, color: 'rgba(125, 211, 252, 0.85)' },
       castShadow: true,
     }
   );
 
-  // Matte Geodesic Observatory Dome on roof (architectural steel, no rainbow hologram!)
+  // Luminous Teal-Cyan Geodesic Observatory Dome on roof
   const cx = lab.rx + lab.rw * 0.46;
   const cy = lab.ry + lab.rh * 0.5;
-  const domeR = Math.min(lab.rw, lab.rh) * 0.36;
+  const domeR = Math.min(lab.rw, lab.rh) * 0.37;
+  const labPulse = 0.74 + Math.sin(time * 2.6) * 0.14;
 
-  ctx.fillStyle = '#263244';
-  ctx.strokeStyle = '#94A3B8';
-  ctx.lineWidth = 1.1;
+  drawRadialBloom(ctx, cx, cy, domeR * 1.65, 'rgba(56, 189, 248, 0.38)', 'rgba(45, 212, 191, 0.06)', labPulse);
+
+  const domeGrad = ctx.createRadialGradient(cx - domeR * 0.25, cy - domeR * 0.25, domeR * 0.08, cx, cy, domeR);
+  domeGrad.addColorStop(0, '#5EEAD4');
+  domeGrad.addColorStop(0.55, '#0EA5E9');
+  domeGrad.addColorStop(1, '#1E3A5F');
+  ctx.fillStyle = domeGrad;
+  ctx.strokeStyle = '#BAE6FD';
+  ctx.lineWidth = 1.2;
   ctx.beginPath();
   ctx.arc(cx, cy, domeR, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
 
   // Geodesic dome ribs & observatory slit
-  ctx.strokeStyle = 'rgba(203, 213, 225, 0.32)';
-  ctx.lineWidth = 0.85;
+  ctx.strokeStyle = 'rgba(224, 242, 254, 0.42)';
+  ctx.lineWidth = 0.9;
   ctx.beginPath();
   ctx.ellipse(cx, cy, domeR * 0.48, domeR, 0, 0, Math.PI * 2);
   ctx.moveTo(cx - domeR, cy);
   ctx.lineTo(cx + domeR, cy);
   ctx.stroke();
 
-  ctx.fillStyle = 'rgba(76, 139, 174, 0.55)';
-  ctx.fillRect(cx - domeR * 0.12, cy - domeR * 0.72, domeR * 0.24, domeR * 0.55);
+  ctx.fillStyle = 'rgba(224, 242, 254, 0.8)';
+  ctx.fillRect(cx - domeR * 0.1, cy - domeR * 0.72, domeR * 0.2, domeR * 0.52);
 
   // Twin roof comm antennas on East wing
   const ax = lab.rx + lab.rw * 0.84;
-  ctx.strokeStyle = '#94A3B8';
-  ctx.lineWidth = 1.1;
+  ctx.strokeStyle = '#BAE6FD';
+  ctx.lineWidth = 1.2;
   ctx.beginPath();
   ctx.moveTo(ax, lab.ry + lab.rh * 0.3);
   ctx.lineTo(ax, lab.ry + lab.rh * 0.12);
   ctx.moveTo(ax, lab.ry + lab.rh * 0.7);
   ctx.lineTo(ax, lab.ry + lab.rh * 0.52);
   ctx.stroke();
-  void time;
 }
 
 export function drawExpeditionHangar25D(
@@ -1626,14 +1785,14 @@ export function drawExpeditionHangar25D(
   time: number,
   flash: boolean
 ) {
-  const { fx, fy, fw, fh } = draw25DFoundation(ctx, x, y, w, h, u, '#94A3B8', flash);
+  const { fx, fy, fw, fh } = draw25DFoundation(ctx, x, y, w, h, u, '#38BDF8', flash);
 
-  // Concrete Flight Apron Tarmac with muted yellow-gray hazard striping
+  // Flight Apron Tarmac with crisp amber hazard striping
   const deckX = fx + fw * 0.08;
   const deckY = fy + fh * 0.44;
   const deckW = fw * 0.84;
   const deckH = fh * 0.46;
-  ctx.fillStyle = '#111824';
+  ctx.fillStyle = '#131D30';
   roundRectPath(ctx, deckX, deckY, deckW, deckH, 2.5);
   ctx.fill();
 
@@ -1641,13 +1800,13 @@ export function drawExpeditionHangar25D(
   const sy = deckY + deckH - stripeH;
   ctx.fillStyle = '#141B26';
   ctx.fillRect(deckX, sy, deckW, stripeH);
-  ctx.fillStyle = 'rgba(180, 150, 75, 0.55)';
+  ctx.fillStyle = 'rgba(245, 158, 11, 0.82)';
   const segW = deckW / 8;
   for (let i = 0; i < 8; i += 2) {
     ctx.fillRect(deckX + i * segW, sy, segW, stripeH);
   }
 
-  // North Curved-Vault Hangar Building with dark open blast bay doors
+  // North Curved-Vault Steel-Blue Hangar Building with illuminated bay doors
   const hang = draw25DVolumeBox(
     ctx,
     fx + fw * 0.08,
@@ -1656,18 +1815,18 @@ export function drawExpeditionHangar25D(
     fh * 0.46,
     u * 0.16,
     {
-      roofTop: '#435166',
-      roofMid: '#303D50',
-      roofBot: '#1E293B',
-      wallTop: '#222D3E',
-      wallBot: '#0E1522',
-      rim: '#64748B',
+      roofTop: '#5B7699',
+      roofMid: '#405878',
+      roofBot: '#293C57',
+      wallTop: '#24354F',
+      wallBot: '#0F1829',
+      rim: '#38BDF8',
     },
     flash,
     {
       radius: 3,
       ribs: 3,
-      gate: { widthRatio: 0.58, color: '#060A12', glow: 'rgba(100, 160, 195, 0.32)' },
+      gate: { widthRatio: 0.58, color: '#070E1C', glow: 'rgba(56, 189, 248, 0.65)' },
       castShadow: true,
     }
   );
@@ -1691,7 +1850,7 @@ export function drawExpeditionHangar25D(
   ctx.ellipse(cx + 1.5, dy + u * 0.07, u * 0.16, u * 0.08, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  ctx.fillStyle = flash ? '#FFFFFF' : '#94A3B8';
+  ctx.fillStyle = flash ? '#FFFFFF' : '#CBD5E1';
   ctx.strokeStyle = '#334155';
   ctx.lineWidth = 0.9;
   ctx.beginPath();
@@ -1705,10 +1864,10 @@ export function drawExpeditionHangar25D(
   ctx.fill();
   ctx.stroke();
 
-  // Muted cockpit visor
-  ctx.fillStyle = '#4C8BAE';
+  // Luminous sky-cyan cockpit visor
+  ctx.fillStyle = '#38BDF8';
   ctx.beginPath();
-  ctx.ellipse(cx, dy - u * 0.04, u * 0.03, u * 0.05, 0, 0, Math.PI * 2);
+  ctx.ellipse(cx, dy - u * 0.04, u * 0.032, u * 0.052, 0, 0, Math.PI * 2);
   ctx.fill();
 }
 
@@ -1722,9 +1881,9 @@ export function drawWorkshopOrDock25D(
   time: number,
   flash: boolean
 ) {
-  const { fx, fy, fw, fh } = draw25DFoundation(ctx, x, y, w, h, u, '#B47B38', flash);
+  const { fx, fy, fw, fh } = draw25DFoundation(ctx, x, y, w, h, u, '#F59E0B', flash);
 
-  // Compact Military Munitions Workshop with loading ramp & ammo crates
+  // Compact Industrial Munitions Workshop with warm amber-steel roof & supply crates
   const box = draw25DVolumeBox(
     ctx,
     fx + fw * 0.08,
@@ -1733,36 +1892,36 @@ export function drawWorkshopOrDock25D(
     fh * 0.78,
     u * 0.17,
     {
-      roofTop: '#3C4A5E',
-      roofMid: '#2A3648',
-      roofBot: '#1B2534',
-      wallTop: '#202B3D',
-      wallBot: '#0D131F',
-      rim: '#64748B',
+      roofTop: '#645448',
+      roofMid: '#4A3D36',
+      roofBot: '#312825',
+      wallTop: '#262328',
+      wallBot: '#121017',
+      rim: '#F59E0B',
     },
     flash,
     {
       radius: 3,
       ribs: 3,
-      gate: { widthRatio: 0.38, color: '#0B101A', glow: 'rgba(180, 123, 56, 0.38)' },
+      gate: { widthRatio: 0.38, color: '#140E09', glow: 'rgba(245, 158, 11, 0.7)' },
       castShadow: true,
     }
   );
 
   // Roof vent & stacked military supply crates on loading deck
   ctx.fillStyle = '#182231';
-  ctx.strokeStyle = '#475569';
+  ctx.strokeStyle = '#64748B';
   ctx.lineWidth = 0.9;
   ctx.fillRect(box.rx + box.rw * 0.12, box.ry + box.rh * 0.18, box.rw * 0.34, box.rh * 0.62);
   ctx.strokeRect(box.rx + box.rw * 0.12, box.ry + box.rh * 0.18, box.rw * 0.34, box.rh * 0.62);
 
-  // Subtle amber crate accents
-  ctx.fillStyle = '#526278';
+  // Bright amber crate accents
+  ctx.fillStyle = '#64748B';
   ctx.fillRect(box.rx + box.rw * 0.56, box.ry + box.rh * 0.22, box.rw * 0.28, box.rh * 0.24);
   ctx.fillRect(box.rx + box.rw * 0.56, box.ry + box.rh * 0.54, box.rw * 0.28, box.rh * 0.24);
-  ctx.fillStyle = 'rgba(180, 123, 56, 0.65)';
-  ctx.fillRect(box.rx + box.rw * 0.56, box.ry + box.rh * 0.22, box.rw * 0.28, 2);
-  ctx.fillRect(box.rx + box.rw * 0.56, box.ry + box.rh * 0.54, box.rw * 0.28, 2);
+  ctx.fillStyle = '#F59E0B';
+  ctx.fillRect(box.rx + box.rw * 0.56, box.ry + box.rh * 0.22, box.rw * 0.28, 2.5);
+  ctx.fillRect(box.rx + box.rw * 0.56, box.ry + box.rh * 0.54, box.rw * 0.28, 2.5);
   void time;
 }
 
@@ -1779,9 +1938,8 @@ export function drawEnergyWall25D(
   flash: boolean
 ) {
   const isGate = defId === 'energy_gate';
-  // Restrained military tier wire (thin subtle thread instead of loud neon blocks)
-  const tierColor = isGate ? '#8B74B8' : level >= 10 ? '#B89B4C' : level >= 5 ? '#4C8BAE' : '#4E7D8B';
-  const pulse = 0.42 + Math.sin(time * 2.4) * 0.1;
+  const tierColor = isGate ? '#C084FC' : level >= 10 ? '#FBBF24' : level >= 5 ? '#38BDF8' : '#2DD4BF';
+  const pulse = 0.66 + Math.sin(time * 2.4) * 0.14;
 
   const cx = x + w / 2;
   const cy = y + h / 2;
@@ -1807,46 +1965,46 @@ export function drawEnergyWall25D(
     ctx.fillRect(cx - wallThick * 0.5 + 2, sy + 3, wallThick, sh);
   }
 
-  // 2. Horizontal armored concrete-steel barrier span
+  // 2. Horizontal armored titanium-steel barrier span
   if (left || right) {
     const sx = left ? x : cx - wallThick * 0.5;
     const sw = (left ? w / 2 : wallThick * 0.5) + (right ? w / 2 : wallThick * 0.5);
 
-    ctx.fillStyle = flash ? '#CBD5E1' : '#131B28';
+    ctx.fillStyle = flash ? '#CBD5E1' : '#182438';
     ctx.fillRect(sx, topY + wallThick * 0.68, sw, wallH);
     ctx.strokeStyle = 'rgba(2, 6, 23, 0.85)';
     ctx.lineWidth = 0.8;
     ctx.strokeRect(sx, topY + wallThick * 0.68, sw, wallH);
 
-    ctx.fillStyle = flash ? '#FFFFFF' : '#2C384B';
+    ctx.fillStyle = flash ? '#FFFFFF' : '#455B7A';
     ctx.fillRect(sx, topY, sw, wallThick * 0.68);
-    ctx.fillStyle = 'rgba(203, 213, 225, 0.16)';
-    ctx.fillRect(sx, topY, sw, 1.0);
+    ctx.fillStyle = 'rgba(226, 232, 240, 0.34)';
+    ctx.fillRect(sx, topY, sw, 1.1);
 
-    // Thin restrained energy filament along top center
+    // Crisp energy filament along top center
     ctx.fillStyle = tierColor;
     ctx.globalAlpha = pulse;
-    ctx.fillRect(sx, topY + wallThick * 0.28, sw, Math.max(1.2, wallThick * 0.13));
+    ctx.fillRect(sx, topY + wallThick * 0.28, sw, Math.max(1.4, wallThick * 0.15));
     ctx.globalAlpha = 1;
   }
 
-  // 3. Vertical armored concrete-steel barrier span
+  // 3. Vertical armored titanium-steel barrier span
   if (up || down) {
     const sy = up ? y : topY;
     const sh = (up ? topY - y : 0) + (down ? y + h - topY : wallThick * 0.68);
 
-    ctx.fillStyle = flash ? '#FFFFFF' : '#2C384B';
+    ctx.fillStyle = flash ? '#FFFFFF' : '#455B7A';
     ctx.fillRect(cx - wallThick * 0.44, sy, wallThick * 0.88, sh);
-    ctx.fillStyle = '#131B28';
+    ctx.fillStyle = '#182438';
     ctx.fillRect(cx + wallThick * 0.28, sy, wallThick * 0.16, sh);
 
     ctx.fillStyle = tierColor;
     ctx.globalAlpha = pulse;
-    ctx.fillRect(cx - Math.max(0.7, wallThick * 0.07), sy, Math.max(1.2, wallThick * 0.14), sh);
+    ctx.fillRect(cx - Math.max(0.8, wallThick * 0.08), sy, Math.max(1.4, wallThick * 0.16), sh);
     ctx.globalAlpha = 1;
   }
 
-  // 4. Heavy Concrete-Steel Junction Pillar Post
+  // 4. Heavy Titanium-Steel Junction Pillar Post
   const isStraightRun = (left && right && !up && !down) || (up && down && !left && !right);
   const postW = isStraightRun ? wallThick * 0.72 : wallThick * 1.16;
   const postH = isStraightRun ? wallThick * 0.84 : wallThick * 1.18;
@@ -1859,22 +2017,22 @@ export function drawEnergyWall25D(
     postH,
     Math.max(3, wallH * 0.9),
     {
-      roofTop: '#4B5A70',
-      roofMid: '#374559',
-      roofBot: '#253142',
-      wallTop: '#1A2434',
-      wallBot: '#0B101A',
-      rim: '#64748B',
+      roofTop: '#647C9C',
+      roofMid: '#4A607D',
+      roofBot: '#304159',
+      wallTop: '#213047',
+      wallBot: '#0E1624',
+      rim: '#94A3B8',
     },
     flash,
     { radius: 2, ribs: 0 }
   );
 
-  // Subtle recessed indicator cap on top of post
+  // Illuminated indicator cap on top of post
   ctx.fillStyle = tierColor;
-  ctx.globalAlpha = 0.7;
+  ctx.globalAlpha = 0.88;
   ctx.beginPath();
-  ctx.arc(cx, cy - postH * 0.28, Math.max(1.2, postW * 0.13), 0, Math.PI * 2);
+  ctx.arc(cx, cy - postH * 0.28, Math.max(1.4, postW * 0.15), 0, Math.PI * 2);
   ctx.fill();
   ctx.globalAlpha = 1;
 }
@@ -1959,13 +2117,13 @@ export function drawHeroPost25D(
 ) {
   const accent =
     defId === 'hero_post_titan'
-      ? '#B47B38'
+      ? '#F59E0B'
       : defId === 'hero_post_valkyrie'
-        ? '#9B659E'
-        : '#3B8A70';
+        ? '#E879F9'
+        : '#34D399';
   const { fx, fy, fw, fh } = draw25DFoundation(ctx, x, y, w, h, u, accent, flash);
 
-  // Fortified Drop-Pod Outpost Bunker Pad
+  // Fortified Drop-Pod Outpost Bunker Pad (brighter titanium deck + hero-class accent rim)
   const pad = draw25DVolumeBox(
     ctx,
     fx + fw * 0.1,
@@ -1974,12 +2132,12 @@ export function drawHeroPost25D(
     fh * 0.76,
     u * 0.14,
     {
-      roofTop: '#364457',
-      roofMid: '#263244',
-      roofBot: '#182231',
-      wallTop: '#1E293B',
-      wallBot: '#0C121D',
-      rim: '#64748B',
+      roofTop: '#526887',
+      roofMid: '#3B4F6B',
+      roofBot: '#26354C',
+      wallTop: '#213047',
+      wallBot: '#0D1524',
+      rim: accent,
     },
     flash,
     { radius: 4, ribs: 2, gate: { widthRatio: 0.34, color: '#0A0F1A' }, castShadow: true }
@@ -1987,19 +2145,22 @@ export function drawHeroPost25D(
 
   const cx = pad.rx + pad.rw / 2;
   const cy = pad.ry + pad.rh / 2;
+  const heroPulse = 0.72 + Math.sin(time * 2.5) * 0.16;
+
+  drawRadialBloom(ctx, cx, cy, u * 0.34, accent, 'rgba(0,0,0,0)', heroPulse * 0.32);
 
   // Recessed armored drop-bay ring
-  ctx.fillStyle = '#0D1420';
+  ctx.fillStyle = '#0D1526';
   ctx.strokeStyle = accent;
-  ctx.lineWidth = 1.25;
-  drawPolygon(ctx, cx, cy, u * 0.22, 6, Math.PI / 6);
+  ctx.lineWidth = 1.45;
+  drawPolygon(ctx, cx, cy, u * 0.23, 6, Math.PI / 6);
   ctx.fill();
   ctx.stroke();
 
-  // Muted class insignia
-  ctx.strokeStyle = '#CBD5E1';
+  // Crisp class insignia
+  ctx.strokeStyle = '#F8FAFC';
   ctx.fillStyle = accent;
-  ctx.lineWidth = 1.0;
+  ctx.lineWidth = 1.15;
   if (defId === 'hero_post_titan') {
     ctx.beginPath();
     ctx.moveTo(cx, cy - u * 0.12);
@@ -2027,7 +2188,6 @@ export function drawHeroPost25D(
     ctx.fillRect(cx - arm, cy - th / 2, arm * 2, th);
     ctx.fillRect(cx - th / 2, cy - arm, th, arm * 2);
   }
-  void time;
 }
 
 export function drawOrbitalOrTrade25D(

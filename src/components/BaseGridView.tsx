@@ -885,8 +885,8 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
       // Render in crisp CSS pixel space scaled by DPR
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-      // Deep tactical outpost backdrop filling entire rectangular viewport
-      ctx.fillStyle = '#060A13';
+      // Deep noble indigo-graphite outpost backdrop filling entire rectangular viewport
+      ctx.fillStyle = '#080E1E';
       ctx.fillRect(0, 0, displayW, displayH);
 
       ctx.save();
@@ -1173,7 +1173,7 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
             glyph = '⚙';
           } else if (item.defId === 'plasma_synthesizer') {
             resKind = 'plasma';
-            accent = '#38BDF8';
+            accent = '#C084FC';
             glyph = '⚡';
           } else if (item.defId === 'nano_incubator') {
             resKind = 'nanites';
@@ -2060,18 +2060,34 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
           ) : (
             <>
               {isDiamondMine && selectedItem.level >= 1 && (
-                <div className="mt-2 rounded-lg border border-sky-500/35 bg-sky-950/30 px-2.5 py-2 text-[11px]">
+                <div className="mt-2 rounded-lg border border-sky-400/40 bg-sky-950/35 px-2.5 py-2 text-[11px]">
                   <div className="flex items-center justify-between text-sky-200">
                     <span>Добыча шахты:</span>
                     <span className="font-mono-num font-bold text-sky-300">
                       💎 {getDiamondMineLevelDef(selectedItem.level).dailyRate} / день
                     </span>
                   </div>
-                  <div className="mt-1 flex items-center justify-between text-slate-300">
-                    <span>Накоплено (до 3 дней):</span>
-                    <span className="font-mono-num font-bold text-violet-200">
-                      💎 {diamondYield.pending} / {diamondYield.cap}
+                  <div className="mt-1 flex items-center justify-between text-slate-200">
+                    <span>Накоплено:</span>
+                    <span className="font-mono-num font-bold text-cyan-200">
+                      {diamondYield.pending.toLocaleString('ru-RU')} /{' '}
+                      {diamondYield.cap.toLocaleString('ru-RU')} 💎
                     </span>
+                  </div>
+                  <div className="mt-1 flex items-center justify-between text-[10px] text-sky-300/85">
+                    <span>Вместимость:</span>
+                    <span className="font-semibold text-sky-200">до 100 дней</span>
+                  </div>
+                  <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-900/90">
+                    <div
+                      className="h-full rounded-full bg-gradient-to-r from-sky-400 to-cyan-300 transition-all duration-300"
+                      style={{
+                        width: `${Math.min(
+                          100,
+                          diamondYield.cap > 0 ? (diamondYield.pending / diamondYield.cap) * 100 : 0
+                        )}%`,
+                      }}
+                    />
                   </div>
                   {diamondYield.pending >= 1 && (
                     <button
@@ -2080,9 +2096,9 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                         soundEngine.upgradePick();
                         onCollectResource('diamonds');
                       }}
-                      className="mt-2 w-full rounded-lg bg-gradient-to-r from-sky-400 to-violet-400 py-1.5 text-xs font-bold text-slate-950 active:scale-95"
+                      className="mt-2 w-full rounded-lg bg-gradient-to-r from-sky-400 to-cyan-300 py-1.5 text-xs font-bold text-slate-950 active:scale-95"
                     >
-                      Собрать +{diamondYield.pending} 💎 Алмазов
+                      Собрать +{diamondYield.pending.toLocaleString('ru-RU')} 💎 Алмазов
                     </button>
                   )}
                 </div>
@@ -2092,17 +2108,21 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
               {!isMax && (
                 <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px]">
                   <div className="flex flex-wrap items-center gap-2.5 font-mono-num font-semibold">
-                    {isDiamondMine && diamondUpgradeCost !== null ? (
-                      <span
-                        className={
-                          (progress.diamonds || 0) >= diamondUpgradeCost
-                            ? 'text-sky-300'
-                            : 'text-rose-400'
-                        }
-                      >
-                        💎 Алмазы {diamondUpgradeCost} (→ {getDiamondMineLevelDef(Math.max(1, selectedItem.level) + 1).dailyRate}/день)
-                      </span>
-                    ) : (
+                    {isDiamondMine && diamondUpgradeCost !== null ? (() => {
+                      const nextDef = getDiamondMineLevelDef(Math.max(1, selectedItem.level) + 1);
+                      return (
+                        <span
+                          className={
+                            (progress.diamonds || 0) >= diamondUpgradeCost
+                              ? 'text-sky-300'
+                              : 'text-rose-400'
+                          }
+                        >
+                          💎 Алмазы {diamondUpgradeCost} (→ {nextDef.dailyRate}/день · макс.{' '}
+                          {(nextDef.dailyRate * 100).toLocaleString('ru-RU')} 💎)
+                        </span>
+                      );
+                    })() : (
                       <>
                         <span
                           className={progress.alloy >= upCost.alloy ? 'text-amber-300' : 'text-rose-400'}

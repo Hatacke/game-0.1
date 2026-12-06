@@ -397,6 +397,95 @@ export function drawBaseStructureCanvas(
     ctx.fill();
   }
 
+  // Soft ground ambient glow beneath key buildings (radialGradient, alpha 0.12–0.22)
+  if (!compact && level > 0 && !(construction && construction.isNewBuild)) {
+    let glowInner: string | null = null;
+    let glowOuter = 'rgba(0,0,0,0)';
+    let glowRadiusMult = 0.72;
+    let glowAlpha = 0.18;
+
+    switch (defId) {
+      case 'command_center':
+        glowInner = 'rgba(251, 191, 36, 0.95)';
+        glowOuter = 'rgba(56, 189, 248, 0.25)';
+        glowRadiusMult = 0.88;
+        glowAlpha = 0.22;
+        break;
+      case 'energy_reactor':
+        glowInner = 'rgba(45, 212, 191, 0.95)';
+        glowOuter = 'rgba(20, 184, 166, 0.28)';
+        glowRadiusMult = 0.76;
+        glowAlpha = 0.2;
+        break;
+      case 'plasma_synthesizer':
+      case 'plasma_storage':
+        glowInner = 'rgba(217, 70, 239, 0.9)';
+        glowOuter = 'rgba(168, 85, 247, 0.28)';
+        glowRadiusMult = 0.75;
+        glowAlpha = 0.19;
+        break;
+      case 'nano_incubator':
+      case 'nanite_bunker':
+        glowInner = 'rgba(52, 211, 153, 0.95)';
+        glowOuter = 'rgba(16, 185, 129, 0.26)';
+        glowRadiusMult = 0.75;
+        glowAlpha = 0.18;
+        break;
+      case 'diamond_mine':
+        glowInner = 'rgba(56, 189, 248, 1)';
+        glowOuter = 'rgba(99, 102, 241, 0.34)';
+        glowRadiusMult = 0.84;
+        glowAlpha = 0.2 + Math.sin(time * 2.8) * 0.025;
+        break;
+      case 'alloy_factory':
+      case 'weapon_forge':
+        glowInner = 'rgba(249, 115, 22, 0.9)';
+        glowOuter = 'rgba(245, 158, 11, 0.24)';
+        glowRadiusMult = 0.72;
+        glowAlpha = 0.15;
+        break;
+      case 'hero_post_titan':
+        glowInner = 'rgba(245, 158, 11, 0.95)';
+        glowOuter = 'rgba(234, 88, 12, 0.25)';
+        glowRadiusMult = 0.74;
+        glowAlpha = 0.18;
+        break;
+      case 'hero_post_valkyrie':
+        glowInner = 'rgba(232, 121, 249, 0.95)';
+        glowOuter = 'rgba(168, 85, 247, 0.25)';
+        glowRadiusMult = 0.74;
+        glowAlpha = 0.18;
+        break;
+      case 'hero_post_nova':
+        glowInner = 'rgba(52, 211, 153, 0.95)';
+        glowOuter = 'rgba(45, 212, 191, 0.25)';
+        glowRadiusMult = 0.74;
+        glowAlpha = 0.18;
+        break;
+      case 'dome_generator':
+      case 'synthesis_lab':
+        glowInner = 'rgba(56, 189, 248, 0.9)';
+        glowOuter = 'rgba(45, 212, 191, 0.2)';
+        glowRadiusMult = 0.72;
+        glowAlpha = 0.14;
+        break;
+      default:
+        break;
+    }
+
+    if (glowInner) {
+      drawRadialBloom(
+        ctx,
+        cx,
+        cy + h * 0.04,
+        Math.max(w, h) * glowRadiusMult,
+        glowInner,
+        glowOuter,
+        glowAlpha
+      );
+    }
+  }
+
   // Combat-only turret overclock aura (Base Defense reactor/Overdrive buff; never shown on Base map)
   if (defenseMode && overclocked && level > 0) {
     const ocPulse = 0.5 + Math.sin(time * 7) * 0.35;
@@ -1025,88 +1114,141 @@ function drawDiamondMine25D(
 ) {
   const cx = bx + bw / 2;
   const cy = by + bh / 2;
-  const pulse = 0.55 + 0.45 * Math.sin(time * 3.1);
-  const pad = u * 0.08;
+  const pulse = 0.58 + 0.42 * Math.sin(time * 3.2);
+  const shimmer = 0.5 + 0.5 * Math.sin(time * 5.4 + 1.1);
+  const pad = u * 0.06;
   const rx = bx + pad;
   const ry = by + pad;
   const rw = bw - pad * 2;
   const rh = bh - pad * 2;
+  const lipH = Math.max(3, u * 0.08);
 
-  ctx.fillStyle = flash ? '#38BDF8' : '#0F172A';
-  ctx.strokeStyle = '#334155';
-  ctx.lineWidth = Math.max(1.2, u * 0.035);
+  // Soft cast drop shadow
+  ctx.fillStyle = 'rgba(2, 6, 23, 0.72)';
+  ctx.beginPath();
+  ctx.roundRect(rx + u * 0.06, ry + u * 0.09, rw, rh, u * 0.14);
+  ctx.fill();
+
+  // Extruded deep sapphire south wall thickness
+  ctx.fillStyle = '#0D1E3D';
+  ctx.beginPath();
+  ctx.roundRect(rx, ry + lipH, rw, rh, u * 0.14);
+  ctx.fill();
+
+  // Sapphire-titanium armored outer deck (bright lit top bevel)
+  const outerGrad = ctx.createLinearGradient(rx, ry, rx + rw * 0.4, ry + rh);
+  outerGrad.addColorStop(0, flash ? '#FFFFFF' : '#2C5894');
+  outerGrad.addColorStop(0.5, flash ? '#FFFFFF' : '#1B3B6B');
+  outerGrad.addColorStop(1, flash ? '#FFFFFF' : '#112547');
+  ctx.fillStyle = outerGrad;
+  ctx.strokeStyle = '#38BDF8';
+  ctx.lineWidth = Math.max(1.3, u * 0.036);
   ctx.beginPath();
   ctx.roundRect(rx, ry, rw, rh, u * 0.14);
   ctx.fill();
   ctx.stroke();
 
+  // Top edge bright specular highlight
+  ctx.strokeStyle = 'rgba(224, 242, 254, 0.55)';
+  ctx.lineWidth = 1.1;
+  ctx.beginPath();
+  ctx.moveTo(rx + u * 0.14, ry + 1);
+  ctx.lineTo(rx + rw - u * 0.14, ry + 1);
+  ctx.stroke();
+
+  // Inner recessed crystal extraction deck
   const deckGrad = ctx.createLinearGradient(rx, ry, rx, ry + rh);
-  deckGrad.addColorStop(0, '#1E293B');
-  deckGrad.addColorStop(1, '#0B1220');
+  deckGrad.addColorStop(0, '#1C355E');
+  deckGrad.addColorStop(1, '#0B1830');
   ctx.fillStyle = deckGrad;
   ctx.beginPath();
-  ctx.roundRect(rx + u * 0.08, ry + u * 0.08, rw - u * 0.16, rh - u * 0.16, u * 0.1);
+  ctx.roundRect(rx + u * 0.09, ry + u * 0.09, rw - u * 0.18, rh - u * 0.18, u * 0.1);
   ctx.fill();
 
+  // Glowing crystal-blue sapphire veins at the 4 corners
   const veinCoords = [
     { x: rx + u * 0.24, y: ry + u * 0.28, a: -0.4 },
     { x: rx + rw - u * 0.24, y: ry + u * 0.28, a: 0.45 },
     { x: rx + u * 0.26, y: ry + rh - u * 0.26, a: 0.35 },
     { x: rx + rw - u * 0.26, y: ry + rh - u * 0.26, a: -0.35 },
   ];
-  for (const v of veinCoords) {
+  for (let i = 0; i < veinCoords.length; i++) {
+    const v = veinCoords[i];
+    const vGlow = 0.65 + 0.35 * Math.sin(time * 3.8 + i * 1.4);
     ctx.save();
     ctx.translate(v.x, v.y);
     ctx.rotate(v.a);
-    ctx.fillStyle = `rgba(96, 155, 200, ${(0.32 + pulse * 0.14).toFixed(2)})`;
+    ctx.fillStyle = `rgba(125, 211, 252, ${vGlow.toFixed(2)})`;
+    ctx.strokeStyle = '#E0F2FE';
+    ctx.lineWidth = 0.7;
     ctx.beginPath();
-    ctx.moveTo(0, -u * 0.11);
-    ctx.lineTo(u * 0.06, 0);
-    ctx.lineTo(0, u * 0.08);
-    ctx.lineTo(-u * 0.06, 0);
+    ctx.moveTo(0, -u * 0.125);
+    ctx.lineTo(u * 0.07, 0);
+    ctx.lineTo(0, u * 0.09);
+    ctx.lineTo(-u * 0.07, 0);
     ctx.closePath();
     ctx.fill();
+    ctx.stroke();
     ctx.restore();
   }
 
-  // Restrained deep-bore geological drilling rig (no loud neon blast!)
-  const shaftR = u * 0.36;
-  ctx.fillStyle = '#090F1A';
+  // Deep shimmering borehole shaft with multi-layered sapphire crystal radiance
+  const shaftR = u * 0.37;
+  ctx.fillStyle = '#071327';
   ctx.beginPath();
   ctx.arc(cx, cy, shaftR, 0, Math.PI * 2);
   ctx.fill();
 
-  // Subtle cool cyan-violet crystal glint deep in the borehole
-  ctx.fillStyle = `rgba(110, 175, 225, ${(0.28 + pulse * 0.16).toFixed(2)})`;
+  // Vivid shimmering glow rising from the diamond shaft
+  drawRadialBloom(
+    ctx,
+    cx,
+    cy,
+    shaftR * 1.45,
+    `rgba(186, 230, 253, ${(0.72 + shimmer * 0.22).toFixed(2)})`,
+    `rgba(56, 189, 248, ${(0.42 + pulse * 0.2).toFixed(2)})`,
+    0.88
+  );
+
+  const shaftGrad = ctx.createRadialGradient(cx, cy, shaftR * 0.1, cx, cy, shaftR);
+  shaftGrad.addColorStop(0, '#E0F2FE');
+  shaftGrad.addColorStop(0.45, '#38BDF8');
+  shaftGrad.addColorStop(0.82, '#1D4ED8');
+  shaftGrad.addColorStop(1, '#08142B');
+  ctx.fillStyle = shaftGrad;
   ctx.beginPath();
-  ctx.arc(cx, cy, shaftR * 0.56, 0, Math.PI * 2);
+  ctx.arc(cx, cy, shaftR * 0.78, 0, Math.PI * 2);
   ctx.fill();
 
-  ctx.strokeStyle = '#64748B';
-  ctx.lineWidth = Math.max(1.8, u * 0.06);
+  // Polished sapphire-steel borehole collar
+  ctx.strokeStyle = '#7DD3FC';
+  ctx.lineWidth = Math.max(1.8, u * 0.058);
   ctx.beginPath();
   ctx.arc(cx, cy, shaftR, 0, Math.PI * 2);
   ctx.stroke();
 
-  // Left & Right armored winch houses
+  // Left & Right armored sapphire winch houses with brighter tops
   const boxW = u * 0.24;
-  const boxH = u * 0.42;
+  const boxH = u * 0.44;
   for (const side of [-1, 1]) {
     const bxSide = cx + side * (u * 0.66) - boxW / 2;
     const bySide = cy - boxH / 2;
-    ctx.fillStyle = '#243042';
-    ctx.strokeStyle = '#475569';
-    ctx.lineWidth = 1;
+    ctx.fillStyle = '#335785';
+    ctx.strokeStyle = '#7DD3FC';
+    ctx.lineWidth = 1.05;
     ctx.beginPath();
     ctx.roundRect(bxSide, bySide, boxW, boxH, 2.5);
     ctx.fill();
     ctx.stroke();
-    ctx.fillStyle = 'rgba(96, 165, 250, 0.45)';
-    ctx.fillRect(bxSide + 3, bySide + 4, boxW - 6, 3);
+    ctx.fillStyle = '#38BDF8';
+    ctx.fillRect(bxSide + 2.5, bySide + 4, boxW - 5, 3.5);
+    ctx.fillStyle = '#BAE6FD';
+    ctx.fillRect(bxSide + 2.5, bySide + boxH - 7, boxW - 5, 2.5);
   }
 
-  ctx.strokeStyle = '#94A3B8';
-  ctx.lineWidth = Math.max(1.5, u * 0.045);
+  // Bright titanium derrick struts converging over the borehole
+  ctx.strokeStyle = '#CBD5E1';
+  ctx.lineWidth = Math.max(1.6, u * 0.048);
   const legDist = u * 0.44;
   for (const [lx, ly] of [
     [-legDist, -legDist],
@@ -1120,33 +1262,50 @@ function drawDiamondMine25D(
     ctx.stroke();
   }
 
+  // Rotating crystalline drill head
   ctx.save();
   ctx.translate(cx, cy - u * 0.08);
   ctx.rotate(time * (1.8 + tier * 0.45));
-  ctx.fillStyle = '#0F172A';
-  ctx.strokeStyle = '#38BDF8';
-  ctx.lineWidth = 1.4;
+  ctx.fillStyle = '#0F254A';
+  ctx.strokeStyle = '#7DD3FC';
+  ctx.lineWidth = 1.5;
   ctx.beginPath();
   ctx.arc(0, 0, u * 0.22, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
   for (let i = 0; i < 4; i++) {
     ctx.rotate(Math.PI / 2);
-    ctx.fillStyle = i % 2 === 0 ? '#7DD3FC' : '#C084FC';
-    ctx.fillRect(-u * 0.04, -u * 0.18, u * 0.08, u * 0.1);
+    ctx.fillStyle = i % 2 === 0 ? '#BAE6FD' : '#38BDF8';
+    ctx.fillRect(-u * 0.042, -u * 0.19, u * 0.084, u * 0.11);
   }
   ctx.restore();
 
+  // Faceted glowing diamond pinnacle + star sparkle glint
   const topY = cy - u * 0.22;
-  ctx.fillStyle = '#E0F2FE';
-  ctx.strokeStyle = '#38BDF8';
-  ctx.lineWidth = 1;
+  const diaGrad = ctx.createLinearGradient(cx - u * 0.12, topY - u * 0.16, cx + u * 0.12, topY + u * 0.12);
+  diaGrad.addColorStop(0, '#FFFFFF');
+  diaGrad.addColorStop(0.5, '#7DD3FC');
+  diaGrad.addColorStop(1, '#2563EB');
+  ctx.fillStyle = diaGrad;
+  ctx.strokeStyle = '#E0F2FE';
+  ctx.lineWidth = 1.1;
   ctx.beginPath();
-  ctx.moveTo(cx, topY - u * 0.16);
-  ctx.lineTo(cx + u * 0.11, topY);
-  ctx.lineTo(cx, topY + u * 0.12);
-  ctx.lineTo(cx - u * 0.11, topY);
+  ctx.moveTo(cx, topY - u * 0.17);
+  ctx.lineTo(cx + u * 0.12, topY);
+  ctx.lineTo(cx, topY + u * 0.13);
+  ctx.lineTo(cx - u * 0.12, topY);
   ctx.closePath();
   ctx.fill();
+  ctx.stroke();
+
+  // Shimmering cross-sparkle on diamond facet
+  const spLen = u * (0.09 + shimmer * 0.07);
+  ctx.strokeStyle = `rgba(255, 255, 255, ${(0.55 + shimmer * 0.45).toFixed(2)})`;
+  ctx.lineWidth = 1.1;
+  ctx.beginPath();
+  ctx.moveTo(cx - spLen, topY - u * 0.05);
+  ctx.lineTo(cx + spLen, topY - u * 0.05);
+  ctx.moveTo(cx, topY - u * 0.05 - spLen);
+  ctx.lineTo(cx, topY - u * 0.05 + spLen);
   ctx.stroke();
 }

@@ -38,6 +38,7 @@ import { drawCitadelHeroUnit } from '../render/baseBuildingsRenderer';
 import { drawGuardianHeroUnit } from '../render/heroRenderer';
 import { drawEnemyModel, getEnemyShardColor } from './enemyRenderer';
 import {
+  BOSS_DEFEAT_FAILSAFE_MS,
   BossDefeatCinematicState,
   createBossDefeatCinematic,
   getBossDefeatHudSnapshot,
@@ -432,6 +433,9 @@ export class CombatEngine {
   private bossPhaseBannerTimer = 0;
   private bossDefeatCinematic: BossDefeatCinematicState | null = null;
   private bossDefeatChordPlayed = false;
+  private hasTriggeredBossDefeat = false;
+  private defeatStartedAt: number | null = null;
+  private destroyed = false;
 
   // "Intercept" lane-switch bonus mechanic
   private readonly interceptCooldownMax = 2.5;
@@ -829,6 +833,9 @@ export class CombatEngine {
     this.bossPhaseBannerTimer = 0;
     this.bossDefeatCinematic = null;
     this.bossDefeatChordPlayed = false;
+    this.hasTriggeredBossDefeat = false;
+    this.defeatStartedAt = null;
+    this.destroyed = false;
     this.supportHeroX = startCenterX;
     this.supportHeroY = HERO_Y - 38;
     this.supportHeroTickTimer = 0;
@@ -1009,36 +1016,90 @@ export class CombatEngine {
 
   start() {
     if (this.rafId !== null) return;
-    musicEngine.start(this.mission.sectorId, Boolean(this.mission.isDeepRaid));
-    this.syncMusic();
+    this.destroyed = false;
+    try {
+      musicEngine.start(this.mission.sectorId, Boolean(this.mission.isDeepRaid));
+      this.syncMusic();
+    } catch (err) {
+      console.error('[CombatEngine] Audio start error:', err);
+    }
     this.lastTimestamp = performance.now();
     const loop = (now: number) => {
+      if (this.destroyed) return;
       const rawDt = (now - this.lastTimestamp) / 1000;
       this.lastTimestamp = now;
-      const clampedDt = Math.min(Math.max(rawDt, 0), 0.05);
+      const clampedDt = Number.isFinite(rawDt) ? Math.min(Math.max(rawDt, 0), 0.05) : 0.016;
 
-      if (!this.paused && !this.awaitingUpgrade && !this.awaitingDiscovery && !this.ended) {
-        if (this.bossDefeatCinematic) {
+      try {
+        // Hard wall-clock failsafe: force victory if boss defeat exceeds 3200 ms regardless of timeScale/modals/VFX
+        if (
+          (this.hasTriggeredBossDefeat || this.bossDefeatCinematic) &&
+          !this.ended &&
+          this.defeatStartedAt !== null &&
+          now - this.defeatStartedAt >= BOSS_DEFEAT_FAILSAFE_MS
+        ) {
+          this.forceCompleteBossDefeat();
+        } else if (this.bossDefeatCinematic && !this.ended && !this.paused) {
+          // Run boss defeat cinematic strictly on realDt, never blocked by discovery/upgrade flags
           this.updateBossDefeatCinematic(clampedDt);
-        } else {
+        } else if (
+          !this.paused &&
+          !this.awaitingUpgrade &&
+          !this.awaitingDiscovery &&
+          !this.ended &&
+          !this.hasTriggeredBossDefeat
+        ) {
           this.update(clampedDt * this.speedMultiplier, clampedDt);
+        } else {
+          this.shakeIntensity = Math.max(0, this.shakeIntensity - clampedDt * 25);
         }
-      } else {
-        this.shakeIntensity = Math.max(0, this.shakeIntensity - clampedDt * 25);
+      } catch (err) {
+        console.error('[CombatEngine] Update loop error:', err);
+        if ((this.hasTriggeredBossDefeat || this.bossDefeatCinematic) && !this.ended) {
+          this.forceCompleteBossDefeat();
+        }
       }
 
-      this.render();
-      this.rafId = requestAnimationFrame(loop);
+      try {
+        this.render();
+      } catch (err) {
+        console.error('[CombatEngine] Render error:', err);
+      }
+
+      if (!this.destroyed) {
+        this.rafId = requestAnimationFrame(loop);
+      }
     };
     this.rafId = requestAnimationFrame(loop);
   }
 
+  /**
+   * Аварийное завершение кинематографичной победы над Боссом (предохранитель от зависания).
+   */
+  forceCompleteBossDefeat() {
+    if (this.ended) return;
+    this.hasTriggeredBossDefeat = true;
+    this.bossDefeatCinematic = null;
+    this.paused = false;
+    this.awaitingUpgrade = false;
+    this.awaitingDiscovery = false;
+    this.shakeIntensity = 0;
+    this.shakeX = 0;
+    this.shakeY = 0;
+    this.finishMission(true);
+  }
+
   destroy() {
+    this.destroyed = true;
     if (this.rafId !== null) {
       cancelAnimationFrame(this.rafId);
       this.rafId = null;
     }
-    musicEngine.stop(0.2);
+    try {
+      musicEngine.stop(0.2);
+    } catch (err) {
+      console.error('[CombatEngine] Audio stop error:', err);
+    }
   }
 
   setPaused(p: boolean) {
@@ -2950,6 +3011,7 @@ export class CombatEngine {
     elite: boolean,
     options?: { fromBossSummon?: boolean }
   ) {
+    if (this.hasTriggeredBossDefeat || this.ended) return;
     this.discoveredInMatch.add(type);
     const waveIdx = this.currentWaveIdx;
     const isEndless = Boolean(this.mission.isEndless);
@@ -3796,6 +3858,7 @@ export class CombatEngine {
 
     this.enemies.push(enemy);
     if (
+      !this.hasTriggeredBossDefeat &&
       !isBoss &&
       this.sector.modifierType === 'duplication' &&
       (type === 'scout' || type === 'splitter') &&
@@ -4490,6 +4553,7 @@ export class CombatEngine {
   }
 
   private update(dt: number, realDt: number) {
+    if (this.ended || this.hasTriggeredBossDefeat) return;
     this.frameBudget.recordFrame(realDt);
     this.elapsedTime += dt;
     this.waveElapsed += dt;
@@ -5013,8 +5077,8 @@ export class CombatEngine {
       }
     }
 
-    // Hero auto-firing (strictly along activeLane; disabled during Stun debuff)
-    if (this.heroDebuffs.stun <= 0) {
+    // Hero auto-firing (strictly along activeLane; disabled during Stun debuff or Boss defeat)
+    if (this.heroDebuffs.stun <= 0 && !this.hasTriggeredBossDefeat) {
       this.heroFireTimer -= dt;
       if (this.heroFireTimer <= 0) {
         const fired = this.tryFireHero();
@@ -6521,6 +6585,7 @@ export class CombatEngine {
   }
 
   private spawnMinionAt(type: EnemyType, lane: LaneIndex, y: number, fromBossSummon = false) {
+    if (this.hasTriggeredBossDefeat || this.ended) return;
     if (fromBossSummon) {
       this.spawnBossMinion(type, lane, false, y);
       return;
@@ -6544,6 +6609,7 @@ export class CombatEngine {
     elite = false,
     customY?: number
   ): boolean {
+    if (this.hasTriggeredBossDefeat || this.ended) return false;
     const activeNonBoss = this.enemies.filter((e) => !e.isBoss).length;
     if (activeNonBoss >= FOUR_LANE_BALANCE.maxActiveBossMinions) {
       return false;
@@ -8302,6 +8368,7 @@ export class CombatEngine {
     hitLane?: LaneIndex,
     weaponArmorPierce = 0
   ) {
+    if (this.hasTriggeredBossDefeat || this.ended) return;
     if (!this.enemies.includes(enemy)) return;
 
     const centers = this.getLaneCenters();
@@ -8581,6 +8648,7 @@ export class CombatEngine {
     isSkill: boolean,
     isIntercept = false
   ) {
+    if (this.hasTriggeredBossDefeat || this.ended) return;
     if (!this.enemies.includes(boss) || mod.destroyed || boss.bossPhaseTransitionTimer > 0) return;
     const pierceBonus = !isSkill ? (this.upgradeStacks['pierce'] || 0) * 0.18 : 0;
     const finalDmg = Math.max(1, Math.round(rawDmg * (1 + pierceBonus)));
@@ -8684,6 +8752,13 @@ export class CombatEngine {
   }
 
   private onEnemyDefeated(enemy: EnemyEntity) {
+    const isFinalBossKill = enemy.isBoss && !this.mission.isEndless;
+    if (isFinalBossKill) {
+      if (this.hasTriggeredBossDefeat || this.ended) return;
+      this.hasTriggeredBossDefeat = true;
+      this.defeatStartedAt = performance.now();
+    }
+
     this.enemiesDefeatedTotal += 1;
     this.enemiesKilledByType[enemy.type] = (this.enemiesKilledByType[enemy.type] || 0) + 1;
     if (enemy.type === 'shieldbearer') this.shieldbearersDestroyed += 1;
@@ -8696,7 +8771,11 @@ export class CombatEngine {
     if (enemy.isBoss) this.bossDefeatedInMatch = true;
 
     // Бустер «Нано-усиление поля»: +15% восстановление щита/HP за убийство элиты или Босса
-    if ((enemy.elite || enemy.isBoss) && this.mission.activeBoosters?.includes('nano_field')) {
+    if (
+      !this.hasTriggeredBossDefeat &&
+      (enemy.elite || enemy.isBoss) &&
+      this.mission.activeBoosters?.includes('nano_field')
+    ) {
       const shieldAdd = Math.max(4, Math.round(this.bastionMaxShield * 0.15));
       const hpAdd = Math.max(2, Math.round(this.bastionMaxHp * 0.06));
       this.bastionShield = Math.min(this.bastionMaxShield, this.bastionShield + shieldAdd);
@@ -8726,8 +8805,8 @@ export class CombatEngine {
       enemy.type === 'commander';
     this.addOverdriveCharge(isHeavy ? 3.5 : 1.6);
 
-    // Splitter spawns 2 scouts on adjacent lanes
-    if (enemy.type === 'splitter' && this.enemies.length < 44) {
+    // Splitter spawns 2 scouts on adjacent lanes (strictly blocked once Boss is defeated)
+    if (!this.hasTriggeredBossDefeat && enemy.type === 'splitter' && this.enemies.length < 44) {
       const l1 = Math.max(0, enemy.lane - 1) as LaneIndex;
       const l2 = Math.min(this.laneCount - 1, enemy.lane + 1) as LaneIndex;
       this.spawnMinionAt('scout', l1, Math.max(20, enemy.y));
@@ -8735,8 +8814,8 @@ export class CombatEngine {
       this.spawnFloatingText(enemy.x, enemy.y - 16, 'РАСКОЛ!', '#4ADE80', 0.85);
     }
 
-    // Volatile detonates on death, scorching nearby enemies and Bastion if close
-    if (enemy.type === 'volatile') {
+    // Volatile detonates on death, scorching nearby enemies and Bastion if close (blocked after Boss defeat)
+    if (!this.hasTriggeredBossDefeat && enemy.type === 'volatile') {
       this.effects.push({
         kind: 'sapper_blast',
         timer: 0,
@@ -8756,24 +8835,26 @@ export class CombatEngine {
       }
     }
 
-    soundEngine.enemyExplode(
-      enemy.isBoss ||
-        enemy.type === 'shieldbearer' ||
-        enemy.type === 'juggernaut' ||
-        enemy.type === 'carrier' ||
-        enemy.type === 'sapper' ||
-        enemy.type === 'breaker'
-    );
-    const shardColor = getEnemyShardColor(enemy.type, this.sector.palette.enemyPrimary);
-    this.spawnBurst(enemy.x, enemy.y, shardColor, enemy.isBoss ? 24 : 8);
-    this.spawnShards(enemy.x, enemy.y, shardColor, enemy.isBoss ? 14 : 7);
-    if (enemy.type === 'sapper' && enemy.y > BASTION_Y - 220) {
-      this.spawnFloatingText(enemy.x, enemy.y - 16, 'ОБЕЗВРЕЖЕН!', '#34D399', 0.95);
+    if (!isFinalBossKill) {
+      soundEngine.enemyExplode(
+        enemy.isBoss ||
+          enemy.type === 'shieldbearer' ||
+          enemy.type === 'juggernaut' ||
+          enemy.type === 'carrier' ||
+          enemy.type === 'sapper' ||
+          enemy.type === 'breaker'
+      );
+      const shardColor = getEnemyShardColor(enemy.type, this.sector.palette.enemyPrimary);
+      this.spawnBurst(enemy.x, enemy.y, shardColor, enemy.isBoss ? 18 : 8);
+      this.spawnShards(enemy.x, enemy.y, shardColor, enemy.isBoss ? 10 : 7);
+      if (enemy.type === 'sapper' && enemy.y > BASTION_Y - 220) {
+        this.spawnFloatingText(enemy.x, enemy.y - 16, 'ОБЕЗВРЕЖЕН!', '#34D399', 0.95);
+      }
+      this.spawnFloatingText(enemy.x, enemy.y, `+${goldEarned}`, '#FBBF24', 0.9);
     }
-    this.spawnFloatingText(enemy.x, enemy.y, `+${goldEarned}`, '#FBBF24', 0.9);
 
     const blastStacks = this.upgradeStacks['blast'] || 0;
-    if (blastStacks > 0 && !enemy.isBoss) {
+    if (!this.hasTriggeredBossDefeat && blastStacks > 0 && !enemy.isBoss) {
       const splashDmg = Math.round(this.getHeroBaseDamage() * 0.7 * blastStacks);
       for (const other of [...this.enemies]) {
         if (Math.hypot(other.x - enemy.x, other.y - enemy.y) < 82) {
@@ -8829,150 +8910,183 @@ export class CombatEngine {
   private startBossDefeatCinematic(boss: EnemyEntity) {
     if (this.bossDefeatCinematic || this.ended) return;
 
-    // 1. Immediate full player protection: wipe all enemy projectiles, lasers, hazards & debuffs
-    this.enemyBolts = [];
-    this.bossHazardZones = [];
-    this.acidPools = [];
-    this.bossSlowFireTimer = 0;
-    this.bossWarningText = null;
-    this.bossWarningTimer = 0;
-    this.bossPhaseBannerText = null;
-    this.bossPhaseBannerTimer = 0;
-    this.heroDebuffs = {
-      stun: 0,
-      slow: 0,
-      weaken: 0,
-      skill_lock: 0,
-      aim_glitch: 0,
-    };
-    this.laneSwitchDelayTimer = 0;
-    this.spawnQueue = [];
-    this.projectiles = [];
-    this.heroMuzzleFlash = 0;
-    this.heroRecoil = 0;
-    this.weaponRecoil = 0;
+    this.hasTriggeredBossDefeat = true;
+    this.defeatStartedAt = this.defeatStartedAt ?? performance.now();
 
-    // 2. Shockwave-detonate any remaining minions safely without damaging Bastion or spawning splitters
-    const remainingMinions = this.enemies.filter((e) => !e.isBoss);
-    for (const m of remainingMinions) {
-      const mColor = getEnemyShardColor(m.type, this.sector.palette.enemyPrimary);
-      this.spawnBurst(m.x, m.y, mColor, 10);
-      this.spawnShards(m.x, m.y, mColor, 6);
-      this.effects.push({
-        kind: 'nova_ring',
-        timer: 0,
-        duration: 0.38,
-        x: m.x,
-        y: m.y,
-        radius: 46,
-        color: '#67E8F9',
+    try {
+      // 1. Immediate full player protection: wipe all enemy projectiles, lasers, hazards, spawns & debuffs
+      this.enemyBolts = [];
+      this.bossHazardZones = [];
+      this.acidPools = [];
+      this.bossSlowFireTimer = 0;
+      this.bossWarningText = null;
+      this.bossWarningTimer = 0;
+      this.bossPhaseBannerText = null;
+      this.bossPhaseBannerTimer = 0;
+      this.heroDebuffs = {
+        stun: 0,
+        slow: 0,
+        weaken: 0,
+        skill_lock: 0,
+        aim_glitch: 0,
+      };
+      this.laneSwitchDelayTimer = 0;
+      this.spawnQueue = [];
+      this.fieldSpawnQueue = [];
+      this.projectiles = [];
+      this.awaitingDiscovery = false;
+      this.discoveryHighlights = [];
+      this.awaitingUpgrade = false;
+      this.heroMuzzleFlash = 0;
+      this.heroRecoil = 0;
+      this.weaponRecoil = 0;
+      this.heroFireTimer = 999;
+
+      // Clear all old floating damage numbers so they don't pile up during Boss explosion
+      for (const ft of this.floatingTexts) {
+        this.floatingTextPool.release(ft);
+      }
+      this.floatingTexts = [];
+
+      // Trim lingering combat particles to keep mobile frame rate silky smooth
+      while (this.particles.length > 10) {
+        const pt = this.particles.pop();
+        if (pt) this.particlePool.release(pt);
+      }
+
+      // 2. Cleanly remove remaining minions WITHOUT triggering death effects/splitters/particle spam
+      const remainingMinions = this.enemies.filter((e) => !e.isBoss);
+      const maxMinionRings = Math.min(4, remainingMinions.length);
+      for (let i = 0; i < maxMinionRings; i++) {
+        const m = remainingMinions[i];
+        this.effects.push({
+          kind: 'nova_ring',
+          timer: 0,
+          duration: 0.34,
+          x: m.x,
+          y: m.y,
+          radius: 42,
+          color: '#67E8F9',
+        });
+      }
+      this.enemies = [];
+
+      // 3. Hero gracefully aligns to the center of the active formation
+      const centers = this.getLaneCenters();
+      const targetAlignX =
+        this.laneCount === 4
+          ? (centers[1] + centers[2]) / 2
+          : centers[1];
+      this.heroMoveStartX = this.heroX;
+      this.heroMoveTargetX = targetAlignX;
+      this.heroMoveElapsed = 0;
+
+      // 4. Initialize the real-time cinematic boss destruction sequence (with 3200ms wall-clock failsafe)
+      this.bossDefeatChordPlayed = false;
+      const cin = createBossDefeatCinematic({
+        bossType: boss.type,
+        bossName: boss.bossName || 'Босс сектора',
+        sectorId: this.sector.id,
+        x: boss.x,
+        y: boss.y,
+        radius: boss.radius,
+        bossPhase: boss.bossPhase,
+        omega: Boolean(boss.omega),
+        sectorPrimary: this.sector.palette.enemyPrimary,
+        accentColor: this.getBossAccentColor(boss.type),
       });
+      cin.defeatStartedAt = this.defeatStartedAt;
+      this.bossDefeatCinematic = cin;
+
+      // Single clean shockwave ripple sweeping away threats from the boss hull
+      this.effects.push({
+        kind: 'emp_ring',
+        timer: 0,
+        duration: 0.65,
+        x: boss.x,
+        y: boss.y,
+        color: this.bossDefeatCinematic.accentColor,
+      });
+
+      this.hudSyncAccum = 0;
+      this.emitHud();
+    } catch (err) {
+      console.error('[CombatEngine] startBossDefeatCinematic error:', err);
+      this.forceCompleteBossDefeat();
     }
-    this.enemies = [];
-
-    // 3. Hero gracefully aligns to the center of the active formation
-    const centers = this.getLaneCenters();
-    const targetAlignX =
-      this.laneCount === 4
-        ? (centers[1] + centers[2]) / 2
-        : centers[1];
-    this.heroMoveStartX = this.heroX;
-    this.heroMoveTargetX = targetAlignX;
-    this.heroMoveElapsed = 0;
-
-    // 4. Initialize the 3.05s cinematic boss destruction sequence (mission timer stays paused)
-    this.bossDefeatChordPlayed = false;
-    this.bossDefeatCinematic = createBossDefeatCinematic({
-      bossType: boss.type,
-      bossName: boss.bossName || 'Босс сектора',
-      sectorId: this.sector.id,
-      x: boss.x,
-      y: boss.y,
-      radius: boss.radius,
-      bossPhase: boss.bossPhase,
-      omega: Boolean(boss.omega),
-      sectorPrimary: this.sector.palette.enemyPrimary,
-      accentColor: this.getBossAccentColor(boss.type),
-    });
-
-    // Clear shockwave ripple sweeping away threats from the boss hull
-    this.effects.push({
-      kind: 'emp_ring',
-      timer: 0,
-      duration: 0.65,
-      x: boss.x,
-      y: boss.y,
-      color: this.bossDefeatCinematic.accentColor,
-    });
-
-    this.hudSyncAccum = 0;
-    this.emitHud();
   }
 
   private updateBossDefeatCinematic(realDt: number) {
     const cin = this.bossDefeatCinematic;
-    if (!cin) return;
+    if (!cin || this.ended) return;
 
-    const { finished, simDt } = stepBossDefeatCinematic(cin, realDt, {
-      onHitStop: () => {
-        soundEngine.bossDefeatHitStop();
-      },
-      onSubBlast: (animType, stepIndex, totalSteps) => {
-        soundEngine.bossDefeatSubBlast(animType, stepIndex, totalSteps);
-      },
-      onClimax: (animType) => {
-        soundEngine.bossDefeatClimax(animType);
-      },
-      onBannerShow: () => {
-        this.bossDefeatChordPlayed = true;
-        soundEngine.bossDefeatVictoryChord();
+    const startRef = this.defeatStartedAt ?? cin.defeatStartedAt;
+    if (performance.now() - startRef >= BOSS_DEFEAT_FAILSAFE_MS) {
+      this.forceCompleteBossDefeat();
+      return;
+    }
+
+    try {
+      const { finished, simDt } = stepBossDefeatCinematic(cin, realDt, {
+        onHitStop: () => {
+          soundEngine.bossDefeatHitStop();
+        },
+        onSubBlast: (animType, stepIndex, totalSteps) => {
+          soundEngine.bossDefeatSubBlast(animType, stepIndex, totalSteps);
+        },
+        onClimax: (animType) => {
+          soundEngine.bossDefeatClimax(animType);
+        },
+        onBannerShow: () => {
+          this.bossDefeatChordPlayed = true;
+          soundEngine.bossDefeatVictoryChord();
+          this.emitHud();
+        },
+        onShake: (intensity) => {
+          this.triggerShake(intensity);
+        },
+        onVibrate: (pattern) => {
+          this.vibrate(pattern);
+        },
+      });
+
+      // Smoothly align Hero to center formation after hit-stop ends
+      if (cin.elapsed >= cin.hitStopDuration) {
+        const alignDuration = 0.42;
+        this.heroMoveElapsed = Math.min(alignDuration, this.heroMoveElapsed + realDt);
+        const t = Math.min(1, this.heroMoveElapsed / alignDuration);
+        const ease = 1 - Math.pow(1 - t, 3);
+        this.heroX = this.heroMoveStartX + (this.heroMoveTargetX - this.heroMoveStartX) * ease;
+        this.weaponHeat = Math.max(0, this.weaponHeat - realDt * 2.4);
+        this.heroRecoil = Math.max(0, this.heroRecoil - realDt * 28);
+        this.weaponRecoil = Math.max(0, this.weaponRecoil - realDt * 24);
+      }
+
+      // Update lingering combat particles & shockwaves in cinematic slow-mo
+      this.updateEffects(simDt);
+
+      // Camera shake decay
+      if (this.shakeIntensity > 0) {
+        this.shakeIntensity = Math.max(0, this.shakeIntensity - realDt * 22);
+        this.shakeX = (Math.random() * 2 - 1) * this.shakeIntensity;
+        this.shakeY = (Math.random() * 2 - 1) * this.shakeIntensity;
+      } else {
+        this.shakeX = 0;
+        this.shakeY = 0;
+      }
+
+      this.hudSyncAccum += realDt;
+      if (this.hudSyncAccum >= 0.08) {
+        this.hudSyncAccum = 0;
         this.emitHud();
-      },
-      onShake: (intensity) => {
-        this.triggerShake(intensity);
-      },
-      onVibrate: (pattern) => {
-        this.vibrate(pattern);
-      },
-    });
+      }
 
-    // Smoothly align Hero to center formation after hit-stop ends
-    if (cin.elapsed >= cin.hitStopDuration) {
-      const alignDuration = 0.42;
-      this.heroMoveElapsed = Math.min(alignDuration, this.heroMoveElapsed + realDt);
-      const t = Math.min(1, this.heroMoveElapsed / alignDuration);
-      const ease = 1 - Math.pow(1 - t, 3);
-      this.heroX = this.heroMoveStartX + (this.heroMoveTargetX - this.heroMoveStartX) * ease;
-      this.weaponHeat = Math.max(0, this.weaponHeat - realDt * 2.4);
-      this.heroRecoil = Math.max(0, this.heroRecoil - realDt * 28);
-      this.weaponRecoil = Math.max(0, this.weaponRecoil - realDt * 24);
-    }
-
-    // Update lingering combat particles & shockwaves in cinematic slow-mo
-    this.updateEffects(simDt);
-
-    // Camera shake decay
-    if (this.shakeIntensity > 0) {
-      this.shakeIntensity = Math.max(0, this.shakeIntensity - realDt * 22);
-      this.shakeX = (Math.random() * 2 - 1) * this.shakeIntensity;
-      this.shakeY = (Math.random() * 2 - 1) * this.shakeIntensity;
-    } else {
-      this.shakeX = 0;
-      this.shakeY = 0;
-    }
-
-    this.hudSyncAccum += realDt;
-    if (this.hudSyncAccum >= 0.08) {
-      this.hudSyncAccum = 0;
-      this.emitHud();
-    }
-
-    if (finished) {
-      this.bossDefeatCinematic = null;
-      this.shakeIntensity = 0;
-      this.shakeX = 0;
-      this.shakeY = 0;
-      this.finishMission(true);
+      if (finished || performance.now() - startRef >= BOSS_DEFEAT_FAILSAFE_MS) {
+        this.forceCompleteBossDefeat();
+      }
+    } catch (err) {
+      console.error('[CombatEngine] updateBossDefeatCinematic error:', err);
+      this.forceCompleteBossDefeat();
     }
   }
 
@@ -9368,6 +9482,7 @@ export class CombatEngine {
   private finishMission(victory: boolean) {
     if (this.ended) return;
     this.ended = true;
+    this.bossDefeatCinematic = null;
     this.heroDebuffs = {
       stun: 0,
       slow: 0,
@@ -9384,21 +9499,29 @@ export class CombatEngine {
       }
     }
     this.enemyBolts = this.enemyBolts.filter((b) => b.kind !== 'boss_debuff');
-    musicEngine.stop(0.45);
+    try {
+      musicEngine.stop(0.45);
+    } catch (err) {
+      console.error('[CombatEngine] musicEngine.stop error:', err);
+    }
 
-    const hpPercent = Math.round((this.bastionHp / this.bastionMaxHp) * 100);
+    const hpPercent = this.bastionMaxHp > 0 ? Math.round((this.bastionHp / this.bastionMaxHp) * 100) : 0;
     const isEndless = Boolean(this.mission.isEndless);
     const isDeepRaid = Boolean(this.mission.isDeepRaid);
     let stars = 0;
-    if (!isEndless && victory) {
-      stars = hpPercent >= 80 ? 3 : hpPercent >= 40 ? 2 : 1;
-      if (!this.bossDefeatChordPlayed) {
+    try {
+      if (!isEndless && victory) {
+        stars = hpPercent >= 80 ? 3 : hpPercent >= 40 ? 2 : 1;
+        if (!this.bossDefeatChordPlayed) {
+          soundEngine.victory();
+        }
+      } else if (isEndless && this.wavesCleared >= 5) {
         soundEngine.victory();
+      } else {
+        soundEngine.defeat();
       }
-    } else if (isEndless && this.wavesCleared >= 5) {
-      soundEngine.victory();
-    } else {
-      soundEngine.defeat();
+    } catch (err) {
+      console.error('[CombatEngine] Victory/defeat audio error:', err);
     }
 
     const prevStars = this.progress.missionStars[this.mission.id] || 0;
@@ -9410,153 +9533,171 @@ export class CombatEngine {
     let swarmCoresEarned = 0;
     let diamondsEarned = 0;
     let deepRaidScore = 0;
+    let newlyDiscovered: EnemyType[] = [];
+    let newlyUnlockedWeapon: WeaponId | null = null;
+    let isFinalCampaignVictory = false;
 
-    if (isDeepRaid) {
-      const depth = this.mission.deepRaidDepth || 1;
-      const rewMult = this.mission.deepRaidRewardMult || 1;
-      const mutCount = this.mission.deepRaidMutators?.length || 0;
-      if (victory) {
-        crystalsEarned = Math.round((45 + depth * 18) * rewMult);
-        alloyEarned += Math.round((35 + depth * 14) * rewMult);
-        techDataEarned += Math.round((16 + depth * 7) * rewMult);
-        plasmaEarned = Math.round((12 + depth * 5) * rewMult);
-        swarmCoresEarned = Math.max(1, Math.floor((depth + mutCount) / 2));
-        deepRaidScore = Math.round(
-          (depth * 1400 + this.enemiesDefeatedTotal * 28 + hpPercent * 12) * rewMult
-        );
-      } else {
-        crystalsEarned = Math.min(25, Math.floor(this.enemiesDefeatedTotal / 3));
-        alloyEarned += Math.min(20, Math.floor(this.enemiesDefeatedTotal / 3));
-        deepRaidScore = Math.round((depth * 250 + this.enemiesDefeatedTotal * 14) * rewMult);
-      }
-    } else if (this.isBaseSiege) {
-      if (victory) {
-        const siegeRew = getBaseSiegeRewards(
-          this.siegeLevel,
-          this.progress.base?.buildings.radar_array || 0
-        );
-        crystalsEarned = siegeRew.crystals;
-        alloyEarned += siegeRew.alloy;
-        techDataEarned += siegeRew.techData;
-      } else {
-        crystalsEarned = Math.min(10, Math.floor(this.enemiesDefeatedTotal / 4));
-        alloyEarned += Math.min(14, Math.floor(this.enemiesDefeatedTotal / 2));
-      }
-    } else if (isEndless) {
-      crystalsEarned =
-        this.wavesCleared * 3 +
-        this.bossesDefeatedCount * 8 +
-        Math.floor(this.enemiesDefeatedTotal / 15);
-      alloyEarned += this.wavesCleared * 4 + this.bossesDefeatedCount * 10;
-      techDataEarned += this.bossesDefeatedCount * 5 + Math.floor(this.wavesCleared / 2);
-    } else if (victory) {
-      if (isFirstClear) {
-        crystalsEarned = this.mission.crystalRewardFirst + stars * 6;
-      } else {
-        const starDelta = Math.max(0, stars - prevStars);
-        crystalsEarned = this.mission.crystalRewardReplay + starDelta * 8;
-      }
-      alloyEarned += this.mission.alloyReward ?? 8 + this.mission.sectorId * 2;
-      techDataEarned += this.mission.techDataReward ?? (this.mission.sectorId >= 9 ? 6 + this.mission.sectorId : 2);
-      if (this.mission.sectorId >= 41) {
-        plasmaEarned = 4 + Math.floor((this.mission.sectorId - 40) * 1.4);
+    try {
+      if (isDeepRaid) {
+        const depth = this.mission.deepRaidDepth || 1;
+        const rewMult = this.mission.deepRaidRewardMult || 1;
+        const mutCount = this.mission.deepRaidMutators?.length || 0;
+        if (victory) {
+          crystalsEarned = Math.round((45 + depth * 18) * rewMult);
+          alloyEarned += Math.round((35 + depth * 14) * rewMult);
+          techDataEarned += Math.round((16 + depth * 7) * rewMult);
+          plasmaEarned = Math.round((12 + depth * 5) * rewMult);
+          swarmCoresEarned = Math.max(1, Math.floor((depth + mutCount) / 2));
+          deepRaidScore = Math.round(
+            (depth * 1400 + this.enemiesDefeatedTotal * 28 + hpPercent * 12) * rewMult
+          );
+        } else {
+          crystalsEarned = Math.min(25, Math.floor(this.enemiesDefeatedTotal / 3));
+          alloyEarned += Math.min(20, Math.floor(this.enemiesDefeatedTotal / 3));
+          deepRaidScore = Math.round((depth * 250 + this.enemiesDefeatedTotal * 14) * rewMult);
+        }
+      } else if (this.isBaseSiege) {
+        if (victory) {
+          const siegeRew = getBaseSiegeRewards(
+            this.siegeLevel,
+            this.progress.base?.buildings.radar_array || 0
+          );
+          crystalsEarned = siegeRew.crystals;
+          alloyEarned += siegeRew.alloy;
+          techDataEarned += siegeRew.techData;
+        } else {
+          crystalsEarned = Math.min(10, Math.floor(this.enemiesDefeatedTotal / 4));
+          alloyEarned += Math.min(14, Math.floor(this.enemiesDefeatedTotal / 2));
+        }
+      } else if (isEndless) {
+        crystalsEarned =
+          this.wavesCleared * 3 +
+          this.bossesDefeatedCount * 8 +
+          Math.floor(this.enemiesDefeatedTotal / 15);
+        alloyEarned += this.wavesCleared * 4 + this.bossesDefeatedCount * 10;
+        techDataEarned += this.bossesDefeatedCount * 5 + Math.floor(this.wavesCleared / 2);
+      } else if (victory) {
+        if (isFirstClear) {
+          crystalsEarned = this.mission.crystalRewardFirst + stars * 6;
+        } else {
+          const starDelta = Math.max(0, stars - prevStars);
+          crystalsEarned = this.mission.crystalRewardReplay + starDelta * 8;
+        }
+        alloyEarned += this.mission.alloyReward ?? 8 + this.mission.sectorId * 2;
+        techDataEarned += this.mission.techDataReward ?? (this.mission.sectorId >= 9 ? 6 + this.mission.sectorId : 2);
+        if (this.mission.sectorId >= 41) {
+          plasmaEarned = 4 + Math.floor((this.mission.sectorId - 40) * 1.4);
+          if (this.mission.objectiveType === 'defeat_boss') {
+            swarmCoresEarned =
+              this.mission.id === '60-5'
+                ? 3
+                : this.mission.id === '50-5'
+                  ? 2
+                  : 1;
+          }
+        }
+        // Строго одноразовая награда Алмазами за первую победу над каждым Боссом кампании
         if (this.mission.objectiveType === 'defeat_boss') {
-          swarmCoresEarned =
-            this.mission.id === '60-5'
-              ? 3
-              : this.mission.id === '50-5'
-                ? 2
-                : 1;
+          const bossKey = getBossDiamondKey(this.mission.sectorId);
+          const alreadyClaimed = (this.progress.claimedBossDiamondIds || []).includes(bossKey);
+          if (!alreadyClaimed) {
+            diamondsEarned = getBossDiamondReward(this.mission.sectorId);
+          }
+        }
+      } else {
+        crystalsEarned = Math.min(12, Math.floor(this.enemiesDefeatedTotal / 4));
+        alloyEarned += Math.min(8, Math.floor(this.enemiesDefeatedTotal / 3));
+      }
+
+      if (this.mission.activeBoosters?.includes('loot_scanner')) {
+        alloyEarned = Math.round(alloyEarned * 1.35);
+        plasmaEarned = Math.round(plasmaEarned * 1.35);
+        if (swarmCoresEarned > 0) {
+          swarmCoresEarned = Math.max(swarmCoresEarned + 1, Math.round(swarmCoresEarned * 1.35));
         }
       }
-      // Строго одноразовая награда Алмазами за первую победу над каждым Боссом кампании
-      if (this.mission.objectiveType === 'defeat_boss') {
-        const bossKey = getBossDiamondKey(this.mission.sectorId);
-        const alreadyClaimed = (this.progress.claimedBossDiamondIds || []).includes(bossKey);
-        if (!alreadyClaimed) {
-          diamondsEarned = getBossDiamondReward(this.mission.sectorId);
-        }
-      }
-    } else {
-      crystalsEarned = Math.min(12, Math.floor(this.enemiesDefeatedTotal / 4));
-      alloyEarned += Math.min(8, Math.floor(this.enemiesDefeatedTotal / 3));
-    }
 
-    if (this.mission.activeBoosters?.includes('loot_scanner')) {
-      alloyEarned = Math.round(alloyEarned * 1.35);
-      plasmaEarned = Math.round(plasmaEarned * 1.35);
-      if (swarmCoresEarned > 0) {
-        swarmCoresEarned = Math.max(swarmCoresEarned + 1, Math.round(swarmCoresEarned * 1.35));
-      }
-    }
+      newlyDiscovered = Array.from(this.discoveredInMatch).filter(
+        (t) => !(this.progress.discoveredEnemies || []).includes(t)
+      );
 
-    const newlyDiscovered = Array.from(this.discoveredInMatch).filter(
-      (t) => !this.progress.discoveredEnemies.includes(t)
-    );
+      const bossWeapon = !isEndless && !this.isBaseSiege && !isDeepRaid && victory ? getWeaponForMission(this.mission) : undefined;
+      newlyUnlockedWeapon =
+        bossWeapon && !(this.progress.unlockedWeapons || []).includes(bossWeapon.id)
+          ? bossWeapon.id
+          : null;
 
-    const bossWeapon = !isEndless && !this.isBaseSiege && !isDeepRaid && victory ? getWeaponForMission(this.mission) : undefined;
-    const newlyUnlockedWeapon =
-      bossWeapon && !(this.progress.unlockedWeapons || []).includes(bossWeapon.id)
-        ? bossWeapon.id
-        : null;
-
-    const flawlessBastion = !isEndless && victory && !this.bastionTookHpDamage;
-    const wallsIntact = this.isBaseSiege && victory && this.baseWallHp >= this.baseWallMaxHp * 0.99;
-
-    this.emitHud();
-    this.callbacks.onMissionComplete({
-      victory: isEndless ? false : victory,
-      stars,
-      crystalsEarned,
-      alloyEarned,
-      techDataEarned,
-      plasmaEarned,
-      swarmCoresEarned,
-      diamondsEarned,
-      hpPercent,
-      enemiesDefeated: this.enemiesDefeatedTotal,
-      eliteDefeated: this.eliteDestroyed,
-      isFirstClear,
-      isFinalCampaignVictory:
+      isFinalCampaignVictory =
         !isEndless &&
         !this.isBaseSiege &&
         !isDeepRaid &&
         victory &&
-        Boolean(isActFinaleMission(this.mission.id)),
-      newlyDiscoveredEnemies: newlyDiscovered,
-      flawlessBastion,
-      crystalsDestroyed: this.crystalsDestroyed,
-      sappersDefused: this.sappersDefusedInMatch,
-      overdrivesUsed: this.overdrivesUsedInMatch,
-      skillsUsed: this.skillsUsedInMatch,
-      reachedMaxShield: this.reachedMaxShieldInMatch,
-      bossDefeated: isEndless ? this.bossesDefeatedCount > 0 : victory && this.bossDefeatedInMatch,
-      bossModulesDestroyed: this.bossModulesDestroyedInMatch,
-      isEndless,
-      isBaseSiege: this.isBaseSiege,
-      isDeepRaid,
-      deepRaidDepth: this.mission.deepRaidDepth,
-      deepRaidScore,
-      deepRaidSectorName: this.mission.deepRaidSectorName,
-      deepRaidMutatorCount: this.mission.deepRaidMutators?.length ?? 0,
-      siegeLevel: this.siegeLevel,
-      wallsIntact,
-      waveReached: this.currentWaveIdx + 1,
-      wavesCleared: this.wavesCleared,
-      endlessScore: this.endlessScore,
-      bossesDefeatedCount: this.bossesDefeatedCount,
-      durationSec: Math.max(1, Math.round(this.elapsedTime)),
-      highestSectorTier: this.highestCycleReached,
-      newlyUnlockedWeapon,
-      interceptKills: this.interceptKillsInMatch,
-      newlyUnlockedSkills: [],
-      enemiesKilledByType: { ...this.enemiesKilledByType },
-      fieldObjectsByKind: { ...this.fieldObjectsByKind },
-      tacticalUpgradesBought: this.tacticalUpgradesBoughtInMatch,
-      goldSpent: this.goldSpentInMatch,
-      goldEarned: this.goldEarnedInMatch,
-      weaponId: this.weapon.id,
-    });
+        Boolean(isActFinaleMission(this.mission.id));
+    } catch (err) {
+      console.error('[CombatEngine] Reward calculation error:', err);
+    }
+
+    const flawlessBastion = !isEndless && victory && !this.bastionTookHpDamage;
+    const wallsIntact = this.isBaseSiege && victory && this.baseWallHp >= this.baseWallMaxHp * 0.99;
+
+    try {
+      this.emitHud();
+    } catch (err) {
+      console.error('[CombatEngine] Final emitHud error:', err);
+    }
+
+    try {
+      this.callbacks.onMissionComplete({
+        victory: isEndless ? false : victory,
+        stars,
+        crystalsEarned,
+        alloyEarned,
+        techDataEarned,
+        plasmaEarned,
+        swarmCoresEarned,
+        diamondsEarned,
+        hpPercent,
+        enemiesDefeated: this.enemiesDefeatedTotal,
+        eliteDefeated: this.eliteDestroyed,
+        isFirstClear,
+        isFinalCampaignVictory,
+        newlyDiscoveredEnemies: newlyDiscovered,
+        flawlessBastion,
+        crystalsDestroyed: this.crystalsDestroyed,
+        sappersDefused: this.sappersDefusedInMatch,
+        overdrivesUsed: this.overdrivesUsedInMatch,
+        skillsUsed: this.skillsUsedInMatch,
+        reachedMaxShield: this.reachedMaxShieldInMatch,
+        bossDefeated: isEndless ? this.bossesDefeatedCount > 0 : victory && this.bossDefeatedInMatch,
+        bossModulesDestroyed: this.bossModulesDestroyedInMatch,
+        isEndless,
+        isBaseSiege: this.isBaseSiege,
+        isDeepRaid,
+        deepRaidDepth: this.mission.deepRaidDepth,
+        deepRaidScore,
+        deepRaidSectorName: this.mission.deepRaidSectorName,
+        deepRaidMutatorCount: this.mission.deepRaidMutators?.length ?? 0,
+        siegeLevel: this.siegeLevel,
+        wallsIntact,
+        waveReached: this.currentWaveIdx + 1,
+        wavesCleared: this.wavesCleared,
+        endlessScore: this.endlessScore,
+        bossesDefeatedCount: this.bossesDefeatedCount,
+        durationSec: Math.max(1, Math.round(this.elapsedTime)),
+        highestSectorTier: this.highestCycleReached,
+        newlyUnlockedWeapon,
+        interceptKills: this.interceptKillsInMatch,
+        newlyUnlockedSkills: [],
+        enemiesKilledByType: { ...this.enemiesKilledByType },
+        fieldObjectsByKind: { ...this.fieldObjectsByKind },
+        tacticalUpgradesBought: this.tacticalUpgradesBoughtInMatch,
+        goldSpent: this.goldSpentInMatch,
+        goldEarned: this.goldEarnedInMatch,
+        weaponId: this.weapon.id,
+      });
+    } catch (err) {
+      console.error('[CombatEngine] onMissionComplete callback error:', err);
+    }
   }
 
   private updateEffects(dt: number) {
@@ -9647,6 +9788,7 @@ export class CombatEngine {
   }
 
   private spawnFloatingText(x: number, y: number, text: string, color: string, scale = 1) {
+    if (this.hasTriggeredBossDefeat || this.bossDefeatCinematic) return;
     if (this.floatingTexts.length >= 60) {
       const oldest = this.floatingTexts.shift();
       if (oldest) this.floatingTextPool.release(oldest);
@@ -9669,22 +9811,26 @@ export class CombatEngine {
 
   private syncMusic() {
     if (this.ended) return;
-    const activeBoss = this.enemies.find((e) => e.isBoss);
-    let maxEnemyY = 0;
-    for (const e of this.enemies) {
-      if (e.y > maxEnemyY) maxEnemyY = e.y;
+    try {
+      const activeBoss = this.enemies.find((e) => e.isBoss);
+      let maxEnemyY = 0;
+      for (const e of this.enemies) {
+        if (e.y > maxEnemyY) maxEnemyY = e.y;
+      }
+      musicEngine.update({
+        hpRatio: this.bastionMaxHp > 0 ? this.bastionHp / this.bastionMaxHp : 1,
+        enemyCount: this.enemies.length,
+        closestEnemyProgress: Math.max(0, Math.min(1, maxEnemyY / BASTION_Y)),
+        bossActive: Boolean(activeBoss),
+        bossPhase: activeBoss ? activeBoss.bossPhase : 1,
+        overdriveActive: this.overdriveActiveTimer > 0,
+        stasisActive: this.stasisTimer > 0,
+        paused: this.paused || this.awaitingUpgrade || this.awaitingDiscovery,
+        speedMultiplier: this.speedMultiplier,
+      });
+    } catch (err) {
+      console.error('[CombatEngine] syncMusic error:', err);
     }
-    musicEngine.update({
-      hpRatio: this.bastionMaxHp > 0 ? this.bastionHp / this.bastionMaxHp : 1,
-      enemyCount: this.enemies.length,
-      closestEnemyProgress: Math.max(0, Math.min(1, maxEnemyY / BASTION_Y)),
-      bossActive: Boolean(activeBoss),
-      bossPhase: activeBoss ? activeBoss.bossPhase : 1,
-      overdriveActive: this.overdriveActiveTimer > 0,
-      stasisActive: this.stasisTimer > 0,
-      paused: this.paused || this.awaitingUpgrade || this.awaitingDiscovery,
-      speedMultiplier: this.speedMultiplier,
-    });
   }
 
   private emitHud() {

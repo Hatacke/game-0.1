@@ -70,6 +70,7 @@ export interface BossDefeatCinematicState {
   animType: BossDefeatAnimType;
   bannerTitle: string;
   elapsed: number;
+  defeatStartedAt: number;
   duration: number;
   climaxTime: number;
   bannerTime: number;
@@ -88,6 +89,22 @@ export interface BossDefeatCinematicState {
   implosionStrands: BossDefeatImplosionStrand[];
   cracks: BossDefeatCrackBranch[];
   shockwaves: BossDefeatShockwave[];
+}
+
+export const BOSS_DEFEAT_FAILSAFE_MS = 3200;
+const MAX_CINEMATIC_DEBRIS = 45;
+
+function pushDebris(state: BossDefeatCinematicState, item: BossDefeatDebris) {
+  if (state.debris.length >= MAX_CINEMATIC_DEBRIS) return;
+  state.debris.push(item);
+}
+
+function safeCallback(label: string, fn: () => void) {
+  try {
+    fn();
+  } catch (err) {
+    console.error(`[bossDefeatCinematic] ${label} error:`, err);
+  }
 }
 
 export interface BossDefeatStepCallbacks {
@@ -234,7 +251,7 @@ export function createBossDefeatCinematic(params: {
   const r = Math.max(38, params.radius);
 
   // Build sub-blast sequence for 0.15s -> climaxTime
-  const subBlastCount = animType === 'chain_detonation' ? 8 : 6;
+  const subBlastCount = animType === 'chain_detonation' ? 6 : 5;
   const subBlasts: BossDefeatSubBlast[] = [];
   for (let i = 0; i < subBlastCount; i++) {
     const t = 0.22 + ((climaxTime - 0.34) * i) / Math.max(1, subBlastCount - 1);
@@ -267,20 +284,21 @@ export function createBossDefeatCinematic(params: {
     });
   }
 
-  // Build inward energy strands for reactor_collapse
+  // Build inward energy strands for reactor_collapse (lightweight for mobile GPU)
   const implosionStrands: BossDefeatImplosionStrand[] = [];
   if (animType === 'reactor_collapse') {
-    for (let i = 0; i < 42; i++) {
-      const angle = (Math.PI * 2 * i) / 42 + (Math.random() - 0.5) * 0.12;
-      const startDist = 115 + Math.random() * 260;
+    const strandCount = 18;
+    for (let i = 0; i < strandCount; i++) {
+      const angle = (Math.PI * 2 * i) / strandCount + (Math.random() - 0.5) * 0.12;
+      const startDist = 115 + Math.random() * 240;
       implosionStrands.push({
         angle,
         startDist,
         dist: startDist,
         speed: 145 + Math.random() * 190,
-        length: 14 + Math.random() * 28,
+        length: 14 + Math.random() * 26,
         color: i % 3 === 0 ? '#E879F9' : i % 3 === 1 ? '#22D3EE' : '#A855F7',
-        width: 1.4 + Math.random() * 1.8,
+        width: 1.5 + Math.random() * 1.6,
       });
     }
   }
@@ -288,7 +306,7 @@ export function createBossDefeatCinematic(params: {
   // Build luminous fracture branches for cryo_shatter
   const cracks: BossDefeatCrackBranch[] = [];
   if (animType === 'cryo_shatter') {
-    const branchCount = 12;
+    const branchCount = 9;
     for (let i = 0; i < branchCount; i++) {
       const baseAngle = (Math.PI * 2 * i) / branchCount + (Math.random() - 0.5) * 0.25;
       const pts: { x: number; y: number }[] = [{ x: 0, y: 0 }];
@@ -324,6 +342,7 @@ export function createBossDefeatCinematic(params: {
     animType,
     bannerTitle,
     elapsed: 0,
+    defeatStartedAt: performance.now(),
     duration,
     climaxTime,
     bannerTime,
@@ -396,11 +415,11 @@ function spawnChainClimaxDebris(state: BossDefeatCinematicState) {
     }
   );
 
-  // Spinning steel armor debris plates
-  for (let i = 0; i < 24; i++) {
-    const a = (Math.PI * 2 * i) / 24 + (Math.random() - 0.5) * 0.25;
+  // Spinning steel armor debris plates (capped for mobile smoothness)
+  for (let i = 0; i < 12; i++) {
+    const a = (Math.PI * 2 * i) / 12 + (Math.random() - 0.5) * 0.25;
     const spd = 110 + Math.random() * 240;
-    state.debris.push({
+    pushDebris(state, {
       x: state.x + (Math.random() - 0.5) * 26,
       y: state.y + (Math.random() - 0.5) * 22,
       vx: Math.cos(a) * spd,
@@ -418,11 +437,11 @@ function spawnChainClimaxDebris(state: BossDefeatCinematicState) {
     });
   }
 
-  // Incandescent fiery sparks across the whole screen
-  for (let i = 0; i < 42; i++) {
+  // Incandescent fiery sparks across the battlefield
+  for (let i = 0; i < 16; i++) {
     const a = Math.random() * Math.PI * 2;
     const spd = 150 + Math.random() * 340;
-    state.debris.push({
+    pushDebris(state, {
       x: state.x + (Math.random() - 0.5) * 18,
       y: state.y + (Math.random() - 0.5) * 18,
       vx: Math.cos(a) * spd,
@@ -465,10 +484,10 @@ function spawnReactorSupernova(state: BossDefeatCinematicState) {
     }
   );
 
-  for (let i = 0; i < 46; i++) {
-    const a = (Math.PI * 2 * i) / 46 + (Math.random() - 0.5) * 0.14;
+  for (let i = 0; i < 28; i++) {
+    const a = (Math.PI * 2 * i) / 28 + (Math.random() - 0.5) * 0.14;
     const spd = 140 + Math.random() * 320;
-    state.debris.push({
+    pushDebris(state, {
       x: state.x,
       y: state.y,
       vx: Math.cos(a) * spd,
@@ -511,12 +530,12 @@ function spawnCryoShatterShards(state: BossDefeatCinematicState) {
     }
   );
 
-  // 20 large luminous faceted shards with glowing trails
-  const shardCount = 20;
+  // Faceted crystal shards with glowing trails (capped)
+  const shardCount = 16;
   for (let i = 0; i < shardCount; i++) {
     const a = (Math.PI * 2 * i) / shardCount + (Math.random() - 0.5) * 0.22;
     const spd = 95 + Math.random() * 195;
-    state.debris.push({
+    pushDebris(state, {
       x: state.x + Math.cos(a) * (8 + Math.random() * 18),
       y: state.y + Math.sin(a) * (8 + Math.random() * 16),
       vx: Math.cos(a) * spd,
@@ -534,10 +553,10 @@ function spawnCryoShatterShards(state: BossDefeatCinematicState) {
     });
   }
 
-  for (let i = 0; i < 24; i++) {
+  for (let i = 0; i < 14; i++) {
     const a = Math.random() * Math.PI * 2;
     const spd = 80 + Math.random() * 210;
-    state.debris.push({
+    pushDebris(state, {
       x: state.x,
       y: state.y,
       vx: Math.cos(a) * spd,
@@ -561,14 +580,20 @@ export function stepBossDefeatCinematic(
   realDt: number,
   callbacks: BossDefeatStepCallbacks
 ): { finished: boolean; simDt: number } {
+  const safeRealDt = Number.isFinite(realDt) && realDt > 0 ? Math.min(realDt, 0.1) : 0;
+  const nowMs = performance.now();
+  const wallElapsedMs = Math.max(0, nowMs - state.defeatStartedAt);
+  const wallElapsedSec = wallElapsedMs / 1000;
+
   if (!state.hitStopPlayed) {
     state.hitStopPlayed = true;
-    callbacks.onHitStop();
-    callbacks.onShake(11);
-    callbacks.onVibrate(24);
+    safeCallback('onHitStop', () => callbacks.onHitStop());
+    safeCallback('onShake', () => callbacks.onShake(11));
+    safeCallback('onVibrate', () => callbacks.onVibrate(24));
   }
 
-  state.elapsed += realDt;
+  // Strictly advance on real time (never stalled by timeScale === 0 or frame hitches)
+  state.elapsed = Math.max(state.elapsed + safeRealDt, wallElapsedSec);
 
   // Hit-stop first 0.15s, then smooth slow-mo ramp 0.35 -> 1.0
   if (state.elapsed < state.hitStopDuration) {
@@ -578,45 +603,45 @@ export function stepBossDefeatCinematic(
     state.timeScale = 0.35 + 0.65 * (ramp * ramp * (3 - 2 * ramp));
   }
 
-  const simDt = realDt * Math.max(0.08, state.timeScale);
-  state.heroAuraTimer = Math.min(state.heroAuraDuration, state.heroAuraTimer + realDt);
-  state.screenFlashAlpha = Math.max(0, state.screenFlashAlpha - realDt * 2.1);
+  const simDt = safeRealDt * Math.max(0.12, state.timeScale);
+  state.heroAuraTimer = Math.min(state.heroAuraDuration, state.heroAuraTimer + safeRealDt);
+  state.screenFlashAlpha = Math.max(0, state.screenFlashAlpha - safeRealDt * 2.1);
 
   // Trigger sequential pre-climax sub-blasts / cracks / glitch rips
   for (let i = 0; i < state.subBlasts.length; i++) {
     const sb = state.subBlasts[i];
     if (!sb.triggered && state.elapsed >= sb.triggerTime) {
       sb.triggered = true;
-      callbacks.onSubBlast(state.animType, i, state.subBlasts.length);
+      safeCallback('onSubBlast', () =>
+        callbacks.onSubBlast(state.animType, i, state.subBlasts.length)
+      );
       const shakePower = 3.5 + (i / Math.max(1, state.subBlasts.length - 1)) * 6.5;
-      callbacks.onShake(shakePower);
+      safeCallback('onShake', () => callbacks.onShake(shakePower));
 
       const bx = state.x + sb.dx;
       const by = state.y + sb.dy;
       if (state.animType === 'chain_detonation') {
-        // Local smoke puff + flying hot sparks
-        for (let s = 0; s < 3; s++) {
-          state.debris.push({
-            x: bx + (Math.random() - 0.5) * 10,
-            y: by + (Math.random() - 0.5) * 10,
-            vx: (Math.random() - 0.5) * 28,
-            vy: -22 - Math.random() * 28,
-            rot: 0,
-            vRot: 0,
-            w: 11 + Math.random() * 10,
-            h: 11,
-            color: '#475569',
-            edgeColor: '#94A3B8',
-            life: 0,
-            maxLife: 0.72 + Math.random() * 0.28,
-            kind: 'smoke',
-            trail: [],
-          });
-        }
-        for (let k = 0; k < 6; k++) {
+        // Local smoke puff + flying hot sparks (strictly capped)
+        pushDebris(state, {
+          x: bx + (Math.random() - 0.5) * 10,
+          y: by + (Math.random() - 0.5) * 10,
+          vx: (Math.random() - 0.5) * 28,
+          vy: -22 - Math.random() * 28,
+          rot: 0,
+          vRot: 0,
+          w: 12 + Math.random() * 10,
+          h: 12,
+          color: '#475569',
+          edgeColor: '#94A3B8',
+          life: 0,
+          maxLife: 0.72 + Math.random() * 0.25,
+          kind: 'smoke',
+          trail: [],
+        });
+        for (let k = 0; k < 2; k++) {
           const a = Math.random() * Math.PI * 2;
           const spd = 70 + Math.random() * 120;
-          state.debris.push({
+          pushDebris(state, {
             x: bx,
             y: by,
             vx: Math.cos(a) * spd,
@@ -634,11 +659,11 @@ export function stepBossDefeatCinematic(
           });
         }
       } else if (state.animType === 'rift_collapse') {
-        // Shed glowing cyan-magenta digital voxels
-        for (let v = 0; v < 7; v++) {
+        // Shed glowing cyan-magenta digital voxels (strictly capped)
+        for (let v = 0; v < 3; v++) {
           const a = Math.random() * Math.PI * 2;
           const spd = 40 + Math.random() * 90;
-          state.debris.push({
+          pushDebris(state, {
             x: bx + (Math.random() - 0.5) * 22,
             y: by + (Math.random() - 0.5) * 18,
             vx: Math.cos(a) * spd,
@@ -658,7 +683,7 @@ export function stepBossDefeatCinematic(
       }
     }
     if (sb.triggered) {
-      sb.age += simDt;
+      sb.age += safeRealDt;
     }
   }
 
@@ -666,7 +691,7 @@ export function stepBossDefeatCinematic(
   if (state.elapsed > state.hitStopDuration && state.elapsed < state.climaxTime) {
     const buildup = (state.elapsed - state.hitStopDuration) / (state.climaxTime - state.hitStopDuration);
     if (buildup > 0.55) {
-      callbacks.onShake(2.2 + buildup * 4.2);
+      safeCallback('onShake', () => callbacks.onShake(2.2 + buildup * 4.2));
     }
   }
 
@@ -684,9 +709,9 @@ export function stepBossDefeatCinematic(
   // Climax trigger
   if (!state.climaxTriggered && state.elapsed >= state.climaxTime) {
     state.climaxTriggered = true;
-    callbacks.onClimax(state.animType);
-    callbacks.onShake(16);
-    callbacks.onVibrate([35, 25, 65]);
+    safeCallback('onClimax', () => callbacks.onClimax(state.animType));
+    safeCallback('onShake', () => callbacks.onShake(16));
+    safeCallback('onVibrate', () => callbacks.onVibrate([35, 25, 65]));
 
     if (state.animType === 'chain_detonation') {
       state.screenFlashColor = '#FFF7ED';
@@ -726,7 +751,7 @@ export function stepBossDefeatCinematic(
     state.vortexSnapTriggered = true;
     state.screenFlashColor = '#E879F9';
     state.screenFlashAlpha = 0.82;
-    callbacks.onShake(13);
+    safeCallback('onShake', () => callbacks.onShake(13));
     state.shockwaves.push(
       {
         x: state.x,
@@ -749,10 +774,10 @@ export function stepBossDefeatCinematic(
         lineWidth: 3.5,
       }
     );
-    for (let i = 0; i < 24; i++) {
+    for (let i = 0; i < 16; i++) {
       const a = Math.random() * Math.PI * 2;
       const spd = 110 + Math.random() * 230;
-      state.debris.push({
+      pushDebris(state, {
         x: state.x,
         y: state.y + 34,
         vx: Math.cos(a) * spd,
@@ -774,20 +799,20 @@ export function stepBossDefeatCinematic(
   // Banner show + triumphant sci-fi victory chord
   if (!state.bannerTriggered && state.elapsed >= state.bannerTime) {
     state.bannerTriggered = true;
-    callbacks.onBannerShow();
+    safeCallback('onBannerShow', () => callbacks.onBannerShow());
   }
 
   // Update debris particles
   for (let i = state.debris.length - 1; i >= 0; i--) {
     const d = state.debris[i];
-    d.life += simDt;
+    d.life += safeRealDt;
     if (d.life >= d.maxLife) {
       state.debris.splice(i, 1);
       continue;
     }
     if (d.kind === 'shard' || d.kind === 'spark') {
       d.trail.push({ x: d.x, y: d.y });
-      if (d.trail.length > (d.kind === 'shard' ? 7 : 4)) {
+      if (d.trail.length > (d.kind === 'shard' ? 5 : 3)) {
         d.trail.shift();
       }
     }
@@ -817,7 +842,7 @@ export function stepBossDefeatCinematic(
   // Update shockwaves
   for (let i = state.shockwaves.length - 1; i >= 0; i--) {
     const sw = state.shockwaves[i];
-    sw.age += simDt;
+    sw.age += safeRealDt;
     if (sw.age >= sw.duration) {
       state.shockwaves.splice(i, 1);
       continue;
@@ -828,7 +853,7 @@ export function stepBossDefeatCinematic(
   }
 
   return {
-    finished: state.elapsed >= state.duration,
+    finished: state.elapsed >= state.duration || wallElapsedMs >= BOSS_DEFEAT_FAILSAFE_MS,
     simDt,
   };
 }
@@ -1083,7 +1108,7 @@ export function renderBossDefeatCinematic(
       const curScale = Math.max(0.04, 1 - Math.pow(pullProgress, 1.45));
       const spin = pullProgress * Math.PI * 1.8;
 
-      const sliceCount = 8;
+      const sliceCount = 4;
       const boxH = state.radius * 2.5;
       const sliceH = boxH / sliceCount;
 
@@ -1140,7 +1165,7 @@ export function renderBossDefeatCinematic(
       ctx.arc(0, 0, state.radius * 1.15, 0, Math.PI * 2);
       ctx.fill();
 
-      // Rapidly spreading incandescent fracture cracks across the hull
+      // Rapidly spreading incandescent fracture cracks across the hull (no shadowBlur)
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
       for (const crack of state.cracks) {
@@ -1149,10 +1174,6 @@ export function renderBossDefeatCinematic(
         const maxSegs = crack.points.length - 1;
         const fSeg = grow * maxSegs;
         ctx.save();
-        ctx.shadowColor = '#38BDF8';
-        ctx.shadowBlur = 10;
-        ctx.strokeStyle = crack.color;
-        ctx.lineWidth = crack.width * (0.85 + p * 0.55);
         ctx.beginPath();
         ctx.moveTo(crack.points[0].x, crack.points[0].y);
         for (let k = 1; k <= maxSegs; k++) {
@@ -1166,6 +1187,15 @@ export function renderBossDefeatCinematic(
             break;
           }
         }
+        const baseW = crack.width * (0.85 + p * 0.55);
+        // Lightweight outer halo stroke instead of shadowBlur
+        ctx.globalAlpha = 0.32;
+        ctx.strokeStyle = '#38BDF8';
+        ctx.lineWidth = baseW * 2.6;
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+        ctx.strokeStyle = crack.color;
+        ctx.lineWidth = baseW;
         ctx.stroke();
         ctx.restore();
       }
@@ -1173,23 +1203,29 @@ export function renderBossDefeatCinematic(
     }
   }
 
-  // ==================== SHOCKWAVE RINGS ====================
+  // ==================== SHOCKWAVE RINGS (no shadowBlur) ====================
   for (const sw of state.shockwaves) {
     const p = sw.age / sw.duration;
     const alpha = Math.max(0, 1 - p);
+    const coreW = Math.max(1, sw.lineWidth * alpha);
     ctx.save();
-    ctx.globalAlpha = alpha;
     ctx.strokeStyle = sw.color;
-    ctx.shadowColor = sw.color;
-    ctx.shadowBlur = 14;
-    ctx.lineWidth = Math.max(1, sw.lineWidth * alpha);
+    // Soft translucent halo ring
+    ctx.globalAlpha = alpha * 0.28;
+    ctx.lineWidth = coreW * 2.6;
+    ctx.beginPath();
+    ctx.arc(sw.x, sw.y, sw.radius, 0, Math.PI * 2);
+    ctx.stroke();
+    // Crisp inner ring
+    ctx.globalAlpha = alpha;
+    ctx.lineWidth = coreW;
     ctx.beginPath();
     ctx.arc(sw.x, sw.y, sw.radius, 0, Math.PI * 2);
     ctx.stroke();
     ctx.restore();
   }
 
-  // ==================== DEBRIS, SHARDS, VOXELS, SPARKS ====================
+  // ==================== DEBRIS, SHARDS, VOXELS, SPARKS (no shadowBlur) ====================
   for (const d of state.debris) {
     const alpha = Math.max(0, 1 - Math.pow(d.life / d.maxLife, 1.55));
     ctx.save();
@@ -1197,9 +1233,9 @@ export function renderBossDefeatCinematic(
       ctx.strokeStyle = d.color;
       ctx.lineCap = 'round';
       for (let t = 1; t < d.trail.length; t++) {
-        const segAlpha = (t / d.trail.length) * alpha * (d.kind === 'shard' ? 0.55 : 0.45);
+        const segAlpha = (t / d.trail.length) * alpha * (d.kind === 'shard' ? 0.5 : 0.4);
         ctx.globalAlpha = segAlpha;
-        ctx.lineWidth = d.kind === 'shard' ? (t / d.trail.length) * 4.5 : 2;
+        ctx.lineWidth = d.kind === 'shard' ? (t / d.trail.length) * 4.2 : 2;
         ctx.beginPath();
         ctx.moveTo(d.trail[t - 1].x, d.trail[t - 1].y);
         ctx.lineTo(d.trail[t].x, d.trail[t].y);
@@ -1229,11 +1265,9 @@ export function renderBossDefeatCinematic(
       ctx.fill();
       ctx.stroke();
     } else if (d.kind === 'shard') {
-      ctx.shadowColor = d.color;
-      ctx.shadowBlur = 9;
       ctx.fillStyle = d.color;
       ctx.strokeStyle = d.edgeColor;
-      ctx.lineWidth = 1.1;
+      ctx.lineWidth = 1.2;
       ctx.beginPath();
       ctx.moveTo(d.w * 0.7, 0);
       ctx.lineTo(-d.w * 0.2, -d.h * 0.65);
@@ -1243,12 +1277,10 @@ export function renderBossDefeatCinematic(
       ctx.fill();
       ctx.stroke();
     } else if (d.kind === 'voxel') {
-      ctx.shadowColor = d.color;
-      ctx.shadowBlur = 7;
       ctx.fillStyle = d.color;
       ctx.fillRect(-d.w / 2, -d.h / 2, d.w, d.h);
       ctx.strokeStyle = d.edgeColor;
-      ctx.lineWidth = 0.8;
+      ctx.lineWidth = 0.9;
       ctx.strokeRect(-d.w / 2, -d.h / 2, d.w, d.h);
     } else {
       ctx.fillStyle = d.color;

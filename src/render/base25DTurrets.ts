@@ -31,11 +31,11 @@ export function drawPulseTurret25D(
   ctx.rotate(aimAngle);
   const recoil = muzzleFlash > 0 ? Math.min(1, muzzleFlash * 6) * u * 0.075 : 0;
 
-  // Heavy twin autocannon barrels with cooling jackets
+  // Heavy twin autocannon barrels with titanium sheen & crisp crimson-cyan indicators
   const bLen = u * 0.48;
   const bThick = Math.max(2.6, u * 0.092);
   const bGap = u * 0.082;
-  ctx.fillStyle = '#E2E8F0';
+  ctx.fillStyle = '#F1F5F9';
   ctx.strokeStyle = '#0F172A';
   ctx.lineWidth = 0.85;
   ctx.fillRect(-recoil, -bGap - bThick, bLen, bThick);
@@ -43,22 +43,22 @@ export function drawPulseTurret25D(
   ctx.fillRect(-recoil, bGap, bLen, bThick);
   ctx.strokeRect(-recoil, bGap, bLen, bThick);
 
-  // Cooling sleeves & red-hot muzzle brakes
-  ctx.fillStyle = '#475569';
+  // Titanium cooling sleeves & bright crimson-red muzzle brakes
+  ctx.fillStyle = '#64748B';
   ctx.fillRect(u * 0.14 - recoil, -bGap - bThick - 0.8, u * 0.16, bThick + 1.6);
   ctx.fillRect(u * 0.14 - recoil, bGap - 0.8, u * 0.16, bThick + 1.6);
-  ctx.fillStyle = '#FB7185';
-  ctx.fillRect(bLen - u * 0.085 - recoil, -bGap - bThick, u * 0.085, bThick);
-  ctx.fillRect(bLen - u * 0.085 - recoil, bGap, u * 0.085, bThick);
+  ctx.fillStyle = '#F43F5E';
+  ctx.fillRect(bLen - u * 0.095 - recoil, -bGap - bThick, u * 0.095, bThick);
+  ctx.fillRect(bLen - u * 0.095 - recoil, bGap, u * 0.095, bThick);
 
   if (muzzleFlash > 0.01) {
     drawRadialBloom(ctx, bLen + u * 0.04, 0, u * 0.34, 'rgba(254,249,195,0.95)', 'rgba(251,113,133,0.55)', Math.min(1, muzzleFlash * 7));
   }
 
-  // Armored turret breech housing with 3D shaded bevel
-  ctx.fillStyle = flash ? '#FFFFFF' : '#475569';
-  ctx.strokeStyle = '#94A3B8';
-  ctx.lineWidth = 1.1;
+  // Brighter cool titanium breech housing with crisp top specular
+  ctx.fillStyle = flash ? '#FFFFFF' : '#64748B';
+  ctx.strokeStyle = '#CBD5E1';
+  ctx.lineWidth = 1.15;
   roundRectPath(ctx, -u * 0.22, -u * 0.19, u * 0.36, u * 0.38, 4);
   ctx.fill();
   ctx.stroke();
@@ -67,9 +67,9 @@ export function drawPulseTurret25D(
   roundRectPath(ctx, -u * 0.18, -u * 0.12, u * 0.24, u * 0.24, 2.5);
   ctx.fill();
 
-  ctx.fillStyle = '#22D3EE';
+  ctx.fillStyle = '#38BDF8';
   ctx.beginPath();
-  ctx.arc(-u * 0.05, 0, u * 0.06, 0, Math.PI * 2);
+  ctx.arc(-u * 0.05, 0, u * 0.068, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
 }
@@ -96,28 +96,28 @@ export function drawPlasmaMortar25D(
   ctx.rotate(aimAngle);
   const recoil = muzzleFlash > 0 ? Math.min(1, muzzleFlash * 5) * u * 0.09 : 0;
 
-  // Heavy siege mortar cradle & barrel
-  ctx.fillStyle = flash ? '#FFFFFF' : '#334155';
+  // Heavy titanium siege mortar cradle & crimson-orange thermal barrel
+  ctx.fillStyle = flash ? '#FFFFFF' : '#4F637D';
   ctx.strokeStyle = '#FDBA74';
-  ctx.lineWidth = 1.2;
+  ctx.lineWidth = 1.25;
   roundRectPath(ctx, -u * 0.2 - recoil, -u * 0.18, u * 0.54, u * 0.36, 4);
   ctx.fill();
   ctx.stroke();
 
-  // Barrel reinforcing collar
-  ctx.fillStyle = '#64748B';
+  // Crimson-orange barrel reinforcing collar
+  ctx.fillStyle = '#EA580C';
   ctx.fillRect(u * 0.08 - recoil, -u * 0.2, u * 0.12, u * 0.4);
 
   // Glowing molten plasma bore
   const pulse = 0.78 + Math.sin(time * 5.8) * 0.22;
   ctx.fillStyle = `rgba(251, 146, 60, ${pulse})`;
   ctx.beginPath();
-  ctx.ellipse(u * 0.33 - recoil, 0, u * 0.065, u * 0.12, 0, 0, Math.PI * 2);
+  ctx.ellipse(u * 0.33 - recoil, 0, u * 0.068, u * 0.125, 0, 0, Math.PI * 2);
   ctx.fill();
 
   ctx.fillStyle = '#FEF08A';
   ctx.beginPath();
-  ctx.arc(-u * 0.04 - recoil, 0, u * 0.1, 0, Math.PI * 2);
+  ctx.arc(-u * 0.04 - recoil, 0, u * 0.105, 0, Math.PI * 2);
   ctx.fill();
 
   if (muzzleFlash > 0.01) {
@@ -346,25 +346,25 @@ export function drawRailTower25D(
   ctx.rotate(aimAngle);
   const recoil = muzzleFlash > 0 ? Math.min(1, muzzleFlash * 6) * u * 0.08 : 0;
 
-  // Heavy counterweight breech housing
-  ctx.fillStyle = flash ? '#FFFFFF' : '#334155';
+  // Heavy cool titanium counterweight breech housing
+  ctx.fillStyle = flash ? '#FFFFFF' : '#526782';
   ctx.strokeStyle = '#93C5FD';
-  ctx.lineWidth = 1.1;
+  ctx.lineWidth = 1.15;
   roundRectPath(ctx, -u * 0.26 - recoil, -u * 0.18, u * 0.36, u * 0.36, 3.5);
   ctx.fill();
   ctx.stroke();
 
-  // Long twin electromagnetic accelerator rails
+  // Long twin bright titanium electromagnetic accelerator rails
   const rLen = u * 0.56;
-  ctx.fillStyle = '#E2E8F0';
+  ctx.fillStyle = '#F1F5F9';
   ctx.fillRect(-recoil, -u * 0.115, rLen, u * 0.068);
   ctx.fillRect(-recoil, u * 0.047, rLen, u * 0.068);
 
-  // Glowing blue magnetic coils along channel
-  const charge = 0.72 + Math.sin(time * 7) * 0.25;
-  ctx.fillStyle = `rgba(96, 165, 250, ${charge})`;
+  // Vivid electric sky-blue magnetic coils along channel
+  const charge = 0.78 + Math.sin(time * 7) * 0.22;
+  ctx.fillStyle = `rgba(56, 189, 248, ${charge})`;
   for (let c = 0; c < 3; c++) {
-    ctx.fillRect(u * (0.1 + c * 0.14) - recoil, -u * 0.042, u * 0.068, u * 0.084);
+    ctx.fillRect(u * (0.1 + c * 0.14) - recoil, -u * 0.045, u * 0.072, u * 0.09);
   }
 
   if (muzzleFlash > 0.01) {
@@ -387,7 +387,7 @@ export function drawFlameBunker25D(
 ) {
   const { fx, fy, fw, fh } = draw25DFoundation(ctx, x, y, w, h, u, '#FB923C', flash);
 
-  // Heavy low armored concrete-steel pillbox with visible south wall
+  // Heavy armored titanium pillbox with warm crimson-orange trim
   const bunker = draw25DVolumeBox(
     ctx,
     fx + fw * 0.08,
@@ -396,11 +396,11 @@ export function drawFlameBunker25D(
     fh * 0.74,
     u * 0.17,
     {
-      roofTop: '#475569',
-      roofMid: '#334155',
-      roofBot: '#1E293B',
-      wallTop: '#262F3F',
-      wallBot: '#0F172A',
+      roofTop: '#5E728C',
+      roofMid: '#43556E',
+      roofBot: '#29374A',
+      wallTop: '#2E3C50',
+      wallBot: '#131C2B',
       rim: '#FB923C',
     },
     flash,
@@ -637,18 +637,18 @@ export function drawRadar25D(
     fh * 0.74,
     u * 0.18,
     {
-      roofTop: '#475569',
-      roofMid: '#334155',
-      roofBot: '#1E293B',
-      wallTop: '#243044',
-      wallBot: '#0F172A',
+      roofTop: '#5B708A',
+      roofMid: '#40536B',
+      roofBot: '#28364A',
+      wallTop: '#2C3B50',
+      wallBot: '#121B2B',
       rim: accent,
     },
     flash,
     {
       radius: 4,
       ribs: 2,
-      windows: { count: 2, color: isEarlyWarning ? 'rgba(52,211,153,0.85)' : 'rgba(56,189,248,0.85)' },
+      windows: { count: 2, color: isEarlyWarning ? 'rgba(52,211,153,0.9)' : 'rgba(56,189,248,0.9)' },
       castShadow: true,
     }
   );

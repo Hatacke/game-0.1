@@ -1255,8 +1255,8 @@ export function loadProgress(): PlayerProgress {
 export function saveProgress(progress: PlayerProgress): void {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(progress));
-  } catch {
-    // Ignore storage quota errors
+  } catch (err) {
+    console.error('[persistence] Failed to save progress to localStorage:', err);
   }
 }
 
