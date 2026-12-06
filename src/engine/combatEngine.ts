@@ -230,6 +230,7 @@ interface MiniBossRuntimeState {
   moveElapsed: number;
   moveDuration: number;
   retreatTimer: number;
+  meleeAttackCd: number;
   rangedCd: number;
   rangedChargeTimer: number;
   rangedShotsLeft: number;
@@ -6299,13 +6300,14 @@ export class CombatEngine {
     const mainBossHp = getSectorMainBossBaseHp(sectorId) * getCampaignBossHpMult(sectorId);
     const hp = Math.max(180, Math.round(mainBossHp * cfg.hpRatioOfSectorBoss));
 
-    // Iron-clad balance: 65-75% of standard scout movement speed
+    // Slow forward speed: ~36-43% of Scout speed, clamped so top->Bastion takes ~22-30 seconds
     const speedSectorOffset = Math.min(10, sectorId - 1);
     const scoutSpeed = (74 + speedSectorOffset * 5) * 1.035;
-    const speed = scoutSpeed * cfg.speedRatioOfScout;
+    const speed = Math.min(28, Math.max(20, scoutSpeed * cfg.speedRatioOfScout));
 
+    // Reduced Bastion contact/melee damage (-42% vs previous)
     const dmgScale = getCampaignEnemyDmgScale(sectorId, this.mission.numberInSector);
-    const damage = Math.round(24 * dmgScale);
+    const damage = Math.max(6, Math.round(14 * dmgScale));
 
     const startX = centers[startLane];
     const entity: EnemyEntity = {
@@ -6382,9 +6384,10 @@ export class CombatEngine {
         roamCd: 2.6,
         moveStartX: startX,
         moveTargetX: startX,
-        moveElapsed: 0.22,
-        moveDuration: 0.22,
+        moveElapsed: 0.14,
+        moveDuration: 0.14,
         retreatTimer: 0,
+        meleeAttackCd: 0,
         rangedCd: 3.6,
         rangedChargeTimer: 0,
         rangedShotsLeft: 0,
@@ -6433,10 +6436,11 @@ export class CombatEngine {
     }
   }
 
-  private shiftMiniBossLane(e: EnemyEntity, targetLane: LaneIndex, duration = 0.2) {
+  private shiftMiniBossLane(e: EnemyEntity, targetLane: LaneIndex, duration = 0.14) {
     const mb = e.miniBoss;
     if (!mb || targetLane === e.lane) return;
     const centers = this.getLaneCenters();
+    mb.ghostAfterimage = { x: e.x, y: e.y, alpha: 0.92 };
     e.lane = targetLane;
     mb.moveStartX = e.x;
     mb.moveTargetX = centers[targetLane];
@@ -6473,6 +6477,7 @@ export class CombatEngine {
     // Cooldowns tick down
     mb.evadeCd = Math.max(0, mb.evadeCd - actionDt);
     mb.roamCd = Math.max(0, mb.roamCd - actionDt);
+    mb.meleeAttackCd = Math.max(0, mb.meleeAttackCd - actionDt);
     mb.rangedCd = Math.max(0, mb.rangedCd - actionDt);
     mb.throwCd = Math.max(0, mb.throwCd - actionDt);
     mb.bayOpenTimer = Math.max(0, mb.bayOpenTimer - dt);
@@ -6575,7 +6580,8 @@ export class CombatEngine {
       if (mb.rangedShotInterval <= 0) {
         mb.rangedShotsLeft -= 1;
         mb.rangedShotInterval = 0.16;
-        const shotDmg = Math.max(6, Math.round(e.damage * 0.42));
+        // -30% reduced ranged burst damage vs previous tuning
+        const shotDmg = Math.max(4, Math.round(e.damage * 0.48));
         this.enemyBolts.push({
           x: e.x + (Math.random() - 0.5) * 10,
           y: e.y + e.radius * 0.7,
@@ -6590,38 +6596,36 @@ export class CombatEngine {
       }
     }
 
-    // Forward movement toward Bastion (with tactical retreat & melee_strike lower-half surge)
+    // Slow, steady forward advance toward Bastion (no melee_strike sprint)
     if (mb.retreatTimer > 0) {
       mb.retreatTimer = Math.max(0, mb.retreatTimer - dt);
-      e.y = Math.max(46, e.y - 115 * dt);
-    } else if (!pausedForCast) {
-      const meleeSurge =
-        abilities.includes('melee_strike') && e.y >= BASTION_Y * 0.5 ? 1.38 : 1.0;
-      e.y += e.speed * slowMult * meleeSurge * dt;
+      e.y = Math.max(46, e.y - 125 * dt);
+    } else if (!pausedForCast && e.y < BASTION_Y - 18) {
+      e.y = Math.min(BASTION_Y - 18, e.y + e.speed * slowMult * dt);
     }
 
     // Trigger abilities once Mini-Boss is well inside the battlefield
-    if (e.y > 55 && e.y < BASTION_Y - 75) {
-      // 1. Agile Roam (active lane shifting + occasional 60-90px tactical retreat)
+    if (e.y > 55 && e.y < BASTION_Y - 30) {
+      // 1. Agile Roam (snappy 0.15s lane shifts + occasional 30-50px short hop back)
       if (abilities.includes('agile_roam') && mb.roamCd <= 0 && !pausedForCast) {
         const otherLanes = this.getAllLanes().filter((l) => l !== e.lane);
         if (otherLanes.length > 0) {
           const nextLane = otherLanes[Math.floor(Math.random() * otherLanes.length)];
-          this.shiftMiniBossLane(e, nextLane, 0.24);
-          if (e.y > 190 && Math.random() < 0.42) {
-            mb.retreatTimer = 0.65; // ~75px brief tactical step back
+          this.shiftMiniBossLane(e, nextLane, 0.15);
+          if (e.y > 160 && Math.random() < 0.4) {
+            mb.retreatTimer = 0.28 + Math.random() * 0.12; // ~35-50px brief hop back
           }
-          mb.roamCd = 2.8 + Math.random() * 1.1;
+          mb.roamCd = 2.4 + Math.random() * 0.9;
         }
       } else if (mb.roamCd <= 0 && !pausedForCast) {
-        // Baseline lively commander sidestep even without agile_roam
+        // Baseline snappy sidestep even without agile_roam
         const adj: LaneIndex[] = [];
         if (e.lane > 0) adj.push((e.lane - 1) as LaneIndex);
         if (e.lane < this.laneCount - 1) adj.push((e.lane + 1) as LaneIndex);
         if (adj.length > 0) {
-          this.shiftMiniBossLane(e, adj[Math.floor(Math.random() * adj.length)], 0.28);
+          this.shiftMiniBossLane(e, adj[Math.floor(Math.random() * adj.length)], 0.16);
         }
-        mb.roamCd = 4.6 + Math.random() * 1.4;
+        mb.roamCd = 4.2 + Math.random() * 1.2;
       }
 
       // 2. Ranged Burst
@@ -6722,17 +6726,20 @@ export class CombatEngine {
       }
     }
 
-    // Reached Bastion: deal melee blow (stronger with melee_strike) & bounce back slightly
-    if (e.y >= BASTION_Y - 14) {
-      const strikeMult = abilities.includes('melee_strike') ? 1.55 : 1.0;
-      this.damageBastion(Math.round(e.damage * strikeMult));
-      this.triggerShake(6.5);
-      this.spawnBurst(e.x, BASTION_Y - 10, '#F43F5E', 14);
-      if (abilities.includes('melee_strike')) {
-        this.spawnFloatingText(e.x, BASTION_Y - 34, 'ТАРАННЫЙ УДАР!', '#FB7185', 1.05);
+    // Reached Bastion front line: hold position and strike at a fair 1.9s interval
+    if (e.y >= BASTION_Y - 18) {
+      e.y = BASTION_Y - 18;
+      if (mb.meleeAttackCd <= 0) {
+        const strikeMult = abilities.includes('melee_strike') ? 1.35 : 1.0;
+        this.damageBastion(Math.max(4, Math.round(e.damage * strikeMult)));
+        mb.meleeAttackCd = 1.9;
+        e.recoilY = -6;
+        this.triggerShake(4.8);
+        this.spawnBurst(e.x, BASTION_Y - 10, '#F43F5E', 10);
+        if (abilities.includes('melee_strike')) {
+          this.spawnFloatingText(e.x, BASTION_Y - 34, 'УДАР ВБЛИЗИ!', '#FB7185', 0.98);
+        }
       }
-      // Bounce back 75px so Mini-Boss continues fighting rather than vanishing or instant-killing
-      e.y = BASTION_Y - 88;
       if (e.hp <= 0) {
         this.enemies.splice(indexInEnemies, 1);
         this.onEnemyDefeated(e);
@@ -8969,12 +8976,12 @@ export class CombatEngine {
         return;
       }
 
-      // Damage Reflect: reflects capped <= 9% max Bastion HP per reflect window with visible sparks
+      // Damage Reflect: reflects capped <= 7% max Bastion HP per reflect window with visible sparks
       if (mb.reflectActiveTimer > 0 && !isSkill) {
-        const maxReflectTotal = Math.max(8, Math.round(this.bastionMaxHp * 0.09));
+        const maxReflectTotal = Math.max(6, Math.round(this.bastionMaxHp * 0.07));
         const budgetLeft = Math.max(0, maxReflectTotal - mb.reflectDamageDealtInWindow);
         if (budgetLeft > 0) {
-          const reflected = Math.min(budgetLeft, Math.max(1, Math.round(rawDmg * 0.16)));
+          const reflected = Math.min(budgetLeft, Math.max(1, Math.round(rawDmg * 0.14)));
           mb.reflectDamageDealtInWindow += reflected;
           this.damageBastion(reflected);
           // Visible reflected sparks flying down toward Bastion
@@ -8995,19 +9002,21 @@ export class CombatEngine {
         rawDmg = Math.max(1, Math.round(rawDmg * 0.35));
       }
 
-      // Evade Dash: after 4 direct hits (CD 5.5s), dashes to adjacent lane with ghost afterimage
+      // Evade Dash: after 4 direct hits (CD 3.8s), snappy 0.13s dash + occasional 30-50px back-hop
       if (mb.config.abilities.includes('evade_dash') && !isSkill && mb.evadeCd <= 0) {
         mb.hitBurstCounter += 1;
         if (mb.hitBurstCounter >= 4) {
           mb.hitBurstCounter = 0;
-          mb.evadeCd = 5.5;
+          mb.evadeCd = 3.8;
           const adj: LaneIndex[] = [];
           if (enemy.lane > 0) adj.push((enemy.lane - 1) as LaneIndex);
           if (enemy.lane < this.laneCount - 1) adj.push((enemy.lane + 1) as LaneIndex);
           if (adj.length > 0) {
-            mb.ghostAfterimage = { x: enemy.x, y: enemy.y, alpha: 0.85 };
             const nextLane = adj[Math.floor(Math.random() * adj.length)];
-            this.shiftMiniBossLane(enemy, nextLane, 0.15);
+            this.shiftMiniBossLane(enemy, nextLane, 0.13);
+            if (enemy.y > 140 && Math.random() < 0.35) {
+              enemy.y = Math.max(52, enemy.y - (32 + Math.random() * 18));
+            }
             soundEngine.phaseBlink();
             this.spawnBurst(enemy.x, enemy.y, '#C084FC', 8);
             this.spawnFloatingText(enemy.x, enemy.y - 24, 'УКЛОНЕНИЕ!', '#D8B4FE', 0.94);
@@ -13571,15 +13580,35 @@ export class CombatEngine {
 
     if (e.miniBoss) {
       const mb = e.miniBoss;
-      // Ghost afterimage on evade_dash (world coords before translate)
+      // Crisp translucent ghost dash trail & afterimage on lateral dodge/roam
       if (mb.ghostAfterimage) {
+        const gx = mb.ghostAfterimage.x - e.x;
+        const gy = mb.ghostAfterimage.y - drawY;
+        const gAlpha = mb.ghostAfterimage.alpha;
         ctx.save();
-        ctx.translate(mb.ghostAfterimage.x - e.x, mb.ghostAfterimage.y - drawY);
-        ctx.globalAlpha = mb.ghostAfterimage.alpha * 0.45;
+        // Horizontal energy dash ribbon connecting old lane -> current position
+        const grad = ctx.createLinearGradient(gx, gy, 0, 0);
+        grad.addColorStop(0, 'rgba(255,255,255,0)');
+        grad.addColorStop(0.55, mb.config.accentColor);
+        grad.addColorStop(1, '#FFFFFF');
+        ctx.globalAlpha = gAlpha * 0.45;
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.moveTo(gx, gy);
+        ctx.lineTo(0, -e.radius * 0.65);
+        ctx.lineTo(0, e.radius * 0.65);
+        ctx.closePath();
+        ctx.fill();
+
+        // Fading ghosted silhouette at previous lane
+        ctx.globalAlpha = gAlpha * 0.36;
         ctx.fillStyle = mb.config.accentColor;
         ctx.beginPath();
-        ctx.arc(0, 0, e.radius * 0.85, 0, Math.PI * 2);
+        ctx.arc(gx, gy, e.radius * 0.78, 0, Math.PI * 2);
         ctx.fill();
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
         ctx.restore();
       }
 

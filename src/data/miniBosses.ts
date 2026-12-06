@@ -34,7 +34,7 @@ export const MINI_BOSS_ABILITIES: Record<MiniBossAbilityId, MiniBossAbilityMeta>
     id: 'melee_strike',
     name: 'Ближний выпад',
     shortLabel: 'Ближний выпад',
-    description: 'Ускоряется в нижней половине поля и наносит тяжёлые удары вплотную.',
+    description: 'Наносит усиленные удары вблизи, если добирается вплотную к Бастиону.',
     isDefensive: false,
   },
   throw_minions: {
@@ -319,8 +319,8 @@ export function getMiniBossForSector(sectorId: SectorId): MiniBossConfig {
 
   // 36%–43% of sector's main Boss HP (strictly within 35–45%)
   const hpRatioOfSectorBoss = Number((0.36 + ((sectorId * 7) % 8) * 0.01).toFixed(2));
-  // 66%–73% of standard scout speed (strictly within 65–75%)
-  const speedRatioOfScout = Number((0.66 + ((sectorId * 3) % 8) * 0.01).toFixed(2));
+  // 36%–43% of standard scout forward speed (slow advance: 22–30s to reach Bastion)
+  const speedRatioOfScout = Number((0.36 + ((sectorId * 3) % 8) * 0.01).toFixed(2));
 
   const bonusGold = Math.round(45 + sectorId * 7);
   const bonusAlloy = Math.round(6 + sectorId * 1.1);
