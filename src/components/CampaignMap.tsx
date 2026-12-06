@@ -374,6 +374,7 @@ export const CampaignMap: React.FC<CampaignMapProps> = ({
                     (mission.index === progress.unlockedMissionIndex && stars === 0) ||
                     mission.id === resolvedFocusId;
                   const isBoss = mission.objectiveType === 'defeat_boss';
+                  const miniBoss = !isBoss ? mission.miniBoss : undefined;
                   const romanLevel = getRomanLevelInAct(mission);
                   const bossDiamondKey = isBoss ? getBossDiamondKey(mission.sectorId) : null;
                   const bossDiamondReward = isBoss ? getBossDiamondReward(mission.sectorId) : 0;
@@ -407,9 +408,13 @@ export const CampaignMap: React.FC<CampaignMapProps> = ({
                             ? isCurrent
                               ? 'border-amber-400/75 bg-gradient-to-r from-amber-950/45 via-slate-900/95 to-slate-900/95 shadow-[0_0_20px_rgba(251,191,36,0.16)] hover:border-amber-300 active:scale-[0.99]'
                               : 'border-amber-500/40 bg-gradient-to-r from-amber-950/25 via-slate-950/80 to-slate-950/75 hover:border-amber-400/70 active:scale-[0.99]'
-                            : isCurrent
-                              ? 'border-teal-400/55 bg-slate-900/95 shadow-[0_0_16px_rgba(45,212,191,0.1)] hover:border-teal-300/80 active:scale-[0.99]'
-                              : 'border-slate-800/90 bg-slate-950/65 hover:border-slate-600/80 active:scale-[0.99]'
+                            : miniBoss
+                              ? isCurrent
+                                ? 'border-purple-400/65 bg-gradient-to-r from-purple-950/35 via-slate-900/95 to-amber-950/20 shadow-[0_0_16px_rgba(168,85,247,0.14)] hover:border-purple-300/80 active:scale-[0.99]'
+                                : 'border-purple-500/35 bg-gradient-to-r from-purple-950/20 via-slate-950/75 to-amber-950/15 hover:border-purple-400/60 active:scale-[0.99]'
+                              : isCurrent
+                                ? 'border-teal-400/55 bg-slate-900/95 shadow-[0_0_16px_rgba(45,212,191,0.1)] hover:border-teal-300/80 active:scale-[0.99]'
+                                : 'border-slate-800/90 bg-slate-950/65 hover:border-slate-600/80 active:scale-[0.99]'
                           : isBoss
                             ? 'cursor-not-allowed border-amber-500/20 bg-amber-950/10 opacity-65'
                             : 'cursor-not-allowed border-slate-800/40 bg-slate-950/35 opacity-55'
@@ -514,10 +519,16 @@ export const CampaignMap: React.FC<CampaignMapProps> = ({
                             )}
                           </div>
                         ) : (
-                          <div className="mb-0.5 flex items-center gap-1.5 text-[10px] font-semibold text-slate-400">
+                          <div className="mb-0.5 flex flex-wrap items-center gap-1.5 text-[10px] font-semibold text-slate-400">
                             <span style={{ color: sector.palette.accentHex }}>
                               {activeAct.shortLabel} • Уровень {romanLevel}
                             </span>
+                            {miniBoss && (
+                              <span className="inline-flex items-center gap-1 rounded border border-purple-400/45 bg-gradient-to-r from-purple-500/25 via-fuchsia-500/15 to-amber-500/20 px-1.5 py-px text-[9px] font-bold text-amber-200">
+                                <Crosshair className="h-2.5 w-2.5 text-purple-300" />
+                                <span>Мини-босс</span>
+                              </span>
+                            )}
                           </div>
                         )}
                         <div className="flex items-center justify-between gap-2">

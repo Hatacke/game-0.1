@@ -1213,7 +1213,7 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
           <CombatTutorialBanner
             variant="controls"
             title="Искра · Управление (1/5)"
-            message="Свайпай влево/вправо (или тапай по соседним линиям), чтобы перехватить врагов. Стрельба идёт автоматически."
+            message="Нажимай на любую линию для мгновенного телепорта или свайпай влево/вправо. Стрельба идёт автоматически."
             onDismiss={() => {
               setShowControlsHint(false);
               onMarkTutorialFlag?.('combatControlsSeen', 'combat_skill');
@@ -1326,7 +1326,7 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
         {/* First-time 4-lane non-blocking navigation hint */}
         {showFourLaneHint && !outcome && !bossCinematic && (
           <div className="pointer-events-none absolute bottom-3 left-1/2 z-20 -translate-x-1/2 whitespace-nowrap rounded-lg border border-cyan-400/55 bg-[#0B1220]/90 px-3 py-1.5 text-[11px] font-medium text-cyan-100 shadow-lg backdrop-blur-xs">
-            ← Свайпай или тапай по соседним линиям →
+            ← Нажимай на любую линию или свайпай →
           </div>
         )}
 
@@ -1584,7 +1584,12 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
                                   ? (hud?.activeSkillBuffs.goldImpulse ?? 0)
                                   : 0;
             const isEffectRunning = activeTimer > 0;
-            const blockedByDebuff = isSkillsLocked || isHeroStunned;
+            const isJammed = Boolean(
+              hud?.jammedSkill &&
+                hud.jammedSkill.skillId === skillId &&
+                hud.jammedSkill.remaining > 0
+            );
+            const blockedByDebuff = isSkillsLocked || isHeroStunned || isJammed;
             const clickable = ready && !blockedByDebuff;
 
             const isTutorialSkillHighlight = showSkillHint && idx === 0 && clickable;
@@ -1679,7 +1684,28 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
                   </div>
                 )}
 
-                {!isSkillsLocked && isHeroStunned && (
+                {!isSkillsLocked && isJammed && hud?.jammedSkill && (
+                  <div className="pointer-events-none absolute inset-0 z-20 flex flex-col items-center justify-center bg-[#1A040A]/82 animate-pulse">
+                    <svg
+                      className="pointer-events-none absolute inset-0 h-full w-full opacity-80"
+                      preserveAspectRatio="none"
+                      viewBox="0 0 100 60"
+                    >
+                      <path
+                        d="M0 10H100M0 24H100M0 38H100M0 50H100M15 0L25 60M55 0L48 60M82 0L88 60"
+                        stroke="#F43F5E"
+                        strokeWidth="1.4"
+                        strokeDasharray="6 3"
+                      />
+                    </svg>
+                    <div className="relative flex items-center gap-1 rounded border border-rose-500/85 bg-black/90 px-1.5 py-0.5 text-[9px] font-bold text-rose-300 shadow">
+                      <Lock className="h-2.5 w-2.5 text-rose-400" />
+                      <span>ВЗЛОМ {hud.jammedSkill.remaining.toFixed(1)}с</span>
+                    </div>
+                  </div>
+                )}
+
+                {!isSkillsLocked && !isJammed && isHeroStunned && (
                   <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center bg-slate-950/60">
                     <div className="flex items-center gap-1 rounded border border-amber-400/75 bg-black/85 px-1.5 py-0.5 text-[9px] font-bold text-amber-300">
                       <ZapOff className="h-2.5 w-2.5 text-amber-400" />

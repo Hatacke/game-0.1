@@ -817,6 +817,42 @@ export interface WaveConfig {
   iskraHint?: string;
 }
 
+export type MiniBossArchetype =
+  | 'phantom_assassin'
+  | 'swarm_leech'
+  | 'mirror_warden'
+  | 'tech_saboteur'
+  | 'brood_catapult'
+  | 'assault_sniper';
+
+export type MiniBossAbilityId =
+  | 'evade_dash'
+  | 'agile_roam'
+  | 'ranged_burst'
+  | 'melee_strike'
+  | 'throw_minions'
+  | 'stealth_cloak'
+  | 'invuln_shell'
+  | 'ally_siphon'
+  | 'skill_jam'
+  | 'damage_reflect';
+
+export interface MiniBossConfig {
+  id: string;
+  name: string;
+  archetype: MiniBossArchetype;
+  archetypeLabel: string;
+  accentColor: string;
+  abilities: MiniBossAbilityId[];
+  /** 0.35..0.45 of the sector's main Boss HP */
+  hpRatioOfSectorBoss: number;
+  /** 0.65..0.75 of standard scout movement speed */
+  speedRatioOfScout: number;
+  bonusGold: number;
+  bonusAlloy: number;
+  bonusCrystals: number;
+}
+
 export interface MissionConfig {
   id: string;
   index: number;
@@ -829,6 +865,7 @@ export interface MissionConfig {
   timeLimitSec?: number;
   bossType?: EnemyType;
   bossIsOmega?: boolean;
+  miniBoss?: MiniBossConfig;
   crystalRewardFirst: number;
   crystalRewardReplay: number;
   alloyReward?: number;
@@ -1192,6 +1229,11 @@ export interface HudSnapshot {
   } | null;
   bossSlowFireTimer?: number;
   heroDebuffs: HeroDebuffHudItem[];
+  jammedSkill?: {
+    skillId: SkillId;
+    remaining: number;
+    duration: number;
+  } | null;
   laneSwitchDelay: number;
   equippedWeaponId: WeaponId;
   activeUpgrades: Record<string, number>;

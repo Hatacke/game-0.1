@@ -26,9 +26,11 @@ import { SKILLS_EXPANSION } from './skillsExpansion';
 import { EXPANSION_WEAPONS } from './weaponsExpansion';
 import {
   getCampaignMissionLaneCount,
+  getMissionsPerSector,
   PRE_BOSS_WAVE_CONFIG,
   REGULAR_WAVE_PACING,
 } from './campaignActs';
+import { getMiniBossForSector } from './miniBosses';
 import {
   ContractMetric,
   EnemyArchiveEntry,
@@ -2627,6 +2629,9 @@ export const MISSIONS: MissionConfig[] = [
   ...ACT3_MISSIONS,
   ...ACT4_MISSIONS,
 ].map((mission, idx) => {
+  const isPreBoss =
+    mission.objectiveType !== 'defeat_boss' &&
+    mission.numberInSector === getMissionsPerSector(mission.sectorId) - 1;
   const withIndexAndLanes: MissionConfig = {
     ...mission,
     index: idx,
@@ -2634,6 +2639,7 @@ export const MISSIONS: MissionConfig[] = [
       mission.sectorId,
       mission.objectiveType === 'defeat_boss'
     ),
+    miniBoss: isPreBoss ? getMiniBossForSector(mission.sectorId) : mission.miniBoss,
   };
   return withIndexAndLanes.objectiveType === 'defeat_boss'
     ? normalizeBossMissionWaves(withIndexAndLanes)

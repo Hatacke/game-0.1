@@ -3,6 +3,7 @@ import { Crosshair, Database, Gem, Play, Sparkles, Star, Wrench, X } from 'lucid
 import { getSectorById, getWeaponForMission } from '../data/campaign';
 import { formatActLevelLabel } from '../data/campaignActs';
 import { getBossDiamondKey, getBossDiamondReward } from '../data/diamondContent';
+import { formatMiniBossAbilitiesSummary } from '../data/miniBosses';
 import {
   CombatBoosterId,
   MissionConfig,
@@ -150,6 +151,46 @@ export const BriefingModal: React.FC<BriefingModalProps> = ({
             </div>
           </div>
         </div>
+
+        {/* Pre-boss Mini-Boss tactical intel card */}
+        {mission.miniBoss && (
+          <div
+            className="mt-3 rounded-xl border border-purple-400/45 bg-gradient-to-r from-purple-950/40 via-slate-900/90 to-amber-950/25 px-3 py-2.5"
+            style={{
+              boxShadow: `0 0 18px -8px ${mission.miniBoss.accentColor}77`,
+            }}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wide text-amber-300">
+                <Crosshair className="h-3 w-3 shrink-0 text-purple-300" />
+                <span>Мини-босс финальной волны</span>
+              </div>
+              <span
+                className="rounded border px-1.5 py-px text-[9.5px] font-semibold"
+                style={{
+                  borderColor: `${mission.miniBoss.accentColor}66`,
+                  backgroundColor: `${mission.miniBoss.accentColor}1A`,
+                  color: mission.miniBoss.accentColor,
+                }}
+              >
+                {mission.miniBoss.archetypeLabel}
+              </span>
+            </div>
+            <div className="mt-1 text-xs font-bold text-slate-100">
+              {mission.miniBoss.name}
+            </div>
+            <div className="mt-1 text-[11px] leading-snug text-purple-100/90">
+              <span className="text-slate-400">Способности: </span>
+              {formatMiniBossAbilitiesSummary(mission.miniBoss.abilities)}
+            </div>
+            <div className="mt-1.5 flex items-center gap-2 font-mono-num text-[10px] text-amber-200/90">
+              <span>Бонус за ликвидацию:</span>
+              <span className="text-amber-300">+{mission.miniBoss.bonusAlloy} Сплав</span>
+              <span className="text-slate-600">·</span>
+              <span className="text-cyan-300">+{mission.miniBoss.bonusCrystals} Кр.</span>
+            </div>
+          </div>
+        )}
 
         {/* Uncollected Boss Weapon Trophy Banner */}
         {hasUncollectedTrophy && bossTrophyWeapon && (

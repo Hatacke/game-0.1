@@ -37,6 +37,8 @@ import { FrameBudgetMonitor, ObjectPool } from '../game/ObjectPool';
 import { drawCitadelHeroUnit } from '../render/baseBuildingsRenderer';
 import { drawGuardianHeroUnit } from '../render/heroRenderer';
 import { drawEnemyModel, getEnemyShardColor } from './enemyRenderer';
+import { drawMiniBossModel } from './miniBossRenderer';
+import { formatMiniBossAbilitiesSummary, getSectorMainBossBaseHp } from '../data/miniBosses';
 import {
   BOSS_DEFEAT_FAILSAFE_MS,
   BossDefeatCinematicState,
@@ -55,6 +57,7 @@ import {
   HeroSkinDef,
   HudSnapshot,
   LaneIndex,
+  MiniBossConfig,
   MissionConfig,
   MissionOutcome,
   PlayerProgress,
@@ -212,6 +215,52 @@ interface EnemyEntity {
   bossFastTelegraphDuration: number;
   bossFastDebuff: HeroDebuffType | null;
   bossFastAttackSeq: number;
+  // Mini-Boss runtime state (pre-boss field commander)
+  miniBoss?: MiniBossRuntimeState;
+}
+
+interface MiniBossRuntimeState {
+  config: MiniBossConfig;
+  hitBurstCounter: number;
+  evadeCd: number;
+  ghostAfterimage: { x: number; y: number; alpha: number } | null;
+  roamCd: number;
+  moveStartX: number;
+  moveTargetX: number;
+  moveElapsed: number;
+  moveDuration: number;
+  retreatTimer: number;
+  rangedCd: number;
+  rangedChargeTimer: number;
+  rangedShotsLeft: number;
+  rangedShotInterval: number;
+  throwCd: number;
+  bayOpenTimer: number;
+  stealthCd: number;
+  stealthTimer: number;
+  invulnCd: number;
+  invulnTimer: number;
+  siphonCd: number;
+  siphonBeamTimer: number;
+  siphonTargetIds: number[];
+  jamCd: number;
+  reflectCd: number;
+  reflectTelegraphTimer: number;
+  reflectActiveTimer: number;
+  reflectDamageDealtInWindow: number;
+  castLabel: string | null;
+  castProgress: number;
+}
+
+interface ThrownMinionArc {
+  startX: number;
+  startY: number;
+  targetX: number;
+  targetY: number;
+  targetLane: LaneIndex;
+  elapsed: number;
+  duration: number;
+  color: string;
 }
 
 interface FieldObjectEntity {
@@ -393,8 +442,14 @@ export class CombatEngine {
   private heroX = LANE_CENTERS_3[1];
   private heroMoveStartX = LANE_CENTERS_3[1];
   private heroMoveTargetX = LANE_CENTERS_3[1];
-  private heroMoveElapsed = 0.11;
-  private readonly heroMoveDuration = 0.11; // 110 ms silky easeOutCubic step glide
+  private heroMoveElapsed = 0.07;
+  private readonly heroMoveDuration = 0.07; // 70 ms snappy easeOutExpo teleport-dash
+  private heroDashTrail: {
+    fromX: number;
+    toX: number;
+    timer: number;
+    duration: number;
+  } | null = null;
   private heroFireTimer = 0;
   private heroWaitingForTarget = false;
   private heroRecoil = 0;
@@ -551,6 +606,10 @@ export class CombatEngine {
   private stunImmunityTimer = 0;
   private laneSwitchDelayTimer = 0;
   private lastBossFastDebuff: HeroDebuffType | null = null;
+  private miniBossSpawned = false;
+  private miniBossBonusCrystals = 0;
+  private thrownMinions: ThrownMinionArc[] = [];
+  private jammedSkill: { skillId: SkillId; remaining: number; duration: number } | null = null;
 
   // Roguelite stacks
   private upgradeStacks: Record<string, number> = {};
@@ -1148,11 +1207,20 @@ export class CombatEngine {
   }
 
   selectLane(lane: LaneIndex) {
-    if (this.ended || this.paused || this.awaitingUpgrade || this.awaitingDiscovery) return;
+    if (
+      this.ended ||
+      this.paused ||
+      this.awaitingUpgrade ||
+      this.awaitingDiscovery ||
+      this.bossDefeatCinematic
+    ) {
+      return;
+    }
+    if (this.heroDebuffs.stun > 0) return;
+    if (this.laneSwitchDelayTimer > 0) return;
     const clamped = Math.max(0, Math.min(this.laneCount - 1, lane)) as LaneIndex;
-    const dir = Math.sign(clamped - this.activeLane);
-    if (dir !== 0) {
-      this.stepLane(dir as -1 | 1);
+    if (clamped !== this.activeLane) {
+      this.moveToAdjacentLane(clamped);
     }
   }
 
@@ -1168,6 +1236,12 @@ export class CombatEngine {
     this.heroMoveStartX = this.heroX;
     this.heroMoveTargetX = centers[lane];
     this.heroMoveElapsed = 0;
+    this.heroDashTrail = {
+      fromX: this.heroX,
+      toX: centers[lane],
+      timer: 0,
+      duration: 0.16,
+    };
     this.gatlingRampStacks = 0;
 
     // Detect "УКЛОНЕНИЕ!" when leaving a dangerous boss lane just before impact onto a safe lane
@@ -1262,13 +1336,9 @@ export class CombatEngine {
       this.interceptActiveTimer = this.interceptWindowMax;
     }
 
-    if (this.heroWaitingForTarget) {
-      this.heroFireTimer = 0;
-      this.heroWaitingForTarget = false;
-    } else {
-      const minCadence = (1 / this.getHeroFireRate()) * 0.35;
-      this.heroFireTimer = Math.min(this.heroFireTimer, minCadence);
-    }
+    // 0 ms logical switch: immediately open fire on the newly selected lane
+    this.heroFireTimer = 0;
+    this.heroWaitingForTarget = false;
     soundEngine.laneSwitch();
     this.emitHud();
   }
@@ -1291,10 +1361,8 @@ export class CombatEngine {
       0,
       Math.min(this.laneCount - 1, Math.floor(relX * this.laneCount))
     ) as LaneIndex;
-    if (tappedLane < this.activeLane) {
-      this.stepLane(-1);
-    } else if (tappedLane > this.activeLane) {
-      this.stepLane(1);
+    if (tappedLane !== this.activeLane) {
+      this.selectLane(tappedLane);
     }
   }
 
@@ -1934,6 +2002,7 @@ export class CombatEngine {
       return;
     }
     if (this.heroDebuffs.stun > 0 || this.heroDebuffs.skill_lock > 0) return;
+    if (this.jammedSkill && this.jammedSkill.skillId === skillId) return;
     if (!this.equippedSkills.includes(skillId)) return;
     if ((this.skillCooldowns[skillId] ?? 0) > 0) return;
 
@@ -2690,14 +2759,30 @@ export class CombatEngine {
       });
     } else {
       if (!waveCfg) return;
+      const isMiniBossFinalWave = Boolean(
+        this.mission.miniBoss && !this.miniBossSpawned && index === this.mission.waves.length - 1
+      );
       if (index >= 1) {
         this.callbacks.onWaveBanner({
           waveNumber: index + 1,
           totalWaves,
           threatPercent: Math.round(index * 16),
           eliteChancePercent: Math.round(bonusEliteChance * 100),
-          isFinaleAssault,
+          isFinaleAssault: isFinaleAssault || isMiniBossFinalWave,
+          subtitle: isMiniBossFinalWave && this.mission.miniBoss
+            ? `Мини-босс: ${this.mission.miniBoss.name}`
+            : undefined,
+          isBossWave: isMiniBossFinalWave,
         });
+      }
+      if (isMiniBossFinalWave && this.mission.miniBoss) {
+        this.miniBossSpawned = true;
+        this.spawnMiniBoss(this.mission.miniBoss);
+        this.callbacks.onIskraMessage(
+          `Внимание! Полевой командир «${this.mission.miniBoss.name}» (${this.mission.miniBoss.archetypeLabel}): ${formatMiniBossAbilitiesSummary(this.mission.miniBoss.abilities)}.`,
+          'alert',
+          4200
+        );
       }
     }
 
@@ -4974,11 +5059,24 @@ export class CombatEngine {
     if (this.heroMoveElapsed < this.heroMoveDuration) {
       this.heroMoveElapsed = Math.min(this.heroMoveDuration, this.heroMoveElapsed + realDt);
       const t = this.heroMoveElapsed / this.heroMoveDuration;
-      const ease = 1 - Math.pow(1 - t, 3);
+      const ease = t >= 1 ? 1 : 1 - Math.pow(2, -10 * t); // easeOutExpo
       this.heroX = this.heroMoveStartX + (this.heroMoveTargetX - this.heroMoveStartX) * ease;
     } else {
       this.heroX = this.getLaneCenters()[this.activeLane];
     }
+    if (this.heroDashTrail) {
+      this.heroDashTrail.timer += realDt;
+      if (this.heroDashTrail.timer >= this.heroDashTrail.duration) {
+        this.heroDashTrail = null;
+      }
+    }
+    if (this.jammedSkill) {
+      this.jammedSkill.remaining = Math.max(0, this.jammedSkill.remaining - realDt);
+      if (this.jammedSkill.remaining <= 0) {
+        this.jammedSkill = null;
+      }
+    }
+    this.updateThrownMinions(dt);
     this.heroRecoil = Math.max(0, this.heroRecoil - dt * 18);
     this.weaponRecoil = Math.max(0, this.weaponRecoil - dt * 24);
     this.heroMuzzleFlash = Math.max(0, this.heroMuzzleFlash - dt * 9.0);
@@ -5646,7 +5744,14 @@ export class CombatEngine {
       .sort((a, b) => b.y - a.y)[0];
 
     const laneEnemies = this.enemies
-      .filter((e) => !e.isBoss && e.lane === lane && e.y > -12 && e.y <= BASTION_Y + 40)
+      .filter(
+        (e) =>
+          !e.isBoss &&
+          e.lane === lane &&
+          e.y > -12 &&
+          e.y <= BASTION_Y + 40 &&
+          !(e.miniBoss && e.miniBoss.stealthTimer > 0)
+      )
       .sort((a, b) => b.y - a.y);
 
     const laneObject = this.fieldObjects
@@ -6171,6 +6276,457 @@ export class CombatEngine {
     }
   }
 
+  private spawnMiniBoss(cfg: MiniBossConfig) {
+    if (this.hasTriggeredBossDefeat || this.ended) return;
+    const sectorId = this.mission.sectorId;
+    const centers = this.getLaneCenters();
+    const startLane = (this.laneCount === 4 ? 1 : 1) as LaneIndex;
+
+    // Iron-clad balance: 35-45% of sector's main Boss HP
+    const mainBossHp = getSectorMainBossBaseHp(sectorId) * getCampaignBossHpMult(sectorId);
+    const hp = Math.max(180, Math.round(mainBossHp * cfg.hpRatioOfSectorBoss));
+
+    // Iron-clad balance: 65-75% of standard scout movement speed
+    const speedSectorOffset = Math.min(10, sectorId - 1);
+    const scoutSpeed = (74 + speedSectorOffset * 5) * 1.035;
+    const speed = scoutSpeed * cfg.speedRatioOfScout;
+
+    const dmgScale = getCampaignEnemyDmgScale(sectorId, this.mission.numberInSector);
+    const damage = Math.round(24 * dmgScale);
+
+    const startX = centers[startLane];
+    const entity: EnemyEntity = {
+      id: this.entityCounter++,
+      type: 'commander',
+      lane: startLane,
+      x: startX,
+      y: -36,
+      hp,
+      maxHp: hp,
+      speed,
+      radius: 25,
+      damage,
+      goldValue: cfg.bonusGold,
+      hitFlash: 0,
+      recoilY: 0,
+      shieldFlash: 0,
+      bayFlash: 0,
+      slowTimer: 0,
+      stunTimer: 0,
+      attackCooldown: 1.5,
+      specialCooldown: 3.0,
+      sniperAimProgress: 0,
+      elite: true,
+      isBoss: false,
+      bossPhase: 1,
+      bossPhaseTransitionTimer: 0,
+      bossOverheatTimer: 0,
+      bossHasPermanentVulnPattern: false,
+      bossActiveAttackKind: null,
+      bossFanSequence: [],
+      bossFanIndex: 0,
+      bossAttackCycleIndex: 0,
+      bossName: cfg.name,
+      bossTargetLane: startLane,
+      bossMoveTimer: 0,
+      telegraphLanes: [],
+      telegraphTimer: 0,
+      telegraphDuration: 0,
+      summonCooldown: 0,
+      bossModules: [],
+      bossShieldedLanes: [],
+      bossVulnerableLane: null,
+      bossInvulnerable: false,
+      bossPatternTimer: 0,
+      bossRegenTimer: 0,
+      bossCryoLane: null,
+      bossShardTimer: 0,
+      bossCastLabel: null,
+      bossCastInterruptible: false,
+      bossInterruptDamage: 0,
+      bossInterruptThreshold: 0,
+      bossHeliosStage: 0,
+      bossReconfigFlash: 0,
+      bossArmorShed: false,
+      bossVoidNodesDeployed: false,
+      vulnerableTimer: 0,
+      vulnerableBonus: 0,
+      hitCounter: 0,
+      acidMeltTimer: 0,
+      leechTimer: 0,
+      bossSubPhase3: false,
+      bossFastAttackCooldown: 99,
+      bossFastTelegraphLane: null,
+      bossFastTelegraphTimer: 0,
+      bossFastTelegraphDuration: 0,
+      bossFastDebuff: null,
+      bossFastAttackSeq: 0,
+      miniBoss: {
+        config: cfg,
+        hitBurstCounter: 0,
+        evadeCd: 2.8,
+        ghostAfterimage: null,
+        roamCd: 2.6,
+        moveStartX: startX,
+        moveTargetX: startX,
+        moveElapsed: 0.22,
+        moveDuration: 0.22,
+        retreatTimer: 0,
+        rangedCd: 3.6,
+        rangedChargeTimer: 0,
+        rangedShotsLeft: 0,
+        rangedShotInterval: 0,
+        throwCd: 4.2,
+        bayOpenTimer: 0,
+        stealthCd: 5.5,
+        stealthTimer: 0,
+        invulnCd: 5.8,
+        invulnTimer: 0,
+        siphonCd: 6.2,
+        siphonBeamTimer: 0,
+        siphonTargetIds: [],
+        jamCd: 6.5,
+        reflectCd: 6.0,
+        reflectTelegraphTimer: 0,
+        reflectActiveTimer: 0,
+        reflectDamageDealtInWindow: 0,
+        castLabel: null,
+        castProgress: 0,
+      },
+    };
+
+    this.enemies.push(entity);
+    this.spawnBurst(startX, 24, cfg.accentColor, 18);
+    this.spawnFloatingText(startX, 58, `МИНИ-БОСС: ${cfg.name.toUpperCase()}`, '#FDE047', 1.15);
+    this.triggerShake(5.5);
+  }
+
+  private updateThrownMinions(dt: number) {
+    for (let i = this.thrownMinions.length - 1; i >= 0; i--) {
+      const arc = this.thrownMinions[i];
+      arc.elapsed += dt;
+      if (arc.elapsed >= arc.duration) {
+        this.thrownMinions.splice(i, 1);
+        if (!this.hasTriggeredBossDefeat && !this.ended && this.enemies.length < 44) {
+          this.spawnMinionAt('scout', arc.targetLane, Math.max(40, Math.min(BASTION_Y - 120, arc.targetY)));
+          const landed = this.enemies[this.enemies.length - 1];
+          if (landed && !landed.isBoss && !landed.miniBoss) {
+            landed.hp = Math.max(12, Math.round(landed.hp * 0.62));
+            landed.maxHp = landed.hp;
+          }
+          this.spawnBurst(arc.targetX, arc.targetY, arc.color, 9);
+        }
+      }
+    }
+  }
+
+  private shiftMiniBossLane(e: EnemyEntity, targetLane: LaneIndex, duration = 0.2) {
+    const mb = e.miniBoss;
+    if (!mb || targetLane === e.lane) return;
+    const centers = this.getLaneCenters();
+    e.lane = targetLane;
+    mb.moveStartX = e.x;
+    mb.moveTargetX = centers[targetLane];
+    mb.moveElapsed = 0;
+    mb.moveDuration = duration;
+  }
+
+  private updateMiniBoss(
+    e: EnemyEntity,
+    dt: number,
+    actionDt: number,
+    slowMult: number,
+    indexInEnemies: number
+  ) {
+    const mb = e.miniBoss!;
+    const abilities = mb.config.abilities;
+    const centers = this.getLaneCenters();
+
+    // Smooth horizontal lane dash / roam
+    if (mb.moveElapsed < mb.moveDuration) {
+      mb.moveElapsed = Math.min(mb.moveDuration, mb.moveElapsed + dt);
+      const t = mb.moveElapsed / mb.moveDuration;
+      const ease = 1 - Math.pow(1 - t, 3);
+      e.x = mb.moveStartX + (mb.moveTargetX - mb.moveStartX) * ease;
+    } else {
+      e.x = centers[e.lane];
+    }
+
+    if (mb.ghostAfterimage) {
+      mb.ghostAfterimage.alpha = Math.max(0, mb.ghostAfterimage.alpha - dt * 2.2);
+      if (mb.ghostAfterimage.alpha <= 0) mb.ghostAfterimage = null;
+    }
+
+    // Cooldowns tick down
+    mb.evadeCd = Math.max(0, mb.evadeCd - actionDt);
+    mb.roamCd = Math.max(0, mb.roamCd - actionDt);
+    mb.rangedCd = Math.max(0, mb.rangedCd - actionDt);
+    mb.throwCd = Math.max(0, mb.throwCd - actionDt);
+    mb.bayOpenTimer = Math.max(0, mb.bayOpenTimer - dt);
+    mb.stealthCd = Math.max(0, mb.stealthCd - actionDt);
+    mb.invulnCd = Math.max(0, mb.invulnCd - actionDt);
+    mb.siphonCd = Math.max(0, mb.siphonCd - actionDt);
+    mb.jamCd = Math.max(0, mb.jamCd - actionDt);
+    mb.reflectCd = Math.max(0, mb.reflectCd - actionDt);
+
+    mb.castLabel = null;
+    mb.castProgress = 0;
+
+    // Active timers
+    if (mb.stealthTimer > 0) {
+      mb.stealthTimer = Math.max(0, mb.stealthTimer - dt);
+      if (mb.stealthTimer <= 0) {
+        this.spawnBurst(e.x, e.y, '#C084FC', 10);
+      }
+    }
+
+    if (mb.invulnTimer > 0) {
+      mb.invulnTimer = Math.max(0, mb.invulnTimer - dt);
+      mb.castLabel = 'ЭНЕРГОСФЕРА';
+      mb.castProgress = mb.invulnTimer / 2.25;
+      if (mb.invulnTimer <= 0) {
+        // Post-shield 2s vulnerability window (+20% damage)
+        e.vulnerableTimer = Math.max(e.vulnerableTimer, 2.0);
+        e.vulnerableBonus = Math.max(e.vulnerableBonus, 0.2);
+        this.spawnBurst(e.x, e.y, '#34D399', 10);
+        this.spawnFloatingText(e.x, e.y - 24, 'УЯЗВИМ +20%!', '#34D399', 0.98);
+      }
+    }
+
+    if (mb.reflectTelegraphTimer > 0) {
+      mb.reflectTelegraphTimer = Math.max(0, mb.reflectTelegraphTimer - dt);
+      mb.castLabel = '⚠ ОТРАЖЕНИЕ!';
+      mb.castProgress = 1 - mb.reflectTelegraphTimer / 1.0;
+      if (mb.reflectTelegraphTimer <= 0) {
+        mb.reflectActiveTimer = 2.2;
+        mb.reflectDamageDealtInWindow = 0;
+        soundEngine.hitShield();
+        this.spawnBurst(e.x, e.y, '#F43F5E', 12);
+      }
+    } else if (mb.reflectActiveTimer > 0) {
+      mb.reflectActiveTimer = Math.max(0, mb.reflectActiveTimer - dt);
+      mb.castLabel = 'ОТРАЖЕНИЕ';
+      mb.castProgress = mb.reflectActiveTimer / 2.2;
+    }
+
+    // Active Ally Siphon channel (can be interrupted if player kills donors!)
+    if (mb.siphonBeamTimer > 0) {
+      mb.siphonBeamTimer = Math.max(0, mb.siphonBeamTimer - dt);
+      mb.castLabel = 'ВАМПИРИЗМ';
+      mb.castProgress = 1 - mb.siphonBeamTimer / 1.3;
+      const aliveDonors = mb.siphonTargetIds
+        .map((id) => this.enemies.find((o) => o.id === id))
+        .filter((o): o is EnemyEntity => Boolean(o && o.hp > 0));
+      if (aliveDonors.length === 0) {
+        mb.siphonBeamTimer = 0;
+        mb.siphonTargetIds = [];
+        this.spawnFloatingText(e.x, e.y - 24, 'ЛЕЧЕНИЕ СОРВАНО!', '#34D399', 0.96);
+      } else if (mb.siphonBeamTimer <= 0) {
+        let totalHeal = 0;
+        for (const donor of aliveDonors) {
+          const drain = Math.min(donor.hp, Math.round(donor.maxHp * 0.75));
+          donor.hp -= drain;
+          totalHeal += Math.round(e.maxHp * 0.055);
+          this.spawnBurst(donor.x, donor.y, '#F43F5E', 8);
+          if (donor.hp <= 0) {
+            const dIdx = this.enemies.indexOf(donor);
+            if (dIdx !== -1) this.enemies.splice(dIdx, 1);
+            this.onEnemyDefeated(donor);
+          }
+        }
+        const cappedHeal = Math.min(Math.round(e.maxHp * 0.11), totalHeal);
+        if (cappedHeal > 0) {
+          e.hp = Math.min(e.maxHp, e.hp + cappedHeal);
+          soundEngine.medicHeal();
+          this.spawnBurst(e.x, e.y, '#34D399', 10);
+          this.spawnFloatingText(e.x, e.y - 26, `+${cappedHeal} ОЗ`, '#34D399', 1.0);
+        }
+        mb.siphonTargetIds = [];
+      }
+    }
+
+    // Ranged Burst telegraph & volley
+    let pausedForCast = false;
+    if (mb.rangedChargeTimer > 0) {
+      pausedForCast = true;
+      mb.rangedChargeTimer = Math.max(0, mb.rangedChargeTimer - actionDt);
+      mb.castLabel = 'ОБСТРЕЛ';
+      mb.castProgress = 1 - mb.rangedChargeTimer / 0.8;
+      if (mb.rangedChargeTimer <= 0) {
+        mb.rangedShotsLeft = 3;
+        mb.rangedShotInterval = 0;
+      }
+    } else if (mb.rangedShotsLeft > 0) {
+      pausedForCast = true;
+      mb.rangedShotInterval -= actionDt;
+      if (mb.rangedShotInterval <= 0) {
+        mb.rangedShotsLeft -= 1;
+        mb.rangedShotInterval = 0.16;
+        const shotDmg = Math.max(6, Math.round(e.damage * 0.42));
+        this.enemyBolts.push({
+          x: e.x + (Math.random() - 0.5) * 10,
+          y: e.y + e.radius * 0.7,
+          vy: 290,
+          damage: shotDmg,
+          color: '#FB7185',
+          radius: 5.5,
+          lane: e.lane,
+          kind: 'plasma',
+        });
+        this.spawnBurst(e.x, e.y + e.radius * 0.7, '#FB7185', 4);
+      }
+    }
+
+    // Forward movement toward Bastion (with tactical retreat & melee_strike lower-half surge)
+    if (mb.retreatTimer > 0) {
+      mb.retreatTimer = Math.max(0, mb.retreatTimer - dt);
+      e.y = Math.max(46, e.y - 115 * dt);
+    } else if (!pausedForCast) {
+      const meleeSurge =
+        abilities.includes('melee_strike') && e.y >= BASTION_Y * 0.5 ? 1.38 : 1.0;
+      e.y += e.speed * slowMult * meleeSurge * dt;
+    }
+
+    // Trigger abilities once Mini-Boss is well inside the battlefield
+    if (e.y > 55 && e.y < BASTION_Y - 75) {
+      // 1. Agile Roam (active lane shifting + occasional 60-90px tactical retreat)
+      if (abilities.includes('agile_roam') && mb.roamCd <= 0 && !pausedForCast) {
+        const otherLanes = this.getAllLanes().filter((l) => l !== e.lane);
+        if (otherLanes.length > 0) {
+          const nextLane = otherLanes[Math.floor(Math.random() * otherLanes.length)];
+          this.shiftMiniBossLane(e, nextLane, 0.24);
+          if (e.y > 190 && Math.random() < 0.42) {
+            mb.retreatTimer = 0.65; // ~75px brief tactical step back
+          }
+          mb.roamCd = 2.8 + Math.random() * 1.1;
+        }
+      } else if (mb.roamCd <= 0 && !pausedForCast) {
+        // Baseline lively commander sidestep even without agile_roam
+        const adj: LaneIndex[] = [];
+        if (e.lane > 0) adj.push((e.lane - 1) as LaneIndex);
+        if (e.lane < this.laneCount - 1) adj.push((e.lane + 1) as LaneIndex);
+        if (adj.length > 0) {
+          this.shiftMiniBossLane(e, adj[Math.floor(Math.random() * adj.length)], 0.28);
+        }
+        mb.roamCd = 4.6 + Math.random() * 1.4;
+      }
+
+      // 2. Ranged Burst
+      if (abilities.includes('ranged_burst') && mb.rangedCd <= 0 && !pausedForCast && mb.stealthTimer <= 0) {
+        mb.rangedChargeTimer = 0.8;
+        mb.rangedCd = 5.4 + Math.random() * 1.2;
+      }
+
+      // 3. Throw Minions (parabolic arc with shadow to 2-3 random lanes)
+      if (abilities.includes('throw_minions') && mb.throwCd <= 0 && this.enemies.length < 36) {
+        const count = this.laneCount === 4 ? 3 : 2;
+        const allLanes = this.getAllLanes();
+        for (let k = 0; k < count; k++) {
+          const lane = allLanes[Math.floor(Math.random() * allLanes.length)];
+          const targetY = Math.min(BASTION_Y - 135, Math.max(95, e.y + 40 + Math.random() * 90));
+          this.thrownMinions.push({
+            startX: e.x,
+            startY: e.y,
+            targetX: centers[lane],
+            targetY,
+            targetLane: lane,
+            elapsed: 0,
+            duration: 0.78 + k * 0.1,
+            color: mb.config.accentColor,
+          });
+        }
+        mb.bayOpenTimer = 1.0;
+        mb.throwCd = 7.4;
+        this.spawnBurst(e.x, e.y, '#34D399', 10);
+        this.spawnFloatingText(e.x, e.y - 24, 'СБРОС РОЯ!', '#6EE7B7', 0.96);
+      }
+
+      // 4. Stealth Cloak (CD >= 8.5s, 2.4s full invisibility; AoE skills break it)
+      if (
+        abilities.includes('stealth_cloak') &&
+        mb.stealthCd <= 0 &&
+        mb.stealthTimer <= 0 &&
+        mb.rangedChargeTimer <= 0
+      ) {
+        mb.stealthTimer = 2.4;
+        mb.stealthCd = 8.8;
+        soundEngine.phaseBlink();
+        this.spawnBurst(e.x, e.y, '#A855F7', 12);
+        this.spawnFloatingText(e.x, e.y - 24, 'НЕВИДИМОСТЬ!', '#D8B4FE', 0.96);
+      }
+
+      // 5. Invulnerability Shell (CD >= 8.5s, 2.25s gold dome -> 2s +20% vuln)
+      if (abilities.includes('invuln_shell') && mb.invulnCd <= 0 && mb.invulnTimer <= 0) {
+        mb.invulnTimer = 2.25;
+        mb.invulnCd = 8.6;
+        soundEngine.hitShield();
+        this.spawnBurst(e.x, e.y, '#FDE047', 12);
+        this.spawnFloatingText(e.x, e.y - 24, 'ЭНЕРГОСФЕРА!', '#FEF08A', 0.96);
+      }
+
+      // 6. Ally Siphon (CD >= 8.0s, triggers when HP < 75% and regular allies exist)
+      if (
+        abilities.includes('ally_siphon') &&
+        mb.siphonCd <= 0 &&
+        mb.siphonBeamTimer <= 0 &&
+        e.hp < e.maxHp * 0.75
+      ) {
+        const donors = this.enemies
+          .filter((o) => o.id !== e.id && !o.isBoss && !o.miniBoss && o.y > 10 && o.hp > 0)
+          .sort((a, b) => Math.hypot(a.x - e.x, a.y - e.y) - Math.hypot(b.x - e.x, b.y - e.y))
+          .slice(0, 2);
+        if (donors.length > 0) {
+          mb.siphonTargetIds = donors.map((d) => d.id);
+          mb.siphonBeamTimer = 1.3;
+          mb.siphonCd = 8.4;
+          this.spawnFloatingText(e.x, e.y - 24, 'СИФОН СОЮЗНИКОВ!', '#FB7185', 0.95);
+        }
+      }
+
+      // 7. Skill Jam (blocks 1 random equipped Hero skill for 4.5s)
+      if (abilities.includes('skill_jam') && mb.jamCd <= 0 && !this.jammedSkill) {
+        const pool = this.progress.equippedSkills.slice(0, 3);
+        if (pool.length > 0) {
+          const picked = pool[Math.floor(Math.random() * pool.length)];
+          this.jammedSkill = { skillId: picked, remaining: 4.5, duration: 4.5 };
+          mb.jamCd = 9.5;
+          this.spawnBurst(e.x, e.y, '#EF4444', 12);
+          this.spawnFloatingText(e.x, e.y - 24, 'ВЗЛОМ НАВЫКА!', '#FCA5A5', 0.98);
+          this.emitHud();
+        }
+      }
+
+      // 8. Damage Reflect (CD >= 8.5s, 1.0s warning -> 2.2s active, capped <= 9% Bastion HP)
+      if (
+        abilities.includes('damage_reflect') &&
+        mb.reflectCd <= 0 &&
+        mb.reflectTelegraphTimer <= 0 &&
+        mb.reflectActiveTimer <= 0
+      ) {
+        mb.reflectTelegraphTimer = 1.0;
+        mb.reflectCd = 8.8;
+        this.spawnFloatingText(e.x, e.y - 30, '⚠ ОТРАЖЕНИЕ!', '#FDE047', 1.08);
+      }
+    }
+
+    // Reached Bastion: deal melee blow (stronger with melee_strike) & bounce back slightly
+    if (e.y >= BASTION_Y - 14) {
+      const strikeMult = abilities.includes('melee_strike') ? 1.55 : 1.0;
+      this.damageBastion(Math.round(e.damage * strikeMult));
+      this.triggerShake(6.5);
+      this.spawnBurst(e.x, BASTION_Y - 10, '#F43F5E', 14);
+      if (abilities.includes('melee_strike')) {
+        this.spawnFloatingText(e.x, BASTION_Y - 34, 'ТАРАННЫЙ УДАР!', '#FB7185', 1.05);
+      }
+      // Bounce back 75px so Mini-Boss continues fighting rather than vanishing or instant-killing
+      e.y = BASTION_Y - 88;
+      if (e.hp <= 0) {
+        this.enemies.splice(indexInEnemies, 1);
+        this.onEnemyDefeated(e);
+      }
+    }
+  }
+
   private updateEnemies(dt: number) {
     const stormSpeedMult =
       (this.ionStormActive ? 1.25 : 1.0) *
@@ -6278,6 +6834,11 @@ export class CombatEngine {
         sunShardVolatile *
         chronoCommanderAura *
         stasisMoveMult;
+
+      if (e.miniBoss) {
+        this.updateMiniBoss(e, dt, stasisActionDt, slowMult, i);
+        continue;
+      }
 
       if (!this.seenIntelIds.has(e.type) && e.y >= (e.isBoss ? 68 : 28)) {
         const entry = getEnemyArchiveEntry(e.type);
@@ -8372,6 +8933,76 @@ export class CombatEngine {
     if (!this.enemies.includes(enemy)) return;
 
     const centers = this.getLaneCenters();
+    if (enemy.miniBoss) {
+      const mb = enemy.miniBoss;
+      // Stealth Cloak: immune to direct shots, broken immediately by AoE skills!
+      if (mb.stealthTimer > 0) {
+        if (!isSkill) {
+          return;
+        }
+        mb.stealthTimer = 0;
+        this.spawnBurst(enemy.x, enemy.y, '#C084FC', 14);
+        this.spawnFloatingText(enemy.x, enemy.y - 28, 'ДЕМАСКИРОВАН!', '#E9D5FF', 1.05);
+      }
+
+      // Invulnerability Shell: 0 damage + БЛОК
+      if (mb.invulnTimer > 0) {
+        enemy.shieldFlash = 0.2;
+        soundEngine.hitShield();
+        this.spawnBurst(enemy.x, enemy.y + 10, '#FEF08A', 4);
+        if (Math.random() < 0.45 || isSkill) {
+          this.spawnFloatingText(enemy.x, enemy.y - 26, 'БЛОК', '#FEF08A', 0.94);
+        }
+        return;
+      }
+
+      // Damage Reflect: reflects capped <= 9% max Bastion HP per reflect window with visible sparks
+      if (mb.reflectActiveTimer > 0 && !isSkill) {
+        const maxReflectTotal = Math.max(8, Math.round(this.bastionMaxHp * 0.09));
+        const budgetLeft = Math.max(0, maxReflectTotal - mb.reflectDamageDealtInWindow);
+        if (budgetLeft > 0) {
+          const reflected = Math.min(budgetLeft, Math.max(1, Math.round(rawDmg * 0.16)));
+          mb.reflectDamageDealtInWindow += reflected;
+          this.damageBastion(reflected);
+          // Visible reflected sparks flying down toward Bastion
+          this.effects.push({
+            kind: 'lightning_arc',
+            timer: 0,
+            duration: 0.14,
+            points: [
+              { x: enemy.x, y: enemy.y + 10 },
+              { x: this.heroX + (Math.random() - 0.5) * 16, y: BASTION_Y - 8 },
+            ],
+            color: '#F43F5E',
+          });
+          this.spawnBurst(this.heroX, BASTION_Y - 10, '#FB7185', 4);
+        }
+        enemy.shieldFlash = 0.2;
+        soundEngine.hitShield();
+        rawDmg = Math.max(1, Math.round(rawDmg * 0.35));
+      }
+
+      // Evade Dash: after 4 direct hits (CD 5.5s), dashes to adjacent lane with ghost afterimage
+      if (mb.config.abilities.includes('evade_dash') && !isSkill && mb.evadeCd <= 0) {
+        mb.hitBurstCounter += 1;
+        if (mb.hitBurstCounter >= 4) {
+          mb.hitBurstCounter = 0;
+          mb.evadeCd = 5.5;
+          const adj: LaneIndex[] = [];
+          if (enemy.lane > 0) adj.push((enemy.lane - 1) as LaneIndex);
+          if (enemy.lane < this.laneCount - 1) adj.push((enemy.lane + 1) as LaneIndex);
+          if (adj.length > 0) {
+            mb.ghostAfterimage = { x: enemy.x, y: enemy.y, alpha: 0.85 };
+            const nextLane = adj[Math.floor(Math.random() * adj.length)];
+            this.shiftMiniBossLane(enemy, nextLane, 0.15);
+            soundEngine.phaseBlink();
+            this.spawnBurst(enemy.x, enemy.y, '#C084FC', 8);
+            this.spawnFloatingText(enemy.x, enemy.y - 24, 'УКЛОНЕНИЕ!', '#D8B4FE', 0.94);
+          }
+        }
+      }
+    }
+
     if (enemy.isBoss && (enemy.bossInvulnerable || enemy.bossPhaseTransitionTimer > 0)) {
       enemy.shieldFlash = 0.22;
       soundEngine.hitShield();
@@ -8872,6 +9503,35 @@ export class CombatEngine {
           ? 160 * waveNum
           : 100 * waveNum;
       this.endlessScore += pts;
+    }
+
+    if (enemy.miniBoss) {
+      const mbCfg = enemy.miniBoss.config;
+      this.alloyEarnedInMatch += mbCfg.bonusAlloy;
+      this.miniBossBonusCrystals += mbCfg.bonusCrystals;
+      this.jammedSkill = null;
+      this.triggerShake(9.5);
+      soundEngine.moduleDestroy();
+      this.effects.push({
+        kind: 'heal_ring',
+        timer: 0,
+        duration: 0.6,
+        x: enemy.x,
+        y: enemy.y,
+        color: mbCfg.accentColor,
+      });
+      this.spawnBurst(enemy.x, enemy.y, mbCfg.accentColor, 24);
+      this.spawnBurst(enemy.x, enemy.y, '#FDE047', 14);
+      this.spawnShards(enemy.x, enemy.y, mbCfg.accentColor, 14);
+      this.spawnFloatingText(enemy.x, enemy.y - 30, 'МИНИ-БОСС ПОВЕРЖЕН!', '#FDE047', 1.2);
+      this.spawnFloatingText(
+        enemy.x,
+        enemy.y - 10,
+        `+${mbCfg.bonusAlloy} Сплав · +${mbCfg.bonusCrystals} Кр.`,
+        '#C084FC',
+        0.96
+      );
+      this.emitHud();
     }
 
     if (enemy.isBoss) {
@@ -9583,6 +10243,7 @@ export class CombatEngine {
           const starDelta = Math.max(0, stars - prevStars);
           crystalsEarned = this.mission.crystalRewardReplay + starDelta * 8;
         }
+        crystalsEarned += this.miniBossBonusCrystals;
         alloyEarned += this.mission.alloyReward ?? 8 + this.mission.sectorId * 2;
         techDataEarned += this.mission.techDataReward ?? (this.mission.sectorId >= 9 ? 6 + this.mission.sectorId : 2);
         if (this.mission.sectorId >= 41) {
@@ -10005,6 +10666,7 @@ export class CombatEngine {
           duration: HERO_DEBUFF_META[d].duration,
           color: HERO_DEBUFF_META[d].color,
         })),
+      jammedSkill: this.jammedSkill ? { ...this.jammedSkill } : null,
       laneSwitchDelay: this.laneSwitchDelayTimer,
       boss: activeBoss
         ? {
@@ -10864,6 +11526,53 @@ export class CombatEngine {
     // 8. Enemies & Boss
     for (const e of this.enemies) {
       this.renderEnemy(ctx, e);
+    }
+
+    // 8b. Mini-Boss Thrown Minion Parabolic Arcs & Landing Shadows
+    for (const arc of this.thrownMinions) {
+      const t = Math.max(0, Math.min(1, arc.elapsed / Math.max(0.1, arc.duration)));
+      const lift = Math.sin(t * Math.PI) * 72;
+      const curX = arc.startX + (arc.targetX - arc.startX) * t;
+      const curY = arc.startY + (arc.targetY - arc.startY) * t - lift;
+
+      ctx.save();
+      // Dashed parabolic trajectory preview
+      ctx.strokeStyle = arc.color;
+      ctx.globalAlpha = 0.42 * (1 - t * 0.5);
+      ctx.lineWidth = 1.4;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.moveTo(arc.startX, arc.startY);
+      const midX = (arc.startX + arc.targetX) / 2;
+      const midY = (arc.startY + arc.targetY) / 2 - 96;
+      ctx.quadraticCurveTo(midX, midY, arc.targetX, arc.targetY);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Ground landing shadow expanding as minion approaches landing
+      ctx.globalAlpha = 0.25 + t * 0.45;
+      ctx.fillStyle = 'rgba(2, 6, 23, 0.8)';
+      ctx.beginPath();
+      ctx.ellipse(arc.targetX, arc.targetY + 4, 6 + t * 8, 3 + t * 3.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = arc.color;
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+
+      // Flying mini-drone pod along the arc
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = '#0F172A';
+      ctx.strokeStyle = arc.color;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(curX, curY, 7 + Math.sin(t * Math.PI) * 2.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#FDE047';
+      ctx.beginPath();
+      ctx.arc(curX, curY, 2.8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
     }
 
     // 9. Enemy Ranged Bolts, Boss Orbs & Destructible Cryo Ice Shards
@@ -12156,32 +12865,57 @@ export class CombatEngine {
           ? '#A78BFA'
           : skin.primaryColor;
 
-    // Clean semi-transparent motion trail & ghost afterimage during the 110 ms lane glide
-    if (this.heroMoveElapsed < this.heroMoveDuration) {
-      const dashLeft = 1 - this.heroMoveElapsed / this.heroMoveDuration;
-      const trailAlpha = dashLeft * 0.42;
-      const trailGrad = ctx.createLinearGradient(this.heroMoveStartX, y, x, y);
-      trailGrad.addColorStop(0, 'rgba(255,255,255,0)');
-      trailGrad.addColorStop(0.55, accent);
-      trailGrad.addColorStop(1, '#FFFFFF');
-      ctx.save();
-      ctx.globalAlpha = trailAlpha;
-      ctx.fillStyle = trailGrad;
-      ctx.beginPath();
-      ctx.moveTo(this.heroMoveStartX, y);
-      ctx.lineTo(x, y - 10);
-      ctx.lineTo(x, y + 10);
-      ctx.closePath();
-      ctx.fill();
+    // Crisp teleport-dash energy trail & ghost afterimage between old and new lane
+    if (this.heroDashTrail) {
+      const tr = this.heroDashTrail;
+      const fade = Math.max(0, 1 - tr.timer / tr.duration);
+      const trailToX = this.heroMoveElapsed < this.heroMoveDuration ? x : tr.toX;
+      const dist = Math.abs(trailToX - tr.fromX);
+      if (dist > 4) {
+        ctx.save();
+        // Outer luminous energy ribbon
+        const trailGrad = ctx.createLinearGradient(tr.fromX, y, trailToX, y);
+        trailGrad.addColorStop(0, 'rgba(255,255,255,0)');
+        trailGrad.addColorStop(0.45, accent);
+        trailGrad.addColorStop(1, '#FFFFFF');
+        ctx.globalAlpha = fade * 0.52;
+        ctx.fillStyle = trailGrad;
+        ctx.beginPath();
+        ctx.moveTo(tr.fromX, y);
+        ctx.lineTo(trailToX, y - 11);
+        ctx.lineTo(trailToX, y + 11);
+        ctx.closePath();
+        ctx.fill();
 
-      // Subtle ghosted exo-silhouette trailing behind Hero
-      const ghostX = this.heroMoveStartX + (x - this.heroMoveStartX) * 0.45;
-      ctx.globalAlpha = dashLeft * 0.24;
-      ctx.fillStyle = accent;
-      ctx.beginPath();
-      ctx.ellipse(ghostX, y, 13, 15, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
+        // Sharp inner plasma core streak
+        ctx.globalAlpha = fade * 0.85;
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(tr.fromX, y);
+        ctx.lineTo(trailToX, y);
+        ctx.stroke();
+
+        // Secondary flanking speed lines
+        ctx.globalAlpha = fade * 0.45;
+        ctx.strokeStyle = accent;
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(tr.fromX + (trailToX - tr.fromX) * 0.15, y - 6);
+        ctx.lineTo(trailToX, y - 6);
+        ctx.moveTo(tr.fromX + (trailToX - tr.fromX) * 0.15, y + 6);
+        ctx.lineTo(trailToX, y + 6);
+        ctx.stroke();
+
+        // Fading departure ghost ring at old lane
+        ctx.globalAlpha = fade * 0.34;
+        ctx.strokeStyle = accent;
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.ellipse(tr.fromX, y + 4, 14 * fade + 4, 6 * fade + 2, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
     }
 
     const entityScale = this.laneCount === 4 ? 0.85 : 1;
@@ -12754,23 +13488,89 @@ export class CombatEngine {
       ctx.setLineDash([]);
     }
 
-    drawEnemyModel(ctx, {
-      type: e.type,
-      time: this.elapsedTime,
-      hitFlash: flash,
-      slowed,
-      elite: e.elite,
-      bossPhase: e.bossPhase,
-      omega: e.omega,
-      reflectActive: e.reflectActive,
-      danger,
-      sniperAimProgress: e.sniperAimProgress,
-      sniperLaserLen: Math.max(0, BASTION_Y - drawY),
-      shieldFlash: Math.min(1, e.shieldFlash / 0.24),
-      phaseGlitch,
-      carrierCharge,
-      sectorPrimary: pal.enemyPrimary,
-    });
+    if (e.miniBoss) {
+      const mb = e.miniBoss;
+      // Ghost afterimage on evade_dash (world coords before translate)
+      if (mb.ghostAfterimage) {
+        ctx.save();
+        ctx.translate(mb.ghostAfterimage.x - e.x, mb.ghostAfterimage.y - drawY);
+        ctx.globalAlpha = mb.ghostAfterimage.alpha * 0.45;
+        ctx.fillStyle = mb.config.accentColor;
+        ctx.beginPath();
+        ctx.arc(0, 0, e.radius * 0.85, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // Ally-siphon beams to donor enemies
+      if (mb.siphonBeamTimer > 0 && mb.siphonTargetIds.length > 0) {
+        ctx.save();
+        for (const donorId of mb.siphonTargetIds) {
+          const donor = this.enemies.find((o) => o.id === donorId);
+          if (!donor) continue;
+          const dx = donor.x - e.x;
+          const dy = donor.y - drawY;
+          const grad = ctx.createLinearGradient(0, 0, dx, dy);
+          grad.addColorStop(0, '#34D399');
+          grad.addColorStop(1, '#F43F5E');
+          ctx.strokeStyle = grad;
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.lineTo(dx, dy);
+          ctx.stroke();
+
+          ctx.strokeStyle = '#FFFFFF';
+          ctx.lineWidth = 1;
+          ctx.setLineDash([4, 4]);
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.lineTo(dx, dy);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+        ctx.restore();
+      }
+
+      drawMiniBossModel(ctx, {
+        archetype: mb.config.archetype,
+        name: mb.config.name,
+        accentColor: mb.config.accentColor,
+        time: this.elapsedTime,
+        radius: e.radius,
+        hp: e.hp,
+        maxHp: e.maxHp,
+        hitFlash: flash,
+        stealthActive: mb.stealthTimer > 0,
+        invulnActive: mb.invulnTimer > 0,
+        reflectTelegraph: mb.reflectTelegraphTimer > 0 ? 1 - mb.reflectTelegraphTimer / 1.0 : 0,
+        reflectActive: mb.reflectActiveTimer > 0,
+        rangedCharge: mb.rangedChargeTimer > 0 ? 1 - mb.rangedChargeTimer / 0.8 : 0,
+        laserLen: Math.max(0, BASTION_Y - drawY),
+        vulnerable: e.vulnerableTimer > 0 && mb.invulnTimer <= 0,
+        castLabel: mb.castLabel,
+        castProgress: mb.castProgress,
+        bayOpen: Math.min(1, mb.bayOpenTimer),
+      });
+    } else {
+      drawEnemyModel(ctx, {
+        type: e.type,
+        time: this.elapsedTime,
+        hitFlash: flash,
+        slowed,
+        elite: e.elite,
+        bossPhase: e.bossPhase,
+        omega: e.omega,
+        reflectActive: e.reflectActive,
+        danger,
+        sniperAimProgress: e.sniperAimProgress,
+        sniperLaserLen: Math.max(0, BASTION_Y - drawY),
+        shieldFlash: Math.min(1, e.shieldFlash / 0.24),
+        phaseGlitch,
+        carrierCharge,
+        sectorPrimary: pal.enemyPrimary,
+      });
+    }
 
     ctx.restore();
 
