@@ -1,12 +1,13 @@
 import {
   User,
   createUserWithEmailAndPassword,
+  deleteUser,
   onAuthStateChanged,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signOut,
 } from 'firebase/auth';
-import { Timestamp, doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore/lite';
+import { Timestamp, deleteDoc, doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore/lite';
 import { MISSIONS } from '../data/campaign';
 import { formatActLevelLabel } from '../data/campaignActs';
 import { saveEndlessProgress } from '../state/endlessPersistence';
@@ -139,6 +140,44 @@ export async function sendPasswordReset(email: string): Promise<void> {
 export async function signOutAccount(): Promise<void> {
   if (!auth) return;
   await signOut(auth);
+}
+
+/**
+ * Полностью удаляет облачное сохранение saves/{uid} и учётную запись Firebase Auth.
+ * Обязательное требование RuStore и Google Play при наличии регистрации в приложении.
+ */
+export async function deleteCloudAccountAndData(): Promise<void> {
+  if (!auth || !auth.currentUser) {
+    throw new Error('Вы не вошли в облачный аккаунт');
+  }
+  const user = auth.currentUser;
+  const uid = user.uid;
+
+  // Сначала удаляем облачный документ сохранения (если он существует)
+  if (db) {
+    try {
+      await deleteDoc(doc(db, 'saves', uid));
+    } catch (err) {
+      // Если документа не было или правила ещё не обновлены, пробуем удалить сам аккаунт
+      console.warn('[cloudSave] deleteDoc warning:', err);
+    }
+  }
+
+  // Удаляем учётную запись Firebase Auth
+  try {
+    await deleteUser(user);
+  } catch (err) {
+    const code =
+      typeof err === 'object' && err !== null && 'code' in err
+        ? String((err as { code?: unknown }).code || '')
+        : '';
+    if (code === 'auth/requires-recent-login') {
+      throw new Error(
+        'Для безопасности выйдите из аккаунта, войдите снова и повторите удаление.'
+      );
+    }
+    throw err;
+  }
 }
 
 export function isCloudNetworkError(err: unknown): boolean {

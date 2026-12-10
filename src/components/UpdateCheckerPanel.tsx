@@ -8,7 +8,7 @@ import {
   WifiOff,
 } from 'lucide-react';
 import { soundEngine } from '../audio/soundEngine';
-import { APP_VERSION } from '../config/appVersion';
+import { APP_VERSION, IS_STORE_BUILD } from '../config/appVersion';
 import {
   UpdateCheckResult,
   openUpdateDownloadUrl,
@@ -26,6 +26,28 @@ export const UpdateCheckerPanel: React.FC<UpdateCheckerPanelProps> = ({
   onCheckNow,
 }) => {
   const [notesExpanded, setNotesExpanded] = useState(false);
+
+  // В сторовской сборке (RuStore / Google Play) скрываем самообновление APK с GitHub
+  if (IS_STORE_BUILD) {
+    return (
+      <div className="mt-3 rounded-xl border border-slate-800/90 bg-slate-900/70 p-3">
+        <div className="flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <div className="font-display text-xs font-semibold text-slate-100">
+              Версия приложения
+            </div>
+            <div className="mt-0.5 font-mono-num text-[11px] text-slate-400">
+              v{APP_VERSION} · Обновления через RuStore
+            </div>
+          </div>
+          <span className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-emerald-500/35 bg-emerald-500/10 px-2 py-1 text-[10.5px] font-semibold text-emerald-300">
+            <CheckCircle2 className="h-3.5 w-3.5" />
+            <span>RuStore</span>
+          </span>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="mt-3 rounded-xl border border-slate-800/90 bg-slate-900/70 p-3">

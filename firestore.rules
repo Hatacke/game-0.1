@@ -23,9 +23,9 @@ rules_version = '2';
 //       - updatedAt: number (required, > 0) - Summary timestamp in ms
 //
 // Access Patterns:
-//   - Single-document get/set by the authenticated owner (saves/{request.auth.uid})
+//   - Single-document get/set/delete by the authenticated owner (saves/{request.auth.uid})
 //   - Collection listing is disabled to prevent enumerating player saves
-//   - Client-side deletion is disabled to protect saves from accidental/malicious wipe
+//   - Owner-only deletion is enabled to comply with RuStore and Google Play account-deletion requirements
 //   - All other collections are denied by default
 //
 // ===============================================================
@@ -118,7 +118,7 @@ service cloud.firestore {
       allow list: if false;
       allow create: if isOwner(uid) && uidUnchanged() && isValidSave(request.resource.data);
       allow update: if isOwner(uid) && uidNotModified() && isValidSave(request.resource.data);
-      allow delete: if false;
+      allow delete: if isOwner(uid);
     }
 
     // Default deny for all other collections and subcollections

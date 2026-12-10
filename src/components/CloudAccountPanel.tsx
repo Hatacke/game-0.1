@@ -4,13 +4,17 @@ import {
   CloudDownload,
   CloudOff,
   CloudUpload,
+  ExternalLink,
   Loader2,
   LogOut,
   Mail,
   RefreshCw,
+  Trash2,
 } from 'lucide-react';
 import { soundEngine } from '../audio/soundEngine';
+import { PRIVACY_POLICY_URL } from '../config/appVersion';
 import {
+  deleteCloudAccountAndData,
   formatCloudTime,
   registerWithEmail,
   sendPasswordReset,
@@ -47,7 +51,8 @@ export const CloudAccountPanel: React.FC<CloudAccountPanelProps> = ({
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [busy, setBusy] = useState(false);
-  const [busyAction, setBusyAction] = useState<'upload' | 'download' | 'logout' | null>(null);
+  const [busyAction, setBusyAction] = useState<'upload' | 'download' | 'logout' | 'delete' | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [infoMsg, setInfoMsg] = useState<string | null>(null);
 
@@ -249,6 +254,89 @@ export const CloudAccountPanel: React.FC<CloudAccountPanelProps> = ({
           <LogOut className="h-3.5 w-3.5" />
           <span>Выйти из аккаунта</span>
         </button>
+
+        {/* Удаление аккаунта и облачных данных (требование RuStore / Google Play) */}
+        {!confirmDelete ? (
+          <button
+            type="button"
+            disabled={busy || isOffline}
+            onClick={() => {
+              soundEngine.uiClick();
+              setErrorMsg(null);
+              setConfirmDelete(true);
+            }}
+            className="mt-1.5 flex w-full items-center justify-center gap-1.5 rounded-lg border border-rose-500/25 bg-rose-950/20 px-2.5 py-1.5 text-[10.5px] font-semibold text-rose-300/90 transition-colors hover:border-rose-400/50 hover:bg-rose-950/40 disabled:opacity-50"
+          >
+            <Trash2 className="h-3 w-3" />
+            <span>Удалить аккаунт и облачные данные</span>
+          </button>
+        ) : (
+          <div className="mt-2 rounded-lg border border-rose-500/50 bg-rose-950/40 p-2.5">
+            <p className="text-[10.5px] leading-snug text-rose-200">
+              Облачное сохранение и учётная запись будут удалены безвозвратно. Локальный прогресс на
+              этом устройстве останется. Подтвердить?
+            </p>
+            <div className="mt-2 grid grid-cols-2 gap-1.5">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  soundEngine.uiClick();
+                  setConfirmDelete(false);
+                }}
+                className="rounded-md border border-slate-700 bg-slate-900 px-2 py-1 text-[10.5px] font-semibold text-slate-300"
+              >
+                Отмена
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={async () => {
+                  soundEngine.uiClick();
+                  setBusy(true);
+                  setBusyAction('delete');
+                  setErrorMsg(null);
+                  try {
+                    await deleteCloudAccountAndData();
+                    setConfirmDelete(false);
+                    setInfoMsg('Аккаунт и облачные данные удалены.');
+                  } catch (err) {
+                    setErrorMsg(
+                      err instanceof Error && err.message.startsWith('Для безопасности')
+                        ? err.message
+                        : translateFirebaseError(err)
+                    );
+                  } finally {
+                    setBusy(false);
+                    setBusyAction(null);
+                  }
+                }}
+                className="flex items-center justify-center gap-1 rounded-md bg-rose-500 px-2 py-1 text-[10.5px] font-bold text-white disabled:opacity-50"
+              >
+                {busyAction === 'delete' && <Loader2 className="h-3 w-3 animate-spin" />}
+                <span>Да, удалить</span>
+              </button>
+            </div>
+          </div>
+        )}
+
+        {errorMsg && (
+          <div className="mt-2 rounded-lg border border-rose-500/40 bg-rose-950/40 px-2.5 py-1.5 text-[10.5px] text-rose-200">
+            {errorMsg}
+          </div>
+        )}
+
+        <div className="mt-2 flex justify-center">
+          <a
+            href={PRIVACY_POLICY_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1 text-[10px] text-slate-400 underline decoration-slate-600 underline-offset-2 hover:text-slate-200"
+          >
+            <span>Политика конфиденциальности</span>
+            <ExternalLink className="h-2.5 w-2.5" />
+          </a>
+        </div>
       </div>
     );
   }

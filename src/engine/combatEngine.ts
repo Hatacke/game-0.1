@@ -786,7 +786,7 @@ export class CombatEngine {
   private dailyRiftSwapBoostTimer = 0;
   private dailyRiftAdrenalineStacks = 0;
   private dailyRiftAdrenalineTimer = 0;
-  private dailyRiftInfectedCycleTimer = 7;
+  private dailyRiftInfectedCycleTimer = 9;
   private dailyRiftInfectedLanes: LaneIndex[] = [];
   private dailyRiftInfectedWarnTimer = 0;
   private dailyRiftInfectedActiveTimer = 0;
@@ -1014,7 +1014,7 @@ export class CombatEngine {
     this.dailyRiftSwapBoostTimer = 0;
     this.dailyRiftAdrenalineStacks = 0;
     this.dailyRiftAdrenalineTimer = 0;
-    this.dailyRiftInfectedCycleTimer = 7;
+    this.dailyRiftInfectedCycleTimer = 9;
     this.dailyRiftInfectedLanes = [];
     this.dailyRiftInfectedWarnTimer = 0;
     this.dailyRiftInfectedActiveTimer = 0;
@@ -1870,7 +1870,7 @@ export class CombatEngine {
     const masteryCdMult = this.masteryBonuses.campaignSkillCdMult;
     const riftPrimary = this.mission.dailyRift?.primaryId;
     const riftCdMult =
-      riftPrimary === 'energy_storm' ? 0.55 : riftPrimary === 'hyper_accel' ? 0.85 : 1.0;
+      riftPrimary === 'energy_storm' ? 0.45 : riftPrimary === 'hyper_accel' ? 0.8 : 1.0;
     // Железный предохранитель: жёсткий контроль >= 14–16с, атакующие >= 8с, инвульн-барьеры <= 40% аптайма
     const minFloor = getSkillMinCooldownFloor(skillId);
     return Math.max(
@@ -1906,7 +1906,7 @@ export class CombatEngine {
       (this.sector.modifierType === 'act4_rift_heart' ? 1.45 : 1.0);
     const weakenMult = this.heroDebuffs.weaken > 0 ? 0.65 : 1.0;
     const rift = this.mission.dailyRift;
-    const riftGlassMult = rift?.primaryId === 'glass_cannon' ? 1.75 : 1.0;
+    const riftGlassMult = rift?.primaryId === 'glass_cannon' ? 2.2 : 1.0;
     const riftJamMult = rift?.tacticalId === 'arsenal_jam' && this.jammedSkill ? 1.15 : 1.0;
     const riftGravMult = 1.0;
     return (
@@ -1952,9 +1952,9 @@ export class CombatEngine {
     const riftPrimary = this.mission.dailyRift?.primaryId;
     const riftDmgMult =
       riftPrimary === 'glass_cannon'
-        ? 1.75
+        ? 2.2
         : riftPrimary === 'energy_storm'
-          ? 0.45
+          ? 0.55
           : riftPrimary === 'overheat_mode'
             ? this.dailyRiftOverheated
               ? 0.5
@@ -2036,14 +2036,14 @@ export class CombatEngine {
     const garrisonFireRateMult = getGarrisonBonuses(this.progress.garrison).campaignFireRateMult;
     const rift = this.mission.dailyRift;
     const riftFireRateMult =
-      (rift?.primaryId === 'hyper_accel' ? 1.15 : 1.0) *
+      (rift?.primaryId === 'hyper_accel' ? 1.25 : 1.0) *
       (rift?.primaryId === 'adrenaline_sprint'
         ? 1 + Math.min(0.35, this.dailyRiftAdrenalineStacks * 0.03)
         : 1.0) *
       (rift?.tacticalId === 'infected_lane' &&
       this.dailyRiftInfectedActiveTimer > 0 &&
       this.dailyRiftInfectedLanes.includes(this.activeLane)
-        ? 0.5
+        ? 0.65
         : 1.0);
     return (
       base *
@@ -4549,11 +4549,14 @@ export class CombatEngine {
       if (rift.tacticalId === 'chain_detonation') {
         hp = Math.round(hp * 1.45);
       }
+      let riftSpeedMult = 1.0;
       if (rift.primaryId === 'hyper_accel') {
-        speed *= 1.75;
+        riftSpeedMult *= 1.55;
       } else if (rift.primaryId === 'adrenaline_sprint') {
-        speed *= 1.15;
+        riftSpeedMult *= 1.15;
       }
+      // Hard speed multiplier clamp (<= x1.65)
+      speed *= Math.min(1.65, riftSpeedMult);
       const speedCap = isHeavyType ? sc.maxHeavySpeed : sc.maxEnemySpeed;
       speed = Math.min(speedCap, Math.max(18, speed));
 
@@ -7131,13 +7134,13 @@ export class CombatEngine {
       }
     }
 
-    // 4. Infected Lane: every 7s random lane (2 lanes on 4-lane maps) warns 1.2s, then acid anomaly active 5s (-50% Hero fire rate, +25% enemy speed)
+    // 4. Infected Lane: every 9s strictly 1 random lane warns 1.2s, then acid anomaly active 4.5s (-35% Hero fire rate, no enemy speed boost)
     if (rift.tacticalId === 'infected_lane') {
       if (this.dailyRiftInfectedWarnTimer > 0) {
         this.dailyRiftInfectedWarnTimer -= dt;
         if (this.dailyRiftInfectedWarnTimer <= 0) {
           this.dailyRiftInfectedWarnTimer = 0;
-          this.dailyRiftInfectedActiveTimer = 5.0;
+          this.dailyRiftInfectedActiveTimer = 4.5;
           const centers = this.getLaneCenters();
           for (const laneIdx of this.dailyRiftInfectedLanes) {
             const cx = centers[laneIdx];
@@ -7149,20 +7152,14 @@ export class CombatEngine {
         if (this.dailyRiftInfectedActiveTimer <= 0) {
           this.dailyRiftInfectedActiveTimer = 0;
           this.dailyRiftInfectedLanes = [];
-          this.dailyRiftInfectedCycleTimer = 7.0;
+          this.dailyRiftInfectedCycleTimer = 9.0;
         }
       } else if (this.enemies.length > 0 || this.spawnQueue.length > 0) {
         this.dailyRiftInfectedCycleTimer -= dt;
         if (this.dailyRiftInfectedCycleTimer <= 0) {
           const pool = [...this.getAllLanes()];
-          const count = this.laneCount >= 4 ? 2 : 1;
-          const picked: LaneIndex[] = [];
-          for (let k = 0; k < count && pool.length > 0; k++) {
-            const idx = Math.floor(Math.random() * pool.length);
-            picked.push(pool.splice(idx, 1)[0]);
-          }
-          picked.sort((a, b) => a - b);
-          this.dailyRiftInfectedLanes = picked;
+          const idx = Math.floor(Math.random() * pool.length);
+          this.dailyRiftInfectedLanes = pool.length > 0 ? [pool[idx]] : [];
           this.dailyRiftInfectedWarnTimer = 1.2;
         }
       }
@@ -7254,17 +7251,16 @@ export class CombatEngine {
 
     if (rift) {
       const sc = rift.scaling;
-      const huntMult = rift.primaryId === 'commander_hunt' ? 0.85 : 1.0;
+      const huntMult = rift.primaryId === 'commander_hunt' ? 0.75 : 1.0;
       const chainMult = rift.tacticalId === 'chain_detonation' ? 1.45 : 1.0;
       const sniperHpMult = rift.primaryId === 'sniper_range' ? 1.35 : 1.0;
       hp = Math.max(480, Math.round(sc.baseMiniBossHp * huntMult * chainMult * sniperHpMult));
       const baseSpeed = 24;
-      speed =
-        rift.primaryId === 'hyper_accel'
-          ? Math.min(sc.maxHeavySpeed, baseSpeed * 1.75)
-          : rift.primaryId === 'adrenaline_sprint'
-            ? Math.min(sc.maxHeavySpeed, baseSpeed * 1.15)
-            : baseSpeed;
+      const mbSpeedMult = Math.min(
+        1.65,
+        rift.primaryId === 'hyper_accel' ? 1.55 : rift.primaryId === 'adrenaline_sprint' ? 1.15 : 1.0
+      );
+      speed = Math.min(sc.maxHeavySpeed, baseSpeed * mbSpeedMult);
       damage = Math.max(6, Math.round(sc.contactMobDamage * 1.15));
       if (rift.tacticalId === 'swarm_shields') {
         riftMaxEnergyShield = Math.max(60, Math.round(hp * 0.35));
@@ -7999,26 +7995,31 @@ export class CombatEngine {
 
       const novaSupportSlow =
         this.supportHeroActiveTimer > 0 && this.supportHeroKind === 'nova' ? 0.6 : 1.0;
-      const infectedLaneEnemyBoost =
-        activeRift?.tacticalId === 'infected_lane' &&
-        this.dailyRiftInfectedActiveTimer > 0 &&
-        this.dailyRiftInfectedLanes.includes(e.lane)
-          ? 1.25
-          : 1.0;
 
-      const slowMult =
+      const rawSlowMult =
         (e.slowTimer > 0 ? 0.72 : 1.0) *
         (e.teslaSlowTimer && e.teslaSlowTimer > 0 ? 0.85 : 1.0) *
         novaSupportSlow *
         cryoSlow *
         conveyorBoost *
-        infectedLaneEnemyBoost *
         berserkBoost *
         rammerCharge *
         lancerBoost *
         sunShardVolatile *
         chronoCommanderAura *
         stasisMoveMult;
+
+      // Hard speed multiplier clamp (<= x1.65 total across all active modifiers in Daily Rift)
+      const riftSpawnSpeedFactor = activeRift
+        ? activeRift.primaryId === 'hyper_accel'
+          ? 1.55
+          : activeRift.primaryId === 'adrenaline_sprint'
+            ? 1.15
+            : 1.0
+        : 1.0;
+      const slowMult = activeRift
+        ? Math.min(1.65 / Math.max(0.01, riftSpawnSpeedFactor * Math.max(1, stormSpeedMult)), rawSlowMult)
+        : rawSlowMult;
 
       if (e.miniBoss) {
         this.updateMiniBoss(e, dt, stasisActionDt, slowMult, i);
@@ -8501,7 +8502,7 @@ export class CombatEngine {
       const effectiveVy = rift
         ? Math.min(
             rift.scaling.maxBoltSpeed,
-            rift.primaryId === 'hyper_accel' ? b.vy * 1.75 : b.vy
+            rift.primaryId === 'hyper_accel' ? b.vy * 1.55 : b.vy
           )
         : b.vy;
       b.y += effectiveVy * dt;

@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Тег версии для релиза (например v1.0.2)'
+        description: 'Тег версии для релиза (например v1.0.8)'
         required: true
-        default: 'v1.0.2'
+        default: 'v1.0.8'
 
 permissions:
   contents: write
@@ -36,7 +36,7 @@ jobs:
       - name: Установка зависимостей проекта
         run: npm install --legacy-peer-deps
 
-      - name: Сборка веб-версии (Vite)
+      - name: Сборка веб-версии (GitHub APK)
         run: npm run build
 
       - name: Подготовка Android-проекта (Capacitor)
@@ -71,7 +71,7 @@ jobs:
           echo "version_name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
           echo "version_code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
 
-      - name: Сборка и подпись Android APK
+      - name: Сборка и подпись Android APK (GitHub-версия)
         id: apk
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -84,7 +84,7 @@ jobs:
           chmod +x android/gradlew
 
           if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASS" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASS" ]; then
-            echo "Сборка релизного APK с постоянной подписью..."
+            echo "Сборка релизного APK (GitHub) с постоянной подписью..."
             printf '%s' "$KEYSTORE_B64" | tr -d '\r\n ' | base64 -d > android/release.jks
             (cd android && ./gradlew assembleRelease)
 
@@ -101,9 +101,9 @@ jobs:
               --out "${APK_NAME}" \
               android/app-release-aligned.apk
 
-            rm -f android/release.jks android/app-release-aligned.apk
+            rm -f android/app-release-aligned.apk
           else
-            echo "ВНИМАНИЕ: Секреты подписи не заданы — собирается debug APK (для обновлений поверх старой версии добавьте ANDROID_KEYSTORE_* в Secrets)."
+            echo "ВНИМАНИЕ: Секреты подписи не заданы — собирается debug APK."
             (cd android && ./gradlew assembleDebug)
             cp android/app/build/outputs/apk/debug/app-debug.apk "${APK_NAME}"
           fi
@@ -111,13 +111,69 @@ jobs:
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
           echo "apk_name=${APK_NAME}" >> "$GITHUB_OUTPUT"
 
-      - name: Сохранение APK как артефакт Actions
+      - name: Сборка и подпись сторовской версии для RuStore (APK + AAB)
+        id: rustore
+        env:
+          VITE_STORE_BUILD: 'true'
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          TAG="${{ steps.ver.outputs.tag }}"
+          RUSTORE_APK="rubezh-${TAG}-rustore.apk"
+          RUSTORE_AAB="rubezh-${TAG}-rustore.aab"
+
+          npm run build
+          npx cap sync android
+
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASS" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASS" ]; then
+            echo "Сборка подписанных RuStore APK и AAB (VITE_STORE_BUILD=true)..."
+            if [ ! -f android/release.jks ]; then
+              printf '%s' "$KEYSTORE_B64" | tr -d '\r\n ' | base64 -d > android/release.jks
+            fi
+
+            (cd android && ./gradlew assembleRelease bundleRelease)
+
+            BUILD_TOOLS_DIR=$(ls -d "${ANDROID_HOME}/build-tools/"* | sort -V | tail -n 1)
+            "${BUILD_TOOLS_DIR}/zipalign" -v -p 4 \
+              android/app/build/outputs/apk/release/app-release-unsigned.apk \
+              android/app-rustore-aligned.apk
+
+            "${BUILD_TOOLS_DIR}/apksigner" sign \
+              --ks android/release.jks \
+              --ks-pass "pass:${KEYSTORE_PASS}" \
+              --ks-key-alias "${KEY_ALIAS}" \
+              --key-pass "pass:${KEY_PASS}" \
+              --out "${RUSTORE_APK}" \
+              android/app-rustore-aligned.apk
+
+            cp android/app/build/outputs/bundle/release/app-release.aab "${RUSTORE_AAB}"
+            jarsigner -verbose -sigalg SHA256withRSA -digestalg SHA-256 \
+              -keystore android/release.jks \
+              -storepass "${KEYSTORE_PASS}" \
+              -keypass "${KEY_PASS}" \
+              "${RUSTORE_AAB}" \
+              "${KEY_ALIAS}"
+
+            rm -f android/release.jks android/app-rustore-aligned.apk
+            echo "rustore_apk=${RUSTORE_APK}" >> "$GITHUB_OUTPUT"
+            echo "rustore_aab=${RUSTORE_AAB}" >> "$GITHUB_OUTPUT"
+          else
+            echo "Пропуск RuStore-сборки: не заданы секреты подписи."
+          fi
+
+      - name: Сохранение сборок как артефакт Actions
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ steps.apk.outputs.apk_name }}
-          path: ${{ steps.apk.outputs.apk_name }}
+          name: rubezh-${{ steps.apk.outputs.tag }}-builds
+          path: |
+            ${{ steps.apk.outputs.apk_name }}
+            ${{ steps.rustore.outputs.rustore_apk }}
+            ${{ steps.rustore.outputs.rustore_aab }}
+          if-no-files-found: ignore
 
-      - name: Публикация APK в GitHub Releases
+      - name: Публикация APK и RuStore-сборок в GitHub Releases
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.apk.outputs.tag }}
@@ -126,3 +182,5 @@ jobs:
           make_latest: true
           files: |
             ${{ steps.apk.outputs.apk_name }}
+            ${{ steps.rustore.outputs.rustore_apk }}
+            ${{ steps.rustore.outputs.rustore_aab }}

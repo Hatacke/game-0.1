@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { App as CapacitorApp } from '@capacitor/app';
+import { IS_STORE_BUILD } from './config/appVersion';
 import {
   Activity,
   AlertTriangle,
@@ -404,13 +406,14 @@ export default function App() {
   const [cloudConflictBusy, setCloudConflictBusy] = useState(false);
   const [initialCloudCheckDone, setInitialCloudCheckDone] = useState(!isFirebaseConfigured);
 
-  // GitHub Releases Update Checker State (silent auto-check once per 12h)
+  // GitHub Releases Update Checker State (disabled in RuStore / store builds)
   const [updateChecking, setUpdateChecking] = useState(false);
   const [updateResult, setUpdateResult] = useState<UpdateCheckResult | null>(() =>
-    loadCachedUpdateResult()
+    IS_STORE_BUILD ? null : loadCachedUpdateResult()
   );
 
   const handleCheckForUpdates = useCallback(async () => {
+    if (IS_STORE_BUILD) return;
     setUpdateChecking(true);
     try {
       const res = await checkForUpdates();
@@ -421,7 +424,7 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (!shouldRunAutoUpdateCheck()) return;
+    if (IS_STORE_BUILD || !shouldRunAutoUpdateCheck()) return;
     let cancelled = false;
     const timer = window.setTimeout(() => {
       void checkForUpdates().then((res) => {
@@ -433,6 +436,54 @@ export default function App() {
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
+    };
+  }, []);
+
+  // Android hardware Back button handler (pause combat, close modals, return to map, double-tap to exit)
+  const lastBackPressRef = useRef<number>(0);
+  const backStateRef = useRef({ activeMission, showSettings, activeTab });
+  backStateRef.current = { activeMission, showSettings, activeTab };
+
+  useEffect(() => {
+    let listenerHandle: { remove: () => Promise<void> } | null = null;
+    let mounted = true;
+    void CapacitorApp.addListener('backButton', () => {
+      const { activeMission: curMission, showSettings: curSettings, activeTab: curTab } =
+        backStateRef.current;
+      if (curMission) {
+        window.dispatchEvent(new CustomEvent('rubezh:android-back'));
+        return;
+      }
+      if (curSettings) {
+        setShowSettings(false);
+        return;
+      }
+      if (curTab !== 'map') {
+        setActiveTab('map');
+        return;
+      }
+      const nowMs = Date.now();
+      if (nowMs - lastBackPressRef.current < 2000) {
+        void CapacitorApp.exitApp();
+      } else {
+        lastBackPressRef.current = nowMs;
+      }
+    })
+      .then((h) => {
+        if (mounted) {
+          listenerHandle = h;
+        } else {
+          void h.remove();
+        }
+      })
+      .catch(() => {
+        // Web browser environment without Capacitor native bridge
+      });
+    return () => {
+      mounted = false;
+      if (listenerHandle) {
+        void listenerHandle.remove();
+      }
     };
   }, []);
 

@@ -39,50 +39,50 @@ export const DAILY_RIFT_PRIMARY_MODIFIERS: readonly DailyRiftModifierDef<DailyRi
     accent: '#A855F7',
     difficultyWeight: 2,
     challengeText:
-      'Обычные волны отключены. Выходят 3 разных подвижных Мини-босса по очереди (пауза 2.5 сек), у каждого 85% расчётного ОЗ.',
+      'Обычные волны отключены. Выходят 3 разных подвижных Мини-босса по очереди (пауза 2.5 сек), у каждого 75% расчётного ОЗ.',
     tipText: 'Копите навыки и Овердрайв под фазы уязвимости — победа засчитывается после гибели всех троих.',
-    summary: '3 разных Мини-босса по очереди (85% ОЗ, пауза 2.5 сек).',
+    summary: '3 разных Мини-босса по очереди (75% ОЗ, пауза 2.5 сек).',
   },
   {
     id: 'glass_cannon',
     role: 'primary',
     tone: 'challenge',
     name: 'Стеклянная пушка',
-    shortName: '1 HP · ×1.75',
+    shortName: '1 HP · ×2.2',
     icon: 'flame',
     accent: '#F43F5E',
     difficultyWeight: 3,
     challengeText:
       'Прочность «Бастиона» жёстко фиксируется на 1 / 1 ОЗ. Щиты и лечение не поднимают ОЗ выше 1 — любая ошибка фатальна.',
-    bonusText: 'Урон Героя (оружие и активные навыки) увеличен в ×1.75 раза.',
-    summary: '«Бастион» жёстко 1 / 1 ОЗ; урон Героя ×1.75.',
+    bonusText: 'Урон Героя (оружие и активные навыки) увеличен в ×2.2 раза.',
+    summary: '«Бастион» жёстко 1 / 1 ОЗ; урон Героя ×2.2.',
   },
   {
     id: 'hyper_accel',
     role: 'primary',
     tone: 'challenge',
     name: 'Гипер-ускорение',
-    shortName: 'Скорость ×1.75',
+    shortName: 'Скорость ×1.55',
     icon: 'zap',
     accent: '#F59E0B',
     difficultyWeight: 3,
     challengeText:
-      'Скорость врагов и их снарядов увеличена в ×1.75 раза, а паузы между выходом врагов сокращены на 15%.',
-    bonusText: 'Скорострельность Героя повышена на +15%, перезарядка навыков ускорена на +15%.',
-    summary: 'Враги и снаряды ×1.75, спавн -15% пауз; Герой +15% темпа и -15% КД навыков.',
+      'Скорость врагов и их снарядов увеличена в ×1.55 раза (с потолком ×1.65 от всех эффектов).',
+    bonusText: 'Скорострельность Героя повышена на +25%, перезарядка навыков ускорена на +20%.',
+    summary: 'Враги и снаряды ×1.55; Герой +25% скорострельности и +20% скорости отката навыков.',
   },
   {
     id: 'energy_storm',
     role: 'primary',
     tone: 'anomaly',
     name: 'Энергетический шторм',
-    shortName: 'КД -45%',
+    shortName: 'КД -55%',
     icon: 'sparkles',
     accent: '#38BDF8',
     difficultyWeight: 2,
-    challengeText: 'Урон обычных выстрелов из оружия снижен на -55%.',
-    bonusText: 'Перезарядка всех активных навыков Героя сокращена на -45%.',
-    summary: 'Урон обычных выстрелов -55%; перезарядка навыков -45%.',
+    challengeText: 'Урон обычных выстрелов из оружия снижен на -45%.',
+    bonusText: 'Перезарядка всех активных навыков Героя сокращена на -55%.',
+    summary: 'Урон обычных выстрелов -45%; перезарядка навыков -55%.',
   },
   {
     id: 'overheat_mode',
@@ -138,9 +138,9 @@ export const DAILY_RIFT_TACTICAL_MODIFIERS: readonly DailyRiftModifierDef<DailyR
     accent: '#84CC16',
     difficultyWeight: 2,
     challengeText:
-      'Каждые 7 сек на 1–2 случайных дорожках (1 на 3 линиях, 2 на 4 линиях) на 5 сек появляется кислотная аномалия: темп Героя на ней -50%, а враги ускоряются на +25%.',
-    tipText: 'Меняйте линию за 1.2 сек предупреждения и гасите ускоренных врагов контролем или AoE.',
-    summary: 'Каждые 7 сек 1–2 линии заражаются на 5 сек (-50% темпа Героя, +25% скорости врагов).',
+      'Каждые 9 сек на 1 случайной дорожке на 4.5 сек появляется кислотная аномалия: темп стрельбы Героя на ней снижен на -35%.',
+    tipText: 'Меняйте линию за 1.2 сек предупреждения, чтобы не терять темп стрельбы.',
+    summary: 'Каждые 9 сек 1 линия заражается на 4.5 сек (-35% темпа Героя).',
   },
   {
     id: 'chain_detonation',
@@ -316,6 +316,9 @@ export function isDailyRiftCombinationAllowed(
 
   // 3. Sniper Range cannot combine with Swarm Shields + Vampiric Swarm simultaneously
   if (primaryId === 'sniper_range' && has('swarm_shields') && has('vampiric_swarm')) return false;
+
+  // 4. Hyper-Accel cannot pair with modifiers that cut Hero fire rate or add extra speed pressure
+  if (primaryId === 'hyper_accel' && has('infected_lane')) return false;
 
   return true;
 }

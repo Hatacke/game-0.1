@@ -39,6 +39,7 @@ export interface PlayerCombatProfile {
  */
 export const DAILY_RIFT_SAFETY_CLAMPS = {
   maxEnemySpeed: 118, // px/s upper limit even under Hyper-Accel
+  maxEnemySpeedMult: 1.65, // Hard multiplier clamp across all combined modifiers
   maxHeavySpeed: 64,
   maxBoltSpeed: 265,
   minInterWavePauseSec: 1.5,
@@ -177,14 +178,14 @@ export function computeDailyRiftScaling(
   // No compensatory enemy HP weakening: Extreme & tough rules stay genuinely intense
   const modifierDifficultyFactor = 1.0;
 
-  // Target TTK (+25-30% tougher enemies): 1.45s mob, 5.4s elite, 22s Mini-Boss
-  const baseMobHp = Math.max(40, Math.round(profile.effectiveDps * 1.45));
-  const baseEliteHp = Math.max(155, Math.round(profile.effectiveDps * 5.4));
-  const baseMiniBossHp = Math.max(820, Math.round(profile.effectiveDps * 22));
+  // Golden-middle Target TTK: 1.25s mob, 4.5s elite, 19s Mini-Boss
+  const baseMobHp = Math.max(36, Math.round(profile.effectiveDps * 1.25));
+  const baseEliteHp = Math.max(135, Math.round(profile.effectiveDps * 4.5));
+  const baseMiniBossHp = Math.max(680, Math.round(profile.effectiveDps * 19));
 
-  // Punishing Bastion damage: 12-15% (~13.5%) per melee hit, 7-9% (~8%) per ranged shot
-  const contactMobDamage = Math.max(8, Math.round(profile.rawBastionMaxHp * 0.135));
-  const rangedBoltDamage = Math.max(5, Math.round(profile.rawBastionMaxHp * 0.08));
+  // Fair Bastion damage: 9-11% (~10%) per melee hit, 5-7% (~6%) per ranged shot
+  const contactMobDamage = Math.max(6, Math.round(profile.rawBastionMaxHp * 0.1));
+  const rangedBoltDamage = Math.max(4, Math.round(profile.rawBastionMaxHp * 0.06));
 
   return {
     effectiveDps: profile.effectiveDps,
@@ -274,10 +275,10 @@ function buildDailyRiftWaves(
   const isAdrenaline = primaryId === 'adrenaline_sprint';
   const isSniperRange = primaryId === 'sniper_range';
   const isGlassCannon = primaryId === 'glass_cannon';
-  const isHyperAccel = primaryId === 'hyper_accel';
-  const intervalScale = isHyperAccel ? 0.85 : 1.0;
-  const scaledInterval = (sec: number) => Number(Math.max(0.32, sec * intervalScale).toFixed(2));
-  const waveCount = isAdrenaline || actIndex >= 4 ? 6 : 5;
+  // Hyper-Accel no longer shrinks spawn intervals (0% reduction)
+  const scaledInterval = (sec: number) => Number(Math.max(0.36, sec).toFixed(2));
+  // 4-5 snappy waves (~60-80 total enemies instead of exhausting 110+)
+  const waveCount = isAdrenaline || actIndex >= 4 ? 5 : 4;
 
   const waves: WaveConfig[] = [];
   for (let w = 0; w < waveCount; w++) {
@@ -290,8 +291,8 @@ function buildDailyRiftWaves(
     // Light pressure echelon
     spawns.push({
       type: lightType,
-      count: isAdrenaline ? 9 + w * 2 : 7 + w * 2,
-      interval: scaledInterval(isAdrenaline ? 0.48 : 0.66),
+      count: isAdrenaline ? 6 + w : 5 + w,
+      interval: scaledInterval(isAdrenaline ? 0.56 : 0.72),
       delay: 0.35,
       elite: isAdrenaline && w >= 1,
     });
@@ -299,8 +300,8 @@ function buildDailyRiftWaves(
     // Medium tactical echelon
     spawns.push({
       type: medType,
-      count: isAdrenaline ? 6 + w : 5 + w,
-      interval: scaledInterval(isAdrenaline ? 0.8 : 1.0),
+      count: isAdrenaline ? 4 + Math.floor(w / 2) : 3 + Math.floor((w + 1) / 2),
+      interval: scaledInterval(isAdrenaline ? 0.88 : 1.08),
       delay: 1.8,
       elite: isAdrenaline ? w >= 1 : w >= 2,
     });
@@ -309,16 +310,16 @@ function buildDailyRiftWaves(
     if (isSniperRange) {
       spawns.push({
         type: 'sniper',
-        count: 5 + w * 2,
-        interval: scaledInterval(1.25),
+        count: 3 + w,
+        interval: scaledInterval(1.35),
         delay: 1.3,
         elite: w >= 2,
       });
       if (pool.ranged.length > 1) {
         spawns.push({
           type: rangedType,
-          count: 2 + Math.floor((w + 1) / 2),
-          interval: scaledInterval(1.85),
+          count: 1 + Math.floor((w + 1) / 2),
+          interval: scaledInterval(1.9),
           delay: 3.0,
           elite: w >= 3,
         });
@@ -326,8 +327,8 @@ function buildDailyRiftWaves(
     } else if (w >= 1) {
       spawns.push({
         type: rangedType,
-        count: 2 + Math.floor((w + 1) / 2),
-        interval: scaledInterval(1.75),
+        count: 1 + Math.floor((w + 1) / 2),
+        interval: scaledInterval(1.8),
         delay: 2.9,
       });
     }
@@ -336,27 +337,27 @@ function buildDailyRiftWaves(
     if (w >= 1) {
       spawns.push({
         type: heavyType,
-        count: isAdrenaline ? 2 + Math.floor((w + 1) / 2) : 1 + Math.floor((w + 1) / 2),
-        interval: scaledInterval(2.2),
+        count: isAdrenaline ? 1 + Math.floor((w + 1) / 2) : 1 + Math.floor(w / 2),
+        interval: scaledInterval(2.25),
         delay: 4.0,
         elite: isAdrenaline || w >= 2,
       });
     }
 
-    // Intensified final elite wave
+    // Focused final elite wave
     if (w === waveCount - 1) {
       spawns.push({
         type: pick(pool.medium),
-        count: isAdrenaline ? 7 : 5,
-        interval: scaledInterval(0.78),
-        delay: 5.2,
+        count: isAdrenaline ? 4 : 3,
+        interval: scaledInterval(0.85),
+        delay: 4.8,
         elite: true,
       });
       spawns.push({
         type: pick(pool.heavy),
-        count: 2,
+        count: 1,
         interval: scaledInterval(1.9),
-        delay: 6.4,
+        delay: 5.8,
         elite: true,
       });
     }

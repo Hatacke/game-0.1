@@ -312,8 +312,20 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
         });
       }
     };
+    const onAndroidBack = () => {
+      if (outcome || rogueliteCards || discoveryQueue.length > 0) return;
+      setPaused((p) => {
+        const next = !p;
+        engineRef.current?.setPaused(next);
+        return next;
+      });
+    };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    window.addEventListener('rubezh:android-back', onAndroidBack);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('rubezh:android-back', onAndroidBack);
+    };
   }, [outcome, rogueliteCards, discoveryQueue.length]);
 
   const handleDismissDiscovery = () => {
