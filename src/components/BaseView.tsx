@@ -1,10 +1,13 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  ArrowRight,
   Clock,
   Cpu,
   Database,
   Flame,
+  FlaskConical,
   Gem,
+  LayoutGrid,
   Lock,
   Play,
   Radar,
@@ -341,38 +344,43 @@ export const BaseView: React.FC<BaseViewProps> = ({
   return (
     <div className="relative flex flex-1 min-h-0 flex-col overflow-hidden bg-[#060A13]">
       {/* Compact Glassmorphic Tactical Top HUD */}
-      <div className="relative z-20 shrink-0 border-b border-white/10 bg-slate-900/80 px-2.5 pb-1.5 pt-2 backdrop-blur-md">
-        {/* Row 1: HQ Level + Builders Indicator + Secondary Currencies (Tech Data / Swarm Cores) */}
-        <div className="flex items-center justify-between gap-1.5">
-          <div className="flex items-center gap-1.5 min-w-0">
-            <span className="font-display text-xs font-bold tracking-tight text-slate-100 whitespace-nowrap">
-              Штаб Ур.{ccLv}
+      <div className="relative z-20 shrink-0 border-b border-white/10 bg-slate-900/85 px-2.5 pb-2 pt-2 shadow-[0_6px_24px_rgba(2,6,23,0.45)] backdrop-blur-md">
+        {/* Row 1: HQ Level + Grid Size on left; Builders & Bonuses pills on right (zero overlap on 360px+) */}
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-1.5">
+            <span className="font-display text-xs font-semibold tracking-tight text-slate-100 whitespace-nowrap">
+              Штаб Ур. {ccLv}
             </span>
-            <span className="font-mono-num text-[10px] text-slate-400 whitespace-nowrap hidden sm:inline">
+            <span className="rounded-md border border-white/10 bg-slate-950/70 px-1.5 py-0.5 font-mono-num text-[10px] font-medium tabular-nums text-slate-400 whitespace-nowrap">
               {perimeterLabel}
             </span>
+          </div>
+
+          <div className="flex shrink-0 items-center gap-1.5">
             <button
               type="button"
               onClick={() => {
                 soundEngine.uiClick();
                 setActiveHintId((v) => (v === 'builders' ? null : 'builders'));
               }}
-              className={`flex items-center gap-1 rounded-md border px-1.5 py-0.5 font-mono-num text-[10px] font-bold transition-colors whitespace-nowrap ${
+              className={`flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 font-mono-num text-[10.5px] font-semibold tabular-nums whitespace-nowrap transition-transform active:scale-[0.97] ${
                 activeHintId === 'builders'
-                  ? 'border-cyan-400/70 bg-cyan-500/20 text-cyan-200'
+                  ? 'border-cyan-400/70 bg-cyan-500/20 text-cyan-200 shadow-[0_0_12px_rgba(34,211,238,0.2)]'
                   : freeBuilders === 0
                     ? 'border-amber-400/50 bg-amber-500/15 text-amber-300'
-                    : 'border-white/10 bg-slate-950/60 text-cyan-300 hover:bg-slate-800/80'
+                    : 'border-white/10 bg-slate-950/75 text-cyan-300 hover:bg-slate-800/80'
               }`}
               title="Свободные дроны-строители"
             >
-              <Wrench className="h-2.5 w-2.5 shrink-0" />
+              <Wrench className="h-3 w-3 shrink-0" />
+              <span className="hidden min-[390px]:inline font-sans font-medium text-slate-300">
+                Строители
+              </span>
               <span>
-                Строители: {freeBuilders}/{maxBuilders}
+                {freeBuilders}/{maxBuilders}
               </span>
             </button>
-          </div>
-          <div className="flex items-center gap-1.5 shrink-0">
+
             <button
               type="button"
               onClick={() => {
@@ -380,58 +388,22 @@ export const BaseView: React.FC<BaseViewProps> = ({
                 setActiveHintId(null);
                 setMasteryModalOpen(true);
               }}
-              className={`flex items-center gap-1 rounded-md border px-1.5 py-0.5 font-mono-num text-[10px] font-semibold transition-colors whitespace-nowrap ${
+              className={`flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-0.5 font-mono-num text-[10.5px] font-semibold tabular-nums whitespace-nowrap transition-transform active:scale-[0.97] ${
                 masteryBonuses.unlockedCount > 0
-                  ? 'border-amber-400/50 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25'
-                  : 'border-white/10 bg-slate-950/60 text-slate-300 hover:bg-slate-800/80'
+                  ? 'border-amber-400/55 bg-gradient-to-r from-amber-500/25 via-yellow-500/15 to-amber-500/20 text-amber-200 shadow-[0_0_14px_rgba(251,191,36,0.18)] hover:brightness-110'
+                  : 'border-amber-400/30 bg-amber-500/10 text-amber-200/90 hover:bg-amber-500/20'
               }`}
               title="Сводка постоянных бонусов мастерства зданий"
             >
-              <Sparkles className="h-2.5 w-2.5 shrink-0 text-amber-300" />
-              <span>Бонусы</span>
-              {masteryBonuses.unlockedCount > 0 && (
-                <span className="rounded bg-amber-400/20 px-1 text-[9.5px] font-bold text-amber-200">
-                  {masteryBonuses.unlockedCount}
-                </span>
-              )}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                soundEngine.uiClick();
-                setActiveHintId((v) => (v === 'techData' ? null : 'techData'));
-              }}
-              className={`flex items-center gap-1 rounded-md border px-1.5 py-0.5 font-mono-num text-[10px] font-semibold transition-colors ${
-                activeHintId === 'techData'
-                  ? 'border-violet-400/60 bg-violet-500/20 text-violet-200'
-                  : 'border-white/10 bg-slate-950/60 text-violet-300 hover:bg-slate-800/80'
-              }`}
-              title="Техданные"
-            >
-              <Database className="h-2.5 w-2.5 shrink-0" />
-              <span>{progress.techData}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                soundEngine.uiClick();
-                setActiveHintId((v) => (v === 'swarmCores' ? null : 'swarmCores'));
-              }}
-              className={`flex items-center gap-1 rounded-md border px-1.5 py-0.5 font-mono-num text-[10px] font-semibold transition-colors ${
-                activeHintId === 'swarmCores'
-                  ? 'border-rose-400/60 bg-rose-500/20 text-rose-200'
-                  : 'border-white/10 bg-slate-950/60 text-rose-300 hover:bg-slate-800/80'
-              }`}
-              title="Ядра Роя"
-            >
-              <Flame className="h-2.5 w-2.5 shrink-0" />
-              <span>{progress.swarmCores || 0}</span>
+              <Sparkles className="h-3 w-3 shrink-0 text-amber-300" />
+              <span className="font-sans">Бонусы</span>
+              <span className="text-amber-300/95">({masteryBonuses.unlockedCount})</span>
             </button>
           </div>
         </div>
 
-        {/* Row 2: Compact 4-Column Main Resources with Storage Fill Bars & Color-Coded Energy */}
-        <div className="mt-1.5 grid grid-cols-4 gap-1.5">
+        {/* Row 2: 4-Column Main Resources (Alloy, Plasma, Nanites, Energy MW) with thin storage fill bars */}
+        <div className="mt-2 grid grid-cols-4 gap-1.5">
           {/* Alloy */}
           <button
             type="button"
@@ -439,19 +411,19 @@ export const BaseView: React.FC<BaseViewProps> = ({
               soundEngine.uiClick();
               setActiveHintId((v) => (v === 'alloy' ? null : 'alloy'));
             }}
-            className={`rounded-lg border px-1.5 py-1 text-left transition-colors ${
+            className={`rounded-xl border px-2 py-1.5 text-left transition-all active:scale-[0.97] ${
               activeHintId === 'alloy'
-                ? 'border-amber-400/60 bg-amber-500/15'
-                : 'border-white/10 bg-slate-950/65 hover:bg-slate-800/60'
+                ? 'border-amber-400/60 bg-amber-500/15 shadow-[0_0_12px_rgba(245,158,11,0.18)]'
+                : 'border-white/10 bg-slate-950/70 hover:bg-slate-800/70'
             }`}
           >
             <div className="flex items-center justify-between gap-1">
               <Wrench className="h-3 w-3 shrink-0 text-amber-400" />
-              <span className="font-mono-num text-[11px] font-bold text-slate-100 truncate">
+              <span className="font-mono-num truncate text-[11px] font-bold tabular-nums text-slate-100">
                 {progress.alloy}
               </span>
             </div>
-            <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-slate-800">
+            <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-slate-800/90">
               <div
                 className="h-full rounded-full transition-all"
                 style={{
@@ -469,19 +441,19 @@ export const BaseView: React.FC<BaseViewProps> = ({
               soundEngine.uiClick();
               setActiveHintId((v) => (v === 'plasma' ? null : 'plasma'));
             }}
-            className={`rounded-lg border px-1.5 py-1 text-left transition-colors ${
+            className={`rounded-xl border px-2 py-1.5 text-left transition-all active:scale-[0.97] ${
               activeHintId === 'plasma'
-                ? 'border-purple-400/60 bg-purple-500/15'
-                : 'border-white/10 bg-slate-950/65 hover:bg-slate-800/60'
+                ? 'border-purple-400/60 bg-purple-500/15 shadow-[0_0_12px_rgba(192,132,252,0.18)]'
+                : 'border-white/10 bg-slate-950/70 hover:bg-slate-800/70'
             }`}
           >
             <div className="flex items-center justify-between gap-1">
               <Zap className="h-3 w-3 shrink-0 text-purple-400" />
-              <span className="font-mono-num text-[11px] font-bold text-slate-100 truncate">
+              <span className="font-mono-num truncate text-[11px] font-bold tabular-nums text-slate-100">
                 {progress.plasma || 0}
               </span>
             </div>
-            <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-slate-800">
+            <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-slate-800/90">
               <div
                 className="h-full rounded-full transition-all"
                 style={{
@@ -499,19 +471,19 @@ export const BaseView: React.FC<BaseViewProps> = ({
               soundEngine.uiClick();
               setActiveHintId((v) => (v === 'nanites' ? null : 'nanites'));
             }}
-            className={`rounded-lg border px-1.5 py-1 text-left transition-colors ${
+            className={`rounded-xl border px-2 py-1.5 text-left transition-all active:scale-[0.97] ${
               activeHintId === 'nanites'
-                ? 'border-emerald-400/60 bg-emerald-500/15'
-                : 'border-white/10 bg-slate-950/65 hover:bg-slate-800/60'
+                ? 'border-emerald-400/60 bg-emerald-500/15 shadow-[0_0_12px_rgba(52,211,153,0.18)]'
+                : 'border-white/10 bg-slate-950/70 hover:bg-slate-800/70'
             }`}
           >
             <div className="flex items-center justify-between gap-1">
               <Cpu className="h-3 w-3 shrink-0 text-emerald-400" />
-              <span className="font-mono-num text-[11px] font-bold text-slate-100 truncate">
+              <span className="font-mono-num truncate text-[11px] font-bold tabular-nums text-slate-100">
                 {progress.nanites || 0}
               </span>
             </div>
-            <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-slate-800">
+            <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-slate-800/90">
               <div
                 className="h-full rounded-full transition-all"
                 style={{
@@ -529,21 +501,21 @@ export const BaseView: React.FC<BaseViewProps> = ({
               soundEngine.uiClick();
               setActiveHintId((v) => (v === 'energy' ? null : 'energy'));
             }}
-            className={`rounded-lg border px-1.5 py-1 text-left transition-colors ${
+            className={`rounded-xl border px-2 py-1.5 text-left transition-all active:scale-[0.97] ${
               activeHintId === 'energy'
-                ? 'border-cyan-400/60 bg-cyan-500/15'
+                ? 'border-cyan-400/60 bg-cyan-500/15 shadow-[0_0_12px_rgba(34,211,238,0.18)]'
                 : energyState === 'deficit'
                   ? 'border-rose-500/50 bg-rose-950/40'
-                  : 'border-white/10 bg-slate-950/65 hover:bg-slate-800/60'
+                  : 'border-white/10 bg-slate-950/70 hover:bg-slate-800/70'
             }`}
           >
             <div className="flex items-center justify-between gap-0.5">
-              <span className="text-[9px] font-bold text-slate-400">МВт</span>
-              <span className={`font-mono-num text-[10.5px] font-bold truncate ${energyTextClass}`}>
+              <span className="text-[9px] font-bold uppercase text-slate-400">МВт</span>
+              <span className={`font-mono-num truncate text-[10.5px] font-bold tabular-nums ${energyTextClass}`}>
                 {energyStats.used}/{energyStats.produced}
               </span>
             </div>
-            <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-slate-800">
+            <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-slate-800/90">
               <div
                 className="h-full rounded-full transition-all"
                 style={{
@@ -555,8 +527,51 @@ export const BaseView: React.FC<BaseViewProps> = ({
           </button>
         </div>
 
-        {/* Row 3: Slim 4-Tab Sub-Navigation */}
-        <div className="mt-1.5 grid grid-cols-4 gap-1 rounded-lg border border-white/10 bg-slate-950/70 p-0.5">
+        {/* Rare Resources Mini-Bar (Tech Data & Swarm Cores) — cleanly separated from Row 1 */}
+        <div className="mt-1.5 flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => {
+              soundEngine.uiClick();
+              setActiveHintId((v) => (v === 'techData' ? null : 'techData'));
+            }}
+            className={`flex flex-1 items-center justify-between gap-1.5 rounded-lg border px-2 py-1 font-mono-num text-[10.5px] font-semibold tabular-nums transition-all active:scale-[0.98] ${
+              activeHintId === 'techData'
+                ? 'border-violet-400/60 bg-violet-500/20 text-violet-200'
+                : 'border-white/10 bg-slate-950/60 text-violet-300 hover:bg-slate-800/75'
+            }`}
+            title="Техноданные"
+          >
+            <span className="flex items-center gap-1 text-[10px] font-sans font-medium text-slate-400">
+              <Database className="h-3 w-3 shrink-0 text-violet-400" />
+              <span>Техноданные</span>
+            </span>
+            <span className="text-violet-200">{progress.techData.toLocaleString('ru-RU')}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              soundEngine.uiClick();
+              setActiveHintId((v) => (v === 'swarmCores' ? null : 'swarmCores'));
+            }}
+            className={`flex flex-1 items-center justify-between gap-1.5 rounded-lg border px-2 py-1 font-mono-num text-[10.5px] font-semibold tabular-nums transition-all active:scale-[0.98] ${
+              activeHintId === 'swarmCores'
+                ? 'border-rose-400/60 bg-rose-500/20 text-rose-200'
+                : 'border-white/10 bg-slate-950/60 text-rose-300 hover:bg-slate-800/75'
+            }`}
+            title="Ядра Роя"
+          >
+            <span className="flex items-center gap-1 text-[10px] font-sans font-medium text-slate-400">
+              <Flame className="h-3 w-3 shrink-0 text-rose-400" />
+              <span>Ядра Роя</span>
+            </span>
+            <span className="text-rose-200">{(progress.swarmCores || 0).toLocaleString('ru-RU')}</span>
+          </button>
+        </div>
+
+        {/* Row 3: Modern Segmented Control (Сетка | Синтез | Дроны | Оборона) */}
+        <div className="mt-2 grid grid-cols-4 gap-1 rounded-xl border border-white/10 bg-slate-950/85 p-1 shadow-inner">
           <button
             type="button"
             onClick={() => {
@@ -564,12 +579,13 @@ export const BaseView: React.FC<BaseViewProps> = ({
               setSubTab('grid');
             }}
             data-tutorial-target="base-tab-grid"
-            className={`flex items-center justify-center gap-1 rounded-md py-1.5 text-[11px] font-semibold whitespace-nowrap transition-colors ${
+            className={`flex items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-semibold whitespace-nowrap transition-all active:scale-[0.97] ${
               subTab === 'grid'
-                ? 'bg-slate-800 text-cyan-300 shadow-sm'
+                ? 'bg-gradient-to-r from-cyan-500/25 via-sky-500/20 to-teal-500/25 text-cyan-100 ring-1 ring-cyan-400/45 shadow-sm'
                 : 'text-slate-400 hover:text-slate-200'
             }`}
           >
+            <LayoutGrid className="h-3 w-3 shrink-0" />
             <span>Сетка</span>
           </button>
 
@@ -583,16 +599,20 @@ export const BaseView: React.FC<BaseViewProps> = ({
               }
               setSubTab('lab');
             }}
-            className={`flex items-center justify-center gap-1 rounded-md py-1.5 text-[11px] font-semibold whitespace-nowrap transition-colors ${
+            className={`flex items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-semibold whitespace-nowrap transition-all active:scale-[0.97] ${
               !unlocks.labCraftExpeditionsUnlocked
                 ? 'text-slate-500 opacity-75'
                 : subTab === 'lab'
-                  ? 'bg-slate-800 text-violet-300 shadow-sm'
+                  ? 'bg-gradient-to-r from-cyan-500/25 via-sky-500/20 to-teal-500/25 text-cyan-100 ring-1 ring-cyan-400/45 shadow-sm'
                   : 'text-slate-400 hover:text-slate-200'
             }`}
             title={!unlocks.labCraftExpeditionsUnlocked ? UNLOCK_BADGES.labCraftExpeditions : undefined}
           >
-            {!unlocks.labCraftExpeditionsUnlocked && <Lock className="h-3 w-3 shrink-0" />}
+            {!unlocks.labCraftExpeditionsUnlocked ? (
+              <Lock className="h-3 w-3 shrink-0" />
+            ) : (
+              <FlaskConical className="h-3 w-3 shrink-0" />
+            )}
             <span>Синтез</span>
           </button>
 
@@ -606,19 +626,23 @@ export const BaseView: React.FC<BaseViewProps> = ({
               }
               setSubTab('ops');
             }}
-            className={`flex items-center justify-center gap-1 rounded-md py-1.5 text-[11px] font-semibold whitespace-nowrap transition-colors ${
+            className={`flex items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-semibold whitespace-nowrap transition-all active:scale-[0.97] ${
               !unlocks.labCraftExpeditionsUnlocked
                 ? 'text-slate-500 opacity-75'
                 : subTab === 'ops'
-                  ? 'bg-slate-800 text-amber-300 shadow-sm'
+                  ? 'bg-gradient-to-r from-cyan-500/25 via-sky-500/20 to-teal-500/25 text-cyan-100 ring-1 ring-cyan-400/45 shadow-sm'
                   : 'text-slate-400 hover:text-slate-200'
             }`}
             title={!unlocks.labCraftExpeditionsUnlocked ? UNLOCK_BADGES.labCraftExpeditions : undefined}
           >
-            {!unlocks.labCraftExpeditionsUnlocked && <Lock className="h-3 w-3 shrink-0" />}
+            {!unlocks.labCraftExpeditionsUnlocked ? (
+              <Lock className="h-3 w-3 shrink-0" />
+            ) : (
+              <Radar className="h-3 w-3 shrink-0" />
+            )}
             <span>Дроны</span>
             {unlocks.labCraftExpeditionsUnlocked && readyExpeditionsCount > 0 && (
-              <span className="rounded bg-amber-400 px-1 font-mono-num text-[9px] font-bold text-slate-950">
+              <span className="rounded-full bg-amber-400 px-1 font-mono-num text-[9px] font-extrabold tabular-nums text-slate-950">
                 {readyExpeditionsCount}
               </span>
             )}
@@ -635,16 +659,20 @@ export const BaseView: React.FC<BaseViewProps> = ({
               }
               setSubTab('siege');
             }}
-            className={`flex items-center justify-center gap-1 rounded-md py-1.5 text-[11px] font-semibold whitespace-nowrap transition-colors ${
+            className={`flex items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-semibold whitespace-nowrap transition-all active:scale-[0.97] ${
               !unlocks.citadelDefenseUnlocked
                 ? 'text-slate-500 opacity-75'
                 : subTab === 'siege'
-                  ? 'bg-slate-800 text-rose-300 shadow-sm'
+                  ? 'bg-gradient-to-r from-cyan-500/25 via-sky-500/20 to-teal-500/25 text-cyan-100 ring-1 ring-cyan-400/45 shadow-sm'
                   : 'text-slate-400 hover:text-slate-200'
             }`}
             title={!unlocks.citadelDefenseUnlocked ? UNLOCK_BADGES.citadelDefense : undefined}
           >
-            {!unlocks.citadelDefenseUnlocked && <Lock className="h-3 w-3 shrink-0" />}
+            {!unlocks.citadelDefenseUnlocked ? (
+              <Lock className="h-3 w-3 shrink-0" />
+            ) : (
+              <Shield className="h-3 w-3 shrink-0" />
+            )}
             <span>Оборона</span>
           </button>
         </div>
@@ -770,32 +798,33 @@ export const BaseView: React.FC<BaseViewProps> = ({
             const gb = getGarrisonBonuses(progress.garrison);
             return (
               <div className="space-y-3">
-                {/* Compact Resource Strip + Sub-Tabs */}
-                <div className="rounded-xl border border-slate-800/90 bg-slate-900/80 p-2.5">
-                  <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-800/80">
-                    <span className="font-display text-xs font-bold text-slate-200">
-                      Центр Синтеза
+                {/* Compact Resource Strip + Pill Sub-Tabs */}
+                <div className="rounded-2xl border border-white/10 bg-slate-900/80 p-3 shadow-lg backdrop-blur-md">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-2.5">
+                    <span className="flex items-center gap-1.5 font-display text-xs font-semibold tracking-tight text-slate-100">
+                      <FlaskConical className="h-3.5 w-3.5 text-cyan-300" />
+                      <span>Центр Синтеза</span>
                     </span>
-                    <div className="flex flex-wrap items-center gap-1.5 font-mono-num text-[11px] font-semibold">
-                      <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-emerald-300 border border-emerald-400/30">
-                        🧬 {(progress.nanites || 0).toLocaleString('ru-RU')} Нанитов
+                    <div className="flex flex-wrap items-center gap-1.5 font-mono-num text-[10.5px] font-semibold tabular-nums">
+                      <span className="rounded-full border border-emerald-400/30 bg-emerald-500/15 px-2 py-0.5 text-emerald-300">
+                        🧬 {(progress.nanites || 0).toLocaleString('ru-RU')}
                       </span>
-                      <span className="rounded bg-violet-500/15 px-1.5 py-0.5 text-violet-300 border border-violet-400/25">
-                        🔷 {progress.techData.toLocaleString('ru-RU')} Техноданных
+                      <span className="rounded-full border border-sky-400/30 bg-sky-500/15 px-2 py-0.5 text-sky-300">
+                        🔷 {progress.techData.toLocaleString('ru-RU')}
                       </span>
-                      <span className="rounded bg-rose-500/15 px-1.5 py-0.5 text-rose-300">
-                        🔥 {(progress.swarmCores || 0).toLocaleString('ru-RU')} Ядер
+                      <span className="rounded-full border border-rose-400/25 bg-rose-500/15 px-2 py-0.5 text-rose-300">
+                        🔥 {(progress.swarmCores || 0).toLocaleString('ru-RU')}
                       </span>
                     </div>
                   </div>
 
-                  <div className="mt-2 grid grid-cols-4 gap-1 rounded-lg bg-slate-950/90 p-1">
+                  <div className="mt-2.5 grid grid-cols-4 gap-1 rounded-xl border border-white/10 bg-slate-950/85 p-1">
                     {(
                       [
-                        { id: 'convert', label: 'Переработка', activeClass: 'bg-sky-500/20 text-sky-200 border-sky-400/40' },
-                        { id: 'protocols', label: 'Протоколы', activeClass: 'bg-violet-500/20 text-violet-200 border-violet-400/40' },
-                        { id: 'garrison', label: 'Гарнизон', activeClass: 'bg-amber-500/20 text-amber-200 border-amber-400/40' },
-                        { id: 'skills', label: 'Навыки', activeClass: 'bg-teal-500/20 text-teal-200 border-teal-400/40' },
+                        { id: 'convert', label: 'Обмен', fullLabel: 'Переработка', activeClass: 'bg-gradient-to-r from-sky-500/25 to-cyan-500/20 text-sky-100 border-sky-400/45 shadow-sm' },
+                        { id: 'protocols', label: 'Протоколы', fullLabel: 'Протоколы', activeClass: 'bg-gradient-to-r from-sky-500/25 to-emerald-500/20 text-cyan-100 border-cyan-400/45 shadow-sm' },
+                        { id: 'garrison', label: 'Гарнизон', fullLabel: 'Гарнизон', activeClass: 'bg-gradient-to-r from-amber-500/25 to-orange-500/20 text-amber-100 border-amber-400/45 shadow-sm' },
+                        { id: 'skills', label: 'Навыки', fullLabel: 'Навыки', activeClass: 'bg-gradient-to-r from-teal-500/25 to-emerald-500/20 text-teal-100 border-teal-400/45 shadow-sm' },
                       ] as const
                     ).map((t) => (
                       <button
@@ -805,13 +834,14 @@ export const BaseView: React.FC<BaseViewProps> = ({
                           soundEngine.uiClick();
                           setLabSection(t.id);
                         }}
-                        className={`rounded-md border px-1.5 py-1.5 text-[11px] font-bold transition-colors whitespace-nowrap ${
+                        className={`rounded-lg border px-1 py-1.5 text-[10.5px] font-semibold transition-all whitespace-nowrap active:scale-[0.97] ${
                           labSection === t.id
                             ? t.activeClass
                             : 'border-transparent text-slate-400 hover:text-slate-200'
                         }`}
                       >
-                        {t.label}
+                        <span className="min-[390px]:hidden">{t.label}</span>
+                        <span className="hidden min-[390px]:inline">{t.fullLabel}</span>
                       </button>
                     ))}
                   </div>
@@ -819,20 +849,22 @@ export const BaseView: React.FC<BaseViewProps> = ({
 
                 {/* SUBTAB 1: ПЕРЕРАБОТКА ИЗБЫТКОВ */}
                 {labSection === 'convert' && onConvertSurplus && (
-                  <section className="rounded-xl border border-sky-500/30 bg-slate-900/70 p-3.5">
+                  <section className="rounded-2xl border border-white/10 bg-slate-900/80 p-3.5 shadow-lg backdrop-blur-md">
                     <div className="flex items-center justify-between gap-2">
                       <div>
-                        <h3 className="font-display text-sm font-bold text-slate-100">
+                        <h3 className="font-display text-sm font-semibold tracking-tight text-slate-100">
                           Переработка избытков
                         </h3>
-                        <p className="text-[11px] text-slate-400">
-                          Мгновенный обмен Сплава, Плазмы, Техноданных и Нанитов без строителей
+                        <p className="mt-0.5 text-xs text-slate-400">
+                          Мгновенный обмен ресурсов без строителей
                         </p>
                       </div>
-                      <Zap className="h-4 w-4 shrink-0 text-sky-300" />
+                      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-sky-400/30 bg-sky-500/15 text-sky-300">
+                        <Zap className="h-4 w-4" />
+                      </div>
                     </div>
 
-                    <div className="mt-3 space-y-2">
+                    <div className="mt-3 space-y-2.5">
                       {SURPLUS_RECIPES.map((rec) => {
                         const nanitesBal = progress.nanites || 0;
                         const can1 =
@@ -849,70 +881,73 @@ export const BaseView: React.FC<BaseViewProps> = ({
                         return (
                           <div
                             key={rec.id}
-                            className={`flex flex-col gap-2 rounded-lg border p-2.5 sm:flex-row sm:items-center sm:justify-between ${
+                            className={`flex items-center justify-between gap-2 rounded-xl border p-3 shadow-inner transition-colors ${
                               isNaniteRecipe
-                                ? 'border-emerald-500/35 bg-emerald-950/20'
-                                : 'border-slate-800/90 bg-slate-950/70'
+                                ? 'border-emerald-400/30 bg-gradient-to-r from-emerald-950/35 via-slate-950/75 to-slate-950/75'
+                                : 'border-white/10 bg-slate-950/75'
                             }`}
                           >
-                            <div className="min-w-0">
-                              <div className="flex flex-wrap items-center gap-1.5">
-                                <span className="text-xs font-bold" style={{ color: rec.accent }}>
-                                  → {rec.rewardLabel}
+                            {/* Clean 1-line visual exchange flow: [Cost] -> [Reward] */}
+                            <div className="min-w-0 flex-1">
+                              <div className="flex flex-wrap items-center gap-1.5 font-mono-num text-[11px] tabular-nums">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  {rec.costAlloy > 0 && (
+                                    <span
+                                      className={`rounded-md bg-slate-900/90 px-1.5 py-0.5 font-semibold ${
+                                        progress.alloy >= rec.costAlloy
+                                          ? 'text-amber-300'
+                                          : 'text-rose-400 ring-1 ring-rose-500/40'
+                                      }`}
+                                    >
+                                      ⚙ {rec.costAlloy.toLocaleString('ru-RU')}
+                                    </span>
+                                  )}
+                                  {rec.costPlasma > 0 && (
+                                    <span
+                                      className={`rounded-md bg-slate-900/90 px-1.5 py-0.5 font-semibold ${
+                                        (progress.plasma || 0) >= rec.costPlasma
+                                          ? 'text-purple-300'
+                                          : 'text-rose-400 ring-1 ring-rose-500/40'
+                                      }`}
+                                    >
+                                      ⚡ {rec.costPlasma.toLocaleString('ru-RU')}
+                                    </span>
+                                  )}
+                                  {rec.costTechData > 0 && (
+                                    <span
+                                      className={`rounded-md bg-slate-900/90 px-1.5 py-0.5 font-semibold ${
+                                        progress.techData >= rec.costTechData
+                                          ? 'text-sky-300'
+                                          : 'text-rose-400 ring-1 ring-rose-500/40'
+                                      }`}
+                                    >
+                                      🔷 {rec.costTechData.toLocaleString('ru-RU')}
+                                    </span>
+                                  )}
+                                  {rec.costNanites > 0 && (
+                                    <span
+                                      className={`rounded-md bg-slate-900/90 px-1.5 py-0.5 font-semibold ${
+                                        nanitesBal >= rec.costNanites
+                                          ? 'text-emerald-300'
+                                          : 'text-rose-400 ring-1 ring-rose-500/40'
+                                      }`}
+                                    >
+                                      🧬 {rec.costNanites.toLocaleString('ru-RU')}
+                                    </span>
+                                  )}
+                                </div>
+
+                                <ArrowRight className="h-3.5 w-3.5 shrink-0 text-slate-500" />
+
+                                <span
+                                  className="rounded-md bg-slate-900/90 px-2 py-0.5 text-xs font-bold"
+                                  style={{ color: rec.accent }}
+                                >
+                                  {rec.rewardLabel}
                                 </span>
-                                {isNaniteRecipe && (
-                                  <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[9.5px] font-bold text-emerald-300 border border-emerald-400/25">
-                                    Нано-слив
-                                  </span>
-                                )}
-                              </div>
-                              <div className="mt-0.5 flex flex-wrap items-center gap-2 font-mono-num text-[11px]">
-                                {rec.costAlloy > 0 && (
-                                  <span
-                                    className={
-                                      progress.alloy >= rec.costAlloy
-                                        ? 'text-amber-300'
-                                        : 'font-bold text-rose-400'
-                                    }
-                                  >
-                                    ⚙ {rec.costAlloy.toLocaleString('ru-RU')} Сплава
-                                  </span>
-                                )}
-                                {rec.costPlasma > 0 && (
-                                  <span
-                                    className={
-                                      (progress.plasma || 0) >= rec.costPlasma
-                                        ? 'text-sky-300'
-                                        : 'font-bold text-rose-400'
-                                    }
-                                  >
-                                    ⚡ {rec.costPlasma.toLocaleString('ru-RU')} Плазмы
-                                  </span>
-                                )}
-                                {rec.costTechData > 0 && (
-                                  <span
-                                    className={
-                                      progress.techData >= rec.costTechData
-                                        ? 'text-violet-300'
-                                        : 'font-bold text-rose-400'
-                                    }
-                                  >
-                                    🔷 {rec.costTechData.toLocaleString('ru-RU')} Техноданных
-                                  </span>
-                                )}
-                                {rec.costNanites > 0 && (
-                                  <span
-                                    className={
-                                      nanitesBal >= rec.costNanites
-                                        ? 'text-emerald-300'
-                                        : 'font-bold text-rose-400'
-                                    }
-                                  >
-                                    🧬 {rec.costNanites.toLocaleString('ru-RU')} Нанитов
-                                  </span>
-                                )}
                               </div>
                             </div>
+
                             <div className="flex shrink-0 items-center gap-1.5">
                               <button
                                 type="button"
@@ -921,12 +956,12 @@ export const BaseView: React.FC<BaseViewProps> = ({
                                   soundEngine.upgradePick();
                                   onConvertSurplus(rec.id, 1);
                                 }}
-                                className={`rounded-lg px-2.5 py-1.5 font-mono-num text-xs font-bold transition-transform ${
+                                className={`h-8 rounded-lg px-2.5 font-mono-num text-xs font-bold tabular-nums transition-transform ${
                                   can1
                                     ? isNaniteRecipe
-                                      ? 'bg-emerald-400 text-slate-950 active:scale-95'
-                                      : 'bg-teal-400 text-slate-950 active:scale-95'
-                                    : 'cursor-not-allowed bg-slate-800 text-slate-500'
+                                      ? 'bg-gradient-to-r from-emerald-400 to-teal-300 text-slate-950 shadow-sm active:scale-[0.97]'
+                                      : 'bg-gradient-to-r from-teal-400 to-cyan-300 text-slate-950 shadow-sm active:scale-[0.97]'
+                                    : 'cursor-not-allowed border border-white/5 bg-slate-800/80 text-slate-500'
                                 }`}
                               >
                                 ×1
@@ -938,10 +973,10 @@ export const BaseView: React.FC<BaseViewProps> = ({
                                   soundEngine.victory();
                                   onConvertSurplus(rec.id, 5);
                                 }}
-                                className={`rounded-lg px-2.5 py-1.5 font-mono-num text-xs font-bold transition-transform ${
+                                className={`h-8 rounded-lg px-2.5 font-mono-num text-xs font-bold tabular-nums transition-transform ${
                                   can5
-                                    ? 'bg-amber-400 text-slate-950 active:scale-95'
-                                    : 'cursor-not-allowed bg-slate-800 text-slate-500'
+                                    ? 'bg-gradient-to-r from-amber-400 to-yellow-300 text-slate-950 shadow-sm active:scale-[0.97]'
+                                    : 'cursor-not-allowed border border-white/5 bg-slate-800/80 text-slate-500'
                                 }`}
                               >
                                 ×5
@@ -970,47 +1005,63 @@ export const BaseView: React.FC<BaseViewProps> = ({
                     return (
                       <div
                         key={proto.id}
-                        className={`rounded-lg border p-2.5 ${
+                        className={`rounded-xl border border-l-[3px] p-3 shadow-inner ${
                           isNano
-                            ? 'border-emerald-500/35 bg-emerald-950/20'
-                            : 'border-slate-800/90 bg-slate-950/75'
+                            ? 'border-white/10 border-l-emerald-400 bg-gradient-to-r from-emerald-950/35 via-slate-950/80 to-slate-950/80'
+                            : 'border-white/10 border-l-sky-400 bg-gradient-to-r from-sky-950/35 via-slate-950/80 to-slate-950/80'
                         }`}
                       >
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="min-w-0 flex-1">
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <span
-                                className="text-xs font-bold"
-                                style={{ color: proto.accent }}
-                              >
-                                {proto.title}
-                              </span>
-                              <span className="rounded bg-slate-800 px-1.5 py-0.5 font-mono-num text-[10px] font-bold text-slate-200">
-                                Ур. {lv}/{proto.maxLevel}
-                              </span>
+                        <div className="flex items-start justify-between gap-2.5">
+                          <div className="flex min-w-0 flex-1 items-start gap-2.5">
+                            <div
+                              className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border ${
+                                isNano
+                                  ? 'border-emerald-400/35 bg-emerald-500/15 text-emerald-300'
+                                  : 'border-sky-400/35 bg-sky-500/15 text-sky-300'
+                              }`}
+                            >
+                              {isNano ? <Shield className="h-4 w-4" /> : <Cpu className="h-4 w-4" />}
                             </div>
-                            <p className="mt-0.5 text-[10.5px] leading-snug text-slate-400">
-                              {proto.description}
-                            </p>
-                            <div className="mt-1.5 flex flex-wrap items-center gap-2 font-mono-num text-[10.5px]">
-                              <span className="rounded bg-slate-900 px-1.5 py-0.5 font-semibold text-emerald-300">
-                                Текущий бонус: {proto.formatEffect(lv)}
-                              </span>
-                              {!isMax && (
+                            <div className="min-w-0 flex-1">
+                              <div className="flex flex-wrap items-center gap-1.5">
                                 <span
-                                  className={
-                                    canAfford
-                                      ? isNano
-                                        ? 'text-emerald-300 font-semibold'
-                                        : 'text-violet-300 font-semibold'
-                                      : 'font-bold text-rose-400'
-                                  }
+                                  className="text-xs font-semibold tracking-tight"
+                                  style={{ color: proto.accent }}
                                 >
-                                  {isNano
-                                    ? `🧬 ${cost.toLocaleString('ru-RU')} Нанитов`
-                                    : `🔷 ${cost.toLocaleString('ru-RU')} Техноданных`}
+                                  {proto.title}
                                 </span>
-                              )}
+                                <span className="rounded-md border border-white/10 bg-slate-900 px-1.5 py-0.5 font-mono-num text-[10px] font-bold tabular-nums text-slate-200">
+                                  Ур. {lv}/{proto.maxLevel}
+                                </span>
+                              </div>
+                              <p className="mt-0.5 text-[11px] leading-snug text-slate-400">
+                                {proto.description}
+                              </p>
+                              <div className="mt-1.5 flex flex-wrap items-center gap-1.5 font-mono-num text-[10.5px] tabular-nums">
+                                <span className="rounded-md bg-slate-900/90 px-1.5 py-0.5 font-semibold text-emerald-300">
+                                  {proto.formatEffect(lv)}
+                                  {!isMax && (
+                                    <span className="text-slate-400">
+                                      {' '}→ <span className="text-cyan-300">{proto.formatEffect(lv + 1)}</span>
+                                    </span>
+                                  )}
+                                </span>
+                                {!isMax && (
+                                  <span
+                                    className={
+                                      canAfford
+                                        ? isNano
+                                          ? 'font-semibold text-emerald-300'
+                                          : 'font-semibold text-sky-300'
+                                        : 'font-bold text-rose-400'
+                                    }
+                                  >
+                                    {isNano
+                                      ? `🧬 ${cost.toLocaleString('ru-RU')}`
+                                      : `🔷 ${cost.toLocaleString('ru-RU')}`}
+                                  </span>
+                                )}
+                              </div>
                             </div>
                           </div>
 
@@ -1021,21 +1072,21 @@ export const BaseView: React.FC<BaseViewProps> = ({
                               soundEngine.upgradePick();
                               onUpgradeTechProtocol(proto.id);
                             }}
-                            className={`shrink-0 rounded-lg px-3 py-1.5 text-xs font-bold whitespace-nowrap transition-transform ${
+                            className={`shrink-0 rounded-xl px-3 py-1.5 text-xs font-bold whitespace-nowrap transition-transform ${
                               isMax
-                                ? 'cursor-default bg-slate-800 text-slate-500'
+                                ? 'cursor-default border border-white/10 bg-slate-800/80 text-slate-500'
                                 : canAfford
                                   ? isNano
-                                    ? 'bg-emerald-400 text-slate-950 active:scale-95'
-                                    : 'bg-violet-400 text-slate-950 active:scale-95'
-                                  : 'cursor-not-allowed bg-slate-800 text-slate-500'
+                                    ? 'bg-gradient-to-r from-emerald-400 to-teal-300 text-slate-950 shadow-sm active:scale-[0.97]'
+                                    : 'bg-gradient-to-r from-sky-400 to-cyan-300 text-slate-950 shadow-sm active:scale-[0.97]'
+                                  : 'cursor-not-allowed border border-white/5 bg-slate-800/80 text-slate-500'
                             }`}
                           >
-                            {isMax ? 'Макс.' : 'Исследовать'}
+                            {isMax ? 'Макс.' : 'Улучшить'}
                           </button>
                         </div>
 
-                        <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-800/90">
+                        <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-800/90">
                           <div
                             className="h-full rounded-full transition-all duration-300"
                             style={{ width: `${pct}%`, backgroundColor: proto.accent }}
@@ -1047,14 +1098,14 @@ export const BaseView: React.FC<BaseViewProps> = ({
 
                   return (
                     <div className="space-y-3">
-                      <section className="rounded-xl border border-emerald-500/40 bg-slate-900/75 p-3.5">
+                      <section className="rounded-2xl border border-emerald-400/25 bg-slate-900/80 p-3.5 shadow-lg backdrop-blur-md">
                         <div className="flex items-start justify-between gap-2">
                           <div>
-                            <h3 className="font-display text-sm font-bold text-emerald-200">
+                            <h3 className="font-display text-sm font-semibold tracking-tight text-emerald-200">
                               Нано-протоколы выживаемости
                             </h3>
-                            <p className="mt-0.5 text-[11px] text-slate-400">
-                              Постоянные улучшения строго за Наниты (мгновенно, без строителей)
+                            <p className="mt-0.5 text-xs text-slate-400">
+                              Постоянные улучшения за Наниты
                             </p>
                           </div>
                           <Shield className="h-4 w-4 shrink-0 text-emerald-300" />
@@ -1064,17 +1115,17 @@ export const BaseView: React.FC<BaseViewProps> = ({
                         </div>
                       </section>
 
-                      <section className="rounded-xl border border-violet-500/35 bg-slate-900/70 p-3.5">
+                      <section className="rounded-2xl border border-sky-400/25 bg-slate-900/80 p-3.5 shadow-lg backdrop-blur-md">
                         <div className="flex items-start justify-between gap-2">
                           <div>
-                            <h3 className="font-display text-sm font-bold text-slate-100">
+                            <h3 className="font-display text-sm font-semibold tracking-tight text-sky-200">
                               Технологические протоколы
                             </h3>
-                            <p className="mt-0.5 text-[11px] text-slate-400">
-                              Постоянные глобальные улучшения строго за Техноданные (мгновенно, без строителей)
+                            <p className="mt-0.5 text-xs text-slate-400">
+                              Глобальные улучшения за Техноданные
                             </p>
                           </div>
-                          <Cpu className="h-4 w-4 shrink-0 text-violet-300" />
+                          <Cpu className="h-4 w-4 shrink-0 text-sky-300" />
                         </div>
                         <div className="mt-3 space-y-2.5">
                           {techDataProtos.map(renderProtoCard)}
@@ -1086,17 +1137,17 @@ export const BaseView: React.FC<BaseViewProps> = ({
 
                 {/* SUBTAB 3: УСИЛЕНИЕ ГАРНИЗОНА (4 ВЕТКИ ДО 50 УР.) */}
                 {labSection === 'garrison' && onUpgradeGarrison && (
-                  <section className="rounded-xl border border-amber-500/30 bg-slate-900/70 p-3.5">
+                  <section className="rounded-2xl border border-amber-400/25 bg-slate-900/80 p-3.5 shadow-lg backdrop-blur-md">
                     <div className="flex items-start justify-between gap-2">
                       <div>
-                        <h3 className="font-display text-sm font-bold text-slate-100">
+                        <h3 className="font-display text-sm font-semibold tracking-tight text-slate-100">
                           Усиление Гарнизона
                         </h3>
-                        <p className="mt-0.5 font-mono-num text-[11px] font-semibold text-amber-300">
-                          Урон +{gb.defenseDamagePct}% · Броня +{gb.fortificationHpPct}% · Скорость ИИ +{gb.defenseAttackSpeedPct}%
+                        <p className="mt-0.5 font-mono-num text-[11px] font-semibold tabular-nums text-amber-300">
+                          Урон +{gb.defenseDamagePct}% · Броня +{gb.fortificationHpPct}% · ИИ +{gb.defenseAttackSpeedPct}%
                         </p>
-                        <p className="mt-0.5 font-mono-num text-[11px] font-semibold text-emerald-300">
-                          Нано-броня: HP Героев +{gb.defenseHeroHpPct}% · Снижение урона -{gb.damageReductionPct}%
+                        <p className="mt-0.5 font-mono-num text-[11px] font-semibold tabular-nums text-emerald-300">
+                          HP Героев +{gb.defenseHeroHpPct}% · Снижение урона -{gb.damageReductionPct}%
                         </p>
                       </div>
                       <Shield className="h-4 w-4 shrink-0 text-amber-300" />
@@ -1115,6 +1166,15 @@ export const BaseView: React.FC<BaseViewProps> = ({
                                 : gb.nanoArmorLevel;
                         const isMax = lv >= GARRISON_MAX_LEVEL;
                         const cost = getGarrisonUpgradeCost(lv, branch);
+                        const pct = Math.min(100, (lv / GARRISON_MAX_LEVEL) * 100);
+                        const activeBonusText =
+                          branch === 'firepower'
+                            ? `+${gb.defenseDamagePct}% урона`
+                            : branch === 'armor'
+                              ? `+${gb.fortificationHpPct}% брони`
+                              : branch === 'tactical_ai'
+                                ? `+${gb.defenseAttackSpeedPct}% скорости`
+                                : `+${gb.defenseHeroHpPct}% HP · -${gb.damageReductionPct}% урона`;
                         const canAfford =
                           !isMax &&
                           progress.alloy >= cost.alloy &&
@@ -1125,28 +1185,39 @@ export const BaseView: React.FC<BaseViewProps> = ({
                         return (
                           <div
                             key={branch}
-                            className={`rounded-lg border p-2.5 ${
+                            className={`rounded-xl border p-3 shadow-inner ${
                               branch === 'nano_armor'
-                                ? 'border-emerald-500/35 bg-emerald-950/20'
-                                : 'border-slate-800/90 bg-slate-950/75'
+                                ? 'border-emerald-400/30 bg-gradient-to-r from-emerald-950/35 via-slate-950/80 to-slate-950/80'
+                                : 'border-white/10 bg-slate-950/75'
                             }`}
                           >
-                            <div className="flex items-start justify-between gap-2">
-                              <div className="min-w-0">
-                                <div className="flex items-center gap-1.5">
-                                  <span
-                                    className="text-xs font-bold"
-                                    style={{ color: meta.accent }}
-                                  >
-                                    {meta.title}
-                                  </span>
-                                  <span className="rounded bg-slate-800 px-1.5 py-0.5 font-mono-num text-[10px] font-bold text-slate-200">
-                                    Ур. {lv}/{GARRISON_MAX_LEVEL}
+                            <div className="flex items-center justify-between gap-2.5">
+                              <div className="flex min-w-0 items-center gap-2.5">
+                                <div
+                                  className="flex h-10 w-10 shrink-0 flex-col items-center justify-center rounded-xl border border-white/10 bg-slate-900 font-mono-num tabular-nums"
+                                  style={{ borderColor: `${meta.accent}55` }}
+                                >
+                                  <span className="text-[8.5px] uppercase text-slate-400">Ур</span>
+                                  <span className="text-xs font-extrabold leading-none" style={{ color: meta.accent }}>
+                                    {lv}
                                   </span>
                                 </div>
-                                <p className="mt-0.5 text-[10.5px] text-slate-400">
-                                  {meta.perLevelLabel}
-                                </p>
+                                <div className="min-w-0">
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    <span
+                                      className="text-xs font-semibold tracking-tight"
+                                      style={{ color: meta.accent }}
+                                    >
+                                      {meta.title}
+                                    </span>
+                                    <span className="rounded-md bg-slate-900 px-1.5 py-0.5 font-mono-num text-[10px] font-semibold tabular-nums text-emerald-300">
+                                      {activeBonusText}
+                                    </span>
+                                  </div>
+                                  <p className="mt-0.5 text-[10.5px] text-slate-400">
+                                    {meta.perLevelLabel}
+                                  </p>
+                                </div>
                               </div>
                               <button
                                 type="button"
@@ -1155,23 +1226,31 @@ export const BaseView: React.FC<BaseViewProps> = ({
                                   soundEngine.upgradePick();
                                   onUpgradeGarrison(branch);
                                 }}
-                                className={`shrink-0 rounded-lg px-3 py-1.5 text-xs font-bold whitespace-nowrap transition-transform ${
+                                className={`shrink-0 rounded-xl px-3 py-1.5 text-xs font-bold whitespace-nowrap transition-transform ${
                                   isMax
-                                    ? 'cursor-default bg-slate-800 text-slate-500'
+                                    ? 'cursor-default border border-white/10 bg-slate-800/80 text-slate-500'
                                     : canAfford
                                       ? branch === 'nano_armor'
-                                        ? 'bg-emerald-400 text-slate-950 active:scale-95'
+                                        ? 'bg-gradient-to-r from-emerald-400 to-teal-300 text-slate-950 shadow-sm active:scale-[0.97]'
                                         : branch === 'tactical_ai'
-                                          ? 'bg-violet-400 text-slate-950 active:scale-95'
-                                          : 'bg-amber-400 text-slate-950 active:scale-95'
-                                      : 'cursor-not-allowed bg-slate-800 text-slate-500'
+                                          ? 'bg-gradient-to-r from-violet-400 to-fuchsia-300 text-slate-950 shadow-sm active:scale-[0.97]'
+                                          : 'bg-gradient-to-r from-amber-400 to-yellow-300 text-slate-950 shadow-sm active:scale-[0.97]'
+                                      : 'cursor-not-allowed border border-white/5 bg-slate-800/80 text-slate-500'
                                 }`}
                               >
                                 {isMax ? 'Макс.' : 'Инвестировать'}
                               </button>
                             </div>
+
+                            <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-800/90">
+                              <div
+                                className="h-full rounded-full transition-all duration-300"
+                                style={{ width: `${pct}%`, backgroundColor: meta.accent }}
+                              />
+                            </div>
+
                             {!isMax && (
-                              <div className="mt-1.5 flex flex-wrap items-center gap-3 font-mono-num text-[11px]">
+                              <div className="mt-2 flex flex-wrap items-center gap-2 font-mono-num text-[10.5px] tabular-nums">
                                 {cost.alloy > 0 && (
                                   <span
                                     className={
@@ -1187,7 +1266,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
                                   <span
                                     className={
                                       (progress.plasma || 0) >= cost.plasma
-                                        ? 'text-sky-300'
+                                        ? 'text-purple-300'
                                         : 'font-bold text-rose-400'
                                     }
                                   >
@@ -1198,7 +1277,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
                                   <span
                                     className={
                                       progress.techData >= cost.techData
-                                        ? 'text-violet-300'
+                                        ? 'text-sky-300'
                                         : 'font-bold text-rose-400'
                                     }
                                   >
@@ -1272,30 +1351,32 @@ export const BaseView: React.FC<BaseViewProps> = ({
         return (
           <div className="space-y-4">
             {/* Expedition Hangar Section */}
-            <section className="rounded-xl border border-slate-800 bg-slate-900/60 p-3.5">
+            <section className="rounded-2xl border border-white/10 bg-slate-900/80 p-3.5 shadow-lg backdrop-blur-md">
               {/* Header */}
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
-                    <Radar className="h-4 w-4 shrink-0 text-emerald-300" />
-                    <h3 className="font-display text-sm font-bold text-slate-100">
+                    <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-emerald-400/35 bg-emerald-500/15 text-emerald-300">
+                      <Radar className="h-4 w-4" />
+                    </div>
+                    <h3 className="font-display text-sm font-semibold tracking-tight text-slate-100">
                       Ангар Экспедиций
                     </h3>
                     {hangarLv > 0 && (
-                      <span className="rounded bg-slate-800 px-1.5 py-0.5 font-mono-num text-[10px] font-semibold text-emerald-300">
+                      <span className="rounded-md border border-emerald-400/30 bg-emerald-500/15 px-1.5 py-0.5 font-mono-num text-[10px] font-semibold tabular-nums text-emerald-300">
                         Ур. {hangarLv}/{EXPEDITION_HANGAR_MAX_LEVEL}
                       </span>
                     )}
                   </div>
-                  <p className="mt-0.5 text-[11px] text-slate-400">
+                  <p className="mt-1 text-xs text-slate-400">
                     {hangarLv > 0 ? (
                       <>
-                        <span className="font-semibold text-slate-200">
+                        <span className="font-semibold text-slate-200 tabular-nums">
                           Активные дроны: {activeExpeditions.length} / {expeditionSlots}
                         </span>
                         {hangarRewardMult > 1.01 && (
-                          <span className="ml-2 text-emerald-300">
-                            · Бонус добычи +{Math.round((hangarRewardMult - 1) * 100)}%
+                          <span className="ml-2 text-emerald-300 tabular-nums">
+                            · Добыча +{Math.round((hangarRewardMult - 1) * 100)}%
                           </span>
                         )}
                       </>
@@ -1312,7 +1393,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
                       soundEngine.victory();
                       onClaimAllExpeditions();
                     }}
-                    className="shrink-0 rounded-lg bg-gradient-to-r from-emerald-400 to-teal-300 px-3 py-1.5 text-xs font-bold text-slate-950 shadow-sm active:scale-95"
+                    className="shrink-0 rounded-xl bg-gradient-to-r from-emerald-400 via-teal-300 to-emerald-400 px-3 py-1.5 text-xs font-bold text-slate-950 shadow-[0_4px_14px_rgba(52,211,153,0.3)] transition-transform active:scale-[0.97]"
                   >
                     Забрать всё ({readyExpeditionsCount})
                   </button>
@@ -1323,18 +1404,18 @@ export const BaseView: React.FC<BaseViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setSubTab('grid')}
-                  className="mt-3 w-full rounded-lg border border-emerald-500/40 bg-emerald-500/10 py-2 text-xs font-semibold text-emerald-300"
+                  className="mt-3 w-full rounded-xl border border-emerald-400/40 bg-emerald-500/15 py-2.5 text-xs font-semibold text-emerald-200 transition-transform active:scale-[0.97]"
                 >
                   Перейти к постройке на сетке
                 </button>
               ) : (
-                <div className="mt-3 space-y-4">
+                <div className="mt-3.5 space-y-4">
                   {/* Top Block: 4 Drone Slots */}
                   <div>
-                    <div className="mb-2 flex items-center justify-between text-[11px] font-semibold uppercase tracking-wide text-slate-400">
-                      <span>Слоты экспедиций</span>
-                      <span className="font-mono-num text-slate-300">
-                        Открыто {expeditionSlots} из {EXPEDITION_SLOT_UNLOCK_LEVELS.length}
+                    <div className="mb-2 flex items-center justify-between text-[10.5px] font-semibold uppercase tracking-wide text-slate-400">
+                      <span>Слоты дронов</span>
+                      <span className="font-mono-num tabular-nums text-slate-300">
+                        Открыто {expeditionSlots} / {EXPEDITION_SLOT_UNLOCK_LEVELS.length}
                       </span>
                     </div>
                     <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -1346,10 +1427,10 @@ export const BaseView: React.FC<BaseViewProps> = ({
                           return (
                             <div
                               key={idx}
-                              className="flex items-center justify-between gap-2 rounded-lg border border-slate-800/80 bg-slate-950/45 px-3 py-2.5 opacity-70"
+                              className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-slate-950/50 px-3 py-2.5 opacity-65"
                             >
-                              <div className="flex items-center gap-2 min-w-0">
-                                <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-slate-900 text-slate-500">
+                              <div className="flex min-w-0 items-center gap-2">
+                                <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-slate-900 text-slate-500">
                                   <Lock className="h-3.5 w-3.5" />
                                 </div>
                                 <div className="min-w-0">
@@ -1369,17 +1450,17 @@ export const BaseView: React.FC<BaseViewProps> = ({
                           return (
                             <div
                               key={idx}
-                              className="flex items-center justify-between gap-2 rounded-lg border border-dashed border-slate-700/80 bg-slate-950/40 px-3 py-2.5"
+                              className="flex items-center justify-between gap-2 rounded-xl border border-dashed border-cyan-400/30 bg-slate-950/45 px-3 py-2.5"
                             >
                               <div className="min-w-0">
-                                <div className="text-xs font-semibold text-slate-300">
-                                  Слот {idx + 1} · Свободен
+                                <div className="text-xs font-semibold text-slate-200">
+                                  Свободный дрон #{idx + 1}
                                 </div>
-                                <div className="text-[10.5px] text-slate-500">
-                                  Выберите маршрут ниже для запуска дрона
+                                <div className="text-[10.5px] text-slate-400">
+                                  Выберите маршрут ниже
                                 </div>
                               </div>
-                              <span className="shrink-0 rounded bg-slate-800/90 px-2 py-0.5 text-[10px] font-semibold text-emerald-300">
+                              <span className="shrink-0 rounded-full border border-emerald-400/30 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-300">
                                 Готов
                               </span>
                             </div>
@@ -1399,18 +1480,18 @@ export const BaseView: React.FC<BaseViewProps> = ({
                         return (
                           <div
                             key={act.uid}
-                            className={`rounded-lg border p-2.5 transition-colors ${
+                            className={`rounded-xl border p-3 shadow-inner transition-colors ${
                               isDiamond
-                                ? 'border-violet-400/55 bg-gradient-to-br from-cyan-950/40 via-slate-950/90 to-violet-950/50 shadow-[0_0_14px_rgba(139,92,246,0.16)]'
+                                ? 'border-amber-300/55 bg-gradient-to-br from-sky-950/55 via-slate-950/90 to-amber-950/35 shadow-[0_0_18px_rgba(56,189,248,0.18)]'
                                 : done
-                                  ? 'border-emerald-400/50 bg-emerald-950/20'
-                                  : 'border-slate-700/85 bg-slate-950/80'
+                                  ? 'border-emerald-400/55 bg-gradient-to-br from-emerald-950/35 to-slate-950/85'
+                                  : 'border-white/10 bg-slate-950/80'
                             }`}
                           >
                             <div className="flex items-start justify-between gap-2">
                               <div className="min-w-0">
                                 <div className="flex items-center gap-1.5">
-                                  <span className="rounded bg-slate-800/90 px-1.5 py-0.5 font-mono-num text-[9.5px] font-semibold text-slate-400">
+                                  <span className="rounded-md bg-slate-800/90 px-1.5 py-0.5 font-mono-num text-[9.5px] font-semibold tabular-nums text-slate-400">
                                     #{idx + 1}
                                   </span>
                                   <span className="truncate text-xs font-semibold text-slate-100">
@@ -1418,13 +1499,13 @@ export const BaseView: React.FC<BaseViewProps> = ({
                                     {def.name}
                                   </span>
                                 </div>
-                                <div className="mt-1 flex items-center gap-1.5 font-mono-num text-[11px]">
+                                <div className="mt-1 flex flex-wrap items-center gap-1.5 font-mono-num text-[11px] tabular-nums">
                                   <Clock
                                     className={`h-3 w-3 shrink-0 ${
                                       done
                                         ? 'text-emerald-300'
                                         : isDiamond
-                                          ? 'text-violet-300'
+                                          ? 'text-amber-300'
                                           : 'text-slate-400'
                                     }`}
                                   />
@@ -1433,19 +1514,19 @@ export const BaseView: React.FC<BaseViewProps> = ({
                                       done
                                         ? 'font-semibold text-emerald-300'
                                         : isDiamond
-                                          ? 'text-cyan-200'
+                                          ? 'text-sky-200'
                                           : 'text-slate-300'
                                     }
                                   >
                                     {done ? 'Дрон вернулся!' : formatDurationShort(remSec)}
                                   </span>
                                   {slotCrystals > 0 && (
-                                    <span className="inline-flex items-center gap-0.5 rounded bg-teal-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-teal-300">
+                                    <span className="inline-flex items-center gap-0.5 rounded-md bg-teal-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-teal-300">
                                       <Gem className="h-2.5 w-2.5" />+{slotCrystals}
                                     </span>
                                   )}
                                   {(def.rewards.diamonds || 0) > 0 && (
-                                    <span className="rounded bg-violet-500/20 px-1 py-0.5 text-[10px] font-bold text-cyan-200">
+                                    <span className="rounded-md border border-amber-300/40 bg-sky-500/20 px-1.5 py-0.5 text-[10px] font-bold text-amber-200">
                                       💎+{def.rewards.diamonds}
                                     </span>
                                   )}
@@ -1459,12 +1540,12 @@ export const BaseView: React.FC<BaseViewProps> = ({
                                   soundEngine.victory();
                                   onClaimExpedition(act.uid);
                                 }}
-                                className={`shrink-0 rounded-lg px-3 py-1.5 text-xs font-bold whitespace-nowrap transition-transform ${
+                                className={`shrink-0 rounded-xl px-3 py-1.5 text-xs font-bold whitespace-nowrap transition-transform ${
                                   done
                                     ? isDiamond
-                                      ? 'bg-gradient-to-r from-cyan-300 via-sky-300 to-violet-300 text-slate-950 active:scale-95'
-                                      : 'bg-emerald-400 text-slate-950 active:scale-95'
-                                    : 'bg-slate-800/90 text-slate-500 cursor-not-allowed'
+                                      ? 'bg-gradient-to-r from-sky-400 via-cyan-300 to-amber-300 text-slate-950 shadow-sm active:scale-[0.97]'
+                                      : 'bg-gradient-to-r from-emerald-400 to-teal-300 text-slate-950 shadow-sm active:scale-[0.97]'
+                                    : 'cursor-not-allowed border border-white/5 bg-slate-800/80 text-slate-500'
                                 }`}
                               >
                                 {done ? 'Забрать' : 'В пути'}
@@ -1472,14 +1553,14 @@ export const BaseView: React.FC<BaseViewProps> = ({
                             </div>
 
                             {/* Progress Bar */}
-                            <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-800/90">
+                            <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-800/90">
                               <div
                                 className={`h-full rounded-full transition-all duration-500 ${
                                   done
                                     ? 'bg-emerald-400'
                                     : isDiamond
-                                      ? 'bg-gradient-to-r from-cyan-400 via-sky-400 to-violet-400'
-                                      : 'bg-gradient-to-r from-teal-400 to-emerald-400'
+                                      ? 'bg-gradient-to-r from-sky-400 via-cyan-300 to-amber-300'
+                                      : 'bg-gradient-to-r from-cyan-400 to-emerald-400'
                                 }`}
                                 style={{ width: `${progressPct}%` }}
                               />
@@ -1492,13 +1573,13 @@ export const BaseView: React.FC<BaseViewProps> = ({
 
                   {/* Bottom Block: Routes Catalog */}
                   <div>
-                    <div className="mb-2 flex items-center justify-between text-[11px] font-semibold uppercase tracking-wide text-slate-400">
-                      <span>Каталог маршрутов</span>
+                    <div className="mb-2 flex items-center justify-between text-[10.5px] font-semibold uppercase tracking-wide text-slate-400">
+                      <span>Маршруты экспедиций</span>
                       <span className="text-[10.5px] normal-case text-slate-500">
-                        Чем дольше полёт — тем ценнее награда
+                        Дальше полёт — ценнее добыча
                       </span>
                     </div>
-                    <div className="space-y-2">
+                    <div className="space-y-2.5">
                       {EXPEDITIONS.map((ex) => {
                         const isDiamond = Boolean(ex.isDiamondExpedition);
                         const locked = hangarLv < ex.hangarLevelReq;
@@ -1523,82 +1604,43 @@ export const BaseView: React.FC<BaseViewProps> = ({
                         return (
                           <div
                             key={ex.id}
-                            className={`rounded-lg border p-3 transition-colors ${
+                            className={`rounded-xl border p-3 shadow-inner transition-colors ${
                               isDiamond
-                                ? 'border-violet-400/55 bg-gradient-to-r from-cyan-950/35 via-slate-950/85 to-violet-950/45 shadow-[0_0_16px_rgba(139,92,246,0.14)]'
-                                : 'border-slate-800/90 bg-slate-950/55'
+                                ? 'border-amber-300/55 bg-gradient-to-br from-sky-950/55 via-slate-900/90 to-amber-950/35 shadow-[0_0_20px_rgba(56,189,248,0.16)]'
+                                : 'border-white/10 bg-slate-950/70'
                             }`}
                           >
-                            <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+                            {/* Clean Route Header: Title + Duration Pill + Send Button */}
+                            <div className="flex items-start justify-between gap-2">
                               <div className="min-w-0 flex-1">
                                 <div className="flex flex-wrap items-center gap-1.5">
                                   {isDiamond && <span className="text-sm leading-none">💎</span>}
                                   <span
-                                    className={`text-xs font-bold ${
-                                      isDiamond ? 'text-cyan-100' : 'text-slate-100'
+                                    className={`text-xs font-semibold tracking-tight ${
+                                      isDiamond ? 'text-amber-100' : 'text-slate-100'
                                     }`}
                                   >
                                     {ex.name}
                                   </span>
                                   <span
-                                    className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-mono-num text-[10px] font-semibold ${
+                                    className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-mono-num text-[10px] font-semibold tabular-nums ${
                                       isDiamond
-                                        ? 'bg-violet-500/20 text-violet-200 border border-violet-400/30'
-                                        : 'bg-slate-800/90 text-slate-300'
+                                        ? 'border border-amber-300/40 bg-sky-500/20 text-amber-200'
+                                        : 'border border-white/10 bg-slate-900 text-slate-300'
                                     }`}
                                   >
                                     <Clock className="h-2.5 w-2.5" />
                                     {ex.durationLabel}
                                   </span>
                                   {isDiamond && (
-                                    <span className="rounded bg-cyan-500/15 px-1.5 py-0.5 text-[9.5px] font-bold uppercase tracking-wide text-cyan-200 border border-cyan-400/25">
-                                      Макс. 1 одновременно
+                                    <span className="rounded-full border border-sky-400/35 bg-sky-500/15 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-sky-200">
+                                      Макс. 1
                                     </span>
                                   )}
                                 </div>
-
                                 <p className="mt-1 text-[11px] leading-snug text-slate-400">
                                   {ex.description}
                                 </p>
-
-                                {/* Rewards Row */}
-                                <div className="mt-2 flex flex-wrap items-center gap-1.5 font-mono-num text-[10.5px]">
-                                  {previewDiamonds > 0 && (
-                                    <span className="inline-flex items-center gap-1 rounded-md border border-violet-400/40 bg-violet-500/20 px-2 py-0.5 font-bold text-cyan-100">
-                                      💎 +{previewDiamonds} Алмаз
-                                    </span>
-                                  )}
-                                  {previewCrystals > 0 && (
-                                    <span className="inline-flex items-center gap-1 rounded-md border border-teal-400/30 bg-teal-500/15 px-1.5 py-0.5 font-semibold text-teal-300">
-                                      <Gem className="h-3 w-3" />+{previewCrystals} Кристаллов
-                                    </span>
-                                  )}
-                                  {previewAlloy > 0 && (
-                                    <span className="inline-flex items-center gap-1 rounded-md bg-amber-500/10 px-1.5 py-0.5 text-amber-300">
-                                      <Database className="h-3 w-3" />+{previewAlloy} Сплава
-                                    </span>
-                                  )}
-                                  {previewPlasma > 0 && (
-                                    <span className="inline-flex items-center gap-1 rounded-md bg-sky-500/10 px-1.5 py-0.5 text-sky-300">
-                                      <Zap className="h-3 w-3" />+{previewPlasma} Плазмы
-                                    </span>
-                                  )}
-                                  {previewNanites > 0 && (
-                                    <span className="inline-flex items-center gap-1 rounded-md bg-emerald-500/10 px-1.5 py-0.5 text-emerald-300">
-                                      <Cpu className="h-3 w-3" />+{previewNanites} Нанитов
-                                    </span>
-                                  )}
-                                  {previewTech > 0 && (
-                                    <span className="inline-flex items-center gap-1 rounded-md bg-violet-500/10 px-1.5 py-0.5 text-violet-300">
-                                      <Sparkles className="h-3 w-3" />+{previewTech} Техноданных
-                                    </span>
-                                  )}
-                                  {previewCores > 0 && (
-                                    <span className="inline-flex items-center gap-1 rounded-md bg-rose-500/15 px-1.5 py-0.5 font-semibold text-rose-300">
-                                      <Flame className="h-3 w-3" />+{previewCores} Ядра Роя
-                                    </span>
-                                  )}
-                                </div>
                               </div>
 
                               <button
@@ -1608,25 +1650,62 @@ export const BaseView: React.FC<BaseViewProps> = ({
                                   soundEngine.uiClick();
                                   onStartExpedition(ex.id);
                                 }}
-                                className={`inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-bold whitespace-nowrap transition-transform ${
+                                className={`inline-flex shrink-0 items-center justify-center gap-1 rounded-xl px-3 py-1.5 text-xs font-bold whitespace-nowrap transition-transform ${
                                   canStart
                                     ? isDiamond
-                                      ? 'bg-gradient-to-r from-cyan-400 via-sky-400 to-violet-400 text-slate-950 shadow-sm active:scale-95'
-                                      : 'bg-teal-400 text-slate-950 active:scale-95'
-                                    : 'bg-slate-800/90 text-slate-400 cursor-not-allowed'
+                                      ? 'bg-gradient-to-r from-sky-400 via-cyan-300 to-amber-300 text-slate-950 shadow-sm active:scale-[0.97]'
+                                      : 'bg-gradient-to-r from-teal-400 to-cyan-300 text-slate-950 shadow-sm active:scale-[0.97]'
+                                    : 'cursor-not-allowed border border-white/5 bg-slate-800/80 text-slate-400'
                                 }`}
                               >
-                                {locked && <Lock className="h-3.5 w-3.5 shrink-0" />}
+                                {locked && <Lock className="h-3 w-3 shrink-0" />}
                                 {locked
-                                  ? ex.hangarLevelReq >= EXPEDITION_HANGAR_MAX_LEVEL
-                                    ? `Ангар ур. ${ex.hangarLevelReq} (макс.)`
-                                    : `Ангар ур. ${ex.hangarLevelReq}`
+                                  ? `Ур. ${ex.hangarLevelReq}`
                                   : maxConcurrentReached
-                                    ? 'Уже в пути (макс. 1)'
+                                    ? 'В пути'
                                     : slotsFull
-                                      ? 'Нет свободных слотов'
+                                      ? 'Занято'
                                       : 'Отправить'}
                               </button>
+                            </div>
+
+                            {/* Rewards Mini-Chips */}
+                            <div className="mt-2.5 flex flex-wrap items-center gap-1.5 font-mono-num text-[10.5px] tabular-nums">
+                              {previewDiamonds > 0 && (
+                                <span className="inline-flex items-center gap-1 rounded-full border border-amber-300/45 bg-gradient-to-r from-sky-500/20 to-amber-500/20 px-2 py-0.5 font-bold text-amber-100">
+                                  💎 +{previewDiamonds} Алмаз
+                                </span>
+                              )}
+                              {previewCrystals > 0 && (
+                                <span className="inline-flex items-center gap-1 rounded-full border border-teal-400/30 bg-teal-500/15 px-2 py-0.5 font-semibold text-teal-300">
+                                  <Gem className="h-2.5 w-2.5" />+{previewCrystals}
+                                </span>
+                              )}
+                              {previewAlloy > 0 && (
+                                <span className="inline-flex items-center gap-1 rounded-full border border-amber-400/20 bg-amber-500/10 px-2 py-0.5 text-amber-300">
+                                  <Wrench className="h-2.5 w-2.5" />+{previewAlloy}
+                                </span>
+                              )}
+                              {previewPlasma > 0 && (
+                                <span className="inline-flex items-center gap-1 rounded-full border border-purple-400/20 bg-purple-500/10 px-2 py-0.5 text-purple-300">
+                                  <Zap className="h-2.5 w-2.5" />+{previewPlasma}
+                                </span>
+                              )}
+                              {previewNanites > 0 && (
+                                <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/20 bg-emerald-500/10 px-2 py-0.5 text-emerald-300">
+                                  <Cpu className="h-2.5 w-2.5" />+{previewNanites}
+                                </span>
+                              )}
+                              {previewTech > 0 && (
+                                <span className="inline-flex items-center gap-1 rounded-full border border-sky-400/20 bg-sky-500/10 px-2 py-0.5 text-sky-300">
+                                  <Database className="h-2.5 w-2.5" />+{previewTech}
+                                </span>
+                              )}
+                              {previewCores > 0 && (
+                                <span className="inline-flex items-center gap-1 rounded-full border border-rose-400/25 bg-rose-500/15 px-2 py-0.5 font-semibold text-rose-300">
+                                  <Flame className="h-2.5 w-2.5" />+{previewCores}
+                                </span>
+                              )}
                             </div>
                           </div>
                         );
@@ -1736,111 +1815,173 @@ export const BaseView: React.FC<BaseViewProps> = ({
         );
       })()}
 
-      {/* TAB 4: BASE DEFENSE 4.0 LAUNCHER */}
-      {subTab === 'siege' && (
-        <div className="space-y-3.5">
-          <div className="rounded-2xl border border-rose-500/35 bg-[#120D1A] p-4">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <div className="text-xs font-semibold text-rose-300">
-                  Штурм периметра · Осада {base.siegeLevel}
+      {/* TAB 4: BASE DEFENSE 4.0 TACTICAL BRIEFING */}
+      {subTab === 'siege' && (() => {
+        const basePowerRating =
+          defenseStats.turrets * 125 +
+          defenseStats.walls * 18 +
+          defenseStats.traps * 35 +
+          Math.round(defenseStats.totalHp * 0.12);
+        const recommendedRating = 340 + base.siegeLevel * 210;
+        const readinessRatio = Math.min(1.5, basePowerRating / Math.max(1, recommendedRating));
+        const readinessLabel =
+          readinessRatio >= 1.0
+            ? 'Готовность: Высокая'
+            : readinessRatio >= 0.72
+              ? 'Готовность: Средняя'
+              : 'Готовность: Риск прорыва';
+        const readinessClass =
+          readinessRatio >= 1.0
+            ? 'border-emerald-400/40 bg-emerald-500/15 text-emerald-300'
+            : readinessRatio >= 0.72
+              ? 'border-amber-400/40 bg-amber-500/15 text-amber-300'
+              : 'border-rose-400/40 bg-rose-500/15 text-rose-300';
+
+        return (
+          <div className="space-y-3">
+            <div className="rounded-2xl border border-rose-400/30 bg-gradient-to-br from-rose-950/35 via-slate-900/85 to-slate-900/90 p-3.5 shadow-xl backdrop-blur-md">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <div className="inline-flex items-center gap-1.5 rounded-full border border-rose-400/35 bg-rose-500/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-rose-200">
+                    <span>Осада {base.siegeLevel}</span>
+                    <span>·</span>
+                    <span>{perimeterLabel}</span>
+                  </div>
+                  <h3 className="font-display mt-1.5 text-base font-semibold tracking-tight text-slate-100">
+                    Оборона Цитадели
+                  </h3>
                 </div>
-                <h3 className="font-display mt-1 text-base font-bold text-slate-100">
-                  Оборона Цитадели ({perimeterLabel})
-                </h3>
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-rose-400/35 bg-rose-500/15 text-rose-300 shadow-inner">
+                  <Shield className="h-5 w-5" />
+                </div>
               </div>
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-rose-400/35 bg-rose-500/10 text-rose-300">
-                <Shield className="h-5 w-5" />
+
+              <p className="mt-2 text-xs leading-relaxed text-slate-400">
+                Рой штурмует вашу планировку периметра со всех четырёх сторон. Удержите Командный Центр и получите гарантированные трофеи.
+              </p>
+
+              {/* Base Rating vs Recommended Rating */}
+              <div className="mt-3 rounded-xl border border-white/10 bg-slate-950/75 p-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-medium text-slate-400">Оценка обороны</span>
+                  <span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${readinessClass}`}>
+                    {readinessLabel}
+                  </span>
+                </div>
+                <div className="mt-2 grid grid-cols-2 gap-2 font-mono-num tabular-nums">
+                  <div className="rounded-lg border border-white/10 bg-slate-900/80 px-2.5 py-1.5">
+                    <div className="text-[9.5px] text-slate-400">Рейтинг вашей Базы</div>
+                    <div className="mt-0.5 text-sm font-bold text-cyan-300">
+                      {basePowerRating.toLocaleString('ru-RU')}
+                    </div>
+                  </div>
+                  <div className="rounded-lg border border-white/10 bg-slate-900/80 px-2.5 py-1.5">
+                    <div className="text-[9.5px] text-slate-400">Рекомендуемый</div>
+                    <div className="mt-0.5 text-sm font-bold text-amber-300">
+                      {recommendedRating.toLocaleString('ru-RU')}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Real Grid Defense Metrics */}
+                <div className="mt-2.5 grid grid-cols-3 divide-x divide-white/10 border-t border-white/10 pt-2 text-center font-mono-num tabular-nums">
+                  <div>
+                    <div className="text-xs font-bold text-rose-300">{defenseStats.turrets}</div>
+                    <div className="text-[9.5px] text-slate-400">Башен</div>
+                  </div>
+                  <div>
+                    <div className="text-xs font-bold text-cyan-300">
+                      {defenseStats.walls} / {defenseStats.traps}
+                    </div>
+                    <div className="text-[9.5px] text-slate-400">Стен / Ловушек</div>
+                  </div>
+                  <div>
+                    <div className="text-xs font-bold text-amber-300">
+                      {defenseStats.totalHp.toLocaleString('ru-RU')}
+                    </div>
+                    <div className="text-[9.5px] text-slate-400">ОЗ базы</div>
+                  </div>
+                </div>
               </div>
+
+              {expectedCores > 0 && (
+                <div className="mt-2.5 flex items-center gap-2 rounded-xl border border-rose-400/40 bg-rose-500/15 px-3 py-2 text-xs font-semibold text-rose-200">
+                  <Flame className="h-4 w-4 shrink-0 text-rose-300" />
+                  <span>Босс осады: победа принесёт +{expectedCores} Ядро Роя!</span>
+                </div>
+              )}
+
+              {/* Guaranteed Rewards Chips */}
+              <div className="mt-3">
+                <div className="mb-1.5 text-[10.5px] font-semibold uppercase tracking-wide text-slate-400">
+                  Гарантированные награды
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5 font-mono-num text-[11px] font-semibold tabular-nums">
+                  <span className="inline-flex items-center gap-1 rounded-full border border-amber-400/25 bg-amber-500/15 px-2 py-0.5 text-amber-300">
+                    <Wrench className="h-3 w-3" />+{expectedAlloy} Сплав
+                  </span>
+                  <span className="inline-flex items-center gap-1 rounded-full border border-sky-400/25 bg-sky-500/15 px-2 py-0.5 text-sky-300">
+                    <Database className="h-3 w-3" />+{expectedTech} Данные
+                  </span>
+                  <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/25 bg-emerald-500/15 px-2 py-0.5 text-emerald-300">
+                    <Cpu className="h-3 w-3" />+{expectedNanites} Наниты
+                  </span>
+                  <span className="inline-flex items-center gap-1 rounded-full border border-teal-400/25 bg-teal-500/15 px-2 py-0.5 text-teal-300">
+                    <Gem className="h-3 w-3" />+{expectedCrystals} Кр.
+                  </span>
+                </div>
+              </div>
+
+              <div className="mt-3">
+                <CombatBoostersPanel
+                  progress={progress}
+                  selected={siegeBoosters}
+                  onChange={setSiegeBoosters}
+                />
+              </div>
+
+              <button
+                type="button"
+                data-tutorial-target="base-start-siege"
+                onClick={() => {
+                  soundEngine.uiClick();
+                  const chosen = [...siegeBoosters];
+                  setSiegeBoosters([]);
+                  onStartBaseSiege(chosen);
+                }}
+                className="mt-3.5 flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-rose-500 via-rose-500 to-orange-500 px-4 text-sm font-bold text-white whitespace-nowrap shadow-[0_6px_22px_rgba(244,63,94,0.4)] transition-transform hover:brightness-105 active:scale-[0.97]"
+              >
+                <Play className="h-4 w-4 fill-current" />
+                <span>Начать Оборону (Осада {base.siegeLevel})</span>
+              </button>
             </div>
-
-            <p className="mt-2 text-xs leading-relaxed text-slate-300">
-              Рой штурмует вашу реальную планировку периметра {perimeterLabel} со всех четырёх
-              сторон. Расставляйте стены-лабиринты, ловушки и башни — если враги уничтожат Командный
-              Центр, оборона будет прорвана.
-            </p>
-
-            {/* Real Grid Defense Readiness Metrics */}
-            <div className="mt-3.5 grid grid-cols-3 divide-x divide-slate-800 border-y border-slate-800/90 py-2.5 text-center">
-              <div>
-                <div className="font-mono-num text-sm font-bold text-rose-300">
-                  {defenseStats.turrets}
-                </div>
-                <div className="mt-0.5 text-[10px] text-slate-400">Боевых башен</div>
-              </div>
-              <div>
-                <div className="font-mono-num text-sm font-bold text-cyan-300">
-                  {defenseStats.walls} / {defenseStats.traps}
-                </div>
-                <div className="mt-0.5 text-[10px] text-slate-400">Стен / Ловушек</div>
-              </div>
-              <div>
-                <div className="font-mono-num text-sm font-bold text-amber-300">
-                  {defenseStats.totalHp}
-                </div>
-                <div className="mt-0.5 text-[10px] text-slate-400">Сумм. ОЗ базы</div>
-              </div>
-            </div>
-
-            {expectedCores > 0 && (
-              <div className="mt-3 rounded-lg border border-rose-500/40 bg-rose-500/12 px-3 py-2 text-xs font-semibold text-rose-200">
-                Босс осады: победа принесёт +{expectedCores} Ядро Роя для специализаций 5+ ур.!
-              </div>
-            )}
-
-            <div className="mt-3 flex items-center justify-between text-xs">
-              <span className="text-slate-400">Награда за победу:</span>
-              <div className="flex flex-wrap justify-end gap-2.5 font-mono-num font-semibold">
-                <span className="text-amber-300">+{expectedAlloy} Сплав</span>
-                <span className="text-violet-300">+{expectedTech} Данные</span>
-                <span className="text-emerald-300">+{expectedNanites} Наниты</span>
-                <span className="text-cyan-300">+{expectedCrystals} крист.</span>
-              </div>
-            </div>
-
-            <CombatBoostersPanel
-              progress={progress}
-              selected={siegeBoosters}
-              onChange={setSiegeBoosters}
-            />
-
-            <button
-              type="button"
-              data-tutorial-target="base-start-siege"
-              onClick={() => {
-                soundEngine.uiClick();
-                const chosen = [...siegeBoosters];
-                setSiegeBoosters([]);
-                onStartBaseSiege(chosen);
-              }}
-              className="mt-3 flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-rose-500 px-4 py-3 text-sm font-semibold text-white whitespace-nowrap transition-transform hover:bg-rose-400 active:scale-[0.98]"
-            >
-              <Play className="h-4 w-4 fill-current" />
-              <span>Начать оборону Цитадели (Осада {base.siegeLevel})</span>
-            </button>
           </div>
-        </div>
-      )}
+        );
+      })()}
         </div>
       )}
 
       {/* SUMMARY MODAL: Бонусы базы (Mastery Lv.10 & Lv.15) */}
       {masteryModalOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-3 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/80 p-2.5 backdrop-blur-sm sm:items-center sm:p-3"
           onClick={() => setMasteryModalOpen(false)}
         >
           <div
-            className="flex max-h-[82dvh] w-full max-w-md flex-col overflow-hidden rounded-2xl border border-amber-400/40 bg-slate-900 shadow-2xl"
+            className="flex max-h-[84dvh] w-full max-w-[430px] flex-col overflow-hidden rounded-2xl border border-amber-400/35 bg-slate-900/92 shadow-[0_20px_50px_rgba(2,6,23,0.9)] backdrop-blur-md"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between border-b border-white/10 bg-slate-950/75 px-4 py-3">
+            {/* Drag handle */}
+            <div className="flex justify-center pt-2 pb-0.5 bg-slate-950/75">
+              <div className="h-1 w-10 rounded-full bg-white/20" />
+            </div>
+            <div className="flex items-center justify-between border-b border-white/10 bg-slate-950/75 px-4 pb-3 pt-1.5">
               <div>
-                <div className="flex items-center gap-2 font-display text-sm font-bold text-amber-200">
+                <div className="flex items-center gap-2 font-display text-sm font-semibold tracking-tight text-amber-200">
                   <Sparkles className="h-4 w-4 text-amber-300" />
                   <span>Бонусы базы</span>
                 </div>
-                <div className="mt-0.5 font-mono-num text-[10.5px] text-slate-400">
+                <div className="mt-0.5 font-mono-num text-[10.5px] tabular-nums text-slate-400">
                   Активировано модулей: {masteryBonuses.unlockedCount} /{' '}
                   {BUILDING_MASTERY_CATALOG.length * 2} (Ур.10: {masteryBonuses.lv10Count} · Ур.15:{' '}
                   {masteryBonuses.lv15Count})
@@ -1853,16 +1994,16 @@ export const BaseView: React.FC<BaseViewProps> = ({
                   setMasteryModalOpen(false);
                 }}
                 aria-label="Закрыть сводку бонусов"
-                className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 bg-slate-900 text-slate-400 hover:text-slate-100"
+                className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 bg-slate-900/80 text-slate-400 transition-transform hover:text-slate-100 active:scale-[0.95]"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
-            <div className="flex-1 space-y-3 overflow-y-auto custom-scroll p-3.5 text-xs">
+            <div className="flex-1 space-y-2.5 overflow-y-auto custom-scroll p-3.5 text-xs">
               {masteryBonuses.unlockedCount === 0 ? (
                 <div className="rounded-xl border border-white/10 bg-slate-950/70 p-4 text-center">
-                  <div className="font-display text-sm font-bold text-slate-200">
+                  <div className="font-display text-sm font-semibold text-slate-200">
                     Модули Мастерства пока не активированы
                   </div>
                   <p className="mt-1.5 text-[11.5px] leading-relaxed text-slate-400">
@@ -1878,27 +2019,30 @@ export const BaseView: React.FC<BaseViewProps> = ({
                 </div>
               ) : (
                 <>
-                  {/* Base & Citadel Defense section */}
-                  <div className="rounded-xl border border-cyan-500/30 bg-slate-950/70 p-3">
+                  {/* Base & Citadel Defense section (Teal accent) */}
+                  <div className="rounded-xl border border-teal-400/35 bg-gradient-to-br from-teal-950/35 via-slate-950/80 to-slate-950/80 p-3 shadow-inner">
                     <div className="mb-2 flex items-center justify-between">
-                      <span className="font-display text-xs font-bold text-cyan-300">
-                        🏰 База и Оборона Цитадели
+                      <span className="font-display text-xs font-semibold tracking-tight text-teal-200">
+                        🏰 Бонусы Базы и Обороны
                       </span>
-                      <span className="font-mono-num text-[10px] text-slate-400">
+                      <span className="rounded-md bg-teal-500/15 px-1.5 py-0.5 font-mono-num text-[10px] font-semibold tabular-nums text-teal-300">
                         {masterySummary.baseLines.length} эфф.
                       </span>
                     </div>
                     {masterySummary.baseLines.length === 0 ? (
                       <div className="text-[11px] text-slate-500">Нет активных бонусов</div>
                     ) : (
-                      <ul className="space-y-1 text-[11.5px] text-slate-200">
+                      <ul className="space-y-1.5 text-[11.5px] text-slate-200">
                         {masterySummary.baseLines.map((line) => (
-                          <li key={line.label} className="flex items-center justify-between gap-2">
+                          <li
+                            key={line.label}
+                            className="flex items-center justify-between gap-2 rounded-lg bg-slate-900/55 px-2 py-1"
+                          >
                             <span className="flex items-start gap-1.5 text-slate-300">
-                              <span className="mt-0.5 text-cyan-400">•</span>
+                              <span className="text-teal-400">•</span>
                               <span>{line.label}</span>
                             </span>
-                            <span className="shrink-0 font-mono-num font-bold text-cyan-300">
+                            <span className="shrink-0 font-mono-num font-bold tabular-nums text-teal-300">
                               {line.value}
                             </span>
                           </li>
@@ -1907,27 +2051,30 @@ export const BaseView: React.FC<BaseViewProps> = ({
                     )}
                   </div>
 
-                  {/* Campaign / Bosses / Raid / Abyss / Daily Rift section */}
-                  <div className="rounded-xl border border-amber-500/30 bg-slate-950/70 p-3">
+                  {/* Campaign & Battles section (Amber-Violet accent) */}
+                  <div className="rounded-xl border border-amber-400/35 bg-gradient-to-br from-purple-950/30 via-slate-950/80 to-amber-950/25 p-3 shadow-inner">
                     <div className="mb-2 flex items-center justify-between">
-                      <span className="font-display text-xs font-bold text-amber-300">
-                        ⚔ Кампания, Боссы, Рейд и Бездна
+                      <span className="font-display text-xs font-semibold tracking-tight text-amber-200">
+                        ⚔ Бонусы Кампании и Боёв
                       </span>
-                      <span className="font-mono-num text-[10px] text-slate-400">
+                      <span className="rounded-md bg-amber-500/15 px-1.5 py-0.5 font-mono-num text-[10px] font-semibold tabular-nums text-amber-300">
                         {masterySummary.campaignLines.length} эфф.
                       </span>
                     </div>
                     {masterySummary.campaignLines.length === 0 ? (
                       <div className="text-[11px] text-slate-500">Нет активных бонусов</div>
                     ) : (
-                      <ul className="space-y-1 text-[11.5px] text-slate-200">
+                      <ul className="space-y-1.5 text-[11.5px] text-slate-200">
                         {masterySummary.campaignLines.map((line) => (
-                          <li key={line.label} className="flex items-center justify-between gap-2">
+                          <li
+                            key={line.label}
+                            className="flex items-center justify-between gap-2 rounded-lg bg-slate-900/55 px-2 py-1"
+                          >
                             <span className="flex items-start gap-1.5 text-slate-300">
-                              <span className="mt-0.5 text-amber-400">•</span>
+                              <span className="text-amber-400">•</span>
                               <span>{line.label}</span>
                             </span>
-                            <span className="flex shrink-0 items-center gap-1 font-mono-num font-bold text-amber-300">
+                            <span className="flex shrink-0 items-center gap-1 font-mono-num font-bold tabular-nums text-amber-300">
                               <span>{line.value}</span>
                               {line.capped && (
                                 <span className="rounded bg-amber-500/20 px-1 py-0.5 text-[9px] text-amber-200">
@@ -1944,11 +2091,11 @@ export const BaseView: React.FC<BaseViewProps> = ({
                   {/* Balance caps note */}
                   <div className="rounded-lg border border-white/10 bg-slate-950/55 px-3 py-2 text-[10.5px] text-slate-400">
                     Лимиты баланса мастерства: снижение входящего урона до{' '}
-                    <span className="font-mono-num font-bold text-slate-200">
+                    <span className="font-mono-num font-bold tabular-nums text-slate-200">
                       -{Math.round(MASTERY_MAX_DAMAGE_REDUCTION * 100)}%
                     </span>
                     , ускорение перезарядки навыков до{' '}
-                    <span className="font-mono-num font-bold text-slate-200">
+                    <span className="font-mono-num font-bold tabular-nums text-slate-200">
                       -{Math.round(MASTERY_MAX_SKILL_CD_REDUCTION * 100)}%
                     </span>
                     .

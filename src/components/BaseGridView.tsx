@@ -1691,9 +1691,13 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
     return (
       <div className="pointer-events-none absolute inset-x-0 bottom-0 z-30 flex justify-center px-2 pb-2">
         <div
-          className="pointer-events-auto max-h-[60dvh] w-full overflow-y-auto custom-scroll rounded-2xl border bg-slate-900/92 p-3 shadow-[0_-12px_36px_rgba(2,6,23,0.92)] backdrop-blur-md"
+          className="pointer-events-auto max-h-[62dvh] w-full overflow-y-auto custom-scroll rounded-2xl border bg-slate-900/92 px-3.5 pb-3.5 pt-2 shadow-[0_-14px_40px_rgba(2,6,23,0.92)] backdrop-blur-md"
           style={{ borderColor: underConstruction ? 'rgba(250, 204, 21, 0.55)' : `${selectedDef.accent}66` }}
         >
+          {/* Drag Handle */}
+          <div className="mb-2 flex justify-center">
+            <div className="h-1 w-10 rounded-full bg-white/20" />
+          </div>
           {/* Compact Header: 2.5D Preview + Name + Level + 1-line Role */}
           <div className="flex items-start justify-between gap-2.5">
             <div className="flex min-w-0 items-center gap-2.5">
@@ -3093,10 +3097,10 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
           )}
         </div>
 
-        {/* FLOATING RIGHT-EDGE CAMERA & UTILITY CONTROLS (+ / - / Центр / Расширить / Сброс) */}
+        {/* FLOATING RIGHT-EDGE COMPACT VERTICAL CAMERA & UTILITY CAPSULE */}
         {!bottomSheetVisible && (
-          <div className="absolute right-2.5 top-1/2 z-10 flex -translate-y-1/2 flex-col gap-1.5">
-            <div className="flex flex-col gap-1 rounded-xl border border-white/15 bg-slate-900/80 p-1 shadow-xl backdrop-blur-md">
+          <div className="absolute right-2 top-1/2 z-10 -translate-y-1/2">
+            <div className="flex flex-col items-center gap-0.5 rounded-2xl border border-white/10 bg-slate-900/75 p-1 shadow-[0_8px_24px_rgba(2,6,23,0.7)] backdrop-blur-md">
               <button
                 type="button"
                 onClick={() => {
@@ -3105,9 +3109,9 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                 }}
                 aria-label="Приблизить камеру"
                 title="Приблизить"
-                className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-200 transition-colors hover:bg-white/10 active:scale-95"
+                className="flex h-7 w-7 items-center justify-center rounded-xl text-slate-200 transition-all hover:bg-white/10 active:scale-[0.95]"
               >
-                <ZoomIn className="h-4 w-4" />
+                <ZoomIn className="h-3.5 w-3.5" />
               </button>
               <button
                 type="button"
@@ -3117,22 +3121,22 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                 }}
                 aria-label="Отдалить камеру"
                 title="Отдалить"
-                className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-200 transition-colors hover:bg-white/10 active:scale-95"
+                className="flex h-7 w-7 items-center justify-center rounded-xl text-slate-200 transition-all hover:bg-white/10 active:scale-[0.95]"
               >
-                <ZoomOut className="h-4 w-4" />
+                <ZoomOut className="h-3.5 w-3.5" />
               </button>
               <button
                 type="button"
                 onClick={resetCamera}
                 aria-label="Центрировать камеру"
                 title="Центр"
-                className="flex h-8 w-8 items-center justify-center rounded-lg text-cyan-300 transition-colors hover:bg-white/10 active:scale-95"
+                className="flex h-7 w-7 items-center justify-center rounded-xl text-cyan-300 transition-all hover:bg-white/10 active:scale-[0.95]"
               >
-                <Compass className="h-4 w-4" />
+                <Compass className="h-3.5 w-3.5" />
               </button>
-            </div>
 
-            <div className="flex flex-col gap-1 rounded-xl border border-white/15 bg-slate-900/80 p-1 shadow-xl backdrop-blur-md">
+              <div className="my-0.5 h-px w-5 bg-white/10" />
+
               {nextStageDef && (
                 <button
                   type="button"
@@ -3142,15 +3146,15 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                   }}
                   aria-label="Расширить сектор"
                   title={`Расширить до ${nextStageDef.label}`}
-                  className={`relative flex h-8 w-8 items-center justify-center rounded-lg transition-colors active:scale-95 ${
+                  className={`relative flex h-7 w-7 items-center justify-center rounded-xl transition-all active:scale-[0.95] ${
                     canAffordExpand
                       ? 'bg-emerald-400/20 text-emerald-300 hover:bg-emerald-400/30'
                       : 'text-slate-400 hover:bg-white/10 hover:text-slate-200'
                   }`}
                 >
-                  <Expand className="h-4 w-4" />
+                  <Expand className="h-3.5 w-3.5" />
                   {canAffordExpand && (
-                    <span className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-emerald-400" />
+                    <span className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-emerald-400 ring-2 ring-slate-900" />
                   )}
                 </button>
               )}
@@ -3162,7 +3166,7 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                 }}
                 aria-label="Сброс базы"
                 title="Сброс планировки"
-                className="flex h-8 w-8 items-center justify-center rounded-lg text-rose-300/85 transition-colors hover:bg-rose-500/15 hover:text-rose-300 active:scale-95"
+                className="flex h-7 w-7 items-center justify-center rounded-xl text-rose-300/85 transition-all hover:bg-rose-500/15 hover:text-rose-300 active:scale-[0.95]"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
               </button>
@@ -3267,7 +3271,7 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
               </button>
             )}
 
-            <div className="pointer-events-auto grid w-full grid-cols-2 gap-2 rounded-2xl border border-white/15 bg-slate-900/82 p-1.5 shadow-[0_10px_30px_rgba(2,6,23,0.85)] backdrop-blur-md">
+            <div className="pointer-events-auto grid w-full grid-cols-2 gap-2 rounded-2xl border border-white/10 bg-slate-900/80 p-1.5 shadow-[0_10px_30px_rgba(2,6,23,0.85)] backdrop-blur-md">
               <button
                 type="button"
                 data-tutorial-target="base-build-btn"
@@ -3276,12 +3280,12 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                   cancelPlacementMode();
                   setBuildModalOpen(true);
                 }}
-                className="relative flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-teal-400 px-3 py-2 text-xs font-bold text-slate-950 whitespace-nowrap shadow-md transition-transform hover:bg-teal-300 active:scale-[0.98]"
+                className="relative flex h-11 items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-teal-400 via-cyan-400 to-teal-300 px-3 text-xs font-bold text-slate-950 whitespace-nowrap shadow-[0_4px_16px_rgba(45,212,191,0.3)] transition-transform hover:brightness-105 active:scale-[0.97]"
               >
                 <Plus className="h-4 w-4 shrink-0" />
                 <span>Строить</span>
                 {totalUnlockBadges > 0 && (
-                  <span className="inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-emerald-950 px-1.5 font-mono-num text-[10px] font-extrabold text-emerald-300 ring-1 ring-emerald-400/60">
+                  <span className="inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-emerald-950 px-1.5 font-mono-num text-[10px] font-extrabold tabular-nums text-emerald-300 ring-1 ring-emerald-400/60">
                     +{totalUnlockBadges}
                   </span>
                 )}
@@ -3293,9 +3297,9 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                   soundEngine.uiClick();
                   onStartBaseSiege?.();
                 }}
-                className={`flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold whitespace-nowrap transition-transform active:scale-[0.98] ${
+                className={`flex h-11 items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-bold whitespace-nowrap transition-transform active:scale-[0.97] ${
                   citadelDefenseUnlocked
-                    ? 'bg-rose-500 text-white shadow-md shadow-rose-950/60 hover:bg-rose-400'
+                    ? 'bg-gradient-to-r from-rose-500 via-rose-500 to-orange-500 text-white shadow-[0_4px_16px_rgba(244,63,94,0.35)] hover:brightness-105'
                     : 'border border-white/10 bg-slate-800/90 text-slate-400'
                 }`}
                 title={!citadelDefenseUnlocked ? citadelDefenseLockBadge : 'Запустить 2D-оборону базы'}
@@ -3392,9 +3396,13 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
           }}
         >
           <div
-            className="flex max-h-[82dvh] w-full max-w-[430px] flex-col rounded-t-2xl border-t border-white/15 bg-slate-900/95 p-3.5 shadow-2xl backdrop-blur-md"
+            className="flex max-h-[84dvh] w-full max-w-[430px] flex-col rounded-t-2xl border-t border-white/15 bg-slate-900/95 px-3.5 pb-3.5 pt-2 shadow-2xl backdrop-blur-md"
             onClick={(e) => e.stopPropagation()}
           >
+            {/* Drag handle */}
+            <div className="mb-2 flex justify-center">
+              <div className="h-1 w-10 rounded-full bg-white/20" />
+            </div>
             <div className="mb-2.5 flex items-center justify-between">
               <div>
                 <h3 className="font-display text-sm font-bold text-slate-100">
