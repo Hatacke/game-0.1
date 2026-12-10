@@ -1,5 +1,12 @@
 import { soundEngine } from '../audio/soundEngine';
-import { getSkillById, getSkillCooldownForLevel } from '../data/campaign';
+import {
+  getSkillById,
+  getSkillCombatProfile,
+  getSkillCooldownForLevel,
+  getSkillDurationForLevel,
+  getSkillEffectLevelMult,
+  getSkillMinCooldownFloor,
+} from '../data/campaign';
 import { getHeroSkinById } from '../data/exoticWeaponsAndSkins';
 import { getGarrisonBonuses, getTechProtocolBonuses } from '../data/resourceSinks';
 import {
@@ -7,6 +14,10 @@ import {
   getUnlockedBounds,
   GRID_SIZE,
 } from '../data/baseGridConfig';
+import {
+  BuildingMasteryBonuses,
+  computeBuildingMasteryBonuses,
+} from '../data/buildingMasteryBuffs';
 import {
   BaseDefenseOutcome,
   BaseGridItem,
@@ -22,6 +33,7 @@ import {
   drawCitadelHeroUnit,
 } from '../render/baseBuildingsRenderer';
 import { drawGuardianHeroUnit } from '../render/heroRenderer';
+import { drawEnemyProjectile, drawEnemyShip } from '../render/enemyShipsRenderer';
 
 export type { BaseDefenseOutcome };
 
@@ -111,6 +123,10 @@ interface RuntimeEnemy {
   pathRecalcTimer?: number;
   pathStructVer?: number;
   cachedMoveAngle?: number;
+  // Visual-only spacecraft firing feedback
+  muzzleFlash?: number;
+  meleeFlash?: number;
+  recoil?: number;
 }
 
 interface RuntimeProjectile {
@@ -350,7 +366,7 @@ const ENEMY_TEMPLATES: Record<
     shield: 0,
     speed: Math.round(42 * SPEED_REDUCTION),
     damage: 13,
-    attackRate: 1.25,
+    attackRate: 1.52,
     range: 15,
     radius: 9.2,
     gold: 9,
@@ -364,7 +380,7 @@ const ENEMY_TEMPLATES: Record<
     shield: 75,
     speed: Math.round(29 * SPEED_REDUCTION),
     damage: 16,
-    attackRate: 0.9,
+    attackRate: 1.1,
     range: 18,
     radius: 11.2,
     gold: 15,
@@ -378,7 +394,7 @@ const ENEMY_TEMPLATES: Record<
     shield: 0,
     speed: Math.round(36 * SPEED_REDUCTION),
     damage: 28,
-    attackRate: 0.95,
+    attackRate: 1.16,
     range: 16,
     radius: 10.4,
     gold: 14,
@@ -392,7 +408,7 @@ const ENEMY_TEMPLATES: Record<
     shield: 24,
     speed: Math.round(44 * SPEED_REDUCTION),
     damage: 20,
-    attackRate: 1.15,
+    attackRate: 1.4,
     range: 18,
     rangedHeroRange: 82,
     radius: 10.0,
@@ -407,7 +423,7 @@ const ENEMY_TEMPLATES: Record<
     shield: 40,
     speed: Math.round(23 * SPEED_REDUCTION),
     damage: 38,
-    attackRate: 0.72,
+    attackRate: 0.88,
     range: 22,
     rangedHeroRange: 92,
     radius: 14.4,
@@ -422,7 +438,7 @@ const ENEMY_TEMPLATES: Record<
     shield: 260,
     speed: Math.round(21 * SPEED_REDUCTION),
     damage: 54,
-    attackRate: 0.85,
+    attackRate: 1.04,
     range: 32,
     rangedHeroRange: 116,
     radius: 20.5,
@@ -567,6 +583,7 @@ export class BaseDefenseEngine {
   private wallsDamagedToZero = false;
   private shakeTimer = 0;
   private activeBoosters: CombatBoosterId[] = [];
+  private masteryBonuses: BuildingMasteryBonuses;
   private perimeterRepairTimer = 0;
   private phoenixUsed = false;
   private ccPhoenixShieldTimer = 0;
@@ -586,6 +603,7 @@ export class BaseDefenseEngine {
     this.onHud = onHud;
     this.onFinish = onFinish;
     this.activeBoosters = activeBoosters;
+    this.masteryBonuses = computeBuildingMasteryBonuses(progress.buildingMasteryBuffs);
 
     this.siegeLevel = Math.max(1, progress.base?.siegeLevel || 1);
     this.expansionStage = Math.max(0, Math.min(4, progress.base?.expansionStage ?? 0));
@@ -634,9 +652,17 @@ export class BaseDefenseEngine {
       const level = Math.max(1, this.progress.skillLevels?.[id] || 1);
       const beaconCdMult = this.activeBoosters.includes('beacon') ? 0.8 : 1.0;
       const protocolCdMult = getTechProtocolBonuses(this.progress.techProtocols).skillCooldownMult;
+      const masteryCdMult = this.masteryBonuses.baseDefenseSkillCdMult;
       const maxCd = Math.max(
-        4,
-        Number((getSkillCooldownForLevel(def, level) * beaconCdMult * protocolCdMult).toFixed(1))
+        getSkillMinCooldownFloor(def.id),
+        Number(
+          (
+            getSkillCooldownForLevel(def, level) *
+            beaconCdMult *
+            protocolCdMult *
+            masteryCdMult
+          ).toFixed(1)
+        )
       );
       return {
         id: def.id,
@@ -683,6 +709,13 @@ export class BaseDefenseEngine {
 
       const levelScale = 1 + (ps.level - 1) * 0.28;
       const garrisonBonuses = getGarrisonBonuses(this.progress.garrison);
+      const m = this.masteryBonuses;
+      const tMastery = m.turrets[ps.defId];
+      const isEnergyTurret =
+        ps.defId === 'laser_tower' ||
+        ps.defId === 'tesla_coil' ||
+        ps.defId === 'inferno_emitter' ||
+        ps.defId === 'rail_tower';
       const ccArmorBoosterMult =
         ps.defId === 'command_center' && this.activeBoosters.includes('armor') ? 1.25 : 1.0;
       const ammoBoosterMult = this.activeBoosters.includes('ammo') ? 1.15 : 1.0;
@@ -690,14 +723,33 @@ export class BaseDefenseEngine {
         (def.hpBase + (ps.level - 1) * def.hpPerLevel) *
           hpUpgradeBonus *
           garrisonBonuses.fortificationHpMult *
-          ccArmorBoosterMult
+          ccArmorBoosterMult *
+          m.baseAllStructuresHpMult *
+          (1 + (tMastery?.hpBonus || 0))
       );
       let damage = def.attackDamage
-        ? Math.round(def.attackDamage * levelScale * garrisonBonuses.defenseDamageMult * ammoBoosterMult)
+        ? Math.round(
+            def.attackDamage *
+              levelScale *
+              garrisonBonuses.defenseDamageMult *
+              ammoBoosterMult *
+              m.baseAllTurretDamageMult *
+              (isEnergyTurret ? m.baseEnergyTurretDamageMult : 1.0) *
+              (1 + (tMastery?.damageBonus || 0))
+          )
         : 0;
-      let fireRate = (def.attackRate || 0) * garrisonBonuses.defenseAttackSpeedMult;
-      let rangeCells = def.attackRange || 0;
-      let splashRadius = def.splashRadius ? def.splashRadius * BD_CELL : ps.defId === 'mortar_battery' ? 40 : 0;
+      let fireRate =
+        (def.attackRate || 0) *
+        garrisonBonuses.defenseAttackSpeedMult *
+        m.baseAllTurretFireRateMult *
+        (1 + (tMastery?.fireRateBonus || 0));
+      let rangeCells =
+        (def.attackRange || 0) *
+        m.baseAllTurretRangeMult *
+        (1 + (tMastery?.rangeBonus || 0));
+      let splashRadius =
+        (def.splashRadius ? def.splashRadius * BD_CELL : ps.defId === 'mortar_battery' ? 40 : 0) *
+        (1 + (tMastery?.splashRadiusBonus || 0));
 
       if (ps.defId === 'command_center') {
         if (ps.specId === 'a') {
@@ -720,10 +772,10 @@ export class BaseDefenseEngine {
         if (ps.specId === 'a') damage *= 1.25;
         if (ps.specId === 'b') rangeCells *= 1.15;
       } else if (ps.defId === 'mortar_battery') {
-        if (ps.specId === 'a') splashRadius = 48;
+        if (ps.specId === 'a') splashRadius = 48 * (1 + (tMastery?.splashRadiusBonus || 0));
         if (ps.specId === 'b') {
           damage *= 1.35;
-          splashRadius = 56;
+          splashRadius = 56 * (1 + (tMastery?.splashRadiusBonus || 0));
         }
       } else if (ps.defId === 'rail_tower') {
         if (ps.specId === 'a') fireRate *= 1.25;
@@ -800,11 +852,13 @@ export class BaseDefenseEngine {
     });
 
     // Apply Dome Generator initial shields
+    const domeMastery = this.masteryBonuses.turrets.dome_generator;
+    const domeShieldMult = 1 + (domeMastery?.shieldStrengthBonus || 0);
     const domes = this.structures.filter((s) => s.defId === 'dome_generator');
     for (const dome of domes) {
       const domeRadius = (dome.specId === 'b' ? 3.3 : 2.6) * BD_CELL;
       const shieldBonus = Math.round(
-        (240 + dome.level * 120) * (dome.specId === 'b' ? 1.45 : 1.0)
+        (240 + dome.level * 120) * (dome.specId === 'b' ? 1.45 : 1.0) * domeShieldMult
       );
       for (const st of this.structures) {
         if (st.isTrap) continue;
@@ -814,6 +868,16 @@ export class BaseDefenseEngine {
           st.maxShieldHp += shieldBonus;
           st.shieldHp += shieldBonus;
         }
+      }
+    }
+
+    // Command Center Lv.15 Omega Mastery: starting energy shield
+    if (this.masteryBonuses.baseCcStartShieldPct > 0) {
+      const ccStruct = this.structures.find((s) => s.defId === 'command_center');
+      if (ccStruct) {
+        const ccStartShield = Math.round(ccStruct.maxHp * this.masteryBonuses.baseCcStartShieldPct);
+        ccStruct.maxShieldHp += ccStartShield;
+        ccStruct.shieldHp += ccStartShield;
       }
     }
 
@@ -985,11 +1049,13 @@ export class BaseDefenseEngine {
       const info = def.heroInfo;
       const kind = info.heroKind;
       const lv = st.level;
+      const heroMastery = this.masteryBonuses.heroes[kind];
       let maxHp = Math.round(
         (info.hpBase + (lv - 1) * info.hpPerLevel) *
           bastionMult *
           techBonuses.heroMaxHpMult *
-          garrisonBonuses.defenseHeroHpMult
+          garrisonBonuses.defenseHeroHpMult *
+          (1 + heroMastery.hpBonus)
       );
       if (kind === 'titan' && lv >= 3) {
         maxHp = Math.round(maxHp * 1.15);
@@ -999,13 +1065,16 @@ export class BaseDefenseEngine {
       }
 
       const dmgScale = 1 + (lv - 1) * 0.25;
-      const damage = Math.round(info.attackDamage * dmgScale * attackMult);
+      const damage = Math.round(
+        info.attackDamage * dmgScale * attackMult * (1 + heroMastery.damageBonus)
+      );
       const fireRate =
         info.attackRate * (kind === 'valkyrie' && st.specId === 'b' ? 1.2 : 1.0);
       const rangeCells = info.attackRange + (kind === 'valkyrie' && lv >= 3 ? 1.0 : 0);
       const skillCdReduction =
         ((kind === 'titan' || kind === 'valkyrie') && lv >= 10 ? 0.8 : 1.0) *
-        techBonuses.skillCooldownMult;
+        techBonuses.skillCooldownMult *
+        this.masteryBonuses.baseDefenseSkillCdMult;
 
       const initMaxShield = kind === 'titan' ? Math.round(maxHp * 0.55) : 0;
 
@@ -1266,8 +1335,9 @@ export class BaseDefenseEngine {
     if (h.kind === 'titan') {
       // Титан: «Энергощит и Таунт» — 4с щит + -60% входящего урона + отталкивание и агр врагов
       const lv3Mult = h.level >= 3 ? 1.15 : 1.0;
+      const titanSkillMult = 1 + this.masteryBonuses.heroes.titan.skillPowerBonus;
       const shieldBonus = Math.round(
-        (260 + h.level * 70) * lv3Mult * (h.specId === 'a' ? 1.45 : 1)
+        (260 + h.level * 70) * lv3Mult * (h.specId === 'a' ? 1.45 : 1) * titanSkillMult
       );
       h.shieldHp += shieldBonus;
       h.maxShieldHp = Math.max(h.maxShieldHp, h.shieldHp);
@@ -1276,7 +1346,9 @@ export class BaseDefenseEngine {
       h.tauntActiveTimer = 4.0;
 
       const pushRadius = h.specId === 'b' ? 92 : 76;
-      const shockDmg = Math.round((78 + h.level * 22) * (h.specId === 'b' ? 1.35 : 1));
+      const shockDmg = Math.round(
+        (78 + h.level * 22) * (h.specId === 'b' ? 1.35 : 1) * titanSkillMult
+      );
       for (const e of [...this.enemies]) {
         const d = Math.hypot(e.x - h.x, e.y - h.y);
         if (d <= pushRadius + e.radius) {
@@ -1354,7 +1426,8 @@ export class BaseDefenseEngine {
       h.skillTimer = 4.0;
       const cryoRadius = h.level >= 10 ? 124 : 108;
       const freezeCore = cryoRadius * 0.68;
-      const cryoDmg = Math.round(58 + h.level * 18);
+      const novaSkillMult = 1 + this.masteryBonuses.heroes.nova.skillPowerBonus;
+      const cryoDmg = Math.round((58 + h.level * 18) * novaSkillMult);
 
       for (const e of [...this.enemies]) {
         const d = Math.hypot(e.x - h.x, e.y - h.y);
@@ -1754,11 +1827,64 @@ export class BaseDefenseEngine {
     }
 
     sk.cooldown = sk.maxCooldown;
+    const profile = getSkillCombatProfile(skillId);
+    const eff = getSkillEffectLevelMult(sk.level);
+    const dur = getSkillDurationForLevel(profile, sk.level);
     const skillMetaMult = 1 + (this.progress.metaUpgrades?.skillPower || 0) * 0.1;
-    const powerScale = (1 + (sk.level - 1) * 0.24) * (1 + (this.siegeLevel - 1) * 0.14) * skillMetaMult;
+    const siegeScale = 1 + (this.siegeLevel - 1) * 0.14;
     const radius = sk.radiusPx;
-    const baseSkillDmg = Math.round(115 * powerScale);
+    const rawProfileOffense = Math.max(
+      68,
+      profile.baseDamage + profile.sustainedDamageBase * 0.55
+    );
+    const rawSkillDmg = Math.round(rawProfileOffense * 1.85 * eff * siegeScale * skillMetaMult);
     this.shakeTimer = 0.22;
+
+    if (profile.overdriveCharge > 0) {
+      this.overdriveCharge = Math.min(
+        100,
+        this.overdriveCharge + profile.overdriveCharge * eff
+      );
+    }
+
+    if (profile.cdRefundSec > 0) {
+      const refund = profile.cdRefundSec * eff;
+      for (const other of this.skills) {
+        if (other.id !== skillId && other.cooldown > 0) {
+          other.cooldown = Math.max(0, Number((other.cooldown - refund).toFixed(1)));
+        }
+      }
+    }
+
+    const applySiegeSkillDamage = (e: RuntimeEnemy, mult = 1.0) => {
+      if (e.hp <= 0) return;
+      let finalMult = mult;
+      if (e.isBoss) {
+        finalMult *= 1 + profile.bossBonusMult;
+      }
+      if (e.shield > 0 || e.kind === 'shieldbearer' || e.kind === 'juggernaut') {
+        finalMult *= 1 + profile.eliteShieldBonusMult;
+      }
+      if (
+        profile.armorPierce >= 0.45 &&
+        (e.kind === 'juggernaut' || e.kind === 'shieldbearer' || e.isBoss)
+      ) {
+        finalMult *= 1 + profile.armorPierce * 0.28;
+      }
+      if (profile.vulnDebuffBonus > 0) {
+        e.vulnTimer = Math.max(e.vulnTimer, profile.vulnDebuffDuration || 3.5);
+      }
+      const dmg = Math.round(rawSkillDmg * finalMult);
+      this.damageEnemy(e, dmg, true, sk.accent);
+      if (
+        profile.executeThreshold > 0 &&
+        !e.isBoss &&
+        e.hp > 0 &&
+        e.hp <= e.maxHp * profile.executeThreshold
+      ) {
+        this.damageEnemy(e, e.hp + e.shield + 50, true, sk.accent);
+      }
+    };
 
     const isOrbital =
       skillId === 'orbital_beam' ||
@@ -1784,6 +1910,27 @@ export class BaseDefenseEngine {
       skillId === 'aegis_protocol' ||
       skillId === 'auto_repair_drone';
 
+    if (profile.shieldPct > 0 || profile.bonusMicroShieldPct > 0 || profile.healPct > 0) {
+      const totalShieldRatio = profile.shieldPct + profile.bonusMicroShieldPct;
+      const healRatio = profile.healPct;
+      for (const st of this.structures) {
+        if (!st.alive || st.isTrap) continue;
+        if (Math.hypot(st.cx - wx, st.cy - wy) <= radius * 1.15) {
+          if (totalShieldRatio > 0) {
+            const shieldAdd = Math.round(
+              Math.max(70, st.maxHp * totalShieldRatio * 0.85) * eff * skillMetaMult
+            );
+            st.maxShieldHp = Math.max(st.maxShieldHp, st.shieldHp + shieldAdd);
+            st.shieldHp += shieldAdd;
+          }
+          if (healRatio > 0 && st.hp < st.maxHp) {
+            st.hp = Math.min(st.maxHp, Math.round(st.hp + st.maxHp * healRatio * 0.65 * eff));
+          }
+          this.spawnSparks(st.cx, st.cy, sk.accent, 3, 40);
+        }
+      }
+    }
+
     if (isOrbital) {
       soundEngine.skillOrbitalBeam();
       this.effects.push({
@@ -1805,10 +1952,9 @@ export class BaseDefenseEngine {
         timer: 0,
         duration: 0.55,
       });
-      const dmg = Math.round(baseSkillDmg * 1.55);
       for (const e of [...this.enemies]) {
         if (Math.hypot(e.x - wx, e.y - wy) <= radius) {
-          this.damageEnemy(e, dmg, true, sk.accent);
+          applySiegeSkillDamage(e, 1.15);
           e.burnTimer = Math.max(e.burnTimer, 3.5);
         }
       }
@@ -1823,15 +1969,14 @@ export class BaseDefenseEngine {
         timer: 0,
         duration: 0.75,
       });
-      const dmg = Math.round(baseSkillDmg * 1.15);
+      const stunBase = Math.max(1.4, Math.min(2.6, (dur || 3.2) * 0.55));
       for (const e of [...this.enemies]) {
         const d = Math.hypot(e.x - wx, e.y - wy);
         if (d <= radius * 1.15) {
-          // Pull enemies tightly toward singularity core
-          e.x += (wx - e.x) * 0.68;
-          e.y += (wy - e.y) * 0.68;
-          e.stunTimer = Math.max(e.stunTimer, e.isBoss ? 1.1 : 2.1);
-          this.damageEnemy(e, dmg, true, sk.accent);
+          e.x += (wx - e.x) * (e.isBoss ? 0.25 : 0.68);
+          e.y += (wy - e.y) * (e.isBoss ? 0.25 : 0.68);
+          e.stunTimer = Math.max(e.stunTimer, e.isBoss ? stunBase * 0.4 : stunBase);
+          applySiegeSkillDamage(e, 1.0);
         }
       }
     } else if (isStasis) {
@@ -1854,13 +1999,14 @@ export class BaseDefenseEngine {
         timer: 0,
         duration: 0.45,
       });
-      const dmg = Math.round(baseSkillDmg * 0.9);
+      const stunBase = Math.max(1.6, Math.min(2.9, (dur || 3.5) * 0.65));
+      const slowDur = Math.max(3.6, (dur || 3.5) * 1.25);
       for (const e of [...this.enemies]) {
         if (Math.hypot(e.x - wx, e.y - wy) <= radius) {
-          e.stunTimer = Math.max(e.stunTimer, e.isBoss ? 1.2 : 2.9);
-          e.slowTimer = Math.max(e.slowTimer, 5.2);
-          e.vulnTimer = Math.max(e.vulnTimer, 4.5);
-          this.damageEnemy(e, dmg, true, sk.accent);
+          e.stunTimer = Math.max(e.stunTimer, e.isBoss ? stunBase * 0.4 : stunBase);
+          e.slowTimer = Math.max(e.slowTimer, slowDur);
+          e.vulnTimer = Math.max(e.vulnTimer, Math.max(3.5, profile.vulnDebuffDuration || 4.0));
+          applySiegeSkillDamage(e, 0.92);
         }
       }
     } else if (isDefense) {
@@ -1874,24 +2020,19 @@ export class BaseDefenseEngine {
         timer: 0,
         duration: 0.6,
       });
-      // Shield nearby structures AND damage nearby enemies (no structure HP spam)
-      for (const st of this.structures) {
-        if (!st.alive || st.isTrap) continue;
-        if (Math.hypot(st.cx - wx, st.cy - wy) <= radius * 1.15) {
-          const shieldAdd = Math.round(160 * powerScale);
-          st.maxShieldHp = Math.max(st.maxShieldHp, st.shieldHp + shieldAdd);
-          st.shieldHp += shieldAdd;
-          this.spawnSparks(st.cx, st.cy, sk.accent, 4, 42);
-        }
-      }
-      const dmg = Math.round(baseSkillDmg * 0.95);
       for (const e of [...this.enemies]) {
         if (Math.hypot(e.x - wx, e.y - wy) <= radius) {
-          this.damageEnemy(e, dmg, true, sk.accent);
+          if (profile.controlSecondsValue > 0) {
+            const ang = Math.atan2(e.y - wy, e.x - wx);
+            const push = e.isBoss ? 6 : 18;
+            e.x = Math.max(8, Math.min(BD_WORLD_W - 8, e.x + Math.cos(ang) * push));
+            e.y = Math.max(8, Math.min(BD_WORLD_H - 8, e.y + Math.sin(ang) * push));
+          }
+          applySiegeSkillDamage(e, 0.95);
         }
       }
     } else {
-      // High-impact tactical shockwave / assault / automation / tactics / quantum blast
+      // High-impact tactical shockwave / assault / automation / overclock / tactics / quantum blast
       soundEngine.skillPulseWave();
       this.effects.push({
         kind: 'ring',
@@ -1911,17 +2052,19 @@ export class BaseDefenseEngine {
         timer: 0,
         duration: 0.24,
       });
-      const dmg = Math.round(baseSkillDmg * 1.25);
+      const blastMult =
+        profile.dpsBuffBonus >= 0.8
+          ? 1.15 + profile.dpsBuffBonus * 0.35
+          : 1.05 + profile.adjacentSplashMult * 0.3;
       for (const e of [...this.enemies]) {
         const d = Math.hypot(e.x - wx, e.y - wy);
         if (d <= radius) {
-          // Knockback outward
           const ang = Math.atan2(e.y - wy, e.x - wx);
           const push = e.isBoss ? 8 : 22;
           e.x = Math.max(8, Math.min(BD_WORLD_W - 8, e.x + Math.cos(ang) * push));
           e.y = Math.max(8, Math.min(BD_WORLD_H - 8, e.y + Math.sin(ang) * push));
-          e.vulnTimer = Math.max(e.vulnTimer, 4.0);
-          this.damageEnemy(e, dmg, true, sk.accent);
+          e.vulnTimer = Math.max(e.vulnTimer, Math.max(3.5, profile.vulnDebuffDuration || 3.8));
+          applySiegeSkillDamage(e, blastMult);
         }
       }
     }
@@ -2206,7 +2349,7 @@ export class BaseDefenseEngine {
       speed: tpl.speed,
       damage: Math.round(tpl.damage * (1 + (this.siegeLevel - 1) * 0.14)),
       attackRate: tpl.attackRate,
-      attackCd: 0.25,
+      attackCd: 0.2,
       rangePx: tpl.range,
       goldValue: Math.round(tpl.gold * (1 + (this.progress.metaUpgrades?.goldIncome || 0) * 0.08)),
       isBoss: kind === 'boss',
@@ -2239,10 +2382,12 @@ export class BaseDefenseEngine {
     if (this.ccPhoenixShieldTimer > 0) {
       this.ccPhoenixShieldTimer = Math.max(0, this.ccPhoenixShieldTimer - dt);
     }
-    // Нано-протокол «Самовосстановление периметра»: пассивный ремонт стен и турелей каждые 5с
-    const perimeterRepairPct = getTechProtocolBonuses(
-      this.progress.techProtocols
-    ).perimeterRepairPctPer5s;
+    // Нано-протокол «Самовосстановление периметра» + мастерство Нано-инкубатора: пассивный ремонт стен и турелей каждые 5с
+    const basePerimeterRepairPct =
+      getTechProtocolBonuses(this.progress.techProtocols).perimeterRepairPctPer5s +
+      this.masteryBonuses.baseWallRegenPctPer5s;
+    const perimeterRepairPct =
+      basePerimeterRepairPct * this.masteryBonuses.baseRepairEfficiencyMult;
     if (perimeterRepairPct > 0) {
       this.perimeterRepairTimer += dt;
       if (this.perimeterRepairTimer >= 5) {
@@ -2473,12 +2618,13 @@ export class BaseDefenseEngine {
       if (st.defId === 'dome_generator') {
         const domeRadius = (st.specId === 'b' ? 3.3 : 2.6) * BD_CELL;
         const domeRadiusSq = domeRadius * domeRadius;
+        const domeRegenMult = 1 + (this.masteryBonuses.turrets.dome_generator?.shieldRegenBonus || 0);
         for (const other of this.structures) {
           if (!other.alive || other.isTrap || other.maxShieldHp <= 0) continue;
           const dx = other.cx - st.cx;
           const dy = other.cy - st.cy;
           if (dx * dx + dy * dy <= domeRadiusSq) {
-            other.shieldHp = Math.min(other.maxShieldHp, other.shieldHp + 11 * dt);
+            other.shieldHp = Math.min(other.maxShieldHp, other.shieldHp + 11 * domeRegenMult * dt);
           }
         }
       }
@@ -2497,7 +2643,12 @@ export class BaseDefenseEngine {
           const nanoFieldMult = this.activeBoosters.includes('nano_field') ? 1.3 : 1.0;
           const radius = st.defId === 'emp_mine' ? 62 : 70;
           const baseTrapDmg = st.defId === 'emp_mine' ? 75 + st.level * 30 : 34 + st.level * 14;
-          const trapDmg = Math.round(baseTrapDmg * trapProtocolMult * nanoFieldMult);
+          const trapDmg = Math.round(
+            baseTrapDmg *
+              trapProtocolMult *
+              nanoFieldMult *
+              this.masteryBonuses.baseConsumablePowerMult
+          );
           for (const e of [...this.enemies]) {
             if (Math.hypot(e.x - st.cx, e.y - st.cy) <= radius) {
               if (st.defId === 'emp_mine') {
@@ -2559,11 +2710,15 @@ export class BaseDefenseEngine {
 
       // Overclock Tower aura (+15% fire rate within 4 cells, +28% with Spec B, +1.5%/lv)
       let overclockAuraMult = 1.0;
+      const ocMastery = this.masteryBonuses.turrets.overclock_tower;
       for (const oc of this.structures) {
         if (!oc.alive || oc.defId !== 'overclock_tower') continue;
-        const auraR = (oc.specId === 'a' ? 5.2 : 4.0) * BD_CELL;
+        const auraR =
+          ((oc.specId === 'a' ? 5.2 : 4.0) + (ocMastery?.auraRadiusBonusCells || 0)) * BD_CELL;
         if (Math.hypot(oc.cx - st.cx, oc.cy - st.cy) <= auraR) {
-          const bonus = (oc.specId === 'b' ? 0.28 : 0.15) + (oc.level - 1) * 0.015;
+          const bonus =
+            ((oc.specId === 'b' ? 0.28 : 0.15) + (oc.level - 1) * 0.015) *
+            (1 + (ocMastery?.auraEfficiencyBonus || 0));
           overclockAuraMult = Math.max(overclockAuraMult, 1 + bonus);
         }
       }
@@ -2582,9 +2737,12 @@ export class BaseDefenseEngine {
       st.muzzleFlash = 0.14;
       st.fireCd = 1 / st.fireRate;
 
-      const critChance =
+      const critChance = Math.min(
+        0.75,
         (this.overdriveActiveTimer > 0 ? 0.24 : 0.11) +
-        (this.progress.metaUpgrades?.attack || 0) * 0.012;
+          (this.progress.metaUpgrades?.attack || 0) * 0.012 +
+          this.masteryBonuses.baseAllTurretCritChance
+      );
       const isCrit = Math.random() < critChance;
       const critMult = isCrit ? 1.65 : 1.0;
 
@@ -2596,13 +2754,16 @@ export class BaseDefenseEngine {
           st.laserLockTargetId = target.id;
           st.laserRampTime = 0;
         }
-        const rampRate = isInferno
-          ? st.specId === 'a'
-            ? 0.72
-            : 0.55
-          : st.specId === 'a'
-            ? 0.52
-            : 0.3;
+        const beamMastery = this.masteryBonuses.turrets[st.defId];
+        const rampRate =
+          (isInferno
+            ? st.specId === 'a'
+              ? 0.72
+              : 0.55
+            : st.specId === 'a'
+              ? 0.52
+              : 0.3) *
+          (1 + (beamMastery?.rampSpeedBonus || 0));
         const rampMult = 1 + st.laserRampTime * rampRate;
         const dmg = Math.round(st.damage * rampMult * critMult);
         this.damageEnemy(target, dmg, isCrit, isInferno ? '#FB923C' : '#38BDF8');
@@ -2663,7 +2824,8 @@ export class BaseDefenseEngine {
         const ex = mx + ux * lineLen;
         const ey = my + uy * lineLen;
 
-        const maxPierce = st.specId === 'a' ? 5 : 3;
+        const railExtraPierce = this.masteryBonuses.turrets.rail_tower?.extraPierceTargets || 0;
+        const maxPierce = (st.specId === 'a' ? 5 : 3) + railExtraPierce;
         let pierced = 0;
         const lineHits = [...this.enemies]
           .filter((e) => {
@@ -2701,7 +2863,8 @@ export class BaseDefenseEngine {
           duration: 0.2,
         });
       } else if (st.defId === 'tesla_coil') {
-        const maxChain = st.specId === 'a' ? 6 : 4;
+        const teslaExtraChain = this.masteryBonuses.turrets.tesla_coil?.extraChainTargets || 0;
+        const maxChain = (st.specId === 'a' ? 6 : 4) + teslaExtraChain;
         const visited = new Set<number>([target.id]);
         const chainNodes: RuntimeEnemy[] = [target];
         let curr = target;
@@ -2746,10 +2909,13 @@ export class BaseDefenseEngine {
         });
       } else if (st.defId === 'cryo_tower') {
         const cryoR = st.rangePx;
-        const slowFactor = st.specId === 'b' ? 0.55 : 0.45;
+        const cryoMastery = this.masteryBonuses.turrets.cryo_tower;
+        const baseSlowFactor = st.specId === 'b' ? 0.55 : 0.45;
+        const slowFactor = Math.max(0.22, baseSlowFactor - (cryoMastery?.slowPowerBonus || 0));
+        const slowDur = 2.6 * (1 + (cryoMastery?.slowDurationBonus || 0));
         for (const e of [...this.enemies]) {
           if (Math.hypot(e.x - st.cx, e.y - st.cy) <= cryoR + e.radius) {
-            e.slowTimer = Math.max(e.slowTimer, 2.6);
+            e.slowTimer = Math.max(e.slowTimer, slowDur);
             e.slowFactor = Math.min(e.slowFactor ?? 1, slowFactor);
             this.damageEnemy(e, Math.round(st.damage * critMult), false, '#7DD3FC');
           }
@@ -2958,7 +3124,9 @@ export class BaseDefenseEngine {
       hero.hp = 0;
       hero.alive = false;
       hero.dead = true;
-      const reviveMult = getTechProtocolBonuses(this.progress.techProtocols).heroReviveTimeMult;
+      const reviveMult =
+        getTechProtocolBonuses(this.progress.techProtocols).heroReviveTimeMult *
+        Math.max(0.5, 1 - this.masteryBonuses.heroes[hero.kind].reviveTimeReduction);
       hero.reviveTimer = Number((24 * reviveMult).toFixed(1));
       hero.hasMoveOrder = false;
       hero.focusedEnemyId = null;
@@ -3213,7 +3381,10 @@ export class BaseDefenseEngine {
             const speed = 290;
             h.angle = lerpAngle(h.angle, baseAng, 0.5);
             h.muzzleFlash = 0.12;
-            const rocketDmg = Math.round(h.damage * 0.92 * (h.specId === 'a' ? 1.2 : 1.0));
+            const valkSkillMult = 1 + this.masteryBonuses.heroes.valkyrie.skillPowerBonus;
+            const rocketDmg = Math.round(
+              h.damage * 0.92 * (h.specId === 'a' ? 1.2 : 1.0) * valkSkillMult
+            );
             this.projectiles.push({
               x: h.x,
               y: h.y,
@@ -3484,6 +3655,9 @@ export class BaseDefenseEngine {
     for (let i = this.enemies.length - 1; i >= 0; i--) {
       const e = this.enemies[i];
       if (e.hitFlash > 0) e.hitFlash = Math.max(0, e.hitFlash - dt);
+      if (e.muzzleFlash && e.muzzleFlash > 0) e.muzzleFlash = Math.max(0, e.muzzleFlash - dt * 5.2);
+      if (e.meleeFlash && e.meleeFlash > 0) e.meleeFlash = Math.max(0, e.meleeFlash - dt * 4.8);
+      if (e.recoil && e.recoil > 0) e.recoil = Math.max(0, e.recoil - dt * 14);
       if (e.slowTimer > 0) e.slowTimer = Math.max(0, e.slowTimer - dt);
       if (e.vulnTimer > 0) e.vulnTimer = Math.max(0, e.vulnTimer - dt);
       if (e.burnTimer > 0) {
@@ -3548,8 +3722,8 @@ export class BaseDefenseEngine {
               maxShield: 0,
               speed: tpl.speed,
               damage: Math.round(tpl.damage * 0.8),
-              attackRate: 1.2,
-              attackCd: 0.4,
+              attackRate: 1.46,
+              attackCd: 0.32,
               rangePx: 15,
               goldValue: 5,
               isBoss: false,
@@ -3624,18 +3798,24 @@ export class BaseDefenseEngine {
         e.attackCd -= dt;
         if (e.attackCd <= 0) {
           e.attackCd = 1 / e.attackRate;
+          e.muzzleFlash = 1;
+          e.meleeFlash = 1;
+          e.recoil = 2.6;
+          const noseX = e.x + Math.cos(e.headingAngle) * e.radius;
+          const noseY = e.y + Math.sin(e.headingAngle) * e.radius;
           this.effects.push({
             kind: 'tracer',
-            x: e.x,
-            y: e.y,
+            x: noseX,
+            y: noseY,
             x2: meleeTargetHero.x,
             y2: meleeTargetHero.y,
-            radius: 2.1,
+            radius: 2.3,
             color: '#F43F5E',
             coreColor: '#FEF08A',
             timer: 0,
-            duration: 0.11,
+            duration: 0.12,
           });
+          this.spawnSparks(meleeTargetHero.x, meleeTargetHero.y, '#FB7185', 4, 48);
           this.damageDefenseHero(meleeTargetHero, e.damage, e);
         }
         continue;
@@ -3647,16 +3827,20 @@ export class BaseDefenseEngine {
         e.headingAngle = lerpAngle(e.headingAngle, aimToHero, dt * 12);
         e.attackCd -= dt;
         if (e.attackCd <= 0) {
-          e.attackCd = 1 / Math.max(0.65, e.attackRate * 0.9);
-          const dist = Math.hypot(rangedTargetHero.x - e.x, rangedTargetHero.y - e.y) || 1;
+          e.attackCd = 1 / Math.max(0.78, e.attackRate * 0.9);
+          e.muzzleFlash = 1;
+          e.recoil = 2.8;
+          const noseX = e.x + Math.cos(e.headingAngle) * e.radius;
+          const noseY = e.y + Math.sin(e.headingAngle) * e.radius;
+          const dist = Math.hypot(rangedTargetHero.x - noseX, rangedTargetHero.y - noseY) || 1;
           const speed = 235;
           this.projectiles.push({
-            x: e.x,
-            y: e.y,
-            prevX: e.x,
-            prevY: e.y,
-            vx: ((rangedTargetHero.x - e.x) / dist) * speed,
-            vy: ((rangedTargetHero.y - e.y) / dist) * speed,
+            x: noseX,
+            y: noseY,
+            prevX: noseX,
+            prevY: noseY,
+            vx: ((rangedTargetHero.x - noseX) / dist) * speed,
+            vy: ((rangedTargetHero.y - noseY) / dist) * speed,
             damage: Math.round(e.damage * 0.85),
             color: '#FF3B30',
             coreColor: '#FEF08A',
@@ -3667,7 +3851,7 @@ export class BaseDefenseEngine {
             targetHeroUid: rangedTargetHero.uid,
             life: 1.4,
           });
-          this.spawnSparks(e.x, e.y, '#FF6B2B', 3, 44);
+          this.spawnSparks(noseX, noseY, '#FF6B2B', 4, 48);
         }
         continue;
       }
@@ -3696,6 +3880,26 @@ export class BaseDefenseEngine {
         e.attackCd -= dt;
         if (e.attackCd <= 0) {
           e.attackCd = 1 / e.attackRate;
+          e.muzzleFlash = 1;
+          e.meleeFlash = 1;
+          e.recoil = 2.5;
+          const noseX = e.x + Math.cos(e.headingAngle) * e.radius;
+          const noseY = e.y + Math.sin(e.headingAngle) * e.radius;
+          const hitX = noseX + Math.cos(aimToBlock) * Math.min(18, Math.hypot(blockingTarget.cx - noseX, blockingTarget.cy - noseY));
+          const hitY = noseY + Math.sin(aimToBlock) * Math.min(18, Math.hypot(blockingTarget.cx - noseX, blockingTarget.cy - noseY));
+          this.effects.push({
+            kind: 'tracer',
+            x: noseX,
+            y: noseY,
+            x2: hitX,
+            y2: hitY,
+            radius: e.isBoss ? 2.8 : 2.0,
+            color: e.color,
+            coreColor: '#FEF08A',
+            timer: 0,
+            duration: 0.11,
+          });
+          this.spawnSparks(hitX, hitY, e.accent, 3, 42);
           const dmg = Math.round(e.damage * (blockingTarget.isWall ? e.wallMult : 1));
           this.damageStructure(blockingTarget, dmg, e);
         }
@@ -3703,6 +3907,10 @@ export class BaseDefenseEngine {
       }
 
       // 4. Move toward exposed aggroed Hero if in clear LOS, otherwise follow cached flow-field angle (recalc every 0.35-0.45s or on structure destruction)
+      // Recover attack cooldown while marching (down to a short 0.2s first-strike windup) so enemies strike promptly upon reaching the next wall/turret/hero
+      if (e.attackCd > 0.2) {
+        e.attackCd = Math.max(0.2, e.attackCd - dt);
+      }
       let moveAngle: number;
       if (aggroHero) {
         moveAngle = Math.atan2(aggroHero.y - e.y, aggroHero.x - e.x);
@@ -4149,10 +4357,19 @@ export class BaseDefenseEngine {
     const lv = this.siegeLevel;
     const rewardRatio = victory ? 1 : 0.25;
     const lootMult = this.activeBoosters.includes('loot_scanner') ? 1.35 : 1.0;
-    const alloyEarned = Math.round((34 + lv * 13) * rewardRatio * lootMult);
-    const techDataEarned = Math.round((18 + lv * 8) * techMult * rewardRatio);
-    const nanitesEarned = Math.round((12 + lv * 5) * rewardRatio * lootMult);
-    const crystalsEarned = Math.round((22 + Math.min(75, lv * 5)) * rewardRatio);
+    const m = this.masteryBonuses;
+    const alloyEarned = Math.round(
+      (34 + lv * 13) * rewardRatio * lootMult * m.campaignMissionAlloyMult
+    );
+    const techDataEarned = Math.round(
+      (18 + lv * 8) * techMult * rewardRatio * m.baseDefenseTechDataMult
+    );
+    const nanitesEarned = Math.round(
+      (12 + lv * 5) * rewardRatio * lootMult * m.campaignMissionNanitesMult
+    );
+    const crystalsEarned = Math.round(
+      (22 + Math.min(75, lv * 5)) * rewardRatio * m.campaignMissionCrystalsMult
+    );
     const baseCores = victory && lv % 3 === 0 ? (lv >= 9 ? 2 : 1) : 0;
     const swarmCoresEarned =
       baseCores > 0 && lootMult > 1
@@ -4290,253 +4507,47 @@ export class BaseDefenseEngine {
   private drawGeometricEnemy(ctx: CanvasRenderingContext2D, e: RuntimeEnemy) {
     const r = e.radius;
     const flash = e.hitFlash > 0.01;
-    const fill = flash ? '#FFFFFF' : e.color;
-    const accent = flash ? '#FFFFFF' : e.accent;
-    const outline =
-      e.stunTimer > 0
-        ? '#FDE047'
-        : e.slowTimer > 0
-          ? '#67E8F9'
-          : '#04060D';
 
     ctx.save();
     ctx.translate(e.x, e.y);
 
-    // Fast translucent underglow circle (replaces per-enemy per-frame createRadialGradient)
-    const glowR = r * (e.isBoss ? 1.65 : 1.45);
+    // Fast translucent underglow circle (zero shadowBlur, zero per-enemy gradient)
+    const glowR = r * (e.isBoss ? 1.55 : 1.38);
     ctx.fillStyle =
       e.slowTimer > 0
-        ? 'rgba(56, 189, 248, 0.26)'
+        ? 'rgba(56, 189, 248, 0.24)'
         : e.isBoss
-          ? 'rgba(244, 63, 94, 0.30)'
-          : 'rgba(255, 68, 56, 0.22)';
+          ? 'rgba(244, 63, 94, 0.26)'
+          : 'rgba(255, 68, 56, 0.18)';
     ctx.beginPath();
     ctx.arc(0, 0, glowR, 0, Math.PI * 2);
     ctx.fill();
 
     // Crisp ground contact shadow
-    ctx.fillStyle = 'rgba(2, 6, 23, 0.62)';
+    ctx.fillStyle = 'rgba(2, 6, 23, 0.58)';
     ctx.beginPath();
     ctx.ellipse(0, 2.4, r * 0.96, r * 0.68, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.rotate(e.headingAngle);
+    // enemyShipsRenderer draws ships nose-down (+Y forward); rotate so +Y aligns with headingAngle
+    ctx.rotate(e.headingAngle - Math.PI / 2);
+    const shipScale = e.isBoss ? r / 18.5 : r / 13.2;
+    ctx.scale(shipScale, shipScale);
 
-    switch (e.kind) {
-      case 'scout': {
-        // Sharp swept crimson dart with twin tail wings
-        ctx.fillStyle = fill;
-        ctx.strokeStyle = outline;
-        ctx.lineWidth = 2.0;
-        ctx.beginPath();
-        ctx.moveTo(r * 1.34, 0);
-        ctx.lineTo(-r * 0.92, -r * 0.96);
-        ctx.lineTo(-r * 0.44, 0);
-        ctx.lineTo(-r * 0.92, r * 0.96);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-
-        // Bright core stripe
-        ctx.fillStyle = accent;
-        ctx.beginPath();
-        ctx.moveTo(r * 0.68, 0);
-        ctx.lineTo(-r * 0.14, -r * 0.3);
-        ctx.lineTo(-r * 0.14, r * 0.3);
-        ctx.closePath();
-        ctx.fill();
-        break;
-      }
-
-      case 'shieldbearer': {
-        // Armored Hexagon hull with high-contrast rim
-        ctx.fillStyle = flash ? '#FFFFFF' : '#7C2D12';
-        ctx.strokeStyle = outline;
-        ctx.lineWidth = 2.0;
-        ctx.beginPath();
-        for (let k = 0; k < 6; k++) {
-          const a = (Math.PI / 3) * k;
-          const px = Math.cos(a) * r;
-          const py = Math.sin(a) * r;
-          if (k === 0) ctx.moveTo(px, py);
-          else ctx.lineTo(px, py);
-        }
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-
-        // Inner fiery armor plate
-        ctx.fillStyle = fill;
-        ctx.beginPath();
-        ctx.moveTo(r * 0.62, 0);
-        ctx.lineTo(-r * 0.3, -r * 0.46);
-        ctx.lineTo(-r * 0.1, 0);
-        ctx.lineTo(-r * 0.3, r * 0.46);
-        ctx.closePath();
-        ctx.fill();
-
-        // Glowing cyan front energy shield arc
-        ctx.strokeStyle = e.shield > 0 ? '#67E8F9' : 'rgba(253, 186, 116, 0.45)';
-        ctx.lineWidth = e.shield > 0 ? 2.6 : 1.3;
-        ctx.beginPath();
-        ctx.arc(0, 0, r * 1.24, -0.95, 0.95);
-        ctx.stroke();
-        break;
-      }
-
-      case 'sapper': {
-        // Spiky crimson minesaw / demolition core
-        const spikes = 8;
-        ctx.fillStyle = fill;
-        ctx.strokeStyle = outline;
-        ctx.lineWidth = 1.9;
-        ctx.beginPath();
-        for (let k = 0; k < spikes * 2; k++) {
-          const a = (Math.PI * k) / spikes + this.elapsedSec * 2.4;
-          const rad = k % 2 === 0 ? r * 1.25 : r * 0.66;
-          const px = Math.cos(a) * rad;
-          const py = Math.sin(a) * rad;
-          if (k === 0) ctx.moveTo(px, py);
-          else ctx.lineTo(px, py);
-        }
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-
-        // Glowing unstable inner diamond
-        const pulse = 0.78 + Math.sin(this.elapsedSec * 13) * 0.22;
-        ctx.fillStyle = flash ? '#FFFFFF' : `rgba(254, 240, 138, ${pulse})`;
-        ctx.beginPath();
-        ctx.moveTo(r * 0.5, 0);
-        ctx.lineTo(0, -r * 0.44);
-        ctx.lineTo(-r * 0.5, 0);
-        ctx.lineTo(0, r * 0.44);
-        ctx.closePath();
-        ctx.fill();
-        break;
-      }
-
-      case 'phase_jumper': {
-        // Angular crimson-magenta diamond / twin phase wings
-        ctx.fillStyle = fill;
-        ctx.strokeStyle = outline;
-        ctx.lineWidth = 2.0;
-        ctx.beginPath();
-        ctx.moveTo(r * 1.36, 0);
-        ctx.lineTo(r * 0.12, -r * 0.96);
-        ctx.lineTo(-r * 1.06, -r * 0.56);
-        ctx.lineTo(-r * 0.5, 0);
-        ctx.lineTo(-r * 1.06, r * 0.56);
-        ctx.lineTo(r * 0.12, r * 0.96);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-
-        // Phase blade spine
-        ctx.strokeStyle = accent;
-        ctx.lineWidth = 1.6;
-        ctx.beginPath();
-        ctx.moveTo(-r * 0.35, 0);
-        ctx.lineTo(r * 0.9, 0);
-        ctx.stroke();
-        break;
-      }
-
-      case 'juggernaut': {
-        // Heavy armored trapezoidal dreadnought with twin forward cannons
-        ctx.fillStyle = '#1E293B';
-        ctx.strokeStyle = outline;
-        ctx.lineWidth = 1.4;
-        ctx.fillRect(r * 0.34, -r * 0.68, r * 0.78, r * 0.3);
-        ctx.strokeRect(r * 0.34, -r * 0.68, r * 0.78, r * 0.3);
-        ctx.fillRect(r * 0.34, r * 0.38, r * 0.78, r * 0.3);
-        ctx.strokeRect(r * 0.34, r * 0.38, r * 0.78, r * 0.3);
-
-        ctx.fillStyle = fill;
-        ctx.strokeStyle = outline;
-        ctx.lineWidth = 2.1;
-        ctx.beginPath();
-        ctx.moveTo(r * 1.06, -r * 0.56);
-        ctx.lineTo(r * 1.06, r * 0.56);
-        ctx.lineTo(-r * 0.88, r * 0.96);
-        ctx.lineTo(-r * 1.08, r * 0.46);
-        ctx.lineTo(-r * 1.08, -r * 0.46);
-        ctx.lineTo(-r * 0.88, -r * 0.96);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-
-        // Heavy armor ridge + bright amber visor
-        ctx.fillStyle = flash ? '#FFFFFF' : '#7F1D1D';
-        ctx.fillRect(-r * 0.5, -r * 0.48, r * 0.9, r * 0.96);
-        ctx.fillStyle = accent;
-        ctx.fillRect(r * 0.44, -r * 0.38, r * 0.24, r * 0.76);
-        break;
-      }
-
-      case 'boss': {
-        // Imposing multi-layered Siege Titan hull
-        ctx.fillStyle = flash ? '#FFFFFF' : '#4C0519';
-        ctx.strokeStyle = outline;
-        ctx.lineWidth = 2.6;
-        ctx.beginPath();
-        ctx.moveTo(r * 1.26, 0);
-        ctx.lineTo(r * 0.42, -r * 0.9);
-        ctx.lineTo(-r * 0.56, -r * 1.2);
-        ctx.lineTo(-r * 1.14, -r * 0.66);
-        ctx.lineTo(-r * 0.84, 0);
-        ctx.lineTo(-r * 1.14, r * 0.66);
-        ctx.lineTo(-r * 0.56, r * 1.2);
-        ctx.lineTo(r * 0.42, r * 0.9);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-
-        // Glowing outer crimson trim
-        ctx.strokeStyle = fill;
-        ctx.lineWidth = 1.6;
-        ctx.stroke();
-
-        // Second armored octagonal deck
-        ctx.fillStyle = fill;
-        ctx.strokeStyle = accent;
-        ctx.lineWidth = 1.6;
-        ctx.beginPath();
-        for (let k = 0; k < 8; k++) {
-          const a = (Math.PI * 2 * k) / 8 + Math.PI / 8;
-          const px = Math.cos(a) * r * 0.65;
-          const py = Math.sin(a) * r * 0.65;
-          if (k === 0) ctx.moveTo(px, py);
-          else ctx.lineTo(px, py);
-        }
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-
-        // Rotating siege core prism
-        ctx.save();
-        ctx.rotate(this.elapsedSec * 2.5);
-        ctx.fillStyle = accent;
-        ctx.beginPath();
-        ctx.moveTo(r * 0.4, 0);
-        ctx.lineTo(0, -r * 0.4);
-        ctx.lineTo(-r * 0.4, 0);
-        ctx.lineTo(0, r * 0.4);
-        ctx.closePath();
-        ctx.fill();
-        ctx.restore();
-
-        // Boss shield arc when active
-        if (e.shield > 0) {
-          ctx.strokeStyle = 'rgba(103, 232, 249, 0.92)';
-          ctx.lineWidth = 2.8;
-          ctx.beginPath();
-          ctx.arc(0, 0, r * 1.26, -1.15, 1.15);
-          ctx.stroke();
-        }
-        break;
-      }
-    }
+    drawEnemyShip(ctx, {
+      type: e.kind === 'boss' ? 'base_siege_boss' : e.kind,
+      time: this.elapsedSec,
+      hitFlash: flash,
+      slowed: e.slowTimer > 0,
+      muzzleFlash: e.muzzleFlash ?? 0,
+      meleeFlash: e.meleeFlash ?? 0,
+      recoilOffset: e.recoil ?? 0,
+      shieldActive: e.shield > 0,
+      hpRatio: e.hp / Math.max(1, e.maxHp),
+      phaseGlitch: e.kind === 'phase_jumper' && e.jumpCd < 0.7 ? 1 - e.jumpCd / 0.7 : 0,
+      danger: e.kind === 'sapper' ? 0.65 : 0,
+      afterburnerBoost: e.kind === 'phase_jumper' && e.jumpCd < 0.7,
+    });
 
     ctx.restore();
 
@@ -5124,11 +5135,24 @@ export class BaseDefenseEngine {
       }
     }
 
-    // 8. Juicy Glowing Projectiles with Crisp Tracers (zero per-projectile save/restore)
+    // 8. Juicy Glowing Projectiles with Crisp Tracers (zero shadowBlur)
     if (this.projectiles.length > 0) {
       ctx.lineCap = 'round';
       for (const p of this.projectiles) {
-        const trailMult = p.homing ? 0.036 : p.fromEnemy ? 0.028 : 0.024;
+        if (p.fromEnemy) {
+          drawEnemyProjectile(ctx, {
+            kind: p.radius >= 3.8 ? 'rocket' : 'plasma',
+            x: p.x,
+            y: p.y,
+            vx: p.vx,
+            vy: p.vy,
+            color: p.color,
+            radius: p.radius * 1.4,
+            time: this.elapsedSec,
+          });
+          continue;
+        }
+        const trailMult = p.homing ? 0.036 : 0.024;
         ctx.strokeStyle = p.color;
         ctx.lineWidth = p.radius * (p.homing ? 1.85 : 1.65);
         ctx.globalAlpha = 0.85;

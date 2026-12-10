@@ -1,0 +1,1230 @@
+import type { BossDefeatCinematicState } from '../engine/bossDefeatCinematic';
+import { drawEnemyModel } from '../engine/enemyRenderer';
+
+/**
+ * Pure Canvas 2D renderer for all 9 unique Boss Fatality Animations.
+ * Performance rules:
+ * - STRICTLY ZERO `ctx.shadowBlur` anywhere in this module (layered translucent fills/strokes only).
+ * - Decoupled from live `enemies` array: reads exclusively from the Boss Snapshot inside `state`.
+ */
+
+function drawBossSnapshotSilhouette(
+  ctx: CanvasRenderingContext2D,
+  state: BossDefeatCinematicState,
+  hitFlash: boolean
+) {
+  drawEnemyModel(ctx, {
+    type: state.bossType,
+    time: state.elapsed,
+    hitFlash,
+    slowed: state.animType === 'cryo_shatter',
+    elite: false,
+    bossPhase: state.bossPhase,
+    omega: state.omega,
+    reflectActive: false,
+    danger: 1,
+    sniperAimProgress: 0,
+    sniperLaserLen: 0,
+    shieldFlash: 0,
+    phaseGlitch: state.animType === 'rift_collapse' ? 1 : 0,
+    carrierCharge: 0,
+    sectorPrimary: state.primaryColor || state.sectorPrimary,
+  });
+}
+
+function drawJaggedLightning(
+  ctx: CanvasRenderingContext2D,
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+  segments: number,
+  jitter: number,
+  seed: number,
+  outerColor: string,
+  coreColor: string,
+  width: number,
+  alpha: number
+) {
+  if (alpha <= 0.01) return;
+  const pts: { x: number; y: number }[] = [{ x: x1, y: y1 }];
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const len = Math.max(1, Math.hypot(dx, dy));
+  const nx = -dy / len;
+  const ny = dx / len;
+  for (let i = 1; i < segments; i++) {
+    const t = i / segments;
+    const wave = Math.sin(seed * 13.7 + i * 5.3) * 0.65 + Math.cos(seed * 27.1 + i * 9.1) * 0.35;
+    const off = wave * jitter * Math.sin(t * Math.PI);
+    pts.push({
+      x: x1 + dx * t + nx * off,
+      y: y1 + dy * t + ny * off,
+    });
+  }
+  pts.push({ x: x2, y: y2 });
+
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  // Soft outer glow stroke (zero shadowBlur)
+  ctx.globalAlpha = alpha * 0.32;
+  ctx.strokeStyle = outerColor;
+  ctx.lineWidth = width * 2.8;
+  ctx.beginPath();
+  ctx.moveTo(pts[0].x, pts[0].y);
+  for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
+  ctx.stroke();
+
+  // Mid electric stroke
+  ctx.globalAlpha = alpha * 0.72;
+  ctx.strokeStyle = outerColor;
+  ctx.lineWidth = width * 1.45;
+  ctx.stroke();
+
+  // Crisp bright white-cyan core
+  ctx.globalAlpha = alpha;
+  ctx.strokeStyle = coreColor;
+  ctx.lineWidth = Math.max(0.8, width * 0.72);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawStarFlare(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  outerR: number,
+  innerR: number,
+  color: string,
+  alpha: number,
+  angle = 0
+) {
+  if (alpha <= 0.01 || outerR <= 1) return;
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(angle);
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  for (let i = 0; i < 8; i++) {
+    const r = i % 2 === 0 ? outerR : innerR;
+    const a = (Math.PI * i) / 4;
+    const px = Math.cos(a) * r;
+    const py = Math.sin(a) * r;
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+export function renderBossFatalityCanvas(
+  ctx: CanvasRenderingContext2D,
+  state: BossDefeatCinematicState,
+  worldW: number,
+  worldH: number
+) {
+  const inHitStop = state.elapsed < state.hitStopDuration;
+  const t = state.elapsed;
+
+  ctx.save();
+
+  // Subtle dark cinematic radial focus vignette
+  const vigAlpha =
+    Math.min(0.42, t * 0.9) * Math.max(0.22, 1 - Math.max(0, t - 2.4) * 1.1);
+  const vig = ctx.createRadialGradient(
+    state.x,
+    state.y,
+    40,
+    worldW / 2,
+    worldH / 2,
+    worldH * 0.72
+  );
+  vig.addColorStop(0, 'rgba(2, 6, 23, 0)');
+  vig.addColorStop(1, `rgba(2, 6, 23, ${vigAlpha.toFixed(3)})`);
+  ctx.fillStyle = vig;
+  ctx.fillRect(0, 0, worldW, worldH);
+
+  // ==================== 1. CHAIN DETONATION ====================
+  if (state.animType === 'chain_detonation') {
+    if (!state.climaxTriggered) {
+      const p = Math.min(1, t / state.climaxTime);
+      const tilt = p * 0.34 * Math.sin(p * 1.9 + 0.5);
+      const jitterX = (Math.random() - 0.5) * (2.5 + p * 8);
+      const jitterY = (Math.random() - 0.5) * (2 + p * 6);
+      ctx.save();
+      ctx.translate(state.x + jitterX, state.y + jitterY + p * 12);
+      ctx.rotate(tilt);
+      drawBossSnapshotSilhouette(ctx, state, inHitStop || Math.sin(t * 38) > 0.72);
+      const glow = ctx.createRadialGradient(0, 0, 4, 0, 0, state.radius * 1.15);
+      glow.addColorStop(0, `rgba(254, 240, 138, ${(0.22 + p * 0.55).toFixed(2)})`);
+      glow.addColorStop(0.55, `rgba(249, 115, 22, ${(0.12 + p * 0.35).toFixed(2)})`);
+      glow.addColorStop(1, 'rgba(249, 115, 22, 0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(0, 0, state.radius * 1.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    for (const sb of state.subBlasts) {
+      if (!sb.triggered || sb.age >= sb.duration) continue;
+      const sp = sb.age / sb.duration;
+      const r = sb.radius * (0.4 + sp * 1.25);
+      const alpha = 1 - sp;
+      const bx = state.x + sb.dx;
+      const by = state.y + sb.dy;
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      const grad = ctx.createRadialGradient(bx, by, 1, bx, by, r);
+      grad.addColorStop(0, '#FFFFFF');
+      grad.addColorStop(0.32, '#FEF08A');
+      grad.addColorStop(0.7, '#FB923C');
+      grad.addColorStop(1, 'rgba(239, 68, 68, 0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(bx, by, r, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = '#FEF08A';
+      ctx.lineWidth = 2 * alpha;
+      ctx.beginPath();
+      ctx.arc(bx, by, r * 0.9, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  // ==================== 2. REACTOR COLLAPSE ====================
+  else if (state.animType === 'reactor_collapse') {
+    if (!state.climaxTriggered) {
+      const p = Math.min(1, t / state.climaxTime);
+      const compressStart = 0.84;
+      const scale =
+        p < compressStart
+          ? 1 + (p / compressStart) * 0.14
+          : Math.max(0.08, 1.14 * (1 - (p - compressStart) / (1 - compressStart)));
+
+      ctx.save();
+      for (const strand of state.implosionStrands) {
+        const x1 = state.x + Math.cos(strand.angle) * strand.dist;
+        const y1 = state.y + Math.sin(strand.angle) * strand.dist;
+        const x2 = state.x + Math.cos(strand.angle) * (strand.dist + strand.length);
+        const y2 = state.y + Math.sin(strand.angle) * (strand.dist + strand.length);
+        const a = Math.min(1, 0.3 + p * 0.7) * Math.min(1, strand.dist / 50);
+        ctx.strokeStyle = strand.color;
+        ctx.globalAlpha = a;
+        ctx.lineWidth = strand.width;
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.stroke();
+
+        ctx.fillStyle = '#FFFFFF';
+        ctx.beginPath();
+        ctx.arc(x1, y1, strand.width * 0.85, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+
+      const jx = (Math.random() - 0.5) * (3 + p * 7);
+      const jy = (Math.random() - 0.5) * (3 + p * 7);
+      ctx.save();
+      ctx.translate(state.x + jx, state.y + jy);
+      ctx.scale(scale, scale);
+      drawBossSnapshotSilhouette(ctx, state, inHitStop || p > 0.76);
+      ctx.restore();
+
+      const coreR =
+        p < compressStart
+          ? 12 + (p / compressStart) * (state.radius * 0.95)
+          : Math.max(6, state.radius * 1.05 * (1 - (p - compressStart) / (1 - compressStart)));
+      ctx.save();
+      const coreGrad = ctx.createRadialGradient(state.x, state.y, 2, state.x, state.y, coreR * 1.7);
+      coreGrad.addColorStop(0, '#FFFFFF');
+      coreGrad.addColorStop(0.32, '#67E8F9');
+      coreGrad.addColorStop(0.68, '#A855F7');
+      coreGrad.addColorStop(1, 'rgba(168, 85, 247, 0)');
+      ctx.fillStyle = coreGrad;
+      ctx.beginPath();
+      ctx.arc(state.x, state.y, coreR * 1.7, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = '#67E8F9';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.arc(state.x, state.y, coreR * 1.15, t * 7, t * 7 + Math.PI * 1.3);
+      ctx.stroke();
+      ctx.strokeStyle = '#E879F9';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(state.x, state.y, coreR * 0.85, -t * 9, -t * 9 + Math.PI * 1.4);
+      ctx.stroke();
+      ctx.restore();
+    } else {
+      const post = Math.min(1, (t - state.climaxTime) / 1.15);
+      const flareAlpha = Math.max(0, 1 - post);
+      ctx.save();
+      ctx.globalAlpha = flareAlpha;
+      const novaGrad = ctx.createRadialGradient(
+        state.x,
+        state.y,
+        4,
+        state.x,
+        state.y,
+        140 + post * 180
+      );
+      novaGrad.addColorStop(0, '#FFFFFF');
+      novaGrad.addColorStop(0.25, '#67E8F9');
+      novaGrad.addColorStop(0.6, 'rgba(192, 132, 252, 0.55)');
+      novaGrad.addColorStop(1, 'rgba(192, 132, 252, 0)');
+      ctx.fillStyle = novaGrad;
+      ctx.beginPath();
+      ctx.arc(state.x, state.y, 140 + post * 180, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#CFFAFE';
+      ctx.fillRect(0, state.y - 3 * flareAlpha, worldW, 6 * flareAlpha);
+      ctx.restore();
+    }
+  }
+
+  // ==================== 3. RIFT COLLAPSE ====================
+  else if (state.animType === 'rift_collapse') {
+    const vortexX = state.x;
+    const vortexY = state.y + 34;
+
+    if (state.climaxTriggered && !state.vortexSnapTriggered) {
+      const vp = Math.min(1, (t - state.climaxTime) / (2.38 - state.climaxTime));
+      const openFactor =
+        vp < 0.78 ? Math.min(1, vp / 0.25) : Math.max(0.05, 1 - (vp - 0.78) / 0.22);
+      const rx = 74 * openFactor;
+      const ry = 28 * openFactor;
+
+      ctx.save();
+      ctx.translate(vortexX, vortexY);
+      const vGrad = ctx.createRadialGradient(0, 0, 2, 0, 0, rx * 1.25);
+      vGrad.addColorStop(0, '#020617');
+      vGrad.addColorStop(0.45, '#581C87');
+      vGrad.addColorStop(0.78, '#D946EF');
+      vGrad.addColorStop(1, 'rgba(34, 211, 238, 0)');
+      ctx.fillStyle = vGrad;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, rx * 1.25, ry * 1.45, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      for (let ring = 0; ring < 3; ring++) {
+        ctx.strokeStyle = ring % 2 === 0 ? '#22D3EE' : '#F0ABFC';
+        ctx.lineWidth = 2.2 - ring * 0.4;
+        ctx.setLineDash([10, 6]);
+        ctx.beginPath();
+        ctx.ellipse(
+          0,
+          0,
+          rx * (0.45 + ring * 0.28),
+          ry * (0.45 + ring * 0.28),
+          Math.sin(t * 4 + ring) * 0.08,
+          t * (6 + ring * 3),
+          t * (6 + ring * 3) + Math.PI * 1.75
+        );
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
+
+    if (!state.vortexSnapTriggered) {
+      const pullProgress = state.climaxTriggered
+        ? Math.min(1, (t - state.climaxTime) / (2.38 - state.climaxTime))
+        : 0;
+      const glitchIntensity = state.climaxTriggered ? 1 : Math.min(1, t / state.climaxTime);
+      const curY = state.y + (vortexY - state.y) * Math.pow(pullProgress, 1.6);
+      const curScale = Math.max(0.04, 1 - Math.pow(pullProgress, 1.45));
+      const spin = pullProgress * Math.PI * 1.8;
+
+      const sliceCount = 4;
+      const boxH = state.radius * 2.5;
+      const sliceH = boxH / sliceCount;
+
+      for (let s = 0; s < sliceCount; s++) {
+        const yTop = -boxH / 2 + s * sliceH;
+        const shift =
+          Math.sin(t * 48 + s * 2.7) * (6 + glitchIntensity * 22) * (1 - pullProgress * 0.4);
+        const flickerHide = Math.sin(t * 65 + s * 4.1) > 0.86 && glitchIntensity > 0.35;
+        if (flickerHide) continue;
+
+        ctx.save();
+        ctx.translate(state.x, curY);
+        ctx.rotate(spin);
+        ctx.scale(curScale, curScale * (1 - pullProgress * 0.35));
+
+        ctx.beginPath();
+        ctx.rect(-state.radius * 2, yTop, state.radius * 4, sliceH + 0.5);
+        ctx.clip();
+
+        ctx.save();
+        ctx.translate(shift, 0);
+        drawBossSnapshotSilhouette(ctx, state, inHitStop);
+        ctx.restore();
+
+        ctx.globalAlpha = 0.45 * glitchIntensity;
+        ctx.fillStyle = s % 2 === 0 ? '#22D3EE' : '#EC4899';
+        ctx.fillRect(
+          -state.radius * 1.2 + shift * 1.35,
+          yTop + 1,
+          state.radius * 2.4,
+          Math.max(2, sliceH * 0.36)
+        );
+        ctx.restore();
+      }
+    }
+  }
+
+  // ==================== 4. CRYO SHATTER ====================
+  else if (state.animType === 'cryo_shatter') {
+    if (!state.climaxTriggered) {
+      const p = Math.min(1, t / state.climaxTime);
+      const vib = 2 + p * 7.5;
+      const jx = (Math.random() - 0.5) * vib;
+      const jy = (Math.random() - 0.5) * vib;
+
+      ctx.save();
+      ctx.translate(state.x + jx, state.y + jy);
+      drawBossSnapshotSilhouette(ctx, state, inHitStop || p > 0.86);
+
+      const innerGlow = ctx.createRadialGradient(0, 0, 2, 0, 0, state.radius * 1.1);
+      innerGlow.addColorStop(0, `rgba(224, 242, 254, ${(0.25 + p * 0.65).toFixed(2)})`);
+      innerGlow.addColorStop(0.6, `rgba(56, 189, 248, ${(0.12 + p * 0.42).toFixed(2)})`);
+      innerGlow.addColorStop(1, 'rgba(56, 189, 248, 0)');
+      ctx.fillStyle = innerGlow;
+      ctx.beginPath();
+      ctx.arc(0, 0, state.radius * 1.15, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      for (const crack of state.cracks) {
+        if (t < crack.triggerTime) continue;
+        const grow = Math.min(1, (t - crack.triggerTime) / 0.24);
+        const maxSegs = crack.points.length - 1;
+        const fSeg = grow * maxSegs;
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(crack.points[0].x, crack.points[0].y);
+        for (let k = 1; k <= maxSegs; k++) {
+          if (fSeg >= k) {
+            ctx.lineTo(crack.points[k].x, crack.points[k].y);
+          } else if (fSeg > k - 1) {
+            const frac = fSeg - (k - 1);
+            const prev = crack.points[k - 1];
+            const next = crack.points[k];
+            ctx.lineTo(prev.x + (next.x - prev.x) * frac, prev.y + (next.y - prev.y) * frac);
+            break;
+          }
+        }
+        const baseW = crack.width * (0.85 + p * 0.55);
+        ctx.globalAlpha = 0.32;
+        ctx.strokeStyle = '#38BDF8';
+        ctx.lineWidth = baseW * 2.6;
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+        ctx.strokeStyle = crack.color;
+        ctx.lineWidth = baseW;
+        ctx.stroke();
+        ctx.restore();
+      }
+      ctx.restore();
+    }
+  }
+
+  // ==================== 5. ORBITAL ANNIHILATION ====================
+  else if (state.animType === 'orbital_annihilation') {
+    const lockEnd = 0.9;
+    const beamEnd = 2.1;
+
+    // Phase 1 (0 -> 0.9s): 3 converging gold-cyan laser targeting rings + crosshair
+    if (t < lockEnd) {
+      const p = Math.min(1, t / lockEnd);
+      const jx = (Math.random() - 0.5) * (1.5 + p * 4);
+      const jy = (Math.random() - 0.5) * (1.5 + p * 4);
+
+      ctx.save();
+      ctx.translate(state.x + jx, state.y + jy);
+      drawBossSnapshotSilhouette(ctx, state, inHitStop || Math.sin(t * 28) > 0.85);
+      ctx.restore();
+
+      // Vertical orbital pilot laser thread descending from top
+      ctx.save();
+      ctx.globalAlpha = 0.25 + p * 0.55;
+      ctx.fillStyle = '#38BDF8';
+      ctx.fillRect(state.x - 1.5, 0, 3, state.y);
+      ctx.globalAlpha = 0.4 + p * 0.5;
+      ctx.fillStyle = '#FDE047';
+      ctx.fillRect(state.x - 0.7, 0, 1.4, state.y);
+
+      // 3 converging targeting rings with tactical ticks
+      for (let i = 0; i < 3; i++) {
+        const startR = state.radius * (2.6 + i * 0.85);
+        const targetR = state.radius * (0.65 + i * 0.32);
+        const ease = 1 - Math.pow(1 - p, 2.2);
+        const ringR = startR + (targetR - startR) * ease;
+        const rot = t * (i % 2 === 0 ? 2.4 : -3.1) + i * 1.1;
+        const color = i === 1 ? '#FDE047' : '#22D3EE';
+
+        // Halo
+        ctx.strokeStyle = color;
+        ctx.globalAlpha = (0.16 + p * 0.24);
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.arc(state.x, state.y, ringR, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Crisp dashed reticle ring
+        ctx.globalAlpha = 0.55 + p * 0.45;
+        ctx.lineWidth = i === 1 ? 2.2 : 1.6;
+        ctx.setLineDash(i === 1 ? [14, 8] : [22, 10]);
+        ctx.beginPath();
+        ctx.arc(state.x, state.y, ringR, rot, rot + Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      // Crosshair brackets
+      const crossR = state.radius * (1.8 - p * 0.65);
+      ctx.strokeStyle = '#FDE047';
+      ctx.globalAlpha = 0.45 + p * 0.55;
+      ctx.lineWidth = 1.6;
+      const dirs = [
+        [1, 0],
+        [-1, 0],
+        [0, 1],
+        [0, -1],
+      ];
+      for (const [dx, dy] of dirs) {
+        ctx.beginPath();
+        ctx.moveTo(state.x + dx * (crossR * 0.38), state.y + dy * (crossR * 0.38));
+        ctx.lineTo(state.x + dx * crossR, state.y + dy * crossR);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // Phase 2 (0.9 -> 2.1s): Massive vertical orbital beam melting boss + rising sparks
+    else if (t < beamEnd) {
+      const bp = (t - lockEnd) / (beamEnd - lockEnd);
+      const beamPulse = 1 + Math.sin(t * 42) * 0.08;
+      const meltScale = Math.max(0.08, 1 - Math.pow(bp, 1.35));
+      const coreW = (34 + Math.sin(t * 36) * 4) * beamPulse;
+      const midW = coreW * 2.15;
+      const outerW = coreW * 3.5;
+
+      // Boss dissolving inside the beam
+      if (bp < 0.88) {
+        const jx = (Math.random() - 0.5) * 9;
+        const jy = (Math.random() - 0.5) * 6;
+        ctx.save();
+        ctx.translate(state.x + jx, state.y + jy);
+        ctx.scale(meltScale, meltScale * (1 + bp * 0.25));
+        ctx.globalAlpha = Math.max(0.1, 1 - bp * 1.08);
+        drawBossSnapshotSilhouette(ctx, state, true);
+        ctx.restore();
+      }
+
+      // Multi-layer vertical orbital beam from top of screen through boss
+      ctx.save();
+      const beamBottom = Math.min(worldH, state.y + state.radius * 1.45 + bp * 40);
+
+      // Outer atmospheric cyan sheath
+      ctx.globalAlpha = 0.16;
+      ctx.fillStyle = '#06B6D4';
+      ctx.fillRect(state.x - outerW / 2, 0, outerW, beamBottom);
+
+      // Mid sky-blue plasma envelope
+      ctx.globalAlpha = 0.34;
+      ctx.fillStyle = '#38BDF8';
+      ctx.fillRect(state.x - midW / 2, 0, midW, beamBottom);
+
+      // Inner incandescent cyan-white jacket
+      ctx.globalAlpha = 0.72;
+      ctx.fillStyle = '#BAE6FD';
+      ctx.fillRect(state.x - coreW * 0.72, 0, coreW * 1.44, beamBottom);
+
+      // Pure blinding white laser core
+      ctx.globalAlpha = 0.96;
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(state.x - coreW * 0.42, 0, coreW * 0.84, beamBottom);
+
+      // Gold-cyan containment side rails
+      ctx.globalAlpha = 0.55;
+      ctx.fillStyle = '#FDE047';
+      ctx.fillRect(state.x - midW * 0.52, 0, 2.2, beamBottom);
+      ctx.fillRect(state.x + midW * 0.52 - 2.2, 0, 2.2, beamBottom);
+
+      // Impact crater energy pool around the melting boss
+      const impactR = state.radius * (1.55 + Math.sin(t * 32) * 0.18);
+      const impactGrad = ctx.createRadialGradient(state.x, state.y, 4, state.x, state.y, impactR);
+      impactGrad.addColorStop(0, '#FFFFFF');
+      impactGrad.addColorStop(0.35, 'rgba(125, 211, 252, 0.88)');
+      impactGrad.addColorStop(0.7, 'rgba(34, 211, 238, 0.35)');
+      impactGrad.addColorStop(1, 'rgba(34, 211, 238, 0)');
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = impactGrad;
+      ctx.beginPath();
+      ctx.ellipse(state.x, state.y, impactR, impactR * 0.58, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Horizontal energy shock rings sliding up the beam
+      for (let r = 0; r < 3; r++) {
+        const phase = (t * 2.8 + r * 0.33) % 1;
+        const ry = state.y - phase * state.y;
+        ctx.globalAlpha = (1 - phase) * 0.65;
+        ctx.strokeStyle = r % 2 === 0 ? '#FFFFFF' : '#FDE047';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.ellipse(state.x, ry, midW * 0.62, 7, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // Phase 3 (2.1 -> 3.0s): Beam collapses into razor-thin white thread + residual glow
+    else {
+      const cp = Math.min(1, (t - beamEnd) / 0.55);
+      const fade = Math.max(0, 1 - cp);
+      if (fade > 0.01) {
+        const w = Math.max(1, 26 * Math.pow(fade, 2.2));
+        ctx.save();
+        ctx.globalAlpha = fade * 0.35;
+        ctx.fillStyle = '#38BDF8';
+        ctx.fillRect(state.x - w * 1.4, 0, w * 2.8, state.y + 30);
+
+        ctx.globalAlpha = fade * 0.95;
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(state.x - Math.max(0.8, w * 0.35), 0, Math.max(1.6, w * 0.7), state.y + 30);
+
+        drawStarFlare(ctx, state.x, state.y, 75 * fade, 14 * fade, '#E0F2FE', fade * 0.85, t * 2);
+        ctx.restore();
+      }
+    }
+  }
+
+  // ==================== 6. PLASMA BISECTION ====================
+  else if (state.animType === 'plasma_bisection') {
+    const slashAngle = state.bisectAngle; // e.g. -0.52 rad
+    const nx = -Math.sin(slashAngle);
+    const ny = Math.cos(slashAngle);
+    const cutLen = Math.hypot(worldW, worldH) * 0.7;
+    const dx = Math.cos(slashAngle);
+    const dy = Math.sin(slashAngle);
+
+    // Phase 1 (0 -> 0.5s): Boss frozen + blinding diagonal crimson-white slash across full screen
+    // Phase 2 (0.5 -> 1.2s): Dramatic pause with crackling electric/plasma arcs along seam
+    // Phase 3 (1.2 -> 2.0s): Two clipped boss halves drift apart with counter-rotation
+    // Phase 4 (2.0 -> 3.0s): Dual simultaneous detonations of both halves!
+    if (!state.secondaryClimaxTriggered) {
+      const splitProgress = t < 1.2 ? 0 : Math.min(1, (t - 1.2) / 0.8);
+      const easeSplit = splitProgress * splitProgress * (3 - 2 * splitProgress);
+      const sepDist = easeSplit * (state.radius * 0.95 + 22);
+      const rotDelta = easeSplit * 0.26;
+      const vib = t >= 0.5 && t < 1.2 ? 1.8 + ((t - 0.5) / 0.7) * 2.5 : 0;
+
+      // Render two clipped diagonal halves of the Boss Snapshot
+      for (const side of [-1, 1] as const) {
+        ctx.save();
+        const jx = vib > 0 ? (Math.random() - 0.5) * vib : 0;
+        const jy = vib > 0 ? (Math.random() - 0.5) * vib : 0;
+        const offX = nx * side * sepDist + dx * side * (easeSplit * 8);
+        const offY = ny * side * sepDist + dy * side * (easeSplit * 8);
+
+        ctx.translate(state.x + offX + jx, state.y + offY + jy);
+        ctx.rotate(side * rotDelta);
+
+        // Diagonal half-plane clip along `slashAngle`
+        ctx.save();
+        ctx.rotate(slashAngle);
+        const clipExtent = state.radius * 3.2;
+        ctx.beginPath();
+        if (side === -1) {
+          ctx.rect(-clipExtent, -clipExtent, clipExtent * 2, clipExtent);
+        } else {
+          ctx.rect(-clipExtent, 0, clipExtent * 2, clipExtent);
+        }
+        ctx.clip();
+        ctx.rotate(-slashAngle);
+
+        drawBossSnapshotSilhouette(ctx, state, inHitStop || (t > 1.85 && Math.sin(t * 50) > 0));
+        ctx.restore();
+
+        // Glowing seared crimson-white cut edge on each half once split begins
+        if (t >= 0.25) {
+          const edgeAlpha = Math.min(1, (t - 0.25) / 0.25);
+          ctx.save();
+          ctx.rotate(slashAngle);
+          const halfSpan = state.radius * 1.15;
+          ctx.globalAlpha = edgeAlpha * 0.45;
+          ctx.strokeStyle = '#FB7185';
+          ctx.lineWidth = 7;
+          ctx.beginPath();
+          ctx.moveTo(-halfSpan, 0);
+          ctx.lineTo(halfSpan, 0);
+          ctx.stroke();
+
+          ctx.globalAlpha = edgeAlpha * 0.95;
+          ctx.strokeStyle = '#FFF1F2';
+          ctx.lineWidth = 2.4;
+          ctx.beginPath();
+          ctx.moveTo(-halfSpan, 0);
+          ctx.lineTo(halfSpan, 0);
+          ctx.stroke();
+          ctx.restore();
+        }
+        ctx.restore();
+      }
+    }
+
+    // Diagonal full-width plasma blade sweep (0.05 -> 0.65s)
+    if (t >= 0.04 && t < 0.72) {
+      const sp = Math.min(1, (t - 0.04) / 0.22);
+      const fade = t < 0.28 ? 1 : Math.max(0, 1 - (t - 0.28) / 0.44);
+      const sx1 = state.x - dx * cutLen;
+      const sy1 = state.y - dy * cutLen;
+      const sx2 = sx1 + dx * cutLen * 2 * sp;
+      const sy2 = sy1 + dy * cutLen * 2 * sp;
+
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.globalAlpha = fade * 0.28;
+      ctx.strokeStyle = '#E11D48';
+      ctx.lineWidth = 24 * fade + 6;
+      ctx.beginPath();
+      ctx.moveTo(sx1, sy1);
+      ctx.lineTo(sx2, sy2);
+      ctx.stroke();
+
+      ctx.globalAlpha = fade * 0.68;
+      ctx.strokeStyle = '#FB7185';
+      ctx.lineWidth = 10 * fade + 2;
+      ctx.stroke();
+
+      ctx.globalAlpha = fade;
+      ctx.strokeStyle = '#FFFFFF';
+      ctx.lineWidth = 3.6 * fade + 1;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Crackling plasma arcs along the cut seam during 0.5 -> 1.85s
+    if (t >= 0.45 && t < 1.95) {
+      const seamAlpha = t < 1.2 ? 0.9 : Math.max(0, 1 - (t - 1.2) / 0.75);
+      const span = state.radius * 1.25;
+      drawJaggedLightning(
+        ctx,
+        state.x - dx * span,
+        state.y - dy * span,
+        state.x + dx * span,
+        state.y + dy * span,
+        7,
+        9,
+        Math.floor(t * 24),
+        '#FB7185',
+        '#FFFFFF',
+        2.1,
+        seamAlpha
+      );
+    }
+
+    // Dual fireball cores right after 2.0s simultaneous detonation
+    if (state.secondaryClimaxTriggered) {
+      const post = Math.min(1, (t - 2.0) / 0.85);
+      const alpha = Math.max(0, 1 - post);
+      const sepDist = state.radius * 0.95 + 22;
+      for (const side of [-1, 1] as const) {
+        const bx = state.x + nx * side * sepDist + dx * side * 8;
+        const by = state.y + ny * side * sepDist + dy * side * 8;
+        const r = 34 + post * 95;
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        const g = ctx.createRadialGradient(bx, by, 2, bx, by, r);
+        g.addColorStop(0, '#FFFFFF');
+        g.addColorStop(0.28, '#FDA4AF');
+        g.addColorStop(0.62, 'rgba(225, 29, 72, 0.55)');
+        g.addColorStop(1, 'rgba(225, 29, 72, 0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(bx, by, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+  }
+
+  // ==================== 7. SINGULARITY IMPLOSION ====================
+  else if (state.animType === 'singularity_implosion') {
+    const pullEnd = 1.5;
+    const ruptureTime = state.climaxTime; // 2.2s
+
+    if (t < ruptureTime) {
+      const pPull = Math.min(1, t / pullEnd);
+      const pCompress = t > pullEnd ? Math.min(1, (t - pullEnd) / (ruptureTime - pullEnd)) : 0;
+
+      // Shrinking & twisting boss silhouette pulled into the micro-singularity (0 -> 1.55s)
+      if (t < pullEnd + 0.12) {
+        const bossScale = Math.max(0.05, 1 - Math.pow(pPull, 1.35));
+        const swirlRot = Math.pow(pPull, 1.5) * Math.PI * 2.4;
+        ctx.save();
+        ctx.translate(state.x, state.y);
+        ctx.rotate(swirlRot);
+        ctx.scale(bossScale, bossScale * (1 - pPull * 0.25));
+        ctx.globalAlpha = Math.max(0.08, 1 - Math.pow(pPull, 2.2));
+        drawBossSnapshotSilhouette(ctx, state, inHitStop || pPull > 0.85);
+        ctx.restore();
+      }
+
+      // Spiraling armor fragments & energy streaks sucked into the singularity
+      ctx.save();
+      for (const strand of state.implosionStrands) {
+        const spiralAngle = strand.angle + t * (2.6 + pPull * 3.5);
+        const curR = Math.max(4, strand.dist * (1 - pCompress * 0.88));
+        const tailR = curR + strand.length * (1 - pCompress * 0.5);
+        const x1 = state.x + Math.cos(spiralAngle) * curR;
+        const y1 = state.y + Math.sin(spiralAngle) * curR;
+        const x2 = state.x + Math.cos(spiralAngle - 0.22) * tailR;
+        const y2 = state.y + Math.sin(spiralAngle - 0.22) * tailR;
+        ctx.globalAlpha = Math.min(0.95, 0.28 + pPull * 0.7) * Math.min(1, curR / 24);
+        ctx.strokeStyle = strand.color;
+        ctx.lineWidth = strand.width;
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // Rotating violet-gold accretion disk & black event horizon
+      const diskFactor =
+        t < pullEnd
+          ? 0.35 + Math.sin(pPull * Math.PI * 0.5) * 0.9
+          : Math.max(0.08, 1.25 * (1 - Math.pow(pCompress, 1.4)));
+      const holeR = state.radius * 0.42 * diskFactor;
+      const diskOuterR = state.radius * 1.48 * diskFactor;
+
+      ctx.save();
+      ctx.translate(state.x, state.y);
+
+      // Outer violet gravitational halo
+      const haloGrad = ctx.createRadialGradient(0, 0, holeR * 0.8, 0, 0, diskOuterR * 1.35);
+      haloGrad.addColorStop(0, 'rgba(168, 85, 247, 0.75)');
+      haloGrad.addColorStop(0.55, 'rgba(245, 158, 11, 0.34)');
+      haloGrad.addColorStop(1, 'rgba(139, 92, 246, 0)');
+      ctx.fillStyle = haloGrad;
+      ctx.beginPath();
+      ctx.arc(0, 0, diskOuterR * 1.35, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Tilted rotating accretion rings (violet & gold)
+      for (let ring = 0; ring < 3; ring++) {
+        ctx.save();
+        ctx.rotate(t * (ring % 2 === 0 ? 3.8 : -4.6) + ring * 0.9);
+        ctx.strokeStyle = ring === 1 ? '#FBBF24' : ring === 0 ? '#C084FC' : '#F5D0FE';
+        ctx.globalAlpha = 0.75 - ring * 0.14;
+        ctx.lineWidth = 3.2 - ring * 0.6;
+        ctx.beginPath();
+        ctx.ellipse(
+          0,
+          0,
+          diskOuterR * (0.62 + ring * 0.18),
+          diskOuterR * (0.28 + ring * 0.12),
+          0,
+          0,
+          Math.PI * 1.65
+        );
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Pitch-black singularity core
+      if (pCompress < 0.78) {
+        ctx.fillStyle = '#020617';
+        ctx.beginPath();
+        ctx.arc(0, 0, Math.max(4, holeR), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#E9D5FF';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+
+      // 1.5 -> 2.2s: Blinding white pinpoint star right before gravitational rupture
+      if (t >= pullEnd) {
+        const starR = 14 + Math.sin(pCompress * Math.PI) * 58 + pCompress * 26;
+        drawStarFlare(ctx, 0, 0, starR, starR * 0.18, '#FFFFFF', 0.95, t * 4);
+        drawStarFlare(ctx, 0, 0, starR * 0.78, starR * 0.25, '#C084FC', 0.7, -t * 3);
+        ctx.fillStyle = '#FFFFFF';
+        ctx.beginPath();
+        ctx.arc(0, 0, 5 + (1 - pCompress) * 7, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    } else {
+      // Post-rupture starry white-violet burst
+      const post = Math.min(1, (t - ruptureTime) / 0.8);
+      const alpha = Math.max(0, 1 - post);
+      const burstR = 90 + post * 230;
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      const g = ctx.createRadialGradient(state.x, state.y, 4, state.x, state.y, burstR);
+      g.addColorStop(0, '#FFFFFF');
+      g.addColorStop(0.28, '#E9D5FF');
+      g.addColorStop(0.65, 'rgba(168, 85, 247, 0.45)');
+      g.addColorStop(1, 'rgba(168, 85, 247, 0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(state.x, state.y, burstR, 0, Math.PI * 2);
+      ctx.fill();
+      drawStarFlare(ctx, state.x, state.y, 130 * alpha, 16 * alpha, '#FFFFFF', alpha, post * 1.4);
+      ctx.restore();
+    }
+  }
+
+  // ==================== 8. EMP EXECUTION ====================
+  else if (state.animType === 'emp_execution') {
+    const empClimax = state.climaxTime; // 1.7s
+
+    if (t < empClimax) {
+      const p = Math.min(1, t / empClimax);
+      const jitterAmp = 3.5 + p * 11;
+      const jx = (Math.random() - 0.5) * jitterAmp;
+      const jy = (Math.random() - 0.5) * jitterAmp;
+      const flashOn = inHitStop || Math.sin(t * 58) > 0.35 || p > 0.85;
+
+      // Chaotically jittering electrocuted boss
+      ctx.save();
+      ctx.translate(state.x + jx, state.y + jy);
+      drawBossSnapshotSilhouette(ctx, state, flashOn);
+
+      // Electric cyan overload corona over boss hull
+      const corona = ctx.createRadialGradient(0, 0, 4, 0, 0, state.radius * 1.35);
+      corona.addColorStop(0, `rgba(255, 255, 255, ${(0.25 + p * 0.55).toFixed(2)})`);
+      corona.addColorStop(0.5, `rgba(103, 232, 249, ${(0.2 + p * 0.45).toFixed(2)})`);
+      corona.addColorStop(1, 'rgba(56, 189, 248, 0)');
+      ctx.fillStyle = corona;
+      ctx.beginPath();
+      ctx.arc(0, 0, state.radius * 1.35, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      // 7 jagged cyan-white lightning arcs striking into boss from multiple perimeter angles
+      const arcCount = 7;
+      const stepSeed = Math.floor(t * 22);
+      for (let i = 0; i < arcCount; i++) {
+        // Stagger arcs in rapidly during first 0.55s
+        if (t < i * 0.08) continue;
+        const baseAngle = (Math.PI * 2 * i) / arcCount + Math.sin(stepSeed * 0.7 + i) * 0.16;
+        const startDist = Math.max(worldW, worldH) * 0.55;
+        const sx = state.x + Math.cos(baseAngle) * startDist;
+        const sy = state.y + Math.sin(baseAngle) * startDist;
+        const tx = state.x + Math.cos(baseAngle + 0.2) * (state.radius * 0.35);
+        const ty = state.y + Math.sin(baseAngle + 0.2) * (state.radius * 0.35);
+        const flicker = Math.sin(t * 44 + i * 2.1) > -0.45 ? 0.95 : 0.35;
+        drawJaggedLightning(
+          ctx,
+          sx,
+          sy,
+          tx,
+          ty,
+          8,
+          18 + p * 12,
+          stepSeed + i * 17,
+          '#22D3EE',
+          '#FFFFFF',
+          2.2 + p * 1.2,
+          flicker
+        );
+      }
+
+      // Short crackling outgoing surface arcs around the boss
+      for (let j = 0; j < 4; j++) {
+        const a1 = t * 5 + (j * Math.PI) / 2;
+        const a2 = a1 + 1.1;
+        const rArc = state.radius * (0.95 + p * 0.35);
+        drawJaggedLightning(
+          ctx,
+          state.x + Math.cos(a1) * rArc,
+          state.y + Math.sin(a1) * rArc,
+          state.x + Math.cos(a2) * rArc,
+          state.y + Math.sin(a2) * rArc,
+          4,
+          9,
+          stepSeed + j * 31,
+          '#67E8F9',
+          '#FFFFFF',
+          1.5,
+          0.8
+        );
+      }
+    } else {
+      // Phase 2 (1.7 -> 3.0s): Spherical EMP lightning web expanding across entire screen
+      const post = Math.min(1, (t - empClimax) / 1.15);
+      const ease = 1 - Math.pow(1 - post, 2.4);
+      const domeR = state.radius * 0.6 + ease * Math.max(worldW, worldH) * 0.72;
+      const alpha = Math.max(0, 1 - post);
+
+      ctx.save();
+      // Translucent spherical EMP field
+      const empGrad = ctx.createRadialGradient(state.x, state.y, domeR * 0.55, state.x, state.y, domeR);
+      empGrad.addColorStop(0, 'rgba(34, 211, 238, 0)');
+      empGrad.addColorStop(0.82, `rgba(34, 211, 238, ${(alpha * 0.24).toFixed(3)})`);
+      empGrad.addColorStop(0.96, `rgba(224, 242, 254, ${(alpha * 0.72).toFixed(3)})`);
+      empGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      ctx.fillStyle = empGrad;
+      ctx.beginPath();
+      ctx.arc(state.x, state.y, domeR, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Perimeter jagged electric web arcs around the expanding EMP sphere
+      const webNodes = 8;
+      const webSeed = Math.floor(t * 20);
+      for (let i = 0; i < webNodes; i++) {
+        const a1 = (Math.PI * 2 * i) / webNodes + post * 0.6;
+        const a2 = (Math.PI * 2 * ((i + 1) % webNodes)) / webNodes + post * 0.6;
+        drawJaggedLightning(
+          ctx,
+          state.x + Math.cos(a1) * domeR * 0.94,
+          state.y + Math.sin(a1) * domeR * 0.94,
+          state.x + Math.cos(a2) * domeR * 0.94,
+          state.y + Math.sin(a2) * domeR * 0.94,
+          5,
+          14 * alpha + 3,
+          webSeed + i * 11,
+          '#38BDF8',
+          '#FFFFFF',
+          2.2 * alpha + 0.8,
+          alpha * 0.9
+        );
+      }
+
+      // Residual central EMP discharge star
+      if (post < 0.45) {
+        const starAlpha = 1 - post / 0.45;
+        drawStarFlare(ctx, state.x, state.y, 110 * starAlpha, 18 * starAlpha, '#E0F2FE', starAlpha, t * 3);
+      }
+      ctx.restore();
+    }
+  }
+
+  // ==================== 9. SOLAR MELTDOWN ====================
+  else if (state.animType === 'solar_meltdown') {
+    const meltdownClimax = state.climaxTime; // 1.6s
+
+    if (t < meltdownClimax) {
+      const p = Math.min(1, t / meltdownClimax);
+      const jx = (Math.random() - 0.5) * (2 + p * 8.5);
+      const jy = (Math.random() - 0.5) * (2 + p * 8.5);
+      const jetCount = 6;
+      // Accelerating turbine angular angle (quadratic integral of angular velocity)
+      const turbineAngle = t * 2.2 + p * p * 11.5;
+
+      // 6 rotating molten plasma turbine jets erupting from boss center
+      ctx.save();
+      ctx.translate(state.x, state.y);
+      ctx.rotate(turbineAngle);
+      for (let i = 0; i < jetCount; i++) {
+        const a = (Math.PI * 2 * i) / jetCount;
+        const jetLen = state.radius * (0.75 + p * 2.6) * (0.9 + 0.15 * Math.sin(t * 25 + i));
+        const jetBaseW = 5 + p * 13;
+        ctx.save();
+        ctx.rotate(a);
+
+        // Outer fiery red-orange cone
+        ctx.globalAlpha = 0.35 + p * 0.45;
+        ctx.fillStyle = '#EA580C';
+        ctx.beginPath();
+        ctx.moveTo(0, -jetBaseW * 0.9);
+        ctx.lineTo(jetLen, -jetBaseW * 0.22);
+        ctx.lineTo(jetLen * 1.12, 0);
+        ctx.lineTo(jetLen, jetBaseW * 0.22);
+        ctx.lineTo(0, jetBaseW * 0.9);
+        ctx.closePath();
+        ctx.fill();
+
+        // Mid amber-yellow jet
+        ctx.globalAlpha = 0.65 + p * 0.3;
+        ctx.fillStyle = '#FACC15';
+        ctx.beginPath();
+        ctx.moveTo(0, -jetBaseW * 0.52);
+        ctx.lineTo(jetLen * 0.88, 0);
+        ctx.lineTo(0, jetBaseW * 0.52);
+        ctx.closePath();
+        ctx.fill();
+
+        // White-hot plasma core jet
+        ctx.globalAlpha = 0.85;
+        ctx.fillStyle = '#FFFBEB';
+        ctx.beginPath();
+        ctx.moveTo(0, -jetBaseW * 0.24);
+        ctx.lineTo(jetLen * 0.62, 0);
+        ctx.lineTo(0, jetBaseW * 0.24);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+      ctx.restore();
+
+      // Boss silhouette heating from normal -> bright orange -> blinding white
+      ctx.save();
+      ctx.translate(state.x + jx, state.y + jy);
+      const swell = 1 + p * 0.16;
+      ctx.scale(swell, swell);
+      drawBossSnapshotSilhouette(ctx, state, inHitStop || p > 0.74);
+
+      // Progressive thermal glow envelope
+      const heatGrad = ctx.createRadialGradient(0, 0, 2, 0, 0, state.radius * (1.1 + p * 0.45));
+      if (p < 0.55) {
+        const k = p / 0.55;
+        heatGrad.addColorStop(0, `rgba(254, 215, 170, ${(0.25 + k * 0.55).toFixed(2)})`);
+        heatGrad.addColorStop(0.55, `rgba(249, 115, 22, ${(0.18 + k * 0.48).toFixed(2)})`);
+        heatGrad.addColorStop(1, 'rgba(234, 88, 12, 0)');
+      } else {
+        const k = (p - 0.55) / 0.45;
+        heatGrad.addColorStop(0, `rgba(255, 255, 255, ${(0.8 + k * 0.2).toFixed(2)})`);
+        heatGrad.addColorStop(0.42, `rgba(254, 240, 138, ${(0.72 + k * 0.24).toFixed(2)})`);
+        heatGrad.addColorStop(0.76, `rgba(249, 115, 22, ${(0.5 + k * 0.3).toFixed(2)})`);
+        heatGrad.addColorStop(1, 'rgba(220, 38, 38, 0)');
+      }
+      ctx.fillStyle = heatGrad;
+      ctx.beginPath();
+      ctx.arc(0, 0, state.radius * (1.15 + p * 0.5), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    } else {
+      // Phase 2 (1.6 -> 3.0s): Mini-sun flare + solar corona dissolving into embers
+      const post = Math.min(1, (t - meltdownClimax) / 1.25);
+      const alpha = Math.max(0, 1 - post);
+      const sunR = 115 + post * 165;
+
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      const sunGrad = ctx.createRadialGradient(state.x, state.y, 4, state.x, state.y, sunR);
+      sunGrad.addColorStop(0, '#FFFFFF');
+      sunGrad.addColorStop(0.28, '#FEF08A');
+      sunGrad.addColorStop(0.58, 'rgba(249, 115, 22, 0.62)');
+      sunGrad.addColorStop(0.84, 'rgba(220, 38, 38, 0.25)');
+      sunGrad.addColorStop(1, 'rgba(220, 38, 38, 0)');
+      ctx.fillStyle = sunGrad;
+      ctx.beginPath();
+      ctx.arc(state.x, state.y, sunR, 0, Math.PI * 2);
+      ctx.fill();
+
+      drawStarFlare(ctx, state.x, state.y, 135 * alpha, 24 * alpha, '#FEF08A', alpha * 0.85, t * 1.4);
+      ctx.restore();
+    }
+  }
+
+  // ==================== SHARED SHOCKWAVE RINGS (strictly zero shadowBlur) ====================
+  for (const sw of state.shockwaves) {
+    const p = sw.age / sw.duration;
+    const alpha = Math.max(0, 1 - p);
+    const coreW = Math.max(1, sw.lineWidth * alpha);
+    ctx.save();
+    ctx.strokeStyle = sw.color;
+    ctx.globalAlpha = alpha * 0.28;
+    ctx.lineWidth = coreW * 2.6;
+    ctx.beginPath();
+    ctx.arc(sw.x, sw.y, sw.radius, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.globalAlpha = alpha;
+    ctx.lineWidth = coreW;
+    ctx.beginPath();
+    ctx.arc(sw.x, sw.y, sw.radius, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // ==================== SHARED DEBRIS, SHARDS, VOXELS, SPARKS, EMBERS ====================
+  for (const d of state.debris) {
+    const alpha = Math.max(0, 1 - Math.pow(d.life / d.maxLife, 1.55));
+    ctx.save();
+    if ((d.kind === 'shard' || d.kind === 'spark') && d.trail.length > 1) {
+      ctx.strokeStyle = d.color;
+      ctx.lineCap = 'round';
+      for (let idx = 1; idx < d.trail.length; idx++) {
+        const segAlpha = (idx / d.trail.length) * alpha * (d.kind === 'shard' ? 0.5 : 0.4);
+        ctx.globalAlpha = segAlpha;
+        ctx.lineWidth = d.kind === 'shard' ? (idx / d.trail.length) * 4.2 : 2;
+        ctx.beginPath();
+        ctx.moveTo(d.trail[idx - 1].x, d.trail[idx - 1].y);
+        ctx.lineTo(d.trail[idx].x, d.trail[idx].y);
+        ctx.stroke();
+      }
+    }
+
+    ctx.globalAlpha = d.kind === 'smoke' ? alpha * 0.42 : alpha;
+    ctx.translate(d.x, d.y);
+    ctx.rotate(d.rot);
+
+    if (d.kind === 'smoke') {
+      ctx.fillStyle = d.color;
+      ctx.beginPath();
+      ctx.arc(0, 0, d.w * 0.5, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (d.kind === 'ember') {
+      ctx.fillStyle = d.color;
+      ctx.beginPath();
+      ctx.arc(0, 0, Math.max(1.5, d.w * 0.48), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = alpha * 0.35;
+      ctx.fillStyle = d.edgeColor;
+      ctx.beginPath();
+      ctx.arc(0, 0, Math.max(2.6, d.w * 0.9), 0, Math.PI * 2);
+      ctx.fill();
+    } else if (d.kind === 'steel') {
+      ctx.fillStyle = d.color;
+      ctx.strokeStyle = d.edgeColor;
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(-d.w * 0.5, -d.h * 0.35);
+      ctx.lineTo(d.w * 0.35, -d.h * 0.55);
+      ctx.lineTo(d.w * 0.55, d.h * 0.25);
+      ctx.lineTo(-d.w * 0.3, d.h * 0.5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    } else if (d.kind === 'shard') {
+      ctx.fillStyle = d.color;
+      ctx.strokeStyle = d.edgeColor;
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(d.w * 0.7, 0);
+      ctx.lineTo(-d.w * 0.2, -d.h * 0.65);
+      ctx.lineTo(-d.w * 0.65, d.h * 0.12);
+      ctx.lineTo(-d.w * 0.1, d.h * 0.62);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    } else if (d.kind === 'voxel') {
+      ctx.fillStyle = d.color;
+      ctx.fillRect(-d.w / 2, -d.h / 2, d.w, d.h);
+      ctx.strokeStyle = d.edgeColor;
+      ctx.lineWidth = 0.9;
+      ctx.strokeRect(-d.w / 2, -d.h / 2, d.w, d.h);
+    } else {
+      ctx.fillStyle = d.color;
+      ctx.fillRect(-d.w, -d.h / 2, d.w * 2, d.h);
+    }
+    ctx.restore();
+  }
+
+  // ==================== HIT-STOP / CLIMAX SCREEN FLASH ====================
+  if (state.screenFlashAlpha > 0.005) {
+    ctx.save();
+    ctx.globalAlpha = Math.min(0.85, state.screenFlashAlpha);
+    ctx.fillStyle = state.screenFlashColor;
+    ctx.fillRect(0, 0, worldW, worldH);
+    ctx.restore();
+  }
+
+  ctx.restore();
+}

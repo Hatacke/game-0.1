@@ -32,11 +32,17 @@ import { CampaignMap } from './components/CampaignMap';
 import { CloudAccountPanel, CloudSyncStatus } from './components/CloudAccountPanel';
 import { CloudConflictModal } from './components/CloudConflictModal';
 import { CombatScreen } from './components/CombatScreen';
+import { DailyRiftBriefingModal } from './components/DailyRiftBriefingModal';
 import {
   createDeepRaidMissionConfig,
   DEEP_RAID_RATING_MILESTONES,
   DeepRaidView,
 } from './components/DeepRaidView';
+import { APP_VERSION } from './config/appVersion';
+import {
+  getLocalDateKey,
+  resolveDailyRiftStreakStatus,
+} from './config/dailyRift';
 import { DiamondShopModal } from './components/DiamondShopModal';
 import { EndlessView } from './components/EndlessView';
 import { HeroUpgrades } from './components/HeroUpgrades';
@@ -61,6 +67,13 @@ import {
   getDiamondMineUpgradeCost,
   getDiamondSkipCost,
 } from './data/diamondContent';
+import {
+  DIAMOND_WEAPON_LV5_PERKS,
+  DIAMOND_WEAPON_MAX_LEVEL,
+  getDiamondWeaponLevel,
+  getDiamondWeaponUpgradeCost,
+  isDiamondWeaponId,
+} from './data/diamondWeaponUpgrades';
 import {
   DEFAULT_TECH_PROTOCOLS,
   GARRISON_MAX_LEVEL,
@@ -89,6 +102,7 @@ import {
   getConsumableById,
   getExpeditionById,
   getExpeditionSlots,
+  getGridBuildCost,
   getGridEnergyStats,
   getGridStructureById,
   getGridUpgradeCost,
@@ -97,11 +111,21 @@ import {
   getSpeedupCrystalCost,
   getStructureMaxCount,
   isAreaFree,
+  isCollectorBuildingId,
   isItemUnderConstruction,
   resetBaseGridWithRefund,
   resolveSelectedSupportHero,
+  snapshotCollectorOnLevelUp,
   syncBuildingsSummary,
 } from './data/baseGridConfig';
+import {
+  MASTERY_LV10_CORE_COST,
+  MASTERY_LV15_CORE_COST,
+  MasteryTier,
+  computeBuildingMasteryBonuses,
+  getBuildingMasteryDef,
+  getMaxLevelOfBuildingType,
+} from './data/buildingMasteryBuffs';
 import {
   ActiveTutorialHint,
   UNLOCK_BADGES,
@@ -145,6 +169,7 @@ import {
   CloudSaveRecord,
   CloudSaveSummary,
   getLocalUpdatedAt,
+  isCloudNetworkError,
   loadFromCloud,
   saveToCloud,
   setLocalUpdatedAt,
@@ -340,6 +365,7 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<MenuTab>('map');
   const [mapSubMode, setMapSubMode] = useState<'campaign' | 'endless' | 'deep_raid'>('campaign');
   const [briefingMission, setBriefingMission] = useState<MissionConfig | null>(null);
+  const [showDailyRiftBriefing, setShowDailyRiftBriefing] = useState(false);
   const [activeMission, setActiveMission] = useState<MissionConfig | null>(null);
   const [activeBaseDefense, setActiveBaseDefense] = useState(false);
   const [activeSiegeBoosters, setActiveSiegeBoosters] = useState<CombatBoosterId[]>([]);
@@ -498,9 +524,7 @@ export default function App() {
           showLockedNotice('Прогресс сохранён в облако');
         }
       } catch (err) {
-        setCloudSyncStatus(
-          typeof navigator !== 'undefined' && !navigator.onLine ? 'offline' : 'error'
-        );
+        setCloudSyncStatus(isCloudNetworkError(err) ? 'offline' : 'error');
         setCloudSyncError(translateFirebaseError(err));
       } finally {
         uploadInFlightRef.current = false;
@@ -547,9 +571,7 @@ export default function App() {
           }
         }
       } catch (err) {
-        setCloudSyncStatus(
-          typeof navigator !== 'undefined' && !navigator.onLine ? 'offline' : 'error'
-        );
+        setCloudSyncStatus(isCloudNetworkError(err) ? 'offline' : 'error');
         setCloudSyncError(translateFirebaseError(err));
       } finally {
         downloadInFlightRef.current = false;
@@ -595,9 +617,7 @@ export default function App() {
         setInitialCloudCheckDone(true);
       } catch (err) {
         // Keep initialCloudCheckDoneRef false on network/read failure so stale local data cannot overwrite cloud
-        setCloudSyncStatus(
-          typeof navigator !== 'undefined' && !navigator.onLine ? 'offline' : 'error'
-        );
+        setCloudSyncStatus(isCloudNetworkError(err) ? 'offline' : 'error');
         setCloudSyncError(translateFirebaseError(err));
       } finally {
         startupCheckInFlightRef.current = false;
@@ -691,13 +711,11 @@ export default function App() {
     window.addEventListener('offline', onOffline);
     window.addEventListener('online', onOnline);
     document.addEventListener('visibilitychange', onVisibilityChange);
-    window.addEventListener('pagehide', flushOnHide);
     return () => {
       unsub();
       window.removeEventListener('offline', onOffline);
       window.removeEventListener('online', onOnline);
       document.removeEventListener('visibilitychange', onVisibilityChange);
-      window.removeEventListener('pagehide', flushOnHide);
     };
   }, [performCloudUpload, runStartupCloudCheck]);
 
@@ -842,7 +860,12 @@ export default function App() {
       let anyCompleted = false;
 
       setProgress((prev) => {
-        const { nextItems, completed } = finalizeCompletedConstructions(prev.base.gridItems, now);
+        const { nextItems, completed } = finalizeCompletedConstructions(
+          prev.base.gridItems,
+          now,
+          prev.base,
+          prev.buildingMasteryBuffs
+        );
         if (completed.length === 0) return prev;
         anyCompleted = true;
 
@@ -1225,15 +1248,23 @@ export default function App() {
     }
 
     if (def.energyPerLevel > 0) {
-      const energy = getGridEnergyStats(progress.base.gridItems);
+      const energy = getGridEnergyStats(progress.base.gridItems, progress.buildingMasteryBuffs);
       if (energy.free < def.energyPerLevel) return false;
     }
 
     const isDiamondMine = defId === 'diamond_mine';
+    const buildCost = getGridBuildCost(def);
     if (isDiamondMine) {
       if (!progress.clearedSectors.includes(10)) return false;
       if ((progress.diamonds || 0) < 100) return false;
-    } else if (progress.alloy < def.baseAlloyCost || progress.crystals < def.baseCrystalCost) {
+    } else if (
+      progress.alloy < buildCost.alloy ||
+      progress.crystals < buildCost.crystals ||
+      (progress.plasma || 0) < buildCost.plasma ||
+      (progress.nanites || 0) < buildCost.nanites ||
+      progress.techData < buildCost.techData ||
+      (progress.swarmCores || 0) < buildCost.swarmCores
+    ) {
       return false;
     }
 
@@ -1264,16 +1295,29 @@ export default function App() {
       if (!isAreaFree(prev.base.gridItems, x, y, def.size, def.size, undefined, prevExpStage)) {
         return prev;
       }
-      if (def.energyPerLevel > 0 && getGridEnergyStats(prev.base.gridItems).free < def.energyPerLevel) {
+      if (
+        def.energyPerLevel > 0 &&
+        getGridEnergyStats(prev.base.gridItems, prev.buildingMasteryBuffs).free < def.energyPerLevel
+      ) {
         return prev;
       }
       if (isDiamondMine) {
         if (!prev.clearedSectors.includes(10) || (prev.diamonds || 0) < 100) return prev;
-      } else if (prev.alloy < def.baseAlloyCost || prev.crystals < def.baseCrystalCost) {
+      } else if (
+        prev.alloy < buildCost.alloy ||
+        prev.crystals < buildCost.crystals ||
+        (prev.plasma || 0) < buildCost.plasma ||
+        (prev.nanites || 0) < buildCost.nanites ||
+        prev.techData < buildCost.techData ||
+        (prev.swarmCores || 0) < buildCost.swarmCores
+      ) {
         return prev;
       }
 
       const isTimed = buildSec > 0;
+      const collectorInit = isCollectorBuildingId(defId)
+        ? { storedAmount: 0, lastCollectedAt: now }
+        : {};
       const newItem: BaseGridItem = isTimed
         ? {
             uid: `${defId}_${now}_${Math.floor(Math.random() * 1000)}`,
@@ -1287,10 +1331,14 @@ export default function App() {
             constructionDuration: buildSec,
             constructionTargetLevel: 1,
             constructionSpent: {
-              alloy: def.baseAlloyCost,
-              crystals: def.baseCrystalCost,
-              plasma: 0,
+              alloy: buildCost.alloy,
+              crystals: buildCost.crystals,
+              plasma: buildCost.plasma,
+              nanites: buildCost.nanites,
+              techData: buildCost.techData,
+              swarmCores: buildCost.swarmCores,
             },
+            ...collectorInit,
           }
         : {
             uid: `${defId}_${now}_${Math.floor(Math.random() * 1000)}`,
@@ -1301,6 +1349,7 @@ export default function App() {
             height: def.size,
             level: 1,
             constructionEndTime: null,
+            ...collectorInit,
           };
 
       const nextItems = [...prev.base.gridItems, newItem];
@@ -1323,8 +1372,14 @@ export default function App() {
 
       const nextDraft: PlayerProgress = {
         ...prev,
-        alloy: isDiamondMine ? prev.alloy : prev.alloy - def.baseAlloyCost,
-        crystals: isDiamondMine ? prev.crystals : prev.crystals - def.baseCrystalCost,
+        alloy: isDiamondMine ? prev.alloy : prev.alloy - buildCost.alloy,
+        crystals: isDiamondMine ? prev.crystals : prev.crystals - buildCost.crystals,
+        plasma: isDiamondMine ? prev.plasma || 0 : (prev.plasma || 0) - buildCost.plasma,
+        nanites: isDiamondMine ? prev.nanites || 0 : (prev.nanites || 0) - buildCost.nanites,
+        techData: isDiamondMine ? prev.techData : prev.techData - buildCost.techData,
+        swarmCores: isDiamondMine
+          ? prev.swarmCores || 0
+          : (prev.swarmCores || 0) - buildCost.swarmCores,
         diamonds: isDiamondMine ? (prev.diamonds || 0) - 100 : prev.diamonds || 0,
         unlockedWeapons: nextUnlockedWeapons,
         tutorialFlags:
@@ -1399,10 +1454,14 @@ export default function App() {
         curItem.level < curDef.maxLevel &&
         curItem.level < curCcLv &&
         (curDef.energyPerLevel <= 0 ||
-          getGridEnergyStats(progress.base.gridItems).free >= curDef.energyPerLevel) &&
+          getGridEnergyStats(progress.base.gridItems, progress.buildingMasteryBuffs).free >=
+            curDef.energyPerLevel) &&
         progress.alloy >= curCost.alloy &&
         progress.crystals >= curCost.crystals &&
-        (progress.plasma || 0) >= curCost.plasma;
+        (progress.plasma || 0) >= curCost.plasma &&
+        (progress.nanites || 0) >= curCost.nanites &&
+        progress.techData >= curCost.techData &&
+        (progress.swarmCores || 0) >= curCost.swarmCores;
       if (canUp) {
         const newlyUnlocked = getWeaponsUnlockedByForgeLevel(targetLv).filter(
           (w) => !progress.unlockedWeapons.includes(w.id)
@@ -1438,7 +1497,10 @@ export default function App() {
         if (getActiveBuildersCount(prev.base.gridItems, now) >= maxBuilders) return prev;
       }
 
-      if (def.energyPerLevel > 0 && getGridEnergyStats(prev.base.gridItems).free < def.energyPerLevel) {
+      if (
+        def.energyPerLevel > 0 &&
+        getGridEnergyStats(prev.base.gridItems, prev.buildingMasteryBuffs).free < def.energyPerLevel
+      ) {
         return prev;
       }
 
@@ -1449,7 +1511,10 @@ export default function App() {
       } else if (
         prev.alloy < cost.alloy ||
         prev.crystals < cost.crystals ||
-        (prev.plasma || 0) < cost.plasma
+        (prev.plasma || 0) < cost.plasma ||
+        (prev.nanites || 0) < cost.nanites ||
+        prev.techData < cost.techData ||
+        (prev.swarmCores || 0) < cost.swarmCores
       ) {
         return prev;
       }
@@ -1458,7 +1523,8 @@ export default function App() {
       const nextItems = prev.base.gridItems.map((i) => {
         if (i.uid !== uid) return i;
         if (!isTimed) {
-          return { ...i, level: nextLv, constructionEndTime: null };
+          const snap = snapshotCollectorOnLevelUp(i, prev.base, now, prev.buildingMasteryBuffs);
+          return { ...i, level: nextLv, constructionEndTime: null, ...(snap || {}) };
         }
         return {
           ...i,
@@ -1469,6 +1535,9 @@ export default function App() {
             alloy: cost.alloy,
             crystals: cost.crystals,
             plasma: cost.plasma,
+            nanites: cost.nanites,
+            techData: cost.techData,
+            swarmCores: cost.swarmCores,
           },
         };
       });
@@ -1493,6 +1562,11 @@ export default function App() {
         alloy: isDiamondMine ? prev.alloy : prev.alloy - cost.alloy,
         crystals: isDiamondMine ? prev.crystals : prev.crystals - cost.crystals,
         plasma: isDiamondMine ? prev.plasma || 0 : (prev.plasma || 0) - cost.plasma,
+        nanites: isDiamondMine ? prev.nanites || 0 : (prev.nanites || 0) - cost.nanites,
+        techData: isDiamondMine ? prev.techData : prev.techData - cost.techData,
+        swarmCores: isDiamondMine
+          ? prev.swarmCores || 0
+          : (prev.swarmCores || 0) - cost.swarmCores,
         diamonds:
           isDiamondMine && diamondCost !== null
             ? (prev.diamonds || 0) - diamondCost
@@ -1541,6 +1615,7 @@ export default function App() {
 
       const nextItems = prev.base.gridItems.map((i) => {
         if (i.uid !== uid) return i;
+        const snap = snapshotCollectorOnLevelUp(i, prev.base, now, prev.buildingMasteryBuffs);
         const {
           constructionEndTime: _end,
           constructionDuration: _dur,
@@ -1552,6 +1627,7 @@ export default function App() {
           ...clean,
           level: targetLv,
           constructionEndTime: null,
+          ...(snap || {}),
         };
       });
 
@@ -1641,6 +1717,9 @@ export default function App() {
         alloy: prev.alloy + refund.alloy,
         crystals: prev.crystals + refund.crystals,
         plasma: (prev.plasma || 0) + refund.plasma,
+        nanites: (prev.nanites || 0) + refund.nanites,
+        techData: prev.techData + refund.techData,
+        swarmCores: (prev.swarmCores || 0) + refund.swarmCores,
         base: nextBase,
       };
       return {
@@ -1698,10 +1777,75 @@ export default function App() {
     });
   };
 
-  const handleCollectAllResources = () => {
+  const handleUnlockBuildingMastery = (buildingId: GridStructureId, tier: MasteryTier) => {
+    const def = getBuildingMasteryDef(buildingId);
+    if (!def) return;
+    const reqLevel = tier === 'lv15' ? 15 : 10;
+    const cost = tier === 'lv15' ? MASTERY_LV15_CORE_COST : MASTERY_LV10_CORE_COST;
+
+    const maxLv = getMaxLevelOfBuildingType(progress.base.gridItems, buildingId);
+    if (maxLv < reqLevel) {
+      showLockedNotice(`Требуется «${def.name}» Ур. ${reqLevel}`);
+      return;
+    }
+    const existing = progress.buildingMasteryBuffs?.[buildingId];
+    if (tier === 'lv10' ? existing?.lv10 : existing?.lv15) {
+      return;
+    }
+    if ((progress.swarmCores || 0) < cost) {
+      showLockedNotice(`Недостаточно Ядер Роя (нужно ${cost})`);
+      return;
+    }
+
     setProgress((prev) => {
-      const { nextProgress, alloyGain, plasmaGain, nanitesGain } = collectAllBaseResources(prev);
-      if (alloyGain <= 0 && plasmaGain <= 0 && nanitesGain <= 0) return prev;
+      const prevMaxLv = getMaxLevelOfBuildingType(prev.base.gridItems, buildingId);
+      if (prevMaxLv < reqLevel) return prev;
+      const prevMap = prev.buildingMasteryBuffs || {};
+      const prevEntry = prevMap[buildingId] || {};
+      if (tier === 'lv10' ? prevEntry.lv10 : prevEntry.lv15) return prev;
+      if ((prev.swarmCores || 0) < cost) return prev;
+      const nextProgress: PlayerProgress = {
+        ...prev,
+        swarmCores: (prev.swarmCores || 0) - cost,
+        buildingMasteryBuffs: {
+          ...prevMap,
+          [buildingId]: {
+            ...prevEntry,
+            [tier]: true,
+          },
+        },
+      };
+      saveProgress(nextProgress);
+      return nextProgress;
+    });
+
+    soundEngine.victory();
+    const tierDef = tier === 'lv15' ? def.lv15 : def.lv10;
+    showLockedNotice(`Активирован модуль: ${tierDef.title}`);
+    triggerImportantCloudSync();
+  };
+
+  const handleCollectAllResources = () => {
+    let blockedNotice: string | null = null;
+    const resNames: Record<'alloy' | 'plasma' | 'nanites', string> = {
+      alloy: 'Сплава',
+      plasma: 'Плазмы',
+      nanites: 'Нанитов',
+    };
+    setProgress((prev) => {
+      const { nextProgress, alloyGain, plasmaGain, nanitesGain, diamondsGain, blockedKinds } =
+        collectAllBaseResources(prev);
+      const totalCollected = alloyGain + plasmaGain + nanitesGain + diamondsGain;
+      if (blockedKinds.length > 0 && totalCollected <= 0) {
+        const firstLabel = resNames[blockedKinds[0]];
+        blockedNotice = `Склад ${firstLabel} заполнен — улучшите Склад или потратьте ресурсы`;
+        return prev;
+      }
+      if (blockedKinds.length > 0 && totalCollected > 0) {
+        const firstLabel = resNames[blockedKinds[0]];
+        blockedNotice = `Склад ${firstLabel} заполнен — остаток сохранён в здании`;
+      }
+      if (totalCollected <= 0) return prev;
       return {
         ...nextProgress,
         tutorialFlags: {
@@ -1710,14 +1854,47 @@ export default function App() {
         },
       };
     });
+    if (blockedNotice) {
+      showLockedNotice(blockedNotice);
+    }
   };
 
-  const handleCollectResource = (kind: 'alloy' | 'plasma' | 'nanites' | 'diamonds') => {
+  const handleCollectResource = (
+    kind: 'alloy' | 'plasma' | 'nanites' | 'diamonds',
+    uid?: string
+  ) => {
+    let blockedNotice: string | null = null;
+    const resNames: Record<'alloy' | 'plasma' | 'nanites', string> = {
+      alloy: 'Сплава',
+      plasma: 'Плазмы',
+      nanites: 'Нанитов',
+    };
     setProgress((prev) => {
-      const { nextProgress, collected } = collectSingleBaseResource(prev, kind);
+      const { nextProgress, collected, warehouseFull } = collectSingleBaseResource(
+        prev,
+        kind,
+        Date.now(),
+        uid
+      );
+      if (kind !== 'diamonds' && warehouseFull && collected <= 0) {
+        blockedNotice = `Склад ${resNames[kind]} заполнен — улучшите Склад или потратьте ресурсы`;
+        return prev;
+      }
+      if (kind !== 'diamonds' && warehouseFull && collected > 0) {
+        blockedNotice = `Склад ${resNames[kind]} заполнен — остаток сохранён в здании`;
+      }
       if (collected <= 0) return prev;
-      return nextProgress;
+      return {
+        ...nextProgress,
+        tutorialFlags: {
+          ...(nextProgress.tutorialFlags || {}),
+          baseCollectSeen: true,
+        },
+      };
     });
+    if (blockedNotice) {
+      showLockedNotice(blockedNotice);
+    }
   };
 
   const handleCycleTurretPriority = (uid: string) => {
@@ -1802,6 +1979,8 @@ export default function App() {
         alloy: prev.alloy + res.refundAlloy,
         crystals: prev.crystals + res.refundCrystals,
         plasma: (prev.plasma || 0) + res.refundPlasma,
+        nanites: (prev.nanites || 0) + res.refundNanites,
+        techData: prev.techData + res.refundTechData,
         swarmCores: (prev.swarmCores || 0) + res.refundCores,
         base: {
           ...prev.base,
@@ -1868,8 +2047,10 @@ export default function App() {
       }
 
       const techBonuses = getTechProtocolBonuses(prev.techProtocols);
+      const masteryBonuses = computeBuildingMasteryBonuses(prev.buildingMasteryBuffs);
       const hangarSpeedMult = def.isDiamondExpedition ? 1.0 : hangar.specId === 'b' ? 0.75 : 1.0;
-      const speedMult = hangarSpeedMult * techBonuses.expeditionTimeMult;
+      const masteryExpTimeMult = def.isDiamondExpedition ? 1.0 : masteryBonuses.baseExpeditionTimeMult;
+      const speedMult = hangarSpeedMult * techBonuses.expeditionTimeMult * masteryExpTimeMult;
       const durationMs = Math.max(15000, Math.round(def.durationSec * 1000 * speedMult));
 
       return {
@@ -1925,10 +2106,13 @@ export default function App() {
     const def = getExpeditionById(act.expeditionId);
     const hangar = progress.base.gridItems.find((i) => i.defId === 'expedition_hangar');
     const techBonuses = getTechProtocolBonuses(progress.techProtocols);
+    const masteryBonuses = computeBuildingMasteryBonuses(progress.buildingMasteryBuffs);
     const hangarRewardMult = hangar?.specId === 'a' ? 1.3 : 1.0;
-    const crystalMult = hangarRewardMult * techBonuses.expeditionYieldMult;
+    const masteryRewardMult = def.isDiamondExpedition ? 1.0 : masteryBonuses.baseExpeditionRewardMult;
+    const crystalMult = hangarRewardMult * techBonuses.expeditionYieldMult * masteryRewardMult;
     const resourceMult =
-      hangarRewardMult * (def.isDiamondExpedition ? 1.0 : techBonuses.expeditionYieldMult);
+      hangarRewardMult *
+      (def.isDiamondExpedition ? 1.0 : techBonuses.expeditionYieldMult * masteryRewardMult);
 
     const crystalsAdd = Math.round(def.rewards.crystals * crystalMult);
     const alloyAdd = Math.round(def.rewards.alloy * resourceMult);
@@ -1986,7 +2170,7 @@ export default function App() {
     const hangar = progress.base.gridItems.find((i) => i.defId === 'expedition_hangar');
     const hangarRewardMult = hangar?.specId === 'a' ? 1.3 : 1.0;
     const techBonuses = getTechProtocolBonuses(progress.techProtocols);
-    const crystalMult = hangarRewardMult * techBonuses.expeditionYieldMult;
+    const masteryBonuses = computeBuildingMasteryBonuses(progress.buildingMasteryBuffs);
 
     let crystalsAdd = 0;
     let alloyAdd = 0;
@@ -1998,8 +2182,11 @@ export default function App() {
 
     for (const act of ready) {
       const def = getExpeditionById(act.expeditionId);
+      const masteryRewardMult = def.isDiamondExpedition ? 1.0 : masteryBonuses.baseExpeditionRewardMult;
+      const crystalMult = hangarRewardMult * techBonuses.expeditionYieldMult * masteryRewardMult;
       const mult =
-        hangarRewardMult * (def.isDiamondExpedition ? 1.0 : techBonuses.expeditionYieldMult);
+        hangarRewardMult *
+        (def.isDiamondExpedition ? 1.0 : techBonuses.expeditionYieldMult * masteryRewardMult);
       crystalsAdd += Math.round(def.rewards.crystals * crystalMult);
       alloyAdd += Math.round(def.rewards.alloy * mult);
       techAdd += Math.round(def.rewards.techData * mult);
@@ -2057,7 +2244,9 @@ export default function App() {
       const stock = prev.base.consumables[consumableId] || 0;
       if (stock >= def.maxStack) return prev;
 
-      const discount = workshop.specId === 'a' ? 0.75 : 1.0;
+      const masteryBonuses = computeBuildingMasteryBonuses(prev.buildingMasteryBuffs);
+      const discount =
+        (workshop.specId === 'a' ? 0.75 : 1.0) * (1 - masteryBonuses.baseConsumableCraftDiscount);
       const naniteCost = Math.max(1, Math.round(def.naniteCost * discount));
       const plasmaCost = Math.max(1, Math.round(def.plasmaCost * discount));
       if ((prev.nanites || 0) < naniteCost || (prev.plasma || 0) < plasmaCost) return prev;
@@ -2177,6 +2366,7 @@ export default function App() {
       const nextItems = prev.base.gridItems.map((i) => {
         if (i.uid !== uid) return i;
         if (finishedNow) {
+          const snap = snapshotCollectorOnLevelUp(i, prev.base, now, prev.buildingMasteryBuffs);
           const {
             constructionEndTime: _end,
             constructionDuration: _dur,
@@ -2185,7 +2375,7 @@ export default function App() {
             plasmaBoostsUsed: _used,
             ...clean
           } = i;
-          return { ...clean, level: targetLv, constructionEndTime: null };
+          return { ...clean, level: targetLv, constructionEndTime: null, ...(snap || {}) };
         }
         return {
           ...i,
@@ -2465,6 +2655,59 @@ export default function App() {
             unlockedSkins: evaluateUnlockedSkins(next),
           };
         });
+        return;
+      }
+
+      if (mission.isDailyRift || outcome.isDailyRift) {
+        const dateKey =
+          outcome.dailyRiftDateKey || mission.dailyRift?.dateKey || getLocalDateKey();
+        setProgress((prev) => {
+          const discovered = Array.from(
+            new Set([...prev.discoveredEnemies, ...outcome.newlyDiscoveredEnemies])
+          );
+          const streakInfo = resolveDailyRiftStreakStatus(prev.dailyRift, dateKey);
+          const canGrantDailyReward = outcome.victory && !streakInfo.completedToday;
+
+          const nextDailyRift = canGrantDailyReward
+            ? {
+                lastCompletedDate: dateKey,
+                streak: streakInfo.streakOnWinToday,
+                totalCompleted: streakInfo.totalCompleted + 1,
+              }
+            : prev.dailyRift || {
+                lastCompletedDate: null,
+                streak: 0,
+                totalCompleted: 0,
+              };
+
+          const next: PlayerProgress = {
+            ...prev,
+            diamonds: canGrantDailyReward
+              ? (prev.diamonds || 0) + (outcome.diamondsEarned || 0)
+              : prev.diamonds || 0,
+            crystals: canGrantDailyReward
+              ? prev.crystals + (outcome.crystalsEarned || 0)
+              : prev.crystals,
+            swarmCores: canGrantDailyReward
+              ? (prev.swarmCores || 0) + (outcome.swarmCoresEarned || 0)
+              : prev.swarmCores || 0,
+            dailyRift: nextDailyRift,
+            discoveredEnemies: discovered,
+            stats: accumulateOutcomeStats(prev.stats, mission, outcome),
+            dailyQuests: applyOutcomeToDailyQuests(prev.dailyQuests, outcome),
+          };
+          return {
+            ...next,
+            unlockedSkins: evaluateUnlockedSkins(next),
+          };
+        });
+        if (outcome.victory) {
+          try {
+            triggerImportantCloudSync();
+          } catch (syncErr) {
+            console.error('[App] Daily Rift cloud sync error:', syncErr);
+          }
+        }
         return;
       }
 
@@ -2845,9 +3088,13 @@ export default function App() {
   ).length;
 
   const hasPendingBaseResources = useMemo(() => {
-    const yields = computeGridResourceYields(progress.base, Date.now());
+    const yields = computeGridResourceYields(
+      progress.base,
+      Date.now(),
+      progress.buildingMasteryBuffs
+    );
     return yields.alloy.pending + yields.plasma.pending + yields.nanites.pending > 0;
-  }, [progress.base, activeTab, baseSubTab]);
+  }, [progress.base, progress.buildingMasteryBuffs, activeTab, baseSubTab]);
 
   const activeMenuTutorialHint = useMemo(() => {
     if (
@@ -2887,13 +3134,72 @@ export default function App() {
     setProgress((prev) => {
       if (prev.unlockedWeapons.includes(weaponId)) return prev;
       if ((prev.diamonds || 0) < def.diamondPrice!) return prev;
-      return {
+      const nextProgress: PlayerProgress = {
         ...prev,
         diamonds: (prev.diamonds || 0) - def.diamondPrice!,
         unlockedWeapons: [...prev.unlockedWeapons, weaponId],
         selectedWeapon: weaponId,
+        diamondWeaponLevels: {
+          ...(prev.diamondWeaponLevels || {}),
+          [weaponId]: 1,
+        },
       };
+      saveProgress(nextProgress);
+      return nextProgress;
     });
+    triggerImportantCloudSync();
+  };
+
+  const handleUpgradeDiamondWeapon = (weaponId: WeaponId) => {
+    if (!isDiamondWeaponId(weaponId)) return;
+    if (!progress.unlockedWeapons.includes(weaponId)) return;
+    const def = DIAMOND_WEAPONS.find((w) => w.id === weaponId);
+    if (!def) return;
+
+    const currentLevel = getDiamondWeaponLevel(progress.diamondWeaponLevels, weaponId);
+    if (currentLevel >= DIAMOND_WEAPON_MAX_LEVEL) return;
+
+    const cost = getDiamondWeaponUpgradeCost(weaponId, currentLevel);
+    if (!cost) return;
+
+    if (progress.alloy < cost.alloy) {
+      showLockedNotice(`Недостаточно Сплава (нужно ${cost.alloy.toLocaleString('ru-RU')})`);
+      return;
+    }
+    if ((progress.swarmCores || 0) < cost.swarmCores) {
+      showLockedNotice(`Недостаточно Ядер Роя (нужно ${cost.swarmCores.toLocaleString('ru-RU')})`);
+      return;
+    }
+
+    setProgress((prev) => {
+      if (!prev.unlockedWeapons.includes(weaponId)) return prev;
+      const prevLevel = getDiamondWeaponLevel(prev.diamondWeaponLevels, weaponId);
+      if (prevLevel >= DIAMOND_WEAPON_MAX_LEVEL) return prev;
+      const prevCost = getDiamondWeaponUpgradeCost(weaponId, prevLevel);
+      if (!prevCost) return prev;
+      if (prev.alloy < prevCost.alloy || (prev.swarmCores || 0) < prevCost.swarmCores) {
+        return prev;
+      }
+      const nextProgress: PlayerProgress = {
+        ...prev,
+        alloy: prev.alloy - prevCost.alloy,
+        swarmCores: (prev.swarmCores || 0) - prevCost.swarmCores,
+        diamondWeaponLevels: {
+          ...(prev.diamondWeaponLevels || {}),
+          [weaponId]: prevCost.targetLevel,
+        },
+      };
+      saveProgress(nextProgress);
+      return nextProgress;
+    });
+
+    soundEngine.victory();
+    if (cost.targetLevel >= DIAMOND_WEAPON_MAX_LEVEL) {
+      const perk = DIAMOND_WEAPON_LV5_PERKS[weaponId];
+      showLockedNotice(`«${def.name}» Ур. 5 MAX — открыт перк «${perk.title}»!`);
+    } else {
+      showLockedNotice(`«${def.name}» улучшено до Ур. ${cost.targetLevel}!`);
+    }
     triggerImportantCloudSync();
   };
 
@@ -2994,14 +3300,13 @@ export default function App() {
                     soundEngine.uiClick();
                     setActiveTab('hero');
                   }}
-                  title="Страж Бастиона · Профиль Героя"
+                  title="Рубеж: Хроники Разлома · Профиль Героя"
                   aria-label="Аватар игры: открыть экран Героя"
-                  className="relative h-8 w-8 shrink-0 overflow-hidden rounded-lg border border-teal-400/50 bg-[#060B14] shadow-[0_0_12px_rgba(45,212,191,0.22)] transition-transform hover:border-teal-300 active:scale-95"
+                  className="relative h-10 w-10 shrink-0 overflow-hidden rounded-xl border border-cyan-400/40 bg-[#060B14] shadow-[0_0_14px_rgba(34,211,238,0.25)] transition-transform hover:border-cyan-300 active:scale-95"
                 >
                   <img
-                    src="/src/assets/images/game_avatar_guardian_1796475655911.jpg"
+                    src={`${import.meta.env.BASE_URL}app-icon.png`}
                     alt="Аватар игры Рубеж: Хроники Разлома"
-                    referrerPolicy="no-referrer"
                     className="h-full w-full object-cover"
                   />
                 </button>
@@ -3171,6 +3476,10 @@ export default function App() {
                   setFocusMissionId(mission.id);
                   setBriefingMission(mission);
                 }}
+                onOpenDailyRift={() => {
+                  soundEngine.uiClick();
+                  setShowDailyRiftBriefing(true);
+                }}
               />
             )}
             {activeTab === 'map' && mapSubMode === 'endless' && (
@@ -3209,6 +3518,7 @@ export default function App() {
                 onCancelStructure={handleCancelStructure}
                 onRemoveStructure={handleRemoveStructure}
                 onSpecializeStructure={handleSpecializeStructure}
+                onUnlockBuildingMastery={handleUnlockBuildingMastery}
                 onCycleTurretPriority={handleCycleTurretPriority}
                 onCollectResource={handleCollectResource}
                 onCollectAllResources={handleCollectAllResources}
@@ -3238,6 +3548,7 @@ export default function App() {
                 endlessBestWave={endlessProgress.bestWave}
                 onBuyUpgrade={handleBuyMetaUpgrade}
                 onSelectWeapon={handleSelectWeapon}
+                onUpgradeDiamondWeapon={handleUpgradeDiamondWeapon}
                 onGoToForge={handleGoToForge}
                 onGoToBossSector={handleGoToBossSector}
                 onEquipSkill={handleEquipSkill}
@@ -3434,6 +3745,22 @@ export default function App() {
               />
             )}
 
+            {/* Daily Rift Briefing Modal */}
+            {showDailyRiftBriefing && (
+              <DailyRiftBriefingModal
+                progress={progress}
+                onClose={() => {
+                  soundEngine.uiClick();
+                  setShowDailyRiftBriefing(false);
+                }}
+                onLaunchDailyRift={(riftMission) => {
+                  soundEngine.uiClick();
+                  setShowDailyRiftBriefing(false);
+                  setActiveMission(riftMission);
+                }}
+              />
+            )}
+
             {/* Newly Unlocked Weapon Reward Modal (Weapon Forge Lv. 1–10) */}
             {weaponUnlockPopup && (
               <WeaponUnlockModal
@@ -3479,6 +3806,33 @@ export default function App() {
                     >
                       <X className="h-4 w-4" />
                     </button>
+                  </div>
+
+                  {/* Карточка «Об игре» с официальной аватаркой */}
+                  <div className="mb-3.5 flex items-center gap-3 rounded-2xl border border-cyan-400/30 bg-gradient-to-br from-slate-900/95 via-[#0B1528] to-cyan-950/35 p-3 shadow-[0_8px_24px_rgba(2,6,23,0.45)]">
+                    <div className="h-16 w-16 shrink-0 overflow-hidden rounded-2xl border border-cyan-400/40 bg-[#050810] shadow-[0_0_18px_rgba(34,211,238,0.24)]">
+                      <img
+                        src={`${import.meta.env.BASE_URL}app-icon.png`}
+                        alt="Обложка игры Рубеж: Хроники Разлома"
+                        className="h-full w-full object-cover"
+                      />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-[9.5px] font-semibold uppercase tracking-wider text-cyan-300">
+                          Об игре
+                        </span>
+                        <span className="rounded border border-cyan-400/35 bg-cyan-500/10 px-1.5 py-px font-mono-num text-[9.5px] font-semibold text-cyan-200">
+                          v{APP_VERSION}
+                        </span>
+                      </div>
+                      <div className="font-display mt-0.5 truncate text-xs font-bold text-slate-100">
+                        Рубеж: Хроники Разлома
+                      </div>
+                      <p className="mt-0.5 text-[10.5px] leading-snug text-slate-400">
+                        Тактическая sci-fi оборона мобильного ядра «Бастион» и штурм Разлома.
+                      </p>
+                    </div>
                   </div>
 
                   <AudioSettingsPanel
@@ -3683,6 +4037,7 @@ export default function App() {
                 progress={progress}
                 onBuyWeapon={handleBuyDiamondWeapon}
                 onEquipWeapon={handleSelectWeapon}
+                onUpgradeWeapon={handleUpgradeDiamondWeapon}
                 onBuySkin={handleBuyDiamondSkin}
                 onEquipSkin={handleSelectSkin}
                 onClose={() => setShowDiamondShop(false)}

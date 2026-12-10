@@ -14,13 +14,23 @@ import {
   getWeaponPowerStats,
   WEAPONS,
 } from '../data/campaign';
+import {
+  applyDiamondWeaponUpgrades,
+  getDiamondWeaponLevel,
+  isDiamondWeaponId,
+} from '../data/diamondWeaponUpgrades';
 import { PlayerProgress, SectorId, WeaponDef, WeaponId } from '../types/game';
+import {
+  DiamondWeaponLevelBadge,
+  DiamondWeaponUpgradePanel,
+} from './DiamondWeaponUpgradePanel';
 import { WeaponArtwork } from './WeaponArtwork';
 
 interface WeaponSelectorProps {
   selectedWeapon: WeaponId;
   unlockedWeapons: WeaponId[];
   onSelectWeapon: (weaponId: WeaponId) => void;
+  onUpgradeDiamondWeapon?: (weaponId: WeaponId) => void;
   onGoToForge?: () => void;
   onGoToBossSector?: (sectorId: SectorId, missionId?: string) => void;
   progress?: PlayerProgress;
@@ -84,14 +94,20 @@ export const WeaponSelector: React.FC<WeaponSelectorProps> = ({
   selectedWeapon,
   unlockedWeapons,
   onSelectWeapon,
+  onUpgradeDiamondWeapon,
   onGoToForge,
   onGoToBossSector,
   progress,
   mode = 'full',
   baseAttackDamage,
 }) => {
-  const activeWeapon = getWeaponById(selectedWeapon);
-  const activePower = getWeaponPowerStats(activeWeapon);
+  const diamondLevels = progress?.diamondWeaponLevels;
+  const activeWeaponBase = getWeaponById(selectedWeapon);
+  const activeWeapon = applyDiamondWeaponUpgrades(activeWeaponBase, diamondLevels);
+  const activeWeaponLv = isDiamondWeaponId(activeWeapon.id)
+    ? getDiamondWeaponLevel(diamondLevels, activeWeapon.id)
+    : 1;
+  const activePower = getWeaponPowerStats(activeWeaponBase, diamondLevels);
 
   const renderDeltaText = (targetPowerPct: number, compact = false) => {
     const diffPct = Math.round(((targetPowerPct - activePower.powerPct) / activePower.powerPct) * 100);
@@ -122,8 +138,13 @@ export const WeaponSelector: React.FC<WeaponSelectorProps> = ({
           <span className="font-semibold text-slate-300">
             Оружие ({unlockedWeapons.length}/{WEAPONS.length})
           </span>
-          <span className="truncate font-semibold" style={{ color: activeWeapon.projectileColor }}>
-            {activeWeapon.name} · <span className="font-mono-num text-teal-300">Мощь {activePower.powerPct}%</span>
+          <span className="flex items-center gap-1.5 truncate font-semibold" style={{ color: activeWeapon.projectileColor }}>
+            <span className="truncate">{activeWeapon.name}</span>
+            {isDiamondWeaponId(activeWeapon.id) && unlockedWeapons.includes(activeWeapon.id) && (
+              <DiamondWeaponLevelBadge level={activeWeaponLv} compact />
+            )}
+            <span>·</span>
+            <span className="font-mono-num text-teal-300">Мощь {activePower.powerPct}%</span>
           </span>
         </div>
 
@@ -154,7 +175,9 @@ export const WeaponSelector: React.FC<WeaponSelectorProps> = ({
           {WEAPONS.map((w) => {
             const unlocked = unlockedWeapons.includes(w.id);
             const selected = selectedWeapon === w.id;
-            const stats = getWeaponPowerStats(w);
+            const isDiamond = isDiamondWeaponId(w.id);
+            const diamondLv = isDiamond && unlocked ? getDiamondWeaponLevel(diamondLevels, w.id) : 1;
+            const stats = getWeaponPowerStats(w, unlocked ? diamondLevels : undefined);
             return (
               <button
                 key={w.id}
@@ -162,7 +185,7 @@ export const WeaponSelector: React.FC<WeaponSelectorProps> = ({
                 disabled={!unlocked}
                 title={
                   unlocked
-                    ? `${w.name} (Мощь ${stats.powerPct}%): ${w.tagline}`
+                    ? `${w.name}${isDiamond ? ` (Ур. ${diamondLv}/5)` : ''} (Мощь ${stats.powerPct}%): ${w.tagline}`
                     : `Закрыто (Мощь ${stats.powerPct}%): ${w.unlockLabel}`
                 }
                 onClick={() => {
@@ -203,6 +226,11 @@ export const WeaponSelector: React.FC<WeaponSelectorProps> = ({
                   </span>
                   {!selected && renderDeltaText(stats.powerPct, true)}
                 </div>
+                {unlocked && isDiamond && (
+                  <span className="absolute right-0.5 top-0.5">
+                    <DiamondWeaponLevelBadge level={diamondLv} compact />
+                  </span>
+                )}
                 {!unlocked && (
                   <span className="absolute right-0.5 top-0.5 flex h-3.5 w-3.5 items-center justify-center rounded bg-slate-950/90 text-slate-400">
                     <Lock className="h-2.5 w-2.5" />
@@ -220,10 +248,13 @@ export const WeaponSelector: React.FC<WeaponSelectorProps> = ({
 
   return (
     <div className="space-y-3">
-      {WEAPONS.map((w) => {
-        const unlocked = unlockedWeapons.includes(w.id);
-        const selected = selectedWeapon === w.id;
-        const stats = getWeaponPowerStats(w);
+      {WEAPONS.map((baseW) => {
+        const unlocked = unlockedWeapons.includes(baseW.id);
+        const selected = selectedWeapon === baseW.id;
+        const isDiamond = isDiamondWeaponId(baseW.id);
+        const diamondLv = isDiamond && unlocked ? getDiamondWeaponLevel(diamondLevels, baseW.id) : 1;
+        const w = isDiamond && unlocked ? applyDiamondWeaponUpgrades(baseW, diamondLv) : baseW;
+        const stats = getWeaponPowerStats(baseW, unlocked ? diamondLevels : undefined);
         const effectiveDmg =
           baseAttackDamage !== undefined ? Math.round(baseAttackDamage * w.damageMult) : null;
         const effectiveRate = (2.6 * w.fireRateMult).toFixed(2);
@@ -286,8 +317,11 @@ export const WeaponSelector: React.FC<WeaponSelectorProps> = ({
             </div>
 
             <div className="min-w-0">
-              <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
-                <h3 className="text-sm font-semibold text-slate-100">{w.name}</h3>
+              <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <h3 className="text-sm font-semibold text-slate-100">{w.name}</h3>
+                  {unlocked && isDiamond && <DiamondWeaponLevelBadge level={diamondLv} />}
+                </div>
                 <span
                   className="text-[11px] font-medium"
                   style={{ color: w.projectileColor }}
@@ -359,7 +393,21 @@ export const WeaponSelector: React.FC<WeaponSelectorProps> = ({
               {w.cooldownRefundOnKill && (
                 <span className="text-sky-300">−{w.cooldownRefundOnKill}с КД/фраг</span>
               )}
+              {w.chainTargetsCount && w.chainTargetsCount > 1 && (
+                <span className="text-sky-300">Цепь ×{w.chainTargetsCount}</span>
+              )}
+              {w.cryoSlowDuration && (
+                <span className="text-cyan-300">Крио {w.cryoSlowDuration}с</span>
+              )}
             </div>
+
+            {unlocked && isDiamond && progress && onUpgradeDiamondWeapon && (
+              <DiamondWeaponUpgradePanel
+                weaponId={w.id}
+                progress={progress}
+                onUpgrade={onUpgradeDiamondWeapon}
+              />
+            )}
 
             <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
               {!unlocked ? (

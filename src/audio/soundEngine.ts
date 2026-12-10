@@ -418,86 +418,153 @@ class SoundEngine {
   }
 
   bossDefeatHitStop() {
-    // Sharp metallic freeze impact + sub-thud
-    this.playTone(170, 52, 0.2, 'sine', 0.14, 0);
-    this.playTone(1240, 310, 0.12, 'triangle', 0.065, 0);
-    this.playFilteredNoise(0.14, 0.11, 'bandpass', 1600, 420, 0, 1.8);
+    try {
+      // Sharp metallic freeze impact + sub-thud
+      this.playTone(170, 52, 0.2, 'sine', 0.14, 0);
+      this.playTone(1240, 310, 0.12, 'triangle', 0.065, 0);
+      this.playFilteredNoise(0.14, 0.11, 'bandpass', 1600, 420, 0, 1.8);
+    } catch {
+      // ignore Web Audio failures on constrained mobile browsers
+    }
   }
 
   bossDefeatSubBlast(animType: BossDefeatAnimType, stepIndex: number, totalSteps: number) {
-    const intensity = 0.55 + 0.45 * (stepIndex / Math.max(1, totalSteps - 1));
-    if (animType === 'chain_detonation') {
-      // Escalating muffled hull explosions + metallic crackle
-      this.playFilteredNoise(
-        0.24,
-        0.1 * intensity,
-        'lowpass',
-        420 + stepIndex * 45,
-        110,
-        0,
-        0.9
-      );
-      this.playTone(135 + stepIndex * 12, 38, 0.24, 'sawtooth', 0.08 * intensity, 0);
-      this.playTone(92 + stepIndex * 6, 34, 0.22, 'sine', 0.095 * intensity, 0.01);
-    } else if (animType === 'reactor_collapse') {
-      // Rising plasma implosion hum & energetic crackles
-      const baseFreq = 160 + stepIndex * 58;
-      this.playTone(baseFreq, baseFreq * 1.48, 0.22, 'sine', 0.075 * intensity, 0);
-      this.playTone(baseFreq * 2, baseFreq * 2.4, 0.15, 'triangle', 0.045 * intensity, 0.02);
-      this.playFilteredNoise(0.16, 0.065 * intensity, 'bandpass', 900 + stepIndex * 220, 1800, 0, 2.2);
-    } else if (animType === 'rift_collapse') {
-      // Digital RGB glitch tears & dimensional distortion warps
-      const f1 = 360 + (stepIndex % 3) * 210;
-      const f2 = stepIndex % 2 === 0 ? 115 : 880;
-      this.playTone(f1, f2, 0.14, 'square', 0.052 * intensity, 0);
-      this.playTone(120 + stepIndex * 18, 48, 0.19, 'sawtooth', 0.065 * intensity, 0.02);
-      this.playFilteredNoise(0.13, 0.075 * intensity, 'bandpass', 1800, 520, 0, 3.0);
-    } else {
-      // Cryo / armor overload crystalline cracking snaps
-      const f = 780 + stepIndex * 145;
-      this.playTone(f, f * 1.38, 0.13, 'triangle', 0.068 * intensity, 0);
-      this.playTone(f * 1.5, f * 0.82, 0.16, 'sine', 0.055 * intensity, 0.02);
-      this.playFilteredNoise(0.15, 0.08 * intensity, 'highpass', 1700, 2900, 0, 1.5);
+    try {
+      const intensity = 0.55 + 0.45 * (stepIndex / Math.max(1, totalSteps - 1));
+      if (animType === 'chain_detonation') {
+        this.playFilteredNoise(
+          0.24,
+          0.1 * intensity,
+          'lowpass',
+          420 + stepIndex * 45,
+          110,
+          0,
+          0.9
+        );
+        this.playTone(135 + stepIndex * 12, 38, 0.24, 'sawtooth', 0.08 * intensity, 0);
+        this.playTone(92 + stepIndex * 6, 34, 0.22, 'sine', 0.095 * intensity, 0.01);
+      } else if (animType === 'reactor_collapse') {
+        const baseFreq = 160 + stepIndex * 58;
+        this.playTone(baseFreq, baseFreq * 1.48, 0.22, 'sine', 0.075 * intensity, 0);
+        this.playTone(baseFreq * 2, baseFreq * 2.4, 0.15, 'triangle', 0.045 * intensity, 0.02);
+        this.playFilteredNoise(0.16, 0.065 * intensity, 'bandpass', 900 + stepIndex * 220, 1800, 0, 2.2);
+      } else if (animType === 'rift_collapse') {
+        const f1 = 360 + (stepIndex % 3) * 210;
+        const f2 = stepIndex % 2 === 0 ? 115 : 880;
+        this.playTone(f1, f2, 0.14, 'square', 0.052 * intensity, 0);
+        this.playTone(120 + stepIndex * 18, 48, 0.19, 'sawtooth', 0.065 * intensity, 0.02);
+        this.playFilteredNoise(0.13, 0.075 * intensity, 'bandpass', 1800, 520, 0, 3.0);
+      } else if (animType === 'orbital_annihilation') {
+        // Ascending tactical satellite targeting lock beeps + orbital charge whine
+        const lockFreq = 640 + stepIndex * 260;
+        this.playTone(lockFreq, lockFreq * 1.18, 0.14, 'triangle', 0.078 * intensity, 0);
+        this.playTone(lockFreq * 1.5, lockFreq * 1.85, 0.12, 'sine', 0.055 * intensity, 0.03);
+      } else if (animType === 'plasma_bisection') {
+        // High-voltage plasma sparks crackling along the seared diagonal seam
+        const f = 920 + (stepIndex % 3) * 240;
+        this.playFilteredNoise(0.12, 0.075 * intensity, 'highpass', 2200, 3400, 0, 2.0);
+        this.playTone(f, f * 0.52, 0.11, 'sawtooth', 0.055 * intensity, 0);
+      } else if (animType === 'singularity_implosion') {
+        // Deep descending gravitational hum pulling inward
+        const startF = Math.max(70, 240 - stepIndex * 26);
+        this.playTone(startF, startF * 0.54, 0.28, 'sine', 0.095 * intensity, 0);
+        this.playTone(startF * 1.5, startF * 0.72, 0.24, 'triangle', 0.055 * intensity, 0.02);
+        this.playFilteredNoise(0.22, 0.065 * intensity, 'lowpass', 380, 90, 0, 1.4);
+      } else if (animType === 'emp_execution') {
+        // Crisp snapping electric Tesla lightning arcs
+        const arcFreq = 1100 + (stepIndex % 4) * 290;
+        this.playFilteredNoise(0.13, 0.09 * intensity, 'bandpass', 2600, 900, 0, 2.6);
+        this.playTone(arcFreq, 240, 0.1, 'sawtooth', 0.065 * intensity, 0);
+        this.playTone(arcFreq * 1.35, 420, 0.09, 'square', 0.04 * intensity, 0.015);
+      } else if (animType === 'solar_meltdown') {
+        // Accelerating solar plasma turbine roar rising in pitch
+        const turbFreq = 180 + stepIndex * 95;
+        this.playTone(turbFreq, turbFreq * 1.35, 0.24, 'sawtooth', 0.072 * intensity, 0);
+        this.playTone(turbFreq * 0.5, turbFreq * 0.75, 0.26, 'sine', 0.08 * intensity, 0);
+        this.playFilteredNoise(0.22, 0.08 * intensity, 'bandpass', 700 + stepIndex * 260, 1600, 0, 1.4);
+      } else {
+        // Cryo / armor overload crystalline cracking snaps
+        const f = 780 + stepIndex * 145;
+        this.playTone(f, f * 1.38, 0.13, 'triangle', 0.068 * intensity, 0);
+        this.playTone(f * 1.5, f * 0.82, 0.16, 'sine', 0.055 * intensity, 0.02);
+        this.playFilteredNoise(0.15, 0.08 * intensity, 'highpass', 1700, 2900, 0, 1.5);
+      }
+    } catch {
+      // ignore Web Audio failures
     }
   }
 
   bossDefeatClimax(animType: BossDefeatAnimType) {
-    // Deep low-frequency sub-bass final explosion
-    this.playTone(105, 24, 0.92, 'sine', 0.18, 0);
-    this.playTone(148, 30, 0.72, 'triangle', 0.125, 0);
-    this.playTone(76, 22, 0.85, 'sawtooth', 0.075, 0.02);
-    this.playFilteredNoise(0.88, 0.17, 'lowpass', 620, 75, 0, 0.85);
-    this.playFilteredNoise(0.45, 0.11, 'bandpass', 1350, 240, 0.03, 1.2);
+    try {
+      if (animType === 'plasma_bisection') {
+        // Razor-sharp blinding diagonal plasma sword slice
+        this.playTone(1950, 210, 0.26, 'sawtooth', 0.11, 0);
+        this.playTone(2600, 480, 0.18, 'triangle', 0.085, 0.01);
+        this.playFilteredNoise(0.24, 0.14, 'highpass', 2400, 620, 0, 1.6);
+        this.playTone(140, 42, 0.3, 'sine', 0.12, 0.02);
+        return;
+      }
 
-    if (animType === 'reactor_collapse') {
-      // Supernova harmonic plasma ring flare
-      this.playTone(220, 980, 0.34, 'sine', 0.07, 0);
-      this.playTone(880, 140, 0.65, 'triangle', 0.075, 0.08);
-    } else if (animType === 'rift_collapse') {
-      // Spatial vortex snap-shut vacuum implosion
-      this.playTone(680, 58, 0.42, 'sawtooth', 0.08, 0);
-      this.playTone(1320, 240, 0.3, 'sine', 0.06, 0.05);
-    } else if (animType === 'cryo_shatter') {
-      // High crystalline armor shatter cascade
-      const shards = [1174.66, 1567.98, 2093.0, 1396.91, 1760.0];
-      shards.forEach((freq, idx) => {
-        this.playTone(freq, freq * 0.72, 0.28, 'triangle', 0.052, idx * 0.045);
-      });
+      // Deep low-frequency sub-bass final explosion core
+      this.playTone(105, 24, 0.92, 'sine', 0.18, 0);
+      this.playTone(148, 30, 0.72, 'triangle', 0.125, 0);
+      this.playTone(76, 22, 0.85, 'sawtooth', 0.075, 0.02);
+      this.playFilteredNoise(0.88, 0.17, 'lowpass', 620, 75, 0, 0.85);
+      this.playFilteredNoise(0.45, 0.11, 'bandpass', 1350, 240, 0.03, 1.2);
+
+      if (animType === 'reactor_collapse') {
+        this.playTone(220, 980, 0.34, 'sine', 0.07, 0);
+        this.playTone(880, 140, 0.65, 'triangle', 0.075, 0.08);
+      } else if (animType === 'rift_collapse') {
+        this.playTone(680, 58, 0.42, 'sawtooth', 0.08, 0);
+        this.playTone(1320, 240, 0.3, 'sine', 0.06, 0.05);
+      } else if (animType === 'cryo_shatter') {
+        const shards = [1174.66, 1567.98, 2093.0, 1396.91, 1760.0];
+        shards.forEach((freq, idx) => {
+          this.playTone(freq, freq * 0.72, 0.28, 'triangle', 0.052, idx * 0.045);
+        });
+      } else if (animType === 'orbital_annihilation') {
+        // Colossal orbital laser beam discharge & ground impact hum
+        this.playTone(1480, 190, 0.85, 'sawtooth', 0.095, 0);
+        this.playTone(740, 95, 0.95, 'triangle', 0.1, 0.02);
+        this.playFilteredNoise(0.95, 0.14, 'bandpass', 1200, 320, 0, 1.1);
+      } else if (animType === 'singularity_implosion') {
+        // Vacuum snap followed by resonant gravitational rupture wave
+        this.playTone(95, 360, 0.16, 'sine', 0.09, 0);
+        this.playTone(540, 38, 0.88, 'sawtooth', 0.095, 0.06);
+        this.playTone(1180, 220, 0.55, 'sine', 0.065, 0.08);
+      } else if (animType === 'emp_execution') {
+        // Resonant expanding EMP dome surge + high-voltage crackle cascade
+        this.playTone(1680, 140, 0.65, 'square', 0.065, 0);
+        this.playTone(840, 88, 0.78, 'sawtooth', 0.085, 0.03);
+        this.playFilteredNoise(0.62, 0.14, 'bandpass', 2800, 480, 0, 1.8);
+      } else if (animType === 'solar_meltdown') {
+        // Roaring incandescent solar flare & bright harmonic wash
+        this.playTone(320, 740, 0.25, 'triangle', 0.08, 0);
+        this.playTone(640, 92, 0.9, 'sawtooth', 0.095, 0.06);
+        this.playFilteredNoise(0.95, 0.15, 'lowpass', 1500, 160, 0, 0.7);
+      }
+    } catch {
+      // ignore Web Audio failures
     }
   }
 
   bossDefeatVictoryChord() {
-    // Triumphant warm sci-fi synth chord (D major 9 shimmer)
-    const chord = [
-      { freq: 293.66, type: 'triangle' as OscillatorType, gain: 0.068, delay: 0 },
-      { freq: 440.0, type: 'triangle' as OscillatorType, gain: 0.062, delay: 0.04 },
-      { freq: 587.33, type: 'sine' as OscillatorType, gain: 0.068, delay: 0.08 },
-      { freq: 739.99, type: 'triangle' as OscillatorType, gain: 0.058, delay: 0.12 },
-      { freq: 880.0, type: 'sine' as OscillatorType, gain: 0.052, delay: 0.17 },
-      { freq: 1174.66, type: 'sine' as OscillatorType, gain: 0.042, delay: 0.22 },
-    ];
-    for (const n of chord) {
-      this.playTone(n.freq, n.freq * 1.004, 0.95, n.type, n.gain, n.delay);
+    try {
+      // Triumphant warm sci-fi synth chord (D major 9 shimmer)
+      const chord = [
+        { freq: 293.66, type: 'triangle' as OscillatorType, gain: 0.068, delay: 0 },
+        { freq: 440.0, type: 'triangle' as OscillatorType, gain: 0.062, delay: 0.04 },
+        { freq: 587.33, type: 'sine' as OscillatorType, gain: 0.068, delay: 0.08 },
+        { freq: 739.99, type: 'triangle' as OscillatorType, gain: 0.058, delay: 0.12 },
+        { freq: 880.0, type: 'sine' as OscillatorType, gain: 0.052, delay: 0.17 },
+        { freq: 1174.66, type: 'sine' as OscillatorType, gain: 0.042, delay: 0.22 },
+      ];
+      for (const n of chord) {
+        this.playTone(n.freq, n.freq * 1.004, 0.95, n.type, n.gain, n.delay);
+      }
+    } catch {
+      // ignore Web Audio failures
     }
   }
 

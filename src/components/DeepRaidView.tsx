@@ -528,6 +528,7 @@ export const DeepRaidView: React.FC<DeepRaidViewProps> = ({
 
           {/* Compact Loadout Switchers */}
           <WeaponSelector
+            progress={progress}
             selectedWeapon={progress.selectedWeapon}
             unlockedWeapons={progress.unlockedWeapons}
             onSelectWeapon={onSelectWeapon}

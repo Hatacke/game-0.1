@@ -15,6 +15,7 @@ import {
 } from './act4Campaign50';
 import { EXPANSION_ENEMY_ARCHIVE, EXPANSION_FIELD_OBJECT_ARCHIVE } from './enemiesExpansion';
 import { DIAMOND_WEAPONS } from './diamondContent';
+import { applyDiamondWeaponUpgrades, isDiamondWeaponId, getDiamondWeaponLevel } from './diamondWeaponUpgrades';
 import { EXOTIC_WEAPONS } from './exoticWeaponsAndSkins';
 import { QUANTUM_SKILLS } from './quantumSkills';
 import {
@@ -24,6 +25,20 @@ import {
 } from './sectorsExpansion';
 import { SKILLS_EXPANSION } from './skillsExpansion';
 import { EXPANSION_WEAPONS } from './weaponsExpansion';
+import {
+  computeSkillPowerRating,
+  getPreviousBranchSkill,
+  getSkillCombatProfile,
+  getSkillCooldownFromProfile,
+  getSkillDurationForLevel,
+  getSkillEffectLevelMult,
+  getSkillInspectorNumbers,
+  getSkillMinCooldownFloor,
+  getSkillTierBadgeMeta,
+  isDefensiveInvulnSkill,
+  isHardControlSkill,
+  SKILL_COMBAT_PROFILES,
+} from './skillBalance';
 import {
   getCampaignMissionLaneCount,
   getMissionsPerSector,
@@ -2738,51 +2753,51 @@ export const SKILLS_CATALOG: SkillDef[] = [
     id: 'pulse_wave',
     name: 'Импульсная волна',
     branch: 'defense',
-    tier: 1,
-    shortHint: 'Все линии · Отброс',
-    description: 'Отбрасывает всех врагов назад и наносит урон по всему полю.',
+    tier: 0,
+    shortHint: 'Тир 0 · Все линии · Отброс',
+    description: 'Отбрасывает всех врагов назад, срывает разгон и наносит импульсный урон по всему полю.',
     accent: '#2DD4BF',
-    baseCooldown: 22,
-    cooldownStep: 1.5,
+    baseCooldown: SKILL_COMBAT_PROFILES.pulse_wave.baseCooldown,
+    cooldownStep: SKILL_COMBAT_PROFILES.pulse_wave.cooldownStep,
     maxLevel: 7,
     upgradeBaseCost: 35,
     upgradeCostStep: 30,
     upgradeAlloyCost: 10,
-    upgradeBonusLabel: '+18% урона, -1.5с КД',
+    upgradeBonusLabel: '+9.5% мощи за ур. (−КД, +эффект)',
     synthesis: null,
   },
   {
     id: 'orbital_beam',
     name: 'Орбитальный луч',
     branch: 'assault',
-    tier: 1,
-    shortHint: '1 линия · Пробитие',
-    description: 'Выжигает активную линию, игнорируя броню Щитоносцев.',
+    tier: 0,
+    shortHint: 'Тир 0 · 1 линия · 100% пробив',
+    description: 'Выжигает активную линию мощным орбитальным лучом, полностью игнорируя броню Щитоносцев.',
     accent: '#F59E0B',
-    baseCooldown: 28,
-    cooldownStep: 2.0,
+    baseCooldown: SKILL_COMBAT_PROFILES.orbital_beam.baseCooldown,
+    cooldownStep: SKILL_COMBAT_PROFILES.orbital_beam.cooldownStep,
     maxLevel: 7,
     upgradeBaseCost: 40,
     upgradeCostStep: 35,
     upgradeAlloyCost: 10,
-    upgradeBonusLabel: '+20% урона, -2с КД',
+    upgradeBonusLabel: '+9.5% мощи за ур. (−КД, +урон)',
     synthesis: null,
   },
   {
     id: 'stasis_storm',
     name: 'Стазис-шторм',
     branch: 'control',
-    tier: 1,
-    shortHint: 'Все линии · Замедл.',
-    description: 'Замедляет врагов и их атаки на всём поле, нанося периодический урон.',
+    tier: 0,
+    shortHint: 'Тир 0 · Все линии · Замедл.',
+    description: 'Замедляет врагов на всём поле на 4.2 сек и наносит периодический стазис-урон.',
     accent: '#A78BFA',
-    baseCooldown: 34,
-    cooldownStep: 1.5,
+    baseCooldown: SKILL_COMBAT_PROFILES.stasis_storm.baseCooldown,
+    cooldownStep: SKILL_COMBAT_PROFILES.stasis_storm.cooldownStep,
     maxLevel: 7,
     upgradeBaseCost: 45,
     upgradeCostStep: 35,
     upgradeAlloyCost: 12,
-    upgradeBonusLabel: '+0.4с длит., -1.5с КД',
+    upgradeBonusLabel: '+9.5% мощи за ур. (−КД, +длит.)',
     synthesis: null,
   },
   {
@@ -2790,17 +2805,17 @@ export const SKILLS_CATALOG: SkillDef[] = [
     name: 'Грави-воронка',
     branch: 'control',
     tier: 2,
-    shortHint: '1 линия · Стяжка',
+    shortHint: '1 линия · Стяжка +26% уязв.',
     description:
-      'Стягивает врагов на активной линии в одну точку и вешает уязвимость +25% урона на 4 сек.',
+      'Стягивает врагов на активной линии в одну точку, наносит урон и вешает уязвимость +26% на 4 сек.',
     accent: '#EC4899',
-    baseCooldown: 24,
-    cooldownStep: 1.5,
+    baseCooldown: SKILL_COMBAT_PROFILES.gravity_well.baseCooldown,
+    cooldownStep: SKILL_COMBAT_PROFILES.gravity_well.cooldownStep,
     maxLevel: 7,
     upgradeBaseCost: 45,
     upgradeCostStep: 35,
     upgradeAlloyCost: 14,
-    upgradeBonusLabel: '+5% уязвимости, -1.5с КД',
+    upgradeBonusLabel: '+9.5% мощи за ур. (−КД, +эффект)',
     synthesis: {
       labLevel: 2,
       buildingId: 'radar_array',
@@ -2814,17 +2829,17 @@ export const SKILLS_CATALOG: SkillDef[] = [
     name: 'Дрон-перехватчик',
     branch: 'automation',
     tier: 2,
-    shortHint: 'Авто-цель · 8 сек',
+    shortHint: 'Авто-цель · 9 сек',
     description:
-      'Выпускает боевого дрона, который сам летает между линиями и атакует опасные цели и кристаллы.',
+      'Выпускает боевого дрона на 9 сек, который летает между линиями, приоритетно бьёт элиту/кристаллы и заряжает Овердрайв.',
     accent: '#38BDF8',
-    baseCooldown: 30,
-    cooldownStep: 2.0,
+    baseCooldown: SKILL_COMBAT_PROFILES.interceptor_drone.baseCooldown,
+    cooldownStep: SKILL_COMBAT_PROFILES.interceptor_drone.cooldownStep,
     maxLevel: 7,
     upgradeBaseCost: 50,
     upgradeCostStep: 40,
     upgradeAlloyCost: 16,
-    upgradeBonusLabel: '+1.5с работы, +15% урона',
+    upgradeBonusLabel: '+9.5% мощи за ур. (−КД, +урон/длит.)',
     synthesis: {
       labLevel: 2,
       buildingId: 'turret_perimeter',
@@ -2838,28 +2853,42 @@ export const SKILLS_CATALOG: SkillDef[] = [
     name: 'Режим «Форсаж»',
     branch: 'overclock',
     tier: 2,
-    shortHint: 'Бафф · +Овердрайв',
+    shortHint: 'Бафф · +40% Овердрайв',
     description:
-      'На 5 сек даёт +50% крит-шанса, +1 к пробитию и мгновенно заряжает Овердрайв на +35%.',
+      'На 5.8 сек даёт +50% крит-шанса, +1 к пробитию, ускоряет темп огня и мгновенно заряжает Овердрайв на +40%.',
     accent: '#FACC15',
-    baseCooldown: 32,
-    cooldownStep: 2.0,
+    baseCooldown: SKILL_COMBAT_PROFILES.core_overcharge.baseCooldown,
+    cooldownStep: SKILL_COMBAT_PROFILES.core_overcharge.cooldownStep,
     maxLevel: 7,
     upgradeBaseCost: 55,
     upgradeCostStep: 40,
     upgradeAlloyCost: 16,
-    upgradeBonusLabel: '+0.7с длит., +5% Овердрайва',
+    upgradeBonusLabel: '+9.5% мощи за ур. (−КД, +эффект)',
     synthesis: {
       labLevel: 3,
       buildingId: 'energy_reactor',
       buildingLevel: 2,
-      alloyCost: 34,
-      techDataCost: 18,
+      alloyCost: 38,
+      techDataCost: 20,
     },
   },
   ...SKILLS_EXPANSION,
   ...QUANTUM_SKILLS,
 ];
+
+export {
+  computeSkillPowerRating,
+  getPreviousBranchSkill,
+  getSkillCombatProfile,
+  getSkillDurationForLevel,
+  getSkillEffectLevelMult,
+  getSkillInspectorNumbers,
+  getSkillMinCooldownFloor,
+  getSkillTierBadgeMeta,
+  isDefensiveInvulnSkill,
+  isHardControlSkill,
+  SKILL_COMBAT_PROFILES,
+};
 
 export const SKILLS: Record<
   SkillId,
@@ -2879,8 +2908,7 @@ export function getSkillById(id: SkillId): SkillDef {
 }
 
 export function getSkillCooldownForLevel(def: SkillDef, level: number): number {
-  const clamped = Math.max(1, Math.min(def.maxLevel, level));
-  return Math.max(10, Number((def.baseCooldown - (clamped - 1) * def.cooldownStep).toFixed(1)));
+  return getSkillCooldownFromProfile(getSkillCombatProfile(def.id), level);
 }
 
 export function getSkillUpgradeCost(def: SkillDef, currentLevel: number): number {
@@ -3202,7 +3230,8 @@ function computeRawWeaponPower(w: WeaponDef) {
     (1 + (w.gatlingMaxBonus || 0) * 0.85) *
     (1 + (w.cryoBonusVsSlowed || 0) * 0.9) *
     (1 + (w.vulnerabilizeOnHit || 0) * 0.9) *
-    (w.acidPoolDuration ? 1.15 : 1.0);
+    (w.acidPoolDuration ? 1.15 : 1.0) *
+    (w.burnPoolDuration ? 1.12 : 1.0);
   const eff1T = base1T * sustainMult;
 
   let groupMult = 1.0;
@@ -3213,13 +3242,19 @@ function computeRawWeaponPower(w: WeaponDef) {
     groupMult += Math.min(2, w.pierceCount - 1) * 0.3;
   }
   if (w.chainEveryNShots > 0) {
-    groupMult += (0.4 / w.chainEveryNShots) / salvo;
+    const arcTargets = Math.max(1, w.chainTargetsCount || 1);
+    const arcDmgMult = w.chainArcDamageMult ?? (arcTargets > 1 ? 0.52 : 0.4);
+    const effectiveTargets = 1 + Math.max(0, arcTargets - 1) * 0.7;
+    groupMult += ((effectiveTargets * arcDmgMult) / w.chainEveryNShots) / salvo;
   }
   if (w.guaranteedRicochetMult) {
     groupMult += w.guaranteedRicochetMult * 0.85;
   }
   if (w.acidPoolDuration) {
     groupMult += 0.38;
+  }
+  if (w.burnPoolDuration) {
+    groupMult += 0.32;
   }
   if (w.novaEveryNShots) {
     groupMult += (w.id === 'beyond_catalyst' || w.id === 'eternity_sovereign' ? 1.35 : 1.15) / w.novaEveryNShots;
@@ -3241,16 +3276,28 @@ function computeRawWeaponPower(w: WeaponDef) {
   return { eff1T, eff3T, rawPower };
 }
 
-export function getWeaponPowerStats(weapon: WeaponDef): WeaponPowerStats {
+export function getWeaponPowerStats(
+  weapon: WeaponDef,
+  diamondWeaponLevels?: Record<string, number> | number
+): WeaponPowerStats {
+  const effectiveWeapon = applyDiamondWeaponUpgrades(weapon, diamondWeaponLevels);
   const base = computeRawWeaponPower(WEAPONS[0]);
-  const cur = computeRawWeaponPower(weapon);
+  const cur = computeRawWeaponPower(effectiveWeapon);
+  const lv =
+    isDiamondWeaponId(weapon.id)
+      ? typeof diamondWeaponLevels === 'number'
+        ? Math.max(1, Math.min(5, Math.floor(diamondWeaponLevels)))
+        : getDiamondWeaponLevel(diamondWeaponLevels, weapon.id)
+      : 1;
+  // Лёгкий учёт уникальных Lv.5 перков, не полностью отражённых в базовых полях (горение/замедление/стягивание)
+  const lv5PerkMult = lv >= 5 ? 1.05 : 1.0;
   const idx = WEAPONS.findIndex((w) => w.id === weapon.id);
   return {
     tier: idx >= 0 ? idx + 1 : 1,
     totalTiers: WEAPONS.length,
-    singleTargetPct: Math.round((cur.eff1T / base.eff1T) * 100),
-    groupTargetPct: Math.round((cur.eff3T / base.eff3T) * 100),
-    powerPct: Math.round((cur.rawPower / base.rawPower) * 100),
+    singleTargetPct: Math.round(((cur.eff1T * lv5PerkMult) / base.eff1T) * 100),
+    groupTargetPct: Math.round(((cur.eff3T * lv5PerkMult) / base.eff3T) * 100),
+    powerPct: Math.round(((cur.rawPower * lv5PerkMult) / base.rawPower) * 100),
   };
 }
 

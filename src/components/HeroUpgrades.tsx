@@ -32,6 +32,11 @@ import {
   SKILLS_CATALOG,
   WEAPONS,
 } from '../data/campaign';
+import {
+  applyDiamondWeaponUpgrades,
+  getDiamondWeaponLevel,
+  isDiamondWeaponId,
+} from '../data/diamondWeaponUpgrades';
 import { getHeroSkinById } from '../data/exoticWeaponsAndSkins';
 import {
   UNLOCK_BADGES,
@@ -48,6 +53,7 @@ import {
   WeaponId,
 } from '../types/game';
 import { CommanderProfileView } from './CommanderProfileView';
+import { DiamondWeaponLevelBadge } from './DiamondWeaponUpgradePanel';
 import { DefenseHeroCanvasPreview, GuardianCanvasPreview } from './HeroPortraitSvg';
 import { SkillSelector } from './SkillSelector';
 import { TacticalCodexView } from './TacticalCodexView';
@@ -59,6 +65,7 @@ interface HeroUpgradesProps {
   endlessBestWave: number;
   onBuyUpgrade: (key: MetaUpgradeKey) => void;
   onSelectWeapon: (weaponId: WeaponId) => void;
+  onUpgradeDiamondWeapon?: (weaponId: WeaponId) => void;
   onGoToForge: () => void;
   onGoToBossSector: (sectorId: SectorId, missionId?: string) => void;
   onEquipSkill: (skillId: SkillId, targetSlotIndex?: number) => void;
@@ -88,6 +95,7 @@ export const HeroUpgrades: React.FC<HeroUpgradesProps> = ({
   endlessBestWave,
   onBuyUpgrade,
   onSelectWeapon,
+  onUpgradeDiamondWeapon,
   onGoToForge,
   onGoToBossSector,
   onEquipSkill,
@@ -119,8 +127,12 @@ export const HeroUpgrades: React.FC<HeroUpgradesProps> = ({
   const builtHeroPosts = getBuiltHeroPosts(progress.base);
   const activeSupportKind = resolveSelectedSupportHero(progress)?.kind ?? null;
 
-  const activeWeapon = getWeaponById(progress.selectedWeapon);
-  const activeWeaponPower = getWeaponPowerStats(activeWeapon);
+  const activeWeaponBase = getWeaponById(progress.selectedWeapon);
+  const activeWeapon = applyDiamondWeaponUpgrades(activeWeaponBase, progress.diamondWeaponLevels);
+  const activeWeaponDiamondLv = isDiamondWeaponId(activeWeaponBase.id)
+    ? getDiamondWeaponLevel(progress.diamondWeaponLevels, activeWeaponBase.id)
+    : 1;
+  const activeWeaponPower = getWeaponPowerStats(activeWeaponBase, progress.diamondWeaponLevels);
   const activeSkin = getHeroSkinById(progress.selectedSkin);
   const baseAttackDmg = Math.round(18 * (1 + progress.metaUpgrades.attack * 0.14));
   const weaponShotDmg = Math.round(baseAttackDmg * activeWeapon.damageMult);
@@ -195,6 +207,9 @@ export const HeroUpgrades: React.FC<HeroUpgradesProps> = ({
               <span className="font-semibold" style={{ color: activeWeapon.projectileColor }}>
                 {activeWeapon.name}
               </span>
+              {isDiamondWeaponId(activeWeapon.id) && (
+                <DiamondWeaponLevelBadge level={activeWeaponDiamondLv} />
+              )}
               <span className="font-mono-num text-[10.5px] font-semibold text-teal-300">
                 Мощь {activeWeaponPower.powerPct}%
               </span>
@@ -311,6 +326,7 @@ export const HeroUpgrades: React.FC<HeroUpgradesProps> = ({
           selectedWeapon={progress.selectedWeapon}
           unlockedWeapons={progress.unlockedWeapons}
           onSelectWeapon={onSelectWeapon}
+          onUpgradeDiamondWeapon={onUpgradeDiamondWeapon}
           onGoToForge={onGoToForge}
           onGoToBossSector={onGoToBossSector}
           progress={progress}

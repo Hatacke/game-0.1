@@ -46,13 +46,13 @@ jobs:
           fi
           npx cap sync android
 
-      - name: Применение родной иконки игры (public/icon-512.png)
+      - name: Применение родной иконки игры (public/app-icon.png)
         run: |
           mkdir -p assets
-          cp public/icon-512.png assets/icon-only.png
-          cp public/icon-512.png assets/icon-foreground.png
-          cp public/icon-512.png assets/icon-background.png
-          cp public/icon-512.png assets/splash.png
+          cp public/app-icon.png assets/icon-only.png
+          cp public/app-icon.png assets/icon-foreground.png
+          cp public/app-icon.png assets/icon-background.png
+          cp public/app-icon.png assets/splash.png
           npx -y @capacitor/assets generate --android --iconBackgroundColor '#050810' --splashBackgroundColor '#050810'
 
       - name: Обновление versionCode и versionName для обновлений поверх старой версии

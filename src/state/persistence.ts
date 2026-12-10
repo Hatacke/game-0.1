@@ -7,14 +7,19 @@ import {
 } from '../data/baseConfig';
 import {
   CONSUMABLES,
+  CollectorResourceKind,
   EXPEDITIONS,
   GRID_SIZE,
   GRID_STRUCTURES,
-  computeGridResourceYields,
+  computeCollectorStates,
+  computeSingleCollectorState,
   finalizeCompletedConstructions,
   findFreeSpotAroundCenter,
+  getCollectorResourceKind,
   getGridStructureById,
+  getResourceStorageCaps,
   getUnlockedBounds,
+  isCollectorBuildingId,
   migrateBuildingsToGrid,
   syncBuildingsSummary,
 } from '../data/baseGridConfig';
@@ -32,13 +37,17 @@ import {
   getBossDiamondReward,
 } from '../data/diamondContent';
 import { generateDailyQuestsForDate, getTodayDateKey, syncDailyQuests } from '../data/dailyQuests';
+import { DEFAULT_DAILY_RIFT_PROGRESS } from '../config/dailyRift';
 import { evaluateUnlockedSkins, HERO_SKINS } from '../data/exoticWeaponsAndSkins';
+import { isBuildingEligibleForMastery } from '../data/buildingMasteryBuffs';
+import { clampDiamondWeaponLevel, isDiamondWeaponId } from '../data/diamondWeaponUpgrades';
 import {
   AchievementId,
   ActiveExpedition,
   BaseGridItem,
   BaseState,
   BuildingId,
+  BuildingMasteryBuffsMap,
   ConsumableId,
   DeepRaidProgress,
   DeepRaidRecord,
@@ -180,6 +189,9 @@ export const DEFAULT_PROGRESS: PlayerProgress = {
   tutorialStep: 'combat_controls',
   tutorialCompleted: false,
   tutorialFlags: {},
+  dailyRift: { ...DEFAULT_DAILY_RIFT_PROGRESS },
+  buildingMasteryBuffs: {},
+  diamondWeaponLevels: {},
 };
 
 function sanitizeCountRecord<K extends string>(
@@ -310,6 +322,9 @@ function sanitizeBaseState(rawBase: Partial<BaseState> | undefined, now = Date.n
               alloy: Math.max(0, Math.floor(Number(rawItem.constructionSpent.alloy) || 0)),
               crystals: Math.max(0, Math.floor(Number(rawItem.constructionSpent.crystals) || 0)),
               plasma: Math.max(0, Math.floor(Number(rawItem.constructionSpent.plasma) || 0)),
+              nanites: Math.max(0, Math.floor(Number(rawItem.constructionSpent.nanites) || 0)),
+              techData: Math.max(0, Math.floor(Number(rawItem.constructionSpent.techData) || 0)),
+              swarmCores: Math.max(0, Math.floor(Number(rawItem.constructionSpent.swarmCores) || 0)),
             }
           : undefined;
 
@@ -352,6 +367,19 @@ function sanitizeBaseState(rawBase: Partial<BaseState> | undefined, now = Date.n
         finalY = spot.y;
       }
 
+      const rawStoredAmount =
+        typeof rawItem.storedAmount === 'number' &&
+        Number.isFinite(rawItem.storedAmount) &&
+        rawItem.storedAmount >= 0
+          ? rawItem.storedAmount
+          : undefined;
+      const rawLastCollectedAt =
+        typeof rawItem.lastCollectedAt === 'number' &&
+        Number.isFinite(rawItem.lastCollectedAt) &&
+        rawItem.lastCollectedAt > 0
+          ? rawItem.lastCollectedAt
+          : undefined;
+
       gridItems.push({
         uid,
         defId: def.id,
@@ -378,6 +406,8 @@ function sanitizeBaseState(rawBase: Partial<BaseState> | undefined, now = Date.n
               constructionSpent: rawSpent,
             }
           : {}),
+        ...(rawStoredAmount !== undefined ? { storedAmount: rawStoredAmount } : {}),
+        ...(rawLastCollectedAt !== undefined ? { lastCollectedAt: rawLastCollectedAt } : {}),
       });
     }
   }
@@ -387,7 +417,28 @@ function sanitizeBaseState(rawBase: Partial<BaseState> | undefined, now = Date.n
   }
 
   // Offline auto-completion: finalize any construction whose timer elapsed while closed
-  const finalized = finalizeCompletedConstructions(gridItems, now);
+  const preFinalizeBase: BaseState = {
+    buildings,
+    lastAlloyCollectAt:
+      typeof rawBase?.lastAlloyCollectAt === 'number' && Number.isFinite(rawBase.lastAlloyCollectAt)
+        ? rawBase.lastAlloyCollectAt
+        : now,
+    lastPlasmaCollectAt:
+      typeof rawBase?.lastPlasmaCollectAt === 'number' && Number.isFinite(rawBase.lastPlasmaCollectAt)
+        ? rawBase.lastPlasmaCollectAt
+        : now,
+    lastNanitesCollectAt:
+      typeof rawBase?.lastNanitesCollectAt === 'number' && Number.isFinite(rawBase.lastNanitesCollectAt)
+        ? rawBase.lastNanitesCollectAt
+        : now,
+    siegeLevel: 1,
+    gridItems,
+    expansionStage: Math.max(0, Math.min(4, expansionStage)) as 0 | 1 | 2 | 3 | 4,
+    expeditions: [],
+    consumables: { ...DEFAULT_CONSUMABLES },
+    onboardingClaimed: [],
+  };
+  const finalized = finalizeCompletedConstructions(gridItems, now, preFinalizeBase);
   gridItems = finalized.nextItems;
 
   const syncedBuildings = syncBuildingsSummary(gridItems, buildings);
@@ -514,37 +565,25 @@ export function collectBaseAlloy(
   progress: PlayerProgress,
   now = Date.now()
 ): { nextProgress: PlayerProgress; collected: number } {
-  const yields = computeGridResourceYields(progress.base, now);
-  const pending = yields.alloy.pending > 0 ? yields.alloy.pending : computePendingAlloy(progress.base, now).pending;
-  if (pending <= 0) {
-    return { nextProgress: progress, collected: 0 };
-  }
-  return {
-    collected: pending,
-    nextProgress: {
-      ...progress,
-      alloy: progress.alloy + pending,
-      base: {
-        ...progress.base,
-        lastAlloyCollectAt: now,
-      },
-      stats: {
-        ...progress.stats,
-        alloyCollectedTotal: progress.stats.alloyCollectedTotal + pending,
-      },
-    },
-  };
+  const res = collectSingleBaseResource(progress, 'alloy', now);
+  return { nextProgress: res.nextProgress, collected: res.collected };
 }
 
 export function collectSingleBaseResource(
   progress: PlayerProgress,
   kind: 'alloy' | 'plasma' | 'nanites' | 'diamonds',
-  now = Date.now()
-): { nextProgress: PlayerProgress; collected: number } {
+  now = Date.now(),
+  targetUid?: string
+): {
+  nextProgress: PlayerProgress;
+  collected: number;
+  warehouseFull: boolean;
+  remainderInBuildings: number;
+} {
   if (kind === 'diamonds') {
     const dYield = computePendingDiamondMineYield(progress.base, now);
     if (dYield.pending <= 0) {
-      return { nextProgress: progress, collected: 0 };
+      return { nextProgress: progress, collected: 0, warehouseFull: false, remainderInBuildings: 0 };
     }
     const msPerDiamond = (24 * 60 * 60 * 1000) / Math.max(1, dYield.dailyRate);
     const prevAt = progress.base.lastDiamondsCollectAt ?? now;
@@ -554,6 +593,8 @@ export function collectSingleBaseResource(
         : Math.min(now, prevAt + Math.floor(dYield.pending * msPerDiamond));
     return {
       collected: dYield.pending,
+      warehouseFull: false,
+      remainderInBuildings: 0,
       nextProgress: {
         ...progress,
         diamonds: (progress.diamonds || 0) + dYield.pending,
@@ -564,35 +605,104 @@ export function collectSingleBaseResource(
       },
     };
   }
-  const yields = computeGridResourceYields(progress.base, now);
-  const gain = yields[kind].pending;
-  if (gain <= 0) {
-    return { nextProgress: progress, collected: 0 };
+
+  const storageCaps = getResourceStorageCaps(progress.base, progress.buildingMasteryBuffs);
+  const currentStock =
+    kind === 'alloy'
+      ? progress.alloy
+      : kind === 'plasma'
+        ? progress.plasma || 0
+        : progress.nanites || 0;
+  let remainingWarehouseSpace = Math.max(0, storageCaps[kind] - currentStock);
+
+  let totalCollected = 0;
+  let totalPendingBefore = 0;
+  let totalRemainderAfter = 0;
+  let itemsChanged = false;
+
+  const nextGridItems = progress.base.gridItems.map((item) => {
+    if (item.level <= 0 || !isCollectorBuildingId(item.defId)) return item;
+    if (getCollectorResourceKind(item.defId) !== kind) return item;
+    if (targetUid && item.uid !== targetUid) return item;
+
+    const st = computeSingleCollectorState(item, progress.base, now, progress.buildingMasteryBuffs);
+    if (!st) return item;
+
+    totalPendingBefore += st.pending;
+    if (st.pending <= 0) {
+      // Clamp any legacy storedAmount if needed without losing valid progress
+      if (typeof item.storedAmount === 'number' && item.storedAmount > st.capacity) {
+        itemsChanged = true;
+        return { ...item, storedAmount: st.capacity, lastCollectedAt: now };
+      }
+      return item;
+    }
+
+    const take = Math.min(st.pending, remainingWarehouseSpace);
+    if (take <= 0) {
+      totalRemainderAfter += st.pending;
+      return item;
+    }
+
+    remainingWarehouseSpace -= take;
+    totalCollected += take;
+    const nextStored = Math.max(0, st.accumulatedExact - take);
+    totalRemainderAfter += Math.floor(nextStored);
+    itemsChanged = true;
+
+    return {
+      ...item,
+      storedAmount: nextStored,
+      lastCollectedAt: now,
+    };
+  });
+
+  if (totalPendingBefore <= 0) {
+    return {
+      nextProgress: itemsChanged
+        ? { ...progress, base: { ...progress.base, gridItems: nextGridItems } }
+        : progress,
+      collected: 0,
+      warehouseFull: false,
+      remainderInBuildings: 0,
+    };
   }
+
+  if (totalCollected <= 0) {
+    return {
+      nextProgress: progress,
+      collected: 0,
+      warehouseFull: true,
+      remainderInBuildings: totalRemainderAfter,
+    };
+  }
+
   return {
-    collected: gain,
+    collected: totalCollected,
+    warehouseFull: remainingWarehouseSpace <= 0 && totalRemainderAfter > 0,
+    remainderInBuildings: totalRemainderAfter,
     nextProgress: {
       ...progress,
-      alloy: kind === 'alloy' ? progress.alloy + gain : progress.alloy,
-      plasma: kind === 'plasma' ? (progress.plasma || 0) + gain : progress.plasma || 0,
-      nanites: kind === 'nanites' ? (progress.nanites || 0) + gain : progress.nanites || 0,
+      alloy: kind === 'alloy' ? progress.alloy + totalCollected : progress.alloy,
+      plasma: kind === 'plasma' ? (progress.plasma || 0) + totalCollected : progress.plasma || 0,
+      nanites: kind === 'nanites' ? (progress.nanites || 0) + totalCollected : progress.nanites || 0,
       base: {
         ...progress.base,
-        lastAlloyCollectAt: kind === 'alloy' ? now : progress.base.lastAlloyCollectAt,
-        lastPlasmaCollectAt: kind === 'plasma' ? now : progress.base.lastPlasmaCollectAt,
-        lastNanitesCollectAt: kind === 'nanites' ? now : progress.base.lastNanitesCollectAt,
+        gridItems: nextGridItems,
       },
       stats: {
         ...progress.stats,
         alloyCollectedTotal:
-          kind === 'alloy' ? progress.stats.alloyCollectedTotal + gain : progress.stats.alloyCollectedTotal,
+          kind === 'alloy'
+            ? progress.stats.alloyCollectedTotal + totalCollected
+            : progress.stats.alloyCollectedTotal,
         plasmaCollectedTotal:
           kind === 'plasma'
-            ? (progress.stats.plasmaCollectedTotal || 0) + gain
+            ? (progress.stats.plasmaCollectedTotal || 0) + totalCollected
             : progress.stats.plasmaCollectedTotal || 0,
         nanitesCollectedTotal:
           kind === 'nanites'
-            ? (progress.stats.nanitesCollectedTotal || 0) + gain
+            ? (progress.stats.nanitesCollectedTotal || 0) + totalCollected
             : progress.stats.nanitesCollectedTotal || 0,
       },
     },
@@ -608,16 +718,78 @@ export function collectAllBaseResources(
   plasmaGain: number;
   nanitesGain: number;
   diamondsGain: number;
+  blockedKinds: CollectorResourceKind[];
 } {
-  const yields = computeGridResourceYields(progress.base, now);
+  const storageCaps = getResourceStorageCaps(progress.base, progress.buildingMasteryBuffs);
+  const freeSpace: Record<CollectorResourceKind, number> = {
+    alloy: Math.max(0, storageCaps.alloy - progress.alloy),
+    plasma: Math.max(0, storageCaps.plasma - (progress.plasma || 0)),
+    nanites: Math.max(0, storageCaps.nanites - (progress.nanites || 0)),
+  };
+
+  const states = computeCollectorStates(progress.base, now, progress.buildingMasteryBuffs);
   const dYield = computePendingDiamondMineYield(progress.base, now);
-  const alloyGain = yields.alloy.pending;
-  const plasmaGain = yields.plasma.pending;
-  const nanitesGain = yields.nanites.pending;
   const diamondsGain = dYield.pending;
+
+  const gains: Record<CollectorResourceKind, number> = {
+    alloy: 0,
+    plasma: 0,
+    nanites: 0,
+  };
+  const blockedSet = new Set<CollectorResourceKind>();
+  let itemsChanged = false;
+
+  const nextGridItems = progress.base.gridItems.map((item) => {
+    const st = states[item.uid];
+    if (!st) return item;
+
+    if (st.pending <= 0) {
+      if (typeof item.storedAmount === 'number' && item.storedAmount > st.capacity) {
+        itemsChanged = true;
+        return { ...item, storedAmount: st.capacity, lastCollectedAt: now };
+      }
+      return item;
+    }
+
+    const kind = st.resourceKind;
+    const take = Math.min(st.pending, freeSpace[kind]);
+    if (take <= 0) {
+      blockedSet.add(kind);
+      return item;
+    }
+
+    freeSpace[kind] -= take;
+    gains[kind] += take;
+    const nextStored = Math.max(0, st.accumulatedExact - take);
+    if (Math.floor(nextStored) > 0 && freeSpace[kind] <= 0) {
+      blockedSet.add(kind);
+    }
+    itemsChanged = true;
+    return {
+      ...item,
+      storedAmount: nextStored,
+      lastCollectedAt: now,
+    };
+  });
+
+  const alloyGain = gains.alloy;
+  const plasmaGain = gains.plasma;
+  const nanitesGain = gains.nanites;
+  const blockedKinds = Array.from(blockedSet);
+
   if (alloyGain <= 0 && plasmaGain <= 0 && nanitesGain <= 0 && diamondsGain <= 0) {
-    return { nextProgress: progress, alloyGain: 0, plasmaGain: 0, nanitesGain: 0, diamondsGain: 0 };
+    return {
+      nextProgress: itemsChanged
+        ? { ...progress, base: { ...progress.base, gridItems: nextGridItems } }
+        : progress,
+      alloyGain: 0,
+      plasmaGain: 0,
+      nanitesGain: 0,
+      diamondsGain: 0,
+      blockedKinds,
+    };
   }
+
   let nextDiamondsCollectAt = progress.base.lastDiamondsCollectAt ?? now;
   if (diamondsGain > 0 && dYield.dailyRate > 0) {
     const msPerDiamond = (24 * 60 * 60 * 1000) / dYield.dailyRate;
@@ -626,11 +798,13 @@ export function collectAllBaseResources(
         ? now
         : Math.min(now, nextDiamondsCollectAt + Math.floor(diamondsGain * msPerDiamond));
   }
+
   return {
     alloyGain,
     plasmaGain,
     nanitesGain,
     diamondsGain,
+    blockedKinds,
     nextProgress: {
       ...progress,
       alloy: progress.alloy + alloyGain,
@@ -639,9 +813,7 @@ export function collectAllBaseResources(
       diamonds: (progress.diamonds || 0) + diamondsGain,
       base: {
         ...progress.base,
-        lastAlloyCollectAt: alloyGain > 0 ? now : progress.base.lastAlloyCollectAt,
-        lastPlasmaCollectAt: plasmaGain > 0 ? now : progress.base.lastPlasmaCollectAt,
-        lastNanitesCollectAt: nanitesGain > 0 ? now : progress.base.lastNanitesCollectAt,
+        gridItems: nextGridItems,
         lastDiamondsCollectAt: nextDiamondsCollectAt,
       },
       stats: {
@@ -681,6 +853,9 @@ export function loadProgress(): PlayerProgress {
         skillLevels: { ...DEFAULT_SKILL_LEVELS },
         unlockedSkins: ['vanguard_default'],
         deepRaid: createFreshDeepRaid(),
+        dailyRift: { ...DEFAULT_DAILY_RIFT_PROGRESS },
+        buildingMasteryBuffs: {},
+        diamondWeaponLevels: {},
       };
     }
     const parsed = JSON.parse(raw) as Partial<PlayerProgress>;
@@ -1219,6 +1394,56 @@ export function loadProgress(): PlayerProgress {
           tutorialFlags,
         };
       })(),
+      dailyRift: (() => {
+        const rawDr = parsed.dailyRift;
+        if (!rawDr || typeof rawDr !== 'object') {
+          return { ...DEFAULT_DAILY_RIFT_PROGRESS };
+        }
+        const lastCompletedDate =
+          typeof rawDr.lastCompletedDate === 'string' &&
+          /^\d{4}-\d{2}-\d{2}$/.test(rawDr.lastCompletedDate)
+            ? rawDr.lastCompletedDate
+            : null;
+        const streak =
+          typeof rawDr.streak === 'number' && Number.isFinite(rawDr.streak)
+            ? Math.max(0, Math.floor(rawDr.streak))
+            : 0;
+        const totalCompleted =
+          typeof rawDr.totalCompleted === 'number' && Number.isFinite(rawDr.totalCompleted)
+            ? Math.max(0, Math.floor(rawDr.totalCompleted))
+            : 0;
+        return { lastCompletedDate, streak, totalCompleted };
+      })(),
+      buildingMasteryBuffs: (() => {
+        const rawMb = parsed.buildingMasteryBuffs;
+        const clean: BuildingMasteryBuffsMap = {};
+        if (rawMb && typeof rawMb === 'object') {
+          for (const [bId, entry] of Object.entries(rawMb)) {
+            if (!isBuildingEligibleForMastery(bId)) continue;
+            if (!entry || typeof entry !== 'object') continue;
+            const lv10 = Boolean((entry as { lv10?: unknown }).lv10);
+            const lv15 = Boolean((entry as { lv15?: unknown }).lv15);
+            if (lv10 || lv15) {
+              clean[bId] = {
+                ...(lv10 ? { lv10: true } : {}),
+                ...(lv15 ? { lv15: true } : {}),
+              };
+            }
+          }
+        }
+        return clean;
+      })(),
+      diamondWeaponLevels: (() => {
+        const rawDwl = parsed.diamondWeaponLevels;
+        const clean: Record<string, number> = {};
+        if (rawDwl && typeof rawDwl === 'object') {
+          for (const [wId, lv] of Object.entries(rawDwl)) {
+            if (!isDiamondWeaponId(wId)) continue;
+            clean[wId] = clampDiamondWeaponLevel(lv);
+          }
+        }
+        return clean;
+      })(),
     };
 
     const evaluatedSkins = evaluateUnlockedSkins(assembled);
@@ -1248,6 +1473,9 @@ export function loadProgress(): PlayerProgress {
       tutorialStep: 'combat_controls',
       tutorialCompleted: false,
       tutorialFlags: {},
+      dailyRift: { ...DEFAULT_DAILY_RIFT_PROGRESS },
+      buildingMasteryBuffs: {},
+      diamondWeaponLevels: {},
     };
   }
 }
@@ -1326,6 +1554,9 @@ export function resetProgress(): PlayerProgress {
     tutorialStep: 'combat_controls',
     tutorialCompleted: false,
     tutorialFlags: {},
+    dailyRift: { ...DEFAULT_DAILY_RIFT_PROGRESS },
+    buildingMasteryBuffs: {},
+    diamondWeaponLevels: {},
   };
   saveProgress(fresh);
   return fresh;

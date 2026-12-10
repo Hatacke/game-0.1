@@ -6,7 +6,7 @@ import {
   signInWithEmailAndPassword,
   signOut,
 } from 'firebase/auth';
-import { Timestamp, doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore';
+import { Timestamp, doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore/lite';
 import { MISSIONS } from '../data/campaign';
 import { formatActLevelLabel } from '../data/campaignActs';
 import { saveEndlessProgress } from '../state/endlessPersistence';
@@ -141,6 +141,50 @@ export async function signOutAccount(): Promise<void> {
   await signOut(auth);
 }
 
+export function isCloudNetworkError(err: unknown): boolean {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) return true;
+  const code =
+    typeof err === 'object' && err !== null && 'code' in err
+      ? String((err as { code?: unknown }).code || '')
+      : '';
+  if (
+    code === 'unavailable' ||
+    code === 'deadline-exceeded' ||
+    code === 'unknown' ||
+    code === 'auth/network-request-failed'
+  ) {
+    return true;
+  }
+  const msg = err instanceof Error ? err.message : '';
+  return /failed to fetch|networkerror|load failed|unavailable|no status/i.test(msg);
+}
+
+function isTransientNetworkError(err: unknown): boolean {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) return false;
+  const code =
+    typeof err === 'object' && err !== null && 'code' in err
+      ? String((err as { code?: unknown }).code || '')
+      : '';
+  return code === 'unavailable' || code === 'deadline-exceeded' || code === 'aborted';
+}
+
+async function withTransientRetry<T>(operation: () => Promise<T>, maxRetries = 1): Promise<T> {
+  let lastErr: unknown;
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    try {
+      return await operation();
+    } catch (err) {
+      lastErr = err;
+      if (attempt < maxRetries && isTransientNetworkError(err)) {
+        await new Promise((resolve) => setTimeout(resolve, 900));
+        continue;
+      }
+      throw err;
+    }
+  }
+  throw lastErr;
+}
+
 export async function saveToCloud(
   uid: string,
   progress: PlayerProgress,
@@ -151,12 +195,14 @@ export async function saveToCloud(
   const summary = buildSaveSummary(progress, now);
   const payload = serializeCloudPayload(progress, endlessProgress);
   const ref = doc(db, 'saves', uid);
-  await setDoc(ref, {
-    payload,
-    updatedAt: serverTimestamp(),
-    clientUpdatedAt: now,
-    summary,
-  });
+  await withTransientRetry(() =>
+    setDoc(ref, {
+      payload,
+      updatedAt: serverTimestamp(),
+      clientUpdatedAt: now,
+      summary,
+    })
+  );
   setLocalUpdatedAt(now);
   return summary;
 }
@@ -164,7 +210,7 @@ export async function saveToCloud(
 export async function loadFromCloud(uid: string): Promise<CloudSaveRecord | null> {
   if (!db) throw new Error('Облако не настроено');
   const ref = doc(db, 'saves', uid);
-  const snap = await getDoc(ref);
+  const snap = await withTransientRetry(() => getDoc(ref));
   if (!snap.exists()) return null;
 
   const data = snap.data() as Record<string, unknown>;

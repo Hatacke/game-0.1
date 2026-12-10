@@ -1,4 +1,5 @@
 import { EnemyType } from '../types/game';
+import { drawEnemyShip } from '../render/enemyShipsRenderer';
 
 export interface EnemyRenderOptions {
   type: EnemyType;
@@ -19,6 +20,22 @@ export interface EnemyRenderOptions {
   phaseGlitch?: number;
   /** 0..1 carrier pre-spawn / bay launch flare */
   carrierCharge?: number;
+  /** 0..1 muzzle flash intensity right after firing */
+  muzzleFlash?: number;
+  /** 0..1 melee ram / close-range burst flash */
+  meleeFlash?: number;
+  /** Visual firing recoil shift backward along -Y */
+  recoilOffset?: number;
+  /** Lateral banking tilt in radians during lane maneuvers */
+  bankAngle?: number;
+  /** 0..1 HP ratio for enraged ship states */
+  hpRatio?: number;
+  /** True when surging forward with afterburners */
+  afterburnerBoost?: boolean;
+  /** True when energy shield arc is active */
+  shieldActive?: boolean;
+  /** 0..1 bay open & launch charge */
+  bayCharge?: number;
   /** True for undiscovered Archive silhouette cards */
   locked?: boolean;
   /** Optional sector primary tint for scout/accents */
@@ -3235,435 +3252,39 @@ export function drawEnemyModel(ctx: CanvasRenderingContext2D, opts: EnemyRenderO
     ctx.restore();
   }
 
-  // Elite golden angular backdrop
-  if (elite && !boss && !locked) {
-    const auraR =
-      opts.type === 'juggernaut' ||
-      opts.type === 'carrier' ||
-      opts.type === 'brood_queen' ||
-      opts.type === 'nexus_guard' ||
-      opts.type === 'cosmic_juggernaut'
-        ? 23
-        : opts.type === 'shieldbearer' ||
-            opts.type === 'rammer' ||
-            opts.type === 'entropy_sentinel'
-          ? 20
-          : 17;
-    drawEliteBackdrop(ctx, auraR, time);
+  if (!boss) {
+    drawEnemyShip(ctx, {
+      type: opts.type,
+      time: opts.time,
+      hitFlash: opts.hitFlash,
+      slowed: opts.slowed,
+      elite: opts.elite,
+      danger: opts.danger,
+      sniperAimProgress: opts.sniperAimProgress,
+      sniperLaserLen: opts.sniperLaserLen,
+      shieldFlash: opts.shieldFlash,
+      phaseGlitch: opts.phaseGlitch,
+      bayCharge: opts.bayCharge ?? opts.carrierCharge,
+      muzzleFlash: opts.muzzleFlash,
+      meleeFlash: opts.meleeFlash,
+      recoilOffset: opts.recoilOffset,
+      bankAngle: opts.bankAngle,
+      hpRatio: opts.hpRatio,
+      afterburnerBoost: opts.afterburnerBoost,
+      shieldActive: opts.shieldActive ?? true,
+      reflectActive: opts.reflectActive,
+      locked: opts.locked,
+      sectorPrimary: opts.sectorPrimary,
+      isPreview: opts.isPreview,
+    });
+    ctx.restore();
+    return;
   }
 
-  if (boss) {
-    drawBossModel(ctx, opts);
-  } else {
-    switch (opts.type) {
-      case 'scout':
-        drawScout(ctx, opts);
-        break;
-      case 'shieldbearer':
-        drawShieldbearer(ctx, opts);
-        break;
-      case 'sapper':
-        drawSapper(ctx, opts);
-        break;
-      case 'sniper':
-        drawSniper(ctx, opts);
-        break;
-      case 'phase_jumper':
-        drawPhaseJumper(ctx, opts);
-        break;
-      case 'medic':
-        drawMedic(ctx, opts);
-        break;
-      case 'carrier':
-        drawCarrier(ctx, opts);
-        break;
-      case 'juggernaut':
-        drawJuggernaut(ctx, opts);
-        break;
-      case 'stealth':
-        drawStealth(ctx, opts);
-        break;
-      case 'splitter':
-        drawSplitter(ctx, opts);
-        break;
-      case 'jammer':
-        drawJammer(ctx, opts);
-        break;
-      case 'shield_proj':
-        drawShieldProj(ctx, opts);
-        break;
-      case 'berserker':
-        drawBerserker(ctx, opts);
-        break;
-      case 'mortar':
-        drawMortar(ctx, opts);
-        break;
-      case 'leech':
-        drawLeech(ctx, opts);
-        break;
-      case 'mirror':
-        drawMirror(ctx, opts);
-        break;
-      case 'chrono':
-        drawChrono(ctx, opts);
-        break;
-      case 'incubator':
-        drawIncubator(ctx, opts);
-        break;
-      case 'breaker':
-        drawBreaker(ctx, opts);
-        break;
-      case 'commander':
-        drawCommander(ctx, opts);
-        break;
-      case 'warper':
-        drawWarper(ctx, opts);
-        break;
-      case 'parasite':
-        drawParasite(ctx, opts);
-        break;
-      case 'cryo_drone':
-        drawCryoDrone(ctx, opts);
-        break;
-      case 'siphon':
-        drawSiphon(ctx, opts);
-        break;
-      case 'rammer':
-        drawRammer(ctx, opts);
-        break;
-      case 'reflector':
-        drawReflector(ctx, opts);
-        break;
-      case 'brood_queen':
-        drawBroodQueen(ctx, opts);
-        break;
-      case 'linker':
-        drawLinker(ctx, opts);
-        break;
-      case 'volatile':
-        drawVolatile(ctx, opts);
-        break;
-      case 'nexus_guard':
-        drawNexusGuard(ctx, opts);
-        break;
-      case 'quantum_wraith': {
-        const c = opts.locked ? '#475569' : opts.hitFlash ? '#FFFFFF' : '#38BDF8';
-        ctx.save();
-        ctx.globalAlpha = opts.locked ? 0.65 : 0.85 + Math.sin(opts.time * 9) * 0.14;
-        ctx.fillStyle = '#082F49';
-        ctx.strokeStyle = c;
-        ctx.lineWidth = 1.6;
-        drawPoly(ctx, [
-          [0, -18],
-          [14, -4],
-          [8, 16],
-          [0, 10],
-          [-8, 16],
-          [-14, -4],
-        ]);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = opts.locked ? '#334155' : '#E0F2FE';
-        drawPoly(ctx, [
-          [0, -9],
-          [5, 0],
-          [0, 6],
-          [-5, 0],
-        ]);
-        ctx.fill();
-        ctx.restore();
-        break;
-      }
-      case 'void_weaver': {
-        const c = opts.locked ? '#475569' : opts.hitFlash ? '#FFFFFF' : '#C084FC';
-        ctx.fillStyle = '#2E1065';
-        ctx.strokeStyle = c;
-        ctx.lineWidth = 1.6;
-        drawRegularPoly(ctx, 6, 15, opts.time * 0.8);
-        ctx.fill();
-        ctx.stroke();
-        ctx.strokeStyle = opts.locked ? '#334155' : '#E879F9';
-        ctx.beginPath();
-        ctx.arc(0, 0, 8, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.fillStyle = opts.locked ? '#475569' : '#FAF5FF';
-        ctx.beginPath();
-        ctx.arc(0, 0, 3.6, 0, Math.PI * 2);
-        ctx.fill();
-        break;
-      }
-      case 'null_paladin': {
-        const c = opts.locked ? '#475569' : opts.hitFlash ? '#FFFFFF' : '#FDE047';
-        ctx.fillStyle = '#1E1B4B';
-        ctx.strokeStyle = c;
-        ctx.lineWidth = 2;
-        drawPoly(ctx, [
-          [0, -20],
-          [17, -10],
-          [19, 10],
-          [0, 20],
-          [-19, 10],
-          [-17, -10],
-        ]);
-        ctx.fill();
-        ctx.stroke();
-        ctx.strokeStyle = opts.locked ? '#334155' : '#2DD4BF';
-        ctx.lineWidth = 2.4;
-        ctx.beginPath();
-        ctx.arc(0, 2, 16, Math.PI * 0.12, Math.PI * 0.88);
-        ctx.stroke();
-        ctx.fillStyle = c;
-        drawPoly(ctx, [
-          [0, -7],
-          [6, 0],
-          [0, 7],
-          [-6, 0],
-        ]);
-        ctx.fill();
-        break;
-      }
-      case 'rift_colossus': {
-        const c = opts.locked ? '#475569' : opts.hitFlash ? '#FFFFFF' : '#FB7185';
-        ctx.fillStyle = '#3B0724';
-        ctx.strokeStyle = c;
-        ctx.lineWidth = 2.2;
-        drawRegularPoly(ctx, 8, 22, Math.PI / 8);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = '#1E1B4B';
-        drawRegularPoly(ctx, 4, 12, opts.time * 0.7);
-        ctx.fill();
-        ctx.strokeStyle = '#FDE047';
-        ctx.lineWidth = 1.4;
-        ctx.stroke();
-        ctx.fillStyle = c;
-        ctx.beginPath();
-        ctx.arc(0, 0, 5, 0, Math.PI * 2);
-        ctx.fill();
-        break;
-      }
-      case 'chrono_archon': {
-        const c = opts.locked ? '#475569' : opts.hitFlash ? '#FFFFFF' : '#2DD4BF';
-        ctx.fillStyle = '#042F2E';
-        ctx.strokeStyle = c;
-        ctx.lineWidth = 1.6;
-        drawPoly(ctx, [
-          [0, -19],
-          [14, -7],
-          [11, 15],
-          [0, 19],
-          [-11, 15],
-          [-14, -7],
-        ]);
-        ctx.fill();
-        ctx.stroke();
-        ctx.strokeStyle = opts.locked ? '#334155' : '#FDE047';
-        ctx.lineWidth = 1.3;
-        ctx.beginPath();
-        ctx.arc(0, 0, 9, opts.time * 2, opts.time * 2 + Math.PI * 1.4);
-        ctx.stroke();
-        ctx.fillStyle = '#F0FDFA';
-        ctx.beginPath();
-        ctx.arc(0, 0, 3.2, 0, Math.PI * 2);
-        ctx.fill();
-        break;
-      }
-      case 'astral_lancer': {
-        const c = opts.locked ? '#475569' : opts.hitFlash ? '#FFFFFF' : '#38BDF8';
-        ctx.fillStyle = makeMetalGrad(ctx, -14, -18, 14, 18, '#0284C7', '#082F49', '#020617', Boolean(opts.hitFlash), Boolean(opts.locked));
-        ctx.strokeStyle = c;
-        ctx.lineWidth = 1.6;
-        // Swept interceptor wings
-        drawPoly(ctx, [
-          [0, -19],
-          [5, -8],
-          [17, 2],
-          [13, 15],
-          [4, 10],
-          [0, 18],
-          [-4, 10],
-          [-13, 15],
-          [-17, 2],
-          [-5, -8],
-        ]);
-        ctx.fill();
-        ctx.stroke();
-        // Twin stern thruster flares
-        if (!opts.locked) {
-          ctx.fillStyle = '#7DD3FC';
-          ctx.fillRect(-8, 11, 3, 5);
-          ctx.fillRect(5, 11, 3, 5);
-        }
-        // Forward lance visor
-        ctx.fillStyle = opts.locked ? '#334155' : '#E0F2FE';
-        drawPoly(ctx, [
-          [0, -13],
-          [3.5, -2],
-          [0, 4],
-          [-3.5, -2],
-        ]);
-        ctx.fill();
-        break;
-      }
-      case 'singularity_orb': {
-        const c = opts.locked ? '#475569' : opts.hitFlash ? '#FFFFFF' : '#A855F7';
-        // Outer rotating stabilizer ring
-        ctx.save();
-        ctx.rotate(opts.time * 1.4);
-        ctx.strokeStyle = opts.locked ? '#334155' : '#C084FC';
-        ctx.lineWidth = 1.6;
-        ctx.setLineDash([7, 5]);
-        ctx.beginPath();
-        ctx.arc(0, 0, 17, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.setLineDash([]);
-        ctx.restore();
-        // Metallic clamps around orb
-        ctx.fillStyle = makeMetalGrad(ctx, -14, -14, 14, 14, '#581C87', '#3B0764', '#090218', Boolean(opts.hitFlash), Boolean(opts.locked));
-        ctx.strokeStyle = c;
-        ctx.lineWidth = 1.7;
-        drawRegularPoly(ctx, 8, 13, Math.PI / 8);
-        ctx.fill();
-        ctx.stroke();
-        // Gravity core
-        ctx.fillStyle = opts.locked ? '#1E293B' : '#05020A';
-        ctx.beginPath();
-        ctx.arc(0, 0, 6.5, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.strokeStyle = opts.locked ? '#475569' : '#F0ABFC';
-        ctx.lineWidth = 1.5;
-        ctx.stroke();
-        if (!opts.locked) {
-          ctx.fillStyle = '#FAF5FF';
-          ctx.beginPath();
-          ctx.arc(0, 0, 2.5 + Math.sin(opts.time * 8) * 0.6, 0, Math.PI * 2);
-          ctx.fill();
-        }
-        break;
-      }
-      case 'entropy_sentinel': {
-        const c = opts.locked ? '#475569' : opts.hitFlash ? '#FFFFFF' : '#22D3EE';
-        ctx.fillStyle = makeMetalGrad(ctx, -16, -18, 16, 18, '#164E63', '#083344', '#020617', Boolean(opts.hitFlash), Boolean(opts.locked));
-        ctx.strokeStyle = c;
-        ctx.lineWidth = 1.9;
-        // Heavy vanguard armor chassis
-        drawPoly(ctx, [
-          [-10, -18],
-          [10, -18],
-          [17, -6],
-          [15, 14],
-          [0, 19],
-          [-15, 14],
-          [-17, -6],
-        ]);
-        ctx.fill();
-        ctx.stroke();
-        // Shoulder armor plates
-        ctx.fillStyle = '#0F172A';
-        ctx.fillRect(-16, -9, 6, 14);
-        ctx.strokeRect(-16, -9, 6, 14);
-        ctx.fillRect(10, -9, 6, 14);
-        ctx.strokeRect(10, -9, 6, 14);
-        // Reflective forward arc
-        const shieldBright = opts.reflectActive || (opts.shieldFlash ?? 0) > 0;
-        ctx.strokeStyle = opts.locked ? '#334155' : shieldBright ? '#FDE047' : '#67E8F9';
-        ctx.lineWidth = shieldBright ? 3.0 : 2.1;
-        ctx.beginPath();
-        ctx.arc(0, 4, 17, Math.PI * 0.12, Math.PI * 0.88);
-        ctx.stroke();
-        // Center crystal
-        ctx.fillStyle = c;
-        drawPoly(ctx, [
-          [0, -7],
-          [5.5, 0],
-          [0, 7],
-          [-5.5, 0],
-        ]);
-        ctx.fill();
-        break;
-      }
-      case 'abyssal_leecher': {
-        const c = opts.locked ? '#475569' : opts.hitFlash ? '#FFFFFF' : '#FB7185';
-        // Curved siphon mandibles
-        ctx.strokeStyle = c;
-        ctx.lineWidth = 2.0;
-        for (const dir of [-1, 1]) {
-          ctx.beginPath();
-          ctx.moveTo(dir * 7, 5);
-          ctx.quadraticCurveTo(dir * 17, 11, dir * 11, 19);
-          ctx.stroke();
-          ctx.beginPath();
-          ctx.moveTo(dir * 8, -4);
-          ctx.quadraticCurveTo(dir * 16, -10, dir * 12, -16);
-          ctx.stroke();
-        }
-        // Bio-mech hull
-        ctx.fillStyle = makeMetalGrad(ctx, -12, -16, 12, 16, '#881337', '#4C0519', '#090208', Boolean(opts.hitFlash), Boolean(opts.locked));
-        ctx.lineWidth = 1.6;
-        drawPoly(ctx, [
-          [0, -17],
-          [11, -5],
-          [9, 12],
-          [0, 16],
-          [-9, 12],
-          [-11, -5],
-        ]);
-        ctx.fill();
-        ctx.stroke();
-        // Pulsing rose siphon core
-        ctx.fillStyle = opts.locked ? '#334155' : '#FFE4E6';
-        ctx.beginPath();
-        ctx.arc(0, -1, 4.2 + Math.sin(opts.time * 7) * 0.8, 0, Math.PI * 2);
-        ctx.fill();
-        break;
-      }
-      case 'cosmic_juggernaut': {
-        const c = opts.locked ? '#475569' : opts.hitFlash ? '#FFFFFF' : '#FDE047';
-        ctx.fillStyle = makeMetalGrad(ctx, -20, -20, 20, 20, '#312E81', '#1E1B4B', '#020617', Boolean(opts.hitFlash), Boolean(opts.locked));
-        ctx.strokeStyle = c;
-        ctx.lineWidth = 2.2;
-        // Heavy siege frame
-        drawPoly(ctx, [
-          [-14, -20],
-          [14, -20],
-          [22, -6],
-          [19, 14],
-          [9, 21],
-          [-9, 21],
-          [-19, 14],
-          [-22, -6],
-        ]);
-        ctx.fill();
-        ctx.stroke();
-        // Twin shoulder plasma cannons
-        ctx.fillStyle = '#0F172A';
-        ctx.fillRect(-19, 6, 6, 15);
-        ctx.strokeRect(-19, 6, 6, 15);
-        ctx.fillRect(13, 6, 6, 15);
-        ctx.strokeRect(13, 6, 6, 15);
-        if (!opts.locked) {
-          ctx.fillStyle = '#FACC15';
-          ctx.fillRect(-17.5, 17, 3, 4);
-          ctx.fillRect(14.5, 17, 3, 4);
-        }
-        // Inner armored shield + golden reactor
-        ctx.fillStyle = '#1E293B';
-        drawRegularPoly(ctx, 6, 10.5, 0);
-        ctx.fill();
-        ctx.strokeStyle = '#38BDF8';
-        ctx.lineWidth = 1.4;
-        ctx.stroke();
-        ctx.fillStyle = c;
-        ctx.beginPath();
-        ctx.arc(0, 0, 4.8, 0, Math.PI * 2);
-        ctx.fill();
-        break;
-      }
-    }
-  }
+  drawBossModel(ctx, opts);
 
   // Omega crest crown above boss
-  if (boss && omega && !locked) {
+  if (omega && !locked) {
     ctx.fillStyle = '#FDE047';
     ctx.strokeStyle = '#0F172A';
     ctx.lineWidth = 1.2;
@@ -3678,18 +3299,6 @@ export function drawEnemyModel(ctx: CanvasRenderingContext2D, opts: EnemyRenderO
     ctx.stroke();
   }
 
-  // Elite golden chevron crest above the unit
-  if (elite && !boss && !locked) {
-    const topY =
-      opts.type === 'juggernaut' ||
-      opts.type === 'carrier' ||
-      opts.type === 'sniper' ||
-      opts.type === 'brood_queen' ||
-      opts.type === 'cosmic_juggernaut'
-        ? -26
-        : -23;
-    drawEliteChevron(ctx, topY, time);
-  }
-
   ctx.restore();
 }
+

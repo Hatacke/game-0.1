@@ -11,6 +11,7 @@ import {
   Shield,
   Sparkles,
   Wrench,
+  X,
   Zap,
 } from 'lucide-react';
 import { soundEngine } from '../audio/soundEngine';
@@ -59,6 +60,14 @@ import {
   getTechProtocolBonuses,
   getTechProtocolUpgradeCost,
 } from '../data/resourceSinks';
+import {
+  BUILDING_MASTERY_CATALOG,
+  MASTERY_MAX_DAMAGE_REDUCTION,
+  MASTERY_MAX_SKILL_CD_REDUCTION,
+  MasteryTier,
+  buildMasterySummaryLists,
+  computeBuildingMasteryBonuses,
+} from '../data/buildingMasteryBuffs';
 import { BaseGridView } from './BaseGridView';
 import { CombatBoostersPanel } from './CombatBoostersPanel';
 import { LabTechTreeView } from './LabTechTreeView';
@@ -76,8 +85,9 @@ interface BaseViewProps {
   onCancelStructure: (uid: string) => void;
   onRemoveStructure: (uid: string) => void;
   onSpecializeStructure: (uid: string, specId: 'a' | 'b') => void;
+  onUnlockBuildingMastery?: (buildingId: GridStructureId, tier: MasteryTier) => void;
   onCycleTurretPriority: (uid: string) => void;
-  onCollectResource: (kind: 'alloy' | 'plasma' | 'nanites' | 'diamonds') => void;
+  onCollectResource: (kind: 'alloy' | 'plasma' | 'nanites' | 'diamonds', uid?: string) => void;
   onCollectAllResources: () => void;
   onConvertAlloyToPlasma: () => void;
   onExpandPerimeter: () => boolean;
@@ -112,6 +122,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
   onCancelStructure,
   onRemoveStructure,
   onSpecializeStructure,
+  onUnlockBuildingMastery,
   onCycleTurretPriority,
   onCollectResource,
   onCollectAllResources,
@@ -138,6 +149,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
   const [labSection, setLabSection] = useState<'convert' | 'protocols' | 'garrison' | 'skills'>('convert');
   const [siegeBoosters, setSiegeBoosters] = useState<CombatBoosterId[]>([]);
   const [activeHintId, setActiveHintId] = useState<BaseHeaderResourceId | 'builders' | null>(null);
+  const [masteryModalOpen, setMasteryModalOpen] = useState(false);
   const [now, setNow] = useState<number>(() => Date.now());
   const unlocks = useMemo(() => getFeatureUnlocks(progress), [progress]);
 
@@ -172,9 +184,27 @@ export const BaseView: React.FC<BaseViewProps> = ({
   const expansionStage = Math.max(0, Math.min(4, base.expansionStage ?? 0));
   const perimeterLabel = EXPANSION_STAGES[expansionStage]?.label || '16×16';
 
-  const energyStats = useMemo(() => getGridEnergyStats(gridItems), [gridItems]);
-  const yields = useMemo(() => computeGridResourceYields(base, now), [base, now]);
-  const storageCaps = useMemo(() => getResourceStorageCaps(base), [base]);
+  const masteryBonuses = useMemo(
+    () => computeBuildingMasteryBonuses(progress.buildingMasteryBuffs),
+    [progress.buildingMasteryBuffs]
+  );
+  const masterySummary = useMemo(
+    () => buildMasterySummaryLists(masteryBonuses),
+    [masteryBonuses]
+  );
+
+  const energyStats = useMemo(
+    () => getGridEnergyStats(gridItems, progress.buildingMasteryBuffs),
+    [gridItems, progress.buildingMasteryBuffs]
+  );
+  const yields = useMemo(
+    () => computeGridResourceYields(base, now, progress.buildingMasteryBuffs),
+    [base, progress.buildingMasteryBuffs, now]
+  );
+  const storageCaps = useMemo(
+    () => getResourceStorageCaps(base, progress.buildingMasteryBuffs),
+    [base, progress.buildingMasteryBuffs]
+  );
 
   const maxBuilders = getMaxBuilderSlots(ccLv);
   const activeBuilders = getActiveBuildersCount(gridItems, now);
@@ -186,7 +216,8 @@ export const BaseView: React.FC<BaseViewProps> = ({
 
   const workshopItem = gridItems.find((i) => i.defId === 'consumables_workshop' && i.level >= 1);
   const workshopLv = workshopItem?.level || 0;
-  const workshopDiscount = workshopItem?.specId === 'a' ? 0.75 : 1.0;
+  const workshopDiscount =
+    (workshopItem?.specId === 'a' ? 0.75 : 1.0) * (1 - masteryBonuses.baseConsumableCraftDiscount);
 
   const readyExpeditionsCount = (base.expeditions || []).filter((e) => e.endsAt <= now).length;
 
@@ -342,6 +373,28 @@ export const BaseView: React.FC<BaseViewProps> = ({
             </button>
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                soundEngine.uiClick();
+                setActiveHintId(null);
+                setMasteryModalOpen(true);
+              }}
+              className={`flex items-center gap-1 rounded-md border px-1.5 py-0.5 font-mono-num text-[10px] font-semibold transition-colors whitespace-nowrap ${
+                masteryBonuses.unlockedCount > 0
+                  ? 'border-amber-400/50 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25'
+                  : 'border-white/10 bg-slate-950/60 text-slate-300 hover:bg-slate-800/80'
+              }`}
+              title="Сводка постоянных бонусов мастерства зданий"
+            >
+              <Sparkles className="h-2.5 w-2.5 shrink-0 text-amber-300" />
+              <span>Бонусы</span>
+              {masteryBonuses.unlockedCount > 0 && (
+                <span className="rounded bg-amber-400/20 px-1 text-[9.5px] font-bold text-amber-200">
+                  {masteryBonuses.unlockedCount}
+                </span>
+              )}
+            </button>
             <button
               type="button"
               onClick={() => {
@@ -671,6 +724,8 @@ export const BaseView: React.FC<BaseViewProps> = ({
             onCancelStructure={onCancelStructure}
             onRemoveStructure={onRemoveStructure}
             onSpecializeStructure={onSpecializeStructure}
+            onUnlockBuildingMastery={onUnlockBuildingMastery}
+            onOpenMasterySummary={() => setMasteryModalOpen(true)}
             onCycleTurretPriority={onCycleTurretPriority}
             onCollectResource={onCollectResource}
             onCollectAllResources={onCollectAllResources}
@@ -1766,6 +1821,142 @@ export const BaseView: React.FC<BaseViewProps> = ({
           </div>
         </div>
       )}
+        </div>
+      )}
+
+      {/* SUMMARY MODAL: Бонусы базы (Mastery Lv.10 & Lv.15) */}
+      {masteryModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-3 backdrop-blur-sm"
+          onClick={() => setMasteryModalOpen(false)}
+        >
+          <div
+            className="flex max-h-[82dvh] w-full max-w-md flex-col overflow-hidden rounded-2xl border border-amber-400/40 bg-slate-900 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-white/10 bg-slate-950/75 px-4 py-3">
+              <div>
+                <div className="flex items-center gap-2 font-display text-sm font-bold text-amber-200">
+                  <Sparkles className="h-4 w-4 text-amber-300" />
+                  <span>Бонусы базы</span>
+                </div>
+                <div className="mt-0.5 font-mono-num text-[10.5px] text-slate-400">
+                  Активировано модулей: {masteryBonuses.unlockedCount} /{' '}
+                  {BUILDING_MASTERY_CATALOG.length * 2} (Ур.10: {masteryBonuses.lv10Count} · Ур.15:{' '}
+                  {masteryBonuses.lv15Count})
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  soundEngine.uiClick();
+                  setMasteryModalOpen(false);
+                }}
+                aria-label="Закрыть сводку бонусов"
+                className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 bg-slate-900 text-slate-400 hover:text-slate-100"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="flex-1 space-y-3 overflow-y-auto custom-scroll p-3.5 text-xs">
+              {masteryBonuses.unlockedCount === 0 ? (
+                <div className="rounded-xl border border-white/10 bg-slate-950/70 p-4 text-center">
+                  <div className="font-display text-sm font-bold text-slate-200">
+                    Модули Мастерства пока не активированы
+                  </div>
+                  <p className="mt-1.5 text-[11.5px] leading-relaxed text-slate-400">
+                    Прокачайте любое здание до <span className="font-semibold text-violet-300">Ур. 10</span> или{' '}
+                    <span className="font-semibold text-amber-300">Ур. 15</span> и откройте его панель на карте
+                    базы, чтобы активировать постоянные двойные баффы за{' '}
+                    <span className="font-semibold text-rose-300">Ядра Роя</span> (10 и 50 Ядер).
+                  </p>
+                  <p className="mt-1.5 text-[10.5px] text-slate-500">
+                    1 покупка навсегда усиливает все постройки этого типа на Базе и одновременно даёт бонус в
+                    Кампании, Боссах, Рейде и Бездне.
+                  </p>
+                </div>
+              ) : (
+                <>
+                  {/* Base & Citadel Defense section */}
+                  <div className="rounded-xl border border-cyan-500/30 bg-slate-950/70 p-3">
+                    <div className="mb-2 flex items-center justify-between">
+                      <span className="font-display text-xs font-bold text-cyan-300">
+                        🏰 База и Оборона Цитадели
+                      </span>
+                      <span className="font-mono-num text-[10px] text-slate-400">
+                        {masterySummary.baseLines.length} эфф.
+                      </span>
+                    </div>
+                    {masterySummary.baseLines.length === 0 ? (
+                      <div className="text-[11px] text-slate-500">Нет активных бонусов</div>
+                    ) : (
+                      <ul className="space-y-1 text-[11.5px] text-slate-200">
+                        {masterySummary.baseLines.map((line) => (
+                          <li key={line.label} className="flex items-center justify-between gap-2">
+                            <span className="flex items-start gap-1.5 text-slate-300">
+                              <span className="mt-0.5 text-cyan-400">•</span>
+                              <span>{line.label}</span>
+                            </span>
+                            <span className="shrink-0 font-mono-num font-bold text-cyan-300">
+                              {line.value}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+
+                  {/* Campaign / Bosses / Raid / Abyss / Daily Rift section */}
+                  <div className="rounded-xl border border-amber-500/30 bg-slate-950/70 p-3">
+                    <div className="mb-2 flex items-center justify-between">
+                      <span className="font-display text-xs font-bold text-amber-300">
+                        ⚔ Кампания, Боссы, Рейд и Бездна
+                      </span>
+                      <span className="font-mono-num text-[10px] text-slate-400">
+                        {masterySummary.campaignLines.length} эфф.
+                      </span>
+                    </div>
+                    {masterySummary.campaignLines.length === 0 ? (
+                      <div className="text-[11px] text-slate-500">Нет активных бонусов</div>
+                    ) : (
+                      <ul className="space-y-1 text-[11.5px] text-slate-200">
+                        {masterySummary.campaignLines.map((line) => (
+                          <li key={line.label} className="flex items-center justify-between gap-2">
+                            <span className="flex items-start gap-1.5 text-slate-300">
+                              <span className="mt-0.5 text-amber-400">•</span>
+                              <span>{line.label}</span>
+                            </span>
+                            <span className="flex shrink-0 items-center gap-1 font-mono-num font-bold text-amber-300">
+                              <span>{line.value}</span>
+                              {line.capped && (
+                                <span className="rounded bg-amber-500/20 px-1 py-0.5 text-[9px] text-amber-200">
+                                  МАКС
+                                </span>
+                              )}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+
+                  {/* Balance caps note */}
+                  <div className="rounded-lg border border-white/10 bg-slate-950/55 px-3 py-2 text-[10.5px] text-slate-400">
+                    Лимиты баланса мастерства: снижение входящего урона до{' '}
+                    <span className="font-mono-num font-bold text-slate-200">
+                      -{Math.round(MASTERY_MAX_DAMAGE_REDUCTION * 100)}%
+                    </span>
+                    , ускорение перезарядки навыков до{' '}
+                    <span className="font-mono-num font-bold text-slate-200">
+                      -{Math.round(MASTERY_MAX_SKILL_CD_REDUCTION * 100)}%
+                    </span>
+                    .
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
         </div>
       )}
     </div>

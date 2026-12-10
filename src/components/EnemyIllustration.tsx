@@ -1,39 +1,19 @@
 import React, { useEffect, useRef } from 'react';
 import { drawEnemyModel, isBossType } from '../engine/enemyRenderer';
+import { renderEnemyShipPreviewCanvas } from '../render/enemyShipsRenderer';
 import { EnemyType } from '../types/game';
 
 interface EnemyIllustrationProps {
   type: EnemyType;
   locked?: boolean;
+  elite?: boolean;
   size?: number;
-}
-
-function getPreviewScale(type: EnemyType): number {
-  if (isBossType(type)) return 0.56;
-  switch (type) {
-    case 'scout':
-      return 1.1;
-    case 'juggernaut':
-    case 'carrier':
-    case 'breaker':
-    case 'commander':
-    case 'incubator':
-    case 'brood_queen':
-    case 'nexus_guard':
-    case 'cosmic_juggernaut':
-      return 0.92;
-    case 'shieldbearer':
-    case 'rammer':
-    case 'entropy_sentinel':
-      return 0.96;
-    default:
-      return 1.02;
-  }
 }
 
 export const EnemyIllustration: React.FC<EnemyIllustrationProps> = ({
   type,
   locked = false,
+  elite = false,
   size = 56,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -41,6 +21,16 @@ export const EnemyIllustration: React.FC<EnemyIllustrationProps> = ({
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
+
+    if (!isBossType(type)) {
+      renderEnemyShipPreviewCanvas(canvas, type, size, {
+        locked,
+        elite,
+        time: 0.85,
+      });
+      return;
+    }
+
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
@@ -75,11 +65,10 @@ export const EnemyIllustration: React.FC<EnemyIllustrationProps> = ({
     ctx.roundRect(1, 1, 62, 62, 10);
     ctx.stroke();
 
-    // Draw the exact 1-to-1 combat model centered in the tile
+    // Draw the exact 1-to-1 combat boss model centered in the tile
     ctx.save();
-    ctx.translate(32, type === 'scout' ? 34 : 32);
-    const modelScale = getPreviewScale(type);
-    ctx.scale(modelScale, modelScale);
+    ctx.translate(32, 32);
+    ctx.scale(0.56, 0.56);
 
     drawEnemyModel(ctx, {
       type,
@@ -87,13 +76,11 @@ export const EnemyIllustration: React.FC<EnemyIllustrationProps> = ({
       locked,
       isPreview: true,
       bossPhase: 1,
-      sniperAimProgress: 0.55,
-      carrierCharge: 0.3,
     });
     ctx.restore();
 
     ctx.restore();
-  }, [type, locked, size]);
+  }, [type, locked, elite, size]);
 
   return (
     <canvas

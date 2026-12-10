@@ -7,6 +7,7 @@ import {
   ChevronUp,
   Clock,
   Compass,
+  Cpu,
   Crosshair,
   Expand,
   FastForward,
@@ -35,15 +36,23 @@ import {
   GRID_SIZE,
   GRID_STRUCTURES,
   ONBOARDING_TASKS,
+  computeCollectorStates,
   computeGridResourceYields,
   findFreeSpotAroundCenter,
+  formatAutonomyHours,
   formatBuildTimeLabel,
+  formatCollectorTimeToFull,
   formatDuration,
   formatDurationShort,
   getActiveBuildersCount,
   getBuildTimeSeconds,
   getCancelRefund,
   getCatalogTabForCategory,
+  getCollectorAutonomyHours,
+  getCollectorBonusesForItem,
+  getCollectorHourlyProduction,
+  getCollectorStorageCapacity,
+  getGridBuildCost,
   getGridEnergyStats,
   getGridStructureById,
   getGridUpgradeCost,
@@ -59,6 +68,7 @@ import {
   getUnlockCcLevel,
   getUnlockedBounds,
   isAreaFree,
+  isCollectorBuildingId,
   isItemUnderConstruction,
   resetBaseGridWithRefund,
   resolveSelectedSupportHero,
@@ -69,6 +79,7 @@ import {
   drawBaseOutpostTerrain,
   drawBaseStructureCanvas,
   drawCitadelHeroUnit,
+  drawCollectorResourceBubble,
   drawConstructionTimerPlate,
 } from '../render/baseBuildingsRenderer';
 import {
@@ -90,6 +101,14 @@ import {
   PLASMA_DRONE_BOOST_COST,
   PLASMA_DRONE_BOOST_MAX_USES,
 } from '../data/resourceSinks';
+import {
+  BUILDING_MASTERY_CATALOG,
+  MasteryTier,
+  computeBuildingMasteryBonuses,
+  getBuildingMasteryDef,
+  getBuildingMasteryState,
+  getMaxLevelOfBuildingType,
+} from '../data/buildingMasteryBuffs';
 import { DefenseHeroCanvasPreview } from './HeroPortraitSvg';
 import { WeaponArtwork } from './WeaponArtwork';
 
@@ -107,8 +126,10 @@ interface BaseGridViewProps {
   onCancelStructure: (uid: string) => void;
   onRemoveStructure: (uid: string) => void;
   onSpecializeStructure: (uid: string, specId: 'a' | 'b') => void;
+  onUnlockBuildingMastery?: (buildingId: GridStructureId, tier: MasteryTier) => void;
+  onOpenMasterySummary?: () => void;
   onCycleTurretPriority: (uid: string) => void;
-  onCollectResource: (kind: 'alloy' | 'plasma' | 'nanites' | 'diamonds') => void;
+  onCollectResource: (kind: 'alloy' | 'plasma' | 'nanites' | 'diamonds', uid?: string) => void;
   onCollectAllResources: () => void;
   onConvertAlloyToPlasma: () => void;
   onExpandPerimeter: () => boolean;
@@ -239,6 +260,8 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
   onCancelStructure,
   onRemoveStructure,
   onSpecializeStructure,
+  onUnlockBuildingMastery,
+  onOpenMasterySummary,
   onCycleTurretPriority,
   onCollectResource,
   onCollectAllResources,
@@ -439,13 +462,30 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
     prevConstructingRef.current = nextMap;
   }, [gridItems]);
 
-  const energyStats = useMemo(() => getGridEnergyStats(gridItems), [gridItems]);
-  const yields = useMemo(() => computeGridResourceYields(progress.base, now), [progress.base, now]);
+  const energyStats = useMemo(
+    () => getGridEnergyStats(gridItems, progress.buildingMasteryBuffs),
+    [gridItems, progress.buildingMasteryBuffs]
+  );
+  const collectorStates = useMemo(
+    () => computeCollectorStates(progress.base, now, progress.buildingMasteryBuffs),
+    [progress.base, progress.buildingMasteryBuffs, now]
+  );
+  const yields = useMemo(
+    () => computeGridResourceYields(progress.base, now, progress.buildingMasteryBuffs),
+    [progress.base, progress.buildingMasteryBuffs, now]
+  );
   const diamondYield = useMemo(
     () => computePendingDiamondMineYield(progress.base, now),
     [progress.base, now]
   );
-  const storageCaps = useMemo(() => getResourceStorageCaps(progress.base), [progress.base]);
+  const storageCaps = useMemo(
+    () => getResourceStorageCaps(progress.base, progress.buildingMasteryBuffs),
+    [progress.base, progress.buildingMasteryBuffs]
+  );
+  const masterySummaryCount = useMemo(
+    () => computeBuildingMasteryBonuses(progress.buildingMasteryBuffs).unlockedCount,
+    [progress.buildingMasteryBuffs]
+  );
   const storageFillRatios = useMemo(
     () => ({
       alloy: Math.min(1, progress.alloy / Math.max(1, storageCaps.alloy)),
@@ -456,6 +496,11 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
   );
   const totalPending =
     yields.alloy.pending + yields.plasma.pending + yields.nanites.pending + diamondYield.pending;
+  const hasAnyFullCollector =
+    yields.alloy.anyFull ||
+    yields.plasma.anyFull ||
+    yields.nanites.anyFull ||
+    (diamondYield.cap > 0 && diamondYield.pending >= diamondYield.cap);
 
   const selectedItem: BaseGridItem | undefined = useMemo(
     () => gridItems.find((i) => i.uid === selectedUid),
@@ -609,10 +654,27 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
     amount: number,
     worldX: number,
     worldY: number,
-    accent: string
+    accent: string,
+    uid?: string
   ) => {
+    const freeSpace =
+      kind === 'alloy'
+        ? Math.max(0, storageCaps.alloy - progress.alloy)
+        : kind === 'plasma'
+          ? Math.max(0, storageCaps.plasma - (progress.plasma || 0))
+          : kind === 'nanites'
+            ? Math.max(0, storageCaps.nanites - (progress.nanites || 0))
+            : Infinity;
+
+    const actualCollected = Math.min(amount, freeSpace);
+    onCollectResource(kind, uid);
+
+    if (actualCollected <= 0) {
+      soundEngine.uiClick();
+      return;
+    }
+
     soundEngine.upgradePick();
-    onCollectResource(kind);
 
     const rect = canvasRef.current?.getBoundingClientRect();
     const displayW = rect && rect.width > 0 ? rect.width : 360;
@@ -655,7 +717,7 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
     collectTextsRef.current.push({
       x: viewX,
       y: viewY - 10,
-      text: `+${amount} ${resLabel}`,
+      text: `+${actualCollected} ${resLabel}`,
       color: accent,
       timer: 0,
       duration: 1.05,
@@ -780,7 +842,8 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
           bubbleHit.amount,
           bubbleHit.worldX,
           bubbleHit.worldY,
-          bubbleHit.accent
+          bubbleHit.accent,
+          bubbleHit.uid
         );
         return;
       }
@@ -797,7 +860,8 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
           matchingBubble.amount,
           matchingBubble.worldX,
           matchingBubble.worldY,
-          matchingBubble.accent
+          matchingBubble.accent,
+          matchingBubble.uid
         );
         return;
       }
@@ -823,9 +887,11 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
     hoverCell,
     zoom,
     now,
+    collectorStates,
     yields,
     diamondYield,
     storageFillRatios,
+    masteryBuffs: progress.buildingMasteryBuffs,
   });
 
   renderDataRef.current = {
@@ -842,9 +908,11 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
     hoverCell,
     zoom,
     now,
+    collectorStates,
     yields,
     diamondYield,
     storageFillRatios,
+    masteryBuffs: progress.buildingMasteryBuffs,
   };
 
   useEffect(() => {
@@ -1138,6 +1206,7 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
           fillRatio: itemFillRatio,
           construction: constructionRender,
           completionFlash: compFlash,
+          mastery: d.masteryBuffs?.[item.defId],
           aimAngle: -Math.PI / 2 + Math.sin(tSec * 0.9 + item.x * 0.7) * 0.45,
           wallNeighbors: isWall
             ? {
@@ -1186,52 +1255,49 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
           }
 
           if (resKind) {
-            const yInfo =
-              resKind === 'diamonds'
-                ? { pending: d.diamondYield.pending, cap: d.diamondYield.cap }
-                : d.yields[resKind];
-            if (yInfo.pending >= 1) {
-              const isFull = yInfo.pending >= yInfo.cap;
+            let pending = 0;
+            let fillRatio = 0;
+            let isFull = false;
+
+            if (resKind === 'diamonds') {
+              pending = d.diamondYield.pending;
+              fillRatio =
+                d.diamondYield.cap > 0
+                  ? Math.min(1, d.diamondYield.pending / d.diamondYield.cap)
+                  : 0;
+              isFull = d.diamondYield.cap > 0 && d.diamondYield.pending >= d.diamondYield.cap;
+            } else {
+              const cState = d.collectorStates[item.uid];
+              if (cState) {
+                pending = cState.pending;
+                fillRatio = cState.fillRatio;
+                isFull = cState.isFull;
+              }
+            }
+
+            if (pending >= 1) {
               const bob = Math.sin(tSec * 3.8 + item.x * 0.8) * 2.8;
               const bx = px + pw * 0.5;
               const by = py + ph * 0.1 + bob;
               const r = 13.5;
 
-              ctx.save();
-              // Soft outer glow when ready (bright gold glow at 100% full!)
-              const glowCol = isFull ? '#FACC15' : accent;
-              ctx.fillStyle = isFull ? 'rgba(250, 204, 21, 0.28)' : `${accent}26`;
-              ctx.beginPath();
-              ctx.arc(bx, by, r + 4.5, 0, Math.PI * 2);
-              ctx.fill();
-
-              // Crisp dark-tech circular badge
-              ctx.fillStyle = isFull ? '#251D07' : '#0B1120';
-              ctx.strokeStyle = glowCol;
-              ctx.lineWidth = isFull ? 2.1 : 1.5;
-              ctx.beginPath();
-              ctx.arc(bx, by, r, 0, Math.PI * 2);
-              ctx.fill();
-              ctx.stroke();
-
-              // Resource glyph
-              ctx.fillStyle = isFull ? '#FEF08A' : accent;
-              ctx.font = '700 12px system-ui, sans-serif';
-              ctx.textAlign = 'center';
-              ctx.textBaseline = 'middle';
-              ctx.fillText(glyph, bx, by - 2.2);
-
-              // Pending amount micro label
-              ctx.fillStyle = '#F8FAFC';
-              ctx.font = '700 7.5px "JetBrains Mono", monospace';
-              ctx.fillText(`+${yInfo.pending}`, bx, by + 7.5);
-              ctx.restore();
+              drawCollectorResourceBubble(ctx, {
+                x: bx,
+                y: by,
+                radius: r,
+                accent,
+                glyph,
+                pending,
+                fillRatio,
+                isFull,
+                time: tSec,
+              });
 
               nextBubbleHits.push({
                 uid: item.uid,
                 kind: resKind,
-                amount: yInfo.pending,
-                accent: glowCol,
+                amount: pending,
+                accent: isFull ? '#FACC15' : accent,
                 worldX: bx,
                 worldY: by,
                 hitRadius: r + 10,
@@ -1409,7 +1475,13 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
   const buildStatRows = (item: BaseGridItem, def: GridStructureDef) => {
     const lv = Math.max(1, item.level);
     const isMax = lv >= def.maxLevel;
-    const rows: Array<{ label: string; current: string; delta?: string }> = [];
+    const rows: Array<{
+      label: string;
+      current: string;
+      delta?: string;
+      fullWidth?: boolean;
+      subtext?: string;
+    }> = [];
 
     const curHp = def.hpBase + (lv - 1) * def.hpPerLevel;
     const nextHp = def.hpBase + lv * def.hpPerLevel;
@@ -1419,27 +1491,33 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
       delta: !isMax && nextHp > curHp ? `+${nextHp - curHp}` : undefined,
     });
 
-    if (def.id === 'alloy_factory') {
-      const specY = item.specId === 'a' ? 1.4 : 1.0;
-      const specC = item.specId === 'b' ? 1.75 : 1.0;
-      const curRate = Math.round((14 + lv * 8) * specY);
-      const nextRate = Math.round((14 + (lv + 1) * 8) * specY);
-      const curCap = Math.round((50 + lv * 25) * specC);
-      const nextCap = Math.round((50 + (lv + 1) * 25) * specC);
-      rows.push({ label: 'Добыча', current: `${curRate}/ч`, delta: !isMax ? `+${nextRate - curRate}/ч` : undefined });
-      rows.push({ label: 'Буфер', current: `${curCap}`, delta: !isMax ? `+${nextCap - curCap}` : undefined });
-    } else if (def.id === 'plasma_synthesizer') {
-      const specY = item.specId === 'a' ? 1.45 : 1.0;
-      const curRate = Math.round((4 + lv * 3) * specY);
-      const nextRate = Math.round((4 + (lv + 1) * 3) * specY);
-      rows.push({ label: 'Добыча', current: `${curRate}/ч`, delta: !isMax ? `+${nextRate - curRate}/ч` : undefined });
-      rows.push({ label: 'Буфер', current: `${16 + lv * 8}`, delta: !isMax ? `+8` : undefined });
-    } else if (def.id === 'nano_incubator') {
-      const specY = item.specId === 'a' ? 1.45 : 1.0;
-      const curRate = Math.round((6 + lv * 4) * specY);
-      const nextRate = Math.round((6 + (lv + 1) * 4) * specY);
-      rows.push({ label: 'Добыча', current: `${curRate}/ч`, delta: !isMax ? `+${nextRate - curRate}/ч` : undefined });
-      rows.push({ label: 'Буфер', current: `${24 + lv * 12}`, delta: !isMax ? `+12` : undefined });
+    if (isCollectorBuildingId(def.id)) {
+      const bonuses = getCollectorBonusesForItem(
+        item,
+        progress.base,
+        progress.buildingMasteryBuffs
+      );
+      const curRate = Math.round(getCollectorHourlyProduction(def.id, lv, bonuses));
+      const nextRate = Math.round(getCollectorHourlyProduction(def.id, lv + 1, bonuses));
+      const curCap = getCollectorStorageCapacity(def.id, lv, bonuses);
+      const nextCap = getCollectorStorageCapacity(def.id, lv + 1, bonuses);
+      const curAuto = formatAutonomyHours(getCollectorAutonomyHours(lv));
+      const nextAuto = formatAutonomyHours(getCollectorAutonomyHours(lv + 1));
+
+      rows.push({
+        label: 'Добыча',
+        current: `${curRate}/ч`,
+        delta: !isMax && nextRate > curRate ? `+${nextRate - curRate}/ч` : undefined,
+      });
+      rows.push({
+        label: 'Лимит запаса',
+        current: !isMax
+          ? `${curCap.toLocaleString('ru-RU')} → ${nextCap.toLocaleString('ru-RU')}`
+          : curCap.toLocaleString('ru-RU'),
+        delta: !isMax && nextCap > curCap ? `+${(nextCap - curCap).toLocaleString('ru-RU')}` : undefined,
+        subtext: !isMax ? `(${curAuto} → ${nextAuto})` : `(${curAuto})`,
+        fullWidth: true,
+      });
     } else if (def.id === 'alloy_storage') {
       const mult = item.specId === 'b' ? 1.4 : 1.0;
       const curBonus = Math.round((650 + (lv - 1) * 380) * mult);
@@ -1578,7 +1656,10 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
       ? diamondUpgradeCost !== null && (progress.diamonds || 0) >= diamondUpgradeCost
       : progress.alloy >= upCost.alloy &&
         progress.crystals >= upCost.crystals &&
-        (progress.plasma || 0) >= upCost.plasma;
+        (progress.plasma || 0) >= upCost.plasma &&
+        (progress.nanites || 0) >= upCost.nanites &&
+        progress.techData >= upCost.techData &&
+        (progress.swarmCores || 0) >= upCost.swarmCores;
     const canUpgrade =
       !underConstruction &&
       !isMax &&
@@ -1673,12 +1754,20 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
           {/* Stats Grid with Green (+Delta) Upgrade Increments */}
           <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 border-y border-white/10 py-2 font-mono-num text-[11px]">
             {statRows.map((row) => (
-              <div key={row.label} className="flex items-center justify-between gap-1">
+              <div
+                key={row.label}
+                className={`flex items-center justify-between gap-1 ${row.fullWidth ? 'col-span-2' : ''}`}
+              >
                 <span className="truncate text-slate-400">{row.label}:</span>
                 <span className="shrink-0 font-semibold text-slate-100">
                   {row.current}
                   {row.delta && (
                     <span className="ml-1 text-emerald-400">({row.delta})</span>
+                  )}
+                  {row.subtext && (
+                    <span className="ml-1 text-[10px] font-normal text-slate-400">
+                      {row.subtext}
+                    </span>
                   )}
                 </span>
               </div>
@@ -1914,6 +2003,168 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
               </div>
             )}
 
+          {/* Command Center shortcut to Base Mastery Bonuses Summary */}
+          {selectedDef.id === 'command_center' && onOpenMasterySummary && (
+            <button
+              type="button"
+              onClick={() => {
+                soundEngine.uiClick();
+                onOpenMasterySummary();
+              }}
+              className="mt-2 flex w-full items-center justify-between gap-2 rounded-xl border border-amber-400/40 bg-gradient-to-r from-amber-500/12 via-violet-500/12 to-cyan-500/12 px-3 py-2 text-xs font-semibold text-amber-100 hover:border-amber-300/70 active:scale-[0.99]"
+            >
+              <span className="flex items-center gap-1.5">
+                <Sparkles className="h-3.5 w-3.5 text-amber-300" />
+                <span>Бонусы базы и кампании</span>
+              </span>
+              <span className="rounded-md bg-slate-950/75 px-1.5 py-0.5 font-mono-num text-[10.5px] font-bold text-amber-300">
+                {masterySummaryCount}/{BUILDING_MASTERY_CATALOG.length * 2}
+              </span>
+            </button>
+          )}
+
+          {/* Permanent Dual Passive Mastery Modules (Lv. 10 & Lv. 15 for Swarm Cores) */}
+          {(() => {
+            const masteryDef = getBuildingMasteryDef(selectedDef.id);
+            if (!masteryDef) return null;
+            const maxTypeLevel = getMaxLevelOfBuildingType(gridItems, selectedDef.id);
+            const mState = getBuildingMasteryState(progress.buildingMasteryBuffs, selectedDef.id);
+            const cores = progress.swarmCores || 0;
+
+            const tiers: Array<{
+              key: MasteryTier;
+              reqLv: 10 | 15;
+              label: string;
+              unlocked: boolean;
+              def: typeof masteryDef.lv10;
+            }> = [
+              {
+                key: 'lv10',
+                reqLv: 10,
+                label: 'Ур. 10 • Мастерство',
+                unlocked: mState.lv10,
+                def: masteryDef.lv10,
+              },
+              {
+                key: 'lv15',
+                reqLv: 15,
+                label: 'Ур. 15 • Омега-модуль',
+                unlocked: mState.lv15,
+                def: masteryDef.lv15,
+              },
+            ];
+
+            return (
+              <div className="mt-2.5 rounded-xl border border-violet-400/30 bg-slate-950/80 p-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="flex items-center gap-1.5 text-[11px] font-bold text-violet-200">
+                    <Sparkles className="h-3.5 w-3.5 text-violet-300" />
+                    <span>Модули Мастерства</span>
+                  </span>
+                  <span className="font-mono-num text-[10px] text-slate-400">
+                    1 покупка на тип здания
+                  </span>
+                </div>
+
+                <div className="mt-2 space-y-2">
+                  {tiers.map((t) => {
+                    const levelMet = maxTypeLevel >= t.reqLv;
+                    const canAfford = cores >= t.def.cost;
+                    const isOmega = t.key === 'lv15';
+
+                    return (
+                      <div
+                        key={t.key}
+                        className={`rounded-lg border px-2.5 py-2 ${
+                          t.unlocked
+                            ? isOmega
+                              ? 'border-amber-400/55 bg-amber-500/10'
+                              : 'border-violet-400/50 bg-violet-500/10'
+                            : levelMet
+                              ? 'border-white/15 bg-slate-900/90'
+                              : 'border-slate-800/80 bg-slate-900/50 opacity-85'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="min-w-0">
+                            <div
+                              className={`text-[10px] font-bold uppercase tracking-wide ${
+                                isOmega ? 'text-amber-300' : 'text-violet-300'
+                              }`}
+                            >
+                              {t.label}
+                            </div>
+                            <div className="truncate text-[11.5px] font-bold text-slate-100">
+                              {t.def.title}
+                            </div>
+                          </div>
+
+                          {t.unlocked ? (
+                            <span
+                              className={`inline-flex shrink-0 items-center gap-1 rounded-md border px-2 py-0.5 text-[10px] font-bold ${
+                                isOmega
+                                  ? 'border-amber-400/50 bg-amber-400/15 text-amber-200'
+                                  : 'border-cyan-400/50 bg-violet-500/20 text-cyan-200'
+                              }`}
+                            >
+                              <CheckCircle2 className="h-3 w-3" />
+                              <span>Активировано</span>
+                            </span>
+                          ) : !levelMet ? (
+                            <span className="inline-flex shrink-0 items-center gap-1 rounded-md border border-slate-700/80 bg-slate-950/70 px-2 py-0.5 text-[10px] font-semibold text-slate-400">
+                              <Lock className="h-2.5 w-2.5" />
+                              <span>Откроется на Ур. {t.reqLv}</span>
+                            </span>
+                          ) : null}
+                        </div>
+
+                        <div className="mt-1.5 space-y-0.5 text-[10.5px] leading-snug">
+                          <div className="text-slate-200">
+                            <span className="font-semibold text-cyan-300">🏰 База:</span>{' '}
+                            {t.def.baseSummary}
+                          </div>
+                          <div className="text-slate-200">
+                            <span className="font-semibold text-amber-300">⚔ Кампания:</span>{' '}
+                            {t.def.campaignSummary}
+                          </div>
+                        </div>
+
+                        {!t.unlocked && levelMet && onUnlockBuildingMastery && (
+                          <button
+                            type="button"
+                            disabled={!canAfford}
+                            onClick={() => onUnlockBuildingMastery(selectedDef.id, t.key)}
+                            className={`mt-2 flex w-full items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[11px] font-bold transition-all ${
+                              canAfford
+                                ? isOmega
+                                  ? 'bg-gradient-to-r from-amber-400 to-yellow-300 text-slate-950 shadow-md shadow-amber-950/50 active:scale-[0.98]'
+                                  : 'bg-gradient-to-r from-violet-400 to-cyan-300 text-slate-950 shadow-md shadow-violet-950/50 active:scale-[0.98]'
+                                : 'border border-rose-500/35 bg-slate-950/80 text-slate-400 cursor-not-allowed'
+                            }`}
+                          >
+                            <Flame
+                              className={`h-3.5 w-3.5 ${
+                                canAfford ? 'text-slate-950' : 'text-rose-400'
+                              }`}
+                            />
+                            <span>Активировать •</span>
+                            <span
+                              className={`font-mono-num font-extrabold ${
+                                canAfford ? 'text-slate-950' : 'text-rose-400'
+                              }`}
+                            >
+                              {t.def.cost} Ядер Роя
+                            </span>
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })()}
+
           {/* Construction In-Progress Panel (Speedup / Free Finish & Cancel with 80% Refund) */}
           {underConstruction ? (
             <div className="mt-2.5 rounded-xl border border-amber-400/35 bg-slate-950/90 p-2.5">
@@ -2042,23 +2293,150 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
               })()}
 
               {cancelRefund &&
-                (cancelRefund.alloy > 0 || cancelRefund.crystals > 0 || cancelRefund.plasma > 0) && (
-                  <div className="mt-1.5 flex flex-wrap items-center justify-end gap-2 font-mono-num text-[10px] text-slate-400">
+                (cancelRefund.alloy > 0 ||
+                  cancelRefund.crystals > 0 ||
+                  cancelRefund.plasma > 0 ||
+                  cancelRefund.nanites > 0 ||
+                  cancelRefund.techData > 0 ||
+                  cancelRefund.swarmCores > 0) && (
+                  <div className="mt-1.5 flex flex-wrap items-center justify-end gap-x-2 gap-y-0.5 font-mono-num text-[10px] text-slate-400">
                     <span>При отмене вернётся:</span>
                     {cancelRefund.alloy > 0 && (
-                      <span className="text-amber-300">+{cancelRefund.alloy} Спл.</span>
+                      <span className="text-amber-300">
+                        +{cancelRefund.alloy.toLocaleString('ru-RU')} Спл.
+                      </span>
                     )}
                     {cancelRefund.crystals > 0 && (
-                      <span className="text-cyan-300">+{cancelRefund.crystals} Кр.</span>
+                      <span className="text-cyan-300">
+                        +{cancelRefund.crystals.toLocaleString('ru-RU')} Кр.
+                      </span>
                     )}
                     {cancelRefund.plasma > 0 && (
-                      <span className="text-purple-300">+{cancelRefund.plasma} Пл.</span>
+                      <span className="text-sky-300">
+                        +{cancelRefund.plasma.toLocaleString('ru-RU')} Пл.
+                      </span>
+                    )}
+                    {cancelRefund.nanites > 0 && (
+                      <span className="text-emerald-300">
+                        +{cancelRefund.nanites.toLocaleString('ru-RU')} Нан.
+                      </span>
+                    )}
+                    {cancelRefund.techData > 0 && (
+                      <span className="text-violet-300">
+                        +{cancelRefund.techData.toLocaleString('ru-RU')} Тех.
+                      </span>
+                    )}
+                    {cancelRefund.swarmCores > 0 && (
+                      <span className="text-rose-300">
+                        +{cancelRefund.swarmCores.toLocaleString('ru-RU')} Ядер
+                      </span>
                     )}
                   </div>
                 )}
             </div>
           ) : (
             <>
+              {isCollectorBuildingId(selectedDef.id) &&
+                selectedItem.level >= 1 &&
+                (() => {
+                  const st = collectorStates[selectedItem.uid];
+                  if (!st) return null;
+                  const pct = Math.min(100, Math.round(st.fillRatio * 100));
+                  const resTheme =
+                    st.resourceKind === 'alloy'
+                      ? {
+                          border: 'border-amber-400/35 bg-amber-950/25',
+                          text: 'text-amber-300',
+                          bar: 'from-amber-500 to-amber-300',
+                          btn: 'from-amber-400 to-yellow-300 text-slate-950',
+                          unit: 'Сплава',
+                        }
+                      : st.resourceKind === 'plasma'
+                        ? {
+                            border: 'border-purple-400/35 bg-purple-950/25',
+                            text: 'text-purple-300',
+                            bar: 'from-purple-500 to-fuchsia-300',
+                            btn: 'from-purple-400 to-fuchsia-300 text-slate-950',
+                            unit: 'Плазмы',
+                          }
+                        : {
+                            border: 'border-emerald-400/35 bg-emerald-950/25',
+                            text: 'text-emerald-300',
+                            bar: 'from-emerald-500 to-teal-300',
+                            btn: 'from-emerald-400 to-teal-300 text-slate-950',
+                            unit: 'Нанитов',
+                          };
+
+                  return (
+                    <div
+                      className={`mt-2 rounded-lg border px-2.5 py-2 text-[11px] ${
+                        st.isFull
+                          ? 'border-amber-400/65 bg-amber-950/40 shadow-[0_0_14px_rgba(245,158,11,0.18)]'
+                          : resTheme.border
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-semibold text-slate-200">Запас в здании</span>
+                        <span
+                          className={`font-mono-num font-bold ${
+                            st.isFull ? 'text-amber-300' : resTheme.text
+                          }`}
+                        >
+                          {st.pending.toLocaleString('ru-RU')} /{' '}
+                          {st.capacity.toLocaleString('ru-RU')}{' '}
+                          <span className="text-[10px] opacity-85">({pct}%)</span>
+                        </span>
+                      </div>
+
+                      <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-slate-950/90 ring-1 ring-white/10">
+                        <div
+                          className={`h-full rounded-full bg-gradient-to-r transition-all duration-300 ${
+                            st.isFull
+                              ? 'from-amber-400 via-yellow-300 to-amber-500'
+                              : resTheme.bar
+                          }`}
+                          style={{ width: `${pct}%` }}
+                        />
+                      </div>
+
+                      <div className="mt-1.5 flex items-center justify-between gap-2 text-[10px]">
+                        {st.isFull ? (
+                          <span className="font-bold text-amber-300">
+                            Заполнено (добыча на паузе)
+                          </span>
+                        ) : (
+                          <span className="text-slate-300">
+                            До заполнения:{' '}
+                            <span className="font-mono-num font-semibold text-slate-100">
+                              ~{formatCollectorTimeToFull(st.secondsToFull)}
+                            </span>
+                          </span>
+                        )}
+                        <span className="shrink-0 font-mono-num text-slate-400">
+                          Автономность: {formatAutonomyHours(st.autonomyHours)}
+                        </span>
+                      </div>
+
+                      {st.pending >= 1 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            soundEngine.upgradePick();
+                            onCollectResource(st.resourceKind, selectedItem.uid);
+                          }}
+                          className={`mt-2 w-full rounded-lg bg-gradient-to-r py-1.5 font-mono-num text-xs font-bold shadow-sm transition-transform active:scale-95 ${
+                            st.isFull
+                              ? 'from-amber-400 via-yellow-300 to-amber-400 text-slate-950'
+                              : resTheme.btn
+                          }`}
+                        >
+                          Собрать (+{st.pending.toLocaleString('ru-RU')} {resTheme.unit})
+                        </button>
+                      )}
+                    </div>
+                  );
+                })()}
+
               {isDiamondMine && selectedItem.level >= 1 && (
                 <div className="mt-2 rounded-lg border border-sky-400/40 bg-sky-950/35 px-2.5 py-2 text-[11px]">
                   <div className="flex items-center justify-between text-sky-200">
@@ -2104,10 +2482,10 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                 </div>
               )}
 
-              {/* Upgrade Cost & Duration Line (Red highlights for missing resources) */}
+              {/* Upgrade Cost & Duration Line (Compact flex-wrap for 1-4+ resources, red for missing) */}
               {!isMax && (
-                <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                  <div className="flex flex-wrap items-center gap-2.5 font-mono-num font-semibold">
+                <div className="mt-2 space-y-1.5 text-[11px]">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1 font-mono-num font-semibold">
                     {isDiamondMine && diamondUpgradeCost !== null ? (() => {
                       const nextDef = getDiamondMineLevelDef(Math.max(1, selectedItem.level) + 1);
                       return (
@@ -2124,33 +2502,82 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                       );
                     })() : (
                       <>
-                        <span
-                          className={progress.alloy >= upCost.alloy ? 'text-amber-300' : 'text-rose-400'}
-                        >
-                          Сплав {upCost.alloy}
-                        </span>
-                        <span
-                          className={
-                            progress.crystals >= upCost.crystals ? 'text-cyan-300' : 'text-rose-400'
-                          }
-                        >
-                          Крист. {upCost.crystals}
-                        </span>
+                        {upCost.alloy > 0 && (
+                          <span
+                            className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10.5px] leading-tight whitespace-nowrap ${
+                              progress.alloy >= upCost.alloy
+                                ? 'border-amber-500/25 bg-amber-500/10 text-amber-300'
+                                : 'border-rose-500/45 bg-rose-950/45 text-rose-400'
+                            }`}
+                          >
+                            <Wrench className="h-3 w-3 shrink-0" />
+                            <span>Сплав {upCost.alloy.toLocaleString('ru-RU')}</span>
+                          </span>
+                        )}
+                        {upCost.crystals > 0 && (
+                          <span
+                            className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10.5px] leading-tight whitespace-nowrap ${
+                              progress.crystals >= upCost.crystals
+                                ? 'border-cyan-500/25 bg-cyan-500/10 text-cyan-300'
+                                : 'border-rose-500/45 bg-rose-950/45 text-rose-400'
+                            }`}
+                          >
+                            <Gem className="h-3 w-3 shrink-0" />
+                            <span>Крист. {upCost.crystals.toLocaleString('ru-RU')}</span>
+                          </span>
+                        )}
                         {upCost.plasma > 0 && (
                           <span
-                            className={
+                            className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10.5px] leading-tight whitespace-nowrap ${
                               (progress.plasma || 0) >= upCost.plasma
-                                ? 'text-purple-300'
-                                : 'text-rose-400'
-                            }
+                                ? 'border-sky-500/25 bg-sky-500/10 text-sky-300'
+                                : 'border-rose-500/45 bg-rose-950/45 text-rose-400'
+                            }`}
                           >
-                            Плазма {upCost.plasma}
+                            <Zap className="h-3 w-3 shrink-0" />
+                            <span>Плазма {upCost.plasma.toLocaleString('ru-RU')}</span>
+                          </span>
+                        )}
+                        {upCost.nanites > 0 && (
+                          <span
+                            className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10.5px] leading-tight whitespace-nowrap ${
+                              (progress.nanites || 0) >= upCost.nanites
+                                ? 'border-emerald-500/25 bg-emerald-500/10 text-emerald-300'
+                                : 'border-rose-500/45 bg-rose-950/45 text-rose-400'
+                            }`}
+                          >
+                            <Sparkles className="h-3 w-3 shrink-0" />
+                            <span>Наниты {upCost.nanites.toLocaleString('ru-RU')}</span>
+                          </span>
+                        )}
+                        {upCost.techData > 0 && (
+                          <span
+                            className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10.5px] leading-tight whitespace-nowrap ${
+                              progress.techData >= upCost.techData
+                                ? 'border-violet-500/25 bg-violet-500/10 text-violet-300'
+                                : 'border-rose-500/45 bg-rose-950/45 text-rose-400'
+                            }`}
+                          >
+                            <Cpu className="h-3 w-3 shrink-0" />
+                            <span>Технод. {upCost.techData.toLocaleString('ru-RU')}</span>
+                          </span>
+                        )}
+                        {upCost.swarmCores > 0 && (
+                          <span
+                            className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10.5px] leading-tight whitespace-nowrap ${
+                              (progress.swarmCores || 0) >= upCost.swarmCores
+                                ? 'border-rose-400/35 bg-rose-500/12 text-rose-200'
+                                : 'border-rose-500/50 bg-rose-950/50 text-rose-400'
+                            }`}
+                          >
+                            <Flame className="h-3 w-3 shrink-0 text-rose-400" />
+                            <span>Ядра {upCost.swarmCores.toLocaleString('ru-RU')}</span>
                           </span>
                         )}
                       </>
                     )}
-                    <span className="inline-flex items-center gap-1 text-slate-300">
-                      <Clock className="h-3 w-3 text-cyan-300" />
+                    <span className="inline-flex items-center gap-1 rounded-md border border-white/10 bg-slate-950/60 px-1.5 py-0.5 text-[10.5px] leading-tight whitespace-nowrap text-slate-300">
+                      <Clock className="h-3 w-3 shrink-0 text-cyan-300" />
                       <span className={upgradeTimeSec === 0 ? 'text-emerald-300' : 'text-slate-200'}>
                         {formatBuildTimeLabel(upgradeTimeSec)}
                       </span>
@@ -2824,10 +3251,19 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                   soundEngine.upgradePick();
                   onCollectAllResources();
                 }}
-                className="pointer-events-auto flex items-center gap-1.5 rounded-full border border-amber-300/60 bg-amber-400 px-4 py-1.5 font-mono-num text-xs font-bold text-slate-950 shadow-[0_6px_22px_rgba(245,158,11,0.45)] transition-transform active:scale-95"
+                className={`pointer-events-auto flex items-center gap-1.5 rounded-full px-4 py-1.5 font-mono-num text-xs font-bold text-slate-950 transition-transform active:scale-95 ${
+                  hasAnyFullCollector
+                    ? 'border-2 border-yellow-200 bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-500 shadow-[0_0_24px_rgba(250,204,21,0.72)] ring-2 ring-amber-400/50'
+                    : 'border border-amber-300/60 bg-amber-400 shadow-[0_6px_22px_rgba(245,158,11,0.45)]'
+                }`}
               >
                 <Sparkles className="h-3.5 w-3.5" />
-                <span>Собрать всё (+{totalPending})</span>
+                <span>Собрать всё (+{totalPending.toLocaleString('ru-RU')})</span>
+                {hasAnyFullCollector && (
+                  <span className="rounded bg-red-600 px-1.5 py-0.5 text-[9px] font-extrabold tracking-wide text-amber-50">
+                    MAX
+                  </span>
+                )}
               </button>
             )}
 
@@ -3041,10 +3477,15 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                     const needsBuilder = buildSec > 0 && freeBuilders <= 0;
                     const needsEnergy =
                       def.energyPerLevel > 0 && energyStats.free < def.energyPerLevel;
+                    const buildCost = getGridBuildCost(def);
                     const canAfford = isDiamondMineDef
                       ? (progress.diamonds || 0) >= 100
-                      : progress.alloy >= def.baseAlloyCost &&
-                        progress.crystals >= def.baseCrystalCost;
+                      : progress.alloy >= buildCost.alloy &&
+                        progress.crystals >= buildCost.crystals &&
+                        (progress.plasma || 0) >= buildCost.plasma &&
+                        (progress.nanites || 0) >= buildCost.nanites &&
+                        progress.techData >= buildCost.techData &&
+                        (progress.swarmCores || 0) >= buildCost.swarmCores;
                     const canPlace =
                       !isLocked && !atLimit && !needsEnergy && !needsBuilder && canAfford;
 
@@ -3112,23 +3553,47 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                           ) : (
                             <span
                               className={
-                                progress.alloy >= def.baseAlloyCost ? 'text-amber-300' : 'text-rose-400'
+                                progress.alloy >= buildCost.alloy ? 'text-amber-300' : 'text-rose-400'
                               }
                             >
                               <Wrench className="mr-0.5 inline h-2.5 w-2.5" />
-                              {def.baseAlloyCost}
+                              {buildCost.alloy}
                             </span>
                           )}
-                          {def.baseCrystalCost > 0 && (
+                          {buildCost.crystals > 0 && (
                             <span
                               className={
-                                progress.crystals >= def.baseCrystalCost
+                                progress.crystals >= buildCost.crystals
                                   ? 'text-cyan-300'
                                   : 'text-rose-400'
                               }
                             >
                               <Gem className="mr-0.5 inline h-2.5 w-2.5" />
-                              {def.baseCrystalCost}
+                              {buildCost.crystals}
+                            </span>
+                          )}
+                          {buildCost.plasma > 0 && (
+                            <span
+                              className={
+                                (progress.plasma || 0) >= buildCost.plasma
+                                  ? 'text-sky-300'
+                                  : 'text-rose-400'
+                              }
+                            >
+                              <Zap className="mr-0.5 inline h-2.5 w-2.5" />
+                              {buildCost.plasma}
+                            </span>
+                          )}
+                          {buildCost.techData > 0 && (
+                            <span
+                              className={
+                                progress.techData >= buildCost.techData
+                                  ? 'text-violet-300'
+                                  : 'text-rose-400'
+                              }
+                            >
+                              <Cpu className="mr-0.5 inline h-2.5 w-2.5" />
+                              {buildCost.techData}
                             </span>
                           )}
                           {def.energyPerLevel !== 0 && (
@@ -3209,13 +3674,33 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
               (3×3) и Завод Сплавов (2×2) останутся в центре. Вложенные ресурсы вернутся полностью:
             </p>
             <div className="mt-2.5 flex flex-wrap gap-2.5 rounded-lg border border-slate-800 bg-slate-900/80 px-3 py-2 font-mono-num text-xs">
-              <span className="text-amber-300">+{refundPreview.refundAlloy} Сплав</span>
-              <span className="text-cyan-300">+{refundPreview.refundCrystals} крист.</span>
+              <span className="text-amber-300">
+                +{refundPreview.refundAlloy.toLocaleString('ru-RU')} Сплав
+              </span>
+              {refundPreview.refundCrystals > 0 && (
+                <span className="text-cyan-300">
+                  +{refundPreview.refundCrystals.toLocaleString('ru-RU')} крист.
+                </span>
+              )}
               {refundPreview.refundPlasma > 0 && (
-                <span className="text-sky-300">+{refundPreview.refundPlasma} Плазмы</span>
+                <span className="text-sky-300">
+                  +{refundPreview.refundPlasma.toLocaleString('ru-RU')} Плазмы
+                </span>
+              )}
+              {refundPreview.refundNanites > 0 && (
+                <span className="text-emerald-300">
+                  +{refundPreview.refundNanites.toLocaleString('ru-RU')} Нанитов
+                </span>
+              )}
+              {refundPreview.refundTechData > 0 && (
+                <span className="text-violet-300">
+                  +{refundPreview.refundTechData.toLocaleString('ru-RU')} Технод.
+                </span>
               )}
               {refundPreview.refundCores > 0 && (
-                <span className="text-rose-300">+{refundPreview.refundCores} Ядер</span>
+                <span className="text-rose-300">
+                  +{refundPreview.refundCores.toLocaleString('ru-RU')} Ядер
+                </span>
               )}
             </div>
             <div className="mt-3.5 grid grid-cols-2 gap-2">

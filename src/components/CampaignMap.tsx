@@ -1,19 +1,31 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
+  CheckCircle2,
   ChevronRight,
+  Clock,
   Crosshair,
   Crown,
   Database,
+  Flame,
   Gem,
   HeartPulse,
+  Hexagon,
   Lock,
   Shield,
   Skull,
   Sparkles,
   Star,
   Wrench,
+  Zap,
 } from 'lucide-react';
 import { soundEngine } from '../audio/soundEngine';
+import {
+  computeDailyRiftRewards,
+  getDailyRiftForDate,
+  getLocalDateKey,
+  getTimeUntilMidnightLabel,
+  resolveDailyRiftStreakStatus,
+} from '../config/dailyRift';
 import { getWeaponForMission, MISSIONS, SECTORS } from '../data/campaign';
 import { getBossDiamondKey, getBossDiamondReward } from '../data/diamondContent';
 import {
@@ -26,6 +38,7 @@ import {
   isActFinaleMission,
   isActUnlocked,
 } from '../data/campaignActs';
+import { computePlayerCombatProfile } from '../utils/dailyRiftScaling';
 import { MissionConfig, PlayerProgress, SectorId } from '../types/game';
 
 interface CampaignMapProps {
@@ -34,6 +47,7 @@ interface CampaignMapProps {
   savedScrollTop: number | null;
   onSaveScrollTop: (scrollTop: number) => void;
   onSelectMission: (mission: MissionConfig) => void;
+  onOpenDailyRift?: () => void;
 }
 
 export const CampaignMap: React.FC<CampaignMapProps> = ({
@@ -42,10 +56,29 @@ export const CampaignMap: React.FC<CampaignMapProps> = ({
   savedScrollTop,
   onSaveScrollTop,
   onSelectMission,
+  onOpenDailyRift,
 }) => {
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const missionRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const sectorRefs = useRef<Record<number, HTMLElement | null>>({});
+  const [riftClockTick, setRiftClockTick] = useState(() => Date.now());
+
+  useEffect(() => {
+    const id = window.setInterval(() => setRiftClockTick(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  const riftNow = new Date(riftClockTick);
+  const riftDateKey = getLocalDateKey(riftNow);
+  const riftCountdown = getTimeUntilMidnightLabel(riftNow);
+  const dailyRiftSelection = getDailyRiftForDate(riftDateKey);
+  const dailyRiftStreak = resolveDailyRiftStreakStatus(progress.dailyRift, riftDateKey);
+  const dailyRiftProfile = computePlayerCombatProfile(progress);
+  const dailyRiftRewards = computeDailyRiftRewards(
+    dailyRiftProfile.actIndex,
+    dailyRiftSelection.difficultyTier,
+    dailyRiftStreak.streakOnWinToday
+  );
 
   const totalStars = Object.values(progress.missionStars).reduce((acc, s) => acc + s, 0);
   const maxStars = MISSIONS.length * 3;
@@ -139,6 +172,92 @@ export const CampaignMap: React.FC<CampaignMapProps> = ({
           </span>
         </div>
       </div>
+
+      {/* Daily Rift Featured Card («⚡ Разлом дня») */}
+      {onOpenDailyRift && (
+        <button
+          type="button"
+          onClick={() => {
+            soundEngine.uiClick();
+            onOpenDailyRift();
+          }}
+          className="group mb-3 w-full rounded-xl border p-3 text-left transition-all hover:brightness-110 active:scale-[0.99]"
+          style={{
+            borderColor: dailyRiftStreak.completedToday
+              ? 'rgba(52, 211, 153, 0.42)'
+              : dailyRiftSelection.difficultyTier === 'extreme'
+                ? 'rgba(244, 63, 94, 0.55)'
+                : 'rgba(245, 158, 11, 0.5)',
+            backgroundImage: dailyRiftStreak.completedToday
+              ? 'linear-gradient(135deg, rgba(16,185,129,0.14) 0%, rgba(15,23,42,0.88) 70%)'
+              : dailyRiftSelection.difficultyTier === 'extreme'
+                ? 'linear-gradient(135deg, rgba(244,63,94,0.2) 0%, rgba(139,92,246,0.16) 50%, rgba(15,23,42,0.92) 100%)'
+                : 'linear-gradient(135deg, rgba(245,158,11,0.18) 0%, rgba(56,189,248,0.12) 52%, rgba(15,23,42,0.92) 100%)',
+          }}
+        >
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-1.5 text-[10.5px] font-bold">
+                <span className="inline-flex items-center gap-1 text-amber-300">
+                  <Zap className="h-3.5 w-3.5 shrink-0" />
+                  <span>Разлом дня</span>
+                </span>
+                <span
+                  className={`rounded border px-1.5 py-px text-[9.5px] font-bold ${
+                    dailyRiftSelection.difficultyTier === 'extreme'
+                      ? 'border-rose-400/60 bg-rose-500/20 text-rose-200'
+                      : 'border-amber-400/55 bg-amber-500/18 text-amber-200'
+                  }`}
+                >
+                  {dailyRiftSelection.difficultyTier === 'extreme' ? 'Экстремальный' : 'Сложный'}
+                </span>
+                {dailyRiftStreak.currentDisplayStreak > 0 && (
+                  <span className="inline-flex items-center gap-0.5 font-mono-num text-[10px] text-orange-300">
+                    <Flame className="h-3 w-3" />
+                    {dailyRiftStreak.currentDisplayStreak} дн.
+                  </span>
+                )}
+              </div>
+              <div className="font-display mt-1 truncate text-sm font-bold text-slate-50">
+                {dailyRiftSelection.title}
+              </div>
+            </div>
+
+            <div className="flex shrink-0 flex-col items-end gap-0.5">
+              {dailyRiftStreak.completedToday ? (
+                <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-300">
+                  <CheckCircle2 className="h-3.5 w-3.5" />
+                  <span>Пройдено</span>
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-0.5 text-[11px] font-bold text-amber-300">
+                  <span>Доступно</span>
+                  <ChevronRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
+                </span>
+              )}
+              <span className="inline-flex items-center gap-1 font-mono-num text-[10px] text-slate-400">
+                <Clock className="h-2.5 w-2.5 text-cyan-300" />
+                {riftCountdown}
+              </span>
+            </div>
+          </div>
+
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-slate-800/80 pt-2 text-[11px]">
+            <div className="flex flex-wrap items-center gap-2.5 font-mono-num font-semibold">
+              <span className="text-sky-300">💎 +{dailyRiftRewards.diamonds}</span>
+              <span className="inline-flex items-center gap-1 text-cyan-300">
+                <Gem className="h-3 w-3" />+{dailyRiftRewards.crystals}
+              </span>
+              <span className="inline-flex items-center gap-1 text-amber-300">
+                <Hexagon className="h-3 w-3" />+{dailyRiftRewards.swarmCores}
+              </span>
+            </div>
+            <span className="text-[10px] text-slate-400">
+              Адаптивный баланс · Бесплатно
+            </span>
+          </div>
+        </button>
+      )}
 
       {/* Dynamic Segmented Switcher for all Campaign Acts (Act I..VI) */}
       <div className="mb-3 grid grid-cols-3 sm:grid-cols-6 gap-1 rounded-xl border border-slate-800 bg-slate-950/80 p-1">

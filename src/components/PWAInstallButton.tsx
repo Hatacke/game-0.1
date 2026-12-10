@@ -79,10 +79,9 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ variant = 'i
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-2.5">
                 <img
-                  src="/src/assets/images/game_avatar_guardian_1796475655911.jpg"
+                  src={`${import.meta.env.BASE_URL}app-icon.png`}
                   alt="Рубеж: Хроники Разлома"
-                  referrerPolicy="no-referrer"
-                  className="h-11 w-11 shrink-0 rounded-xl border border-teal-400/50 object-cover shadow-[0_0_12px_rgba(45,212,191,0.2)]"
+                  className="h-11 w-11 shrink-0 rounded-xl border border-cyan-400/40 object-cover shadow-[0_0_14px_rgba(34,211,238,0.25)]"
                 />
                 <div className="min-w-0">
                   <h3 className="font-display text-sm font-bold text-slate-100">

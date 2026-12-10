@@ -1,15 +1,25 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Check, Crosshair, Shield, Sparkles, X } from 'lucide-react';
+import { Check, Crosshair, Hexagon, Shield, Sparkles, Wrench, X } from 'lucide-react';
 import { soundEngine } from '../audio/soundEngine';
+import { getWeaponPowerStats } from '../data/campaign';
 import { DIAMOND_SKINS, DIAMOND_WEAPONS } from '../data/diamondContent';
+import {
+  applyDiamondWeaponUpgrades,
+  getDiamondWeaponLevel,
+} from '../data/diamondWeaponUpgrades';
 import { drawGuardianHeroUnit } from '../render/heroRenderer';
 import { HeroSkinDef, HeroSkinId, PlayerProgress, WeaponId } from '../types/game';
+import {
+  DiamondWeaponLevelBadge,
+  DiamondWeaponUpgradePanel,
+} from './DiamondWeaponUpgradePanel';
 import { WeaponArtwork } from './WeaponArtwork';
 
 interface DiamondShopModalProps {
   progress: PlayerProgress;
   onBuyWeapon: (weaponId: WeaponId) => void;
   onEquipWeapon: (weaponId: WeaponId) => void;
+  onUpgradeWeapon?: (weaponId: WeaponId) => void;
   onBuySkin: (skinId: HeroSkinId) => void;
   onEquipSkin: (skinId: HeroSkinId) => void;
   onClose: () => void;
@@ -77,6 +87,7 @@ export const DiamondShopModal: React.FC<DiamondShopModalProps> = ({
   progress,
   onBuyWeapon,
   onEquipWeapon,
+  onUpgradeWeapon,
   onBuySkin,
   onEquipSkin,
   onClose,
@@ -148,16 +159,39 @@ export const DiamondShopModal: React.FC<DiamondShopModalProps> = ({
               <span>Скины Героя ({DIAMOND_SKINS.length})</span>
             </button>
           </div>
+          {tab === 'weapons' && (
+            <div className="mt-2 flex items-center justify-between gap-2 rounded-lg border border-slate-800/80 bg-slate-950/60 px-2.5 py-1.5 text-[10.5px]">
+              <span className="text-slate-400">Ресурсы для прокачки Ур. 1–5:</span>
+              <div className="flex items-center gap-3 font-mono-num font-bold">
+                <span className="inline-flex items-center gap-1 text-amber-300" title="Сплав">
+                  <Wrench className="h-3 w-3" />
+                  {progress.alloy.toLocaleString('ru-RU')}
+                </span>
+                <span className="inline-flex items-center gap-1 text-yellow-300" title="Ядра Роя">
+                  <Hexagon className="h-3 w-3" />
+                  {(progress.swarmCores || 0).toLocaleString('ru-RU')}
+                </span>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Content */}
         <div className="flex-1 overflow-y-auto custom-scroll space-y-3 px-4 py-3">
           {tab === 'weapons' &&
-            DIAMOND_WEAPONS.map((w) => {
-              const owned = progress.unlockedWeapons.includes(w.id);
-              const equipped = progress.selectedWeapon === w.id;
-              const price = w.diamondPrice || 100;
+            DIAMOND_WEAPONS.map((baseW) => {
+              const owned = progress.unlockedWeapons.includes(baseW.id);
+              const equipped = progress.selectedWeapon === baseW.id;
+              const price = baseW.diamondPrice || 100;
               const canAfford = diamonds >= price;
+              const diamondLv = owned
+                ? getDiamondWeaponLevel(progress.diamondWeaponLevels, baseW.id)
+                : 1;
+              const w = owned ? applyDiamondWeaponUpgrades(baseW, diamondLv) : baseW;
+              const stats = getWeaponPowerStats(
+                baseW,
+                owned ? progress.diamondWeaponLevels : undefined
+              );
 
               return (
                 <div
@@ -171,12 +205,18 @@ export const DiamondShopModal: React.FC<DiamondShopModalProps> = ({
                         : undefined,
                   }}
                 >
-                  <div className="h-[74px] w-full overflow-hidden rounded-lg">
+                  <div className="relative h-[74px] w-full overflow-hidden rounded-lg">
                     <WeaponArtwork weaponId={w.id} accentColor={w.projectileColor} />
+                    <div className="pointer-events-none absolute right-2 top-1.5 font-mono-num text-[10.5px] font-bold text-teal-300">
+                      Мощь {stats.powerPct}%
+                    </div>
                   </div>
                   <div className="mt-2.5 flex items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <h3 className="text-sm font-bold text-slate-100">{w.name}</h3>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <h3 className="text-sm font-bold text-slate-100">{w.name}</h3>
+                        {owned && <DiamondWeaponLevelBadge level={diamondLv} />}
+                      </div>
                       <p
                         className="text-[11px] font-semibold"
                         style={{ color: w.projectileColor }}
@@ -221,6 +261,31 @@ export const DiamondShopModal: React.FC<DiamondShopModalProps> = ({
                   <p className="mt-1.5 text-[11.5px] leading-relaxed text-slate-300">
                     {w.description}
                   </p>
+                  <div className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 font-mono-num text-[10.5px] text-slate-400">
+                    <span>
+                      Урон <strong className="text-slate-100">×{w.damageMult.toFixed(2)}</strong>
+                    </span>
+                    <span>
+                      Темп <strong className="text-slate-100">{(2.6 * w.fireRateMult).toFixed(2)}/с</strong>
+                    </span>
+                    {w.armorPierce > 0 && (
+                      <span className="text-amber-300">
+                        Бронебой {Math.round(w.armorPierce * 100)}%
+                      </span>
+                    )}
+                    {w.baseCritBonus ? (
+                      <span className="text-purple-300">
+                        Крит +{Math.round(w.baseCritBonus * 100)}%
+                      </span>
+                    ) : null}
+                  </div>
+                  {owned && onUpgradeWeapon && (
+                    <DiamondWeaponUpgradePanel
+                      weaponId={w.id}
+                      progress={progress}
+                      onUpgrade={onUpgradeWeapon}
+                    />
+                  )}
                 </div>
               );
             })}

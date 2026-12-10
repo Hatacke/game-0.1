@@ -1,4 +1,8 @@
-import { createDefaultGridItems } from './baseGridConfig';
+import {
+  createDefaultGridItems,
+  getGridStructureById,
+  getGridUpgradeCost,
+} from './baseGridConfig';
 import {
   BaseState,
   BuildingDef,
@@ -21,10 +25,10 @@ export const BUILDINGS: BuildingDef[] = [
     bonusPerLevelLabel: '+5% ОЗ Бастиона · +10 МВт · лимит зданий',
     accent: '#2DD4BF',
     maxLevel: 15,
-    baseAlloyCost: 25,
-    alloyCostStep: 20,
-    baseCrystalCost: 15,
-    crystalCostStep: 12,
+    baseAlloyCost: 55,
+    alloyCostStep: 45,
+    baseCrystalCost: 0,
+    crystalCostStep: 0,
     energyPerLevel: -10,
     padCoords: { x: 180, y: 146 },
   },
@@ -123,10 +127,10 @@ export const BUILDINGS: BuildingDef[] = [
     bonusPerLevelLabel: '+2% крит-шанса · 1 пушка (Ур. 1–10)',
     accent: '#FB923C',
     maxLevel: 15,
-    baseAlloyCost: 26,
-    alloyCostStep: 18,
-    baseCrystalCost: 16,
-    crystalCostStep: 12,
+    baseAlloyCost: 50,
+    alloyCostStep: 35,
+    baseCrystalCost: 0,
+    crystalCostStep: 0,
     energyPerLevel: 2,
     padCoords: { x: 94, y: 248 },
   },
@@ -194,10 +198,25 @@ export function getBuildingById(id: BuildingId): BuildingDef {
 export function getBuildingUpgradeCost(
   def: BuildingDef,
   currentLevel: number
-): { alloy: number; crystals: number } {
+): {
+  alloy: number;
+  crystals: number;
+  plasma: number;
+  nanites: number;
+  techData: number;
+  swarmCores: number;
+} {
+  if (def.id === 'command_center' || def.id === 'weapon_forge') {
+    const gridDef = getGridStructureById(def.id);
+    return getGridUpgradeCost(gridDef, currentLevel);
+  }
   return {
     alloy: def.baseAlloyCost + currentLevel * def.alloyCostStep,
     crystals: def.baseCrystalCost + currentLevel * def.crystalCostStep,
+    plasma: 0,
+    nanites: 0,
+    techData: 0,
+    swarmCores: 0,
   };
 }
 

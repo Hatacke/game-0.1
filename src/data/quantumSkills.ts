@@ -1,8 +1,9 @@
 import { SkillDef } from '../types/game';
+import { SKILL_COMBAT_PROFILES } from './skillBalance';
 
 /**
- * 5 квантовых навыков (Ветка «Квантовый синтез», Тир 6) для обновления 5.0 «За Пределом».
- * Синтезируются в Лаборатории синтеза и улучшаются до 7 уровня.
+ * 5 квантовых навыков (Ветка «Квантовый синтез», Тир VI) для обновления 5.0 «За Пределом».
+ * Синтезируются в Лаборатории синтеза и улучшаются за счёт единой шкалы мощи.
  */
 export const QUANTUM_SKILLS: SkillDef[] = [
   {
@@ -11,17 +12,18 @@ export const QUANTUM_SKILLS: SkillDef[] = [
     branch: 'quantum',
     tier: 6,
     isQuantum: true,
-    shortHint: 'Все линии · Коллапс',
+    shortHint: 'Тир VI · Все линии · Коллапс',
     description:
-      'Открывает квантовую чёрную дыру в центре поля: стягивает всех врагов 3 линий, срывает касты боссов, наносит огромный урон и вешает +35% уязвимости на 5 сек.',
+      'Открывает чёрную дыру в центре поля: стягивает врагов всех линий, срывает касты, наносит 100% бронебойный урон и вешает +28% уязвимости.',
+    tierBonusLabel: SKILL_COMBAT_PROFILES.quantum_singularity.tierBonusSummary,
     accent: '#E879F9',
-    baseCooldown: 32,
-    cooldownStep: 1.6,
+    baseCooldown: SKILL_COMBAT_PROFILES.quantum_singularity.baseCooldown,
+    cooldownStep: SKILL_COMBAT_PROFILES.quantum_singularity.cooldownStep,
     maxLevel: 7,
     upgradeBaseCost: 70,
     upgradeCostStep: 45,
     upgradeAlloyCost: 24,
-    upgradeBonusLabel: '+22% урона коллапса, -1.6с КД',
+    upgradeBonusLabel: '+9.5% мощи за ур. (−КД, +урон/длит.)',
     synthesis: {
       labLevel: 6,
       buildingId: 'radar_array',
@@ -36,17 +38,18 @@ export const QUANTUM_SKILLS: SkillDef[] = [
     branch: 'quantum',
     tier: 6,
     isQuantum: true,
-    shortHint: 'Откат врагов · Ремонт',
+    shortHint: 'Тир VI · Откат + Ремонт + −КД',
     description:
-      'Останавливает время на 3.2 сек, отбрасывает обычных врагов назад, чинит 13% ОЗ/щита Бастиона и ускоряет КД других навыков на 3.0–5.0 сек.',
+      'Останавливает время на 3.0+ сек, очищает снаряды, отбрасывает врагов, чинит +14% ОЗ/16% щита Бастиона и ускоряет КД других навыков.',
+    tierBonusLabel: SKILL_COMBAT_PROFILES.chrono_inversion.tierBonusSummary,
     accent: '#38BDF8',
-    baseCooldown: 36,
-    cooldownStep: 1.6,
+    baseCooldown: SKILL_COMBAT_PROFILES.chrono_inversion.baseCooldown,
+    cooldownStep: SKILL_COMBAT_PROFILES.chrono_inversion.cooldownStep,
     maxLevel: 7,
     upgradeBaseCost: 75,
     upgradeCostStep: 45,
     upgradeAlloyCost: 25,
-    upgradeBonusLabel: '+0.25с стопа, +3% ремонта, -1.6с КД',
+    upgradeBonusLabel: '+9.5% мощи за ур. (−КД, +эффект)',
     synthesis: {
       labLevel: 7,
       buildingId: 'dome_generator',
@@ -61,17 +64,18 @@ export const QUANTUM_SKILLS: SkillDef[] = [
     branch: 'quantum',
     tier: 6,
     isQuantum: true,
-    shortHint: '3 луча · 100% пробив',
+    shortHint: 'Тир VI · Все линии · 100% пробив',
     description:
-      'Обрушивает три синхронных квантово-фотонных луча одновременно на все три линии, полностью игнорируя броню, щиты и отражение.',
+      'Обрушивает синхронные квантово-фотонные лучи одновременно на все линии, игнорируя 100% брони, щитов и отражения.',
+    tierBonusLabel: SKILL_COMBAT_PROFILES.photon_cataclysm.tierBonusSummary,
     accent: '#FDE047',
-    baseCooldown: 34,
-    cooldownStep: 1.6,
+    baseCooldown: SKILL_COMBAT_PROFILES.photon_cataclysm.baseCooldown,
+    cooldownStep: SKILL_COMBAT_PROFILES.photon_cataclysm.cooldownStep,
     maxLevel: 7,
     upgradeBaseCost: 75,
     upgradeCostStep: 48,
     upgradeAlloyCost: 26,
-    upgradeBonusLabel: '+24% урона лучей, -1.6с КД',
+    upgradeBonusLabel: '+9.5% мощи за ур. (−КД, +урон)',
     synthesis: {
       labLevel: 7,
       buildingId: 'weapon_forge',
@@ -86,17 +90,18 @@ export const QUANTUM_SKILLS: SkillDef[] = [
     branch: 'quantum',
     tier: 6,
     isQuantum: true,
-    shortHint: 'Неуязвимость · Молнии',
+    shortHint: 'Тир VI · Барьер + Молнии',
     description:
-      'Активирует квантовый барьер: Бастион неуязвим 4.2 сек, получает щит и каждые 0.8 сек бьёт цепными разрядами по врагам.',
+      'Активирует квантовый барьер: Бастион неуязвим 3.8+ сек (аптайм ≤30%), получает щит +36% и бьёт цепными разрядами по врагам.',
+    tierBonusLabel: SKILL_COMBAT_PROFILES.aegis_protocol.tierBonusSummary,
     accent: '#2DD4BF',
-    baseCooldown: 38,
-    cooldownStep: 1.6,
+    baseCooldown: SKILL_COMBAT_PROFILES.aegis_protocol.baseCooldown,
+    cooldownStep: SKILL_COMBAT_PROFILES.aegis_protocol.cooldownStep,
     maxLevel: 7,
     upgradeBaseCost: 80,
     upgradeCostStep: 48,
     upgradeAlloyCost: 28,
-    upgradeBonusLabel: '+0.35с барьера, +20% молний, -1.6с КД',
+    upgradeBonusLabel: '+9.5% мощи за ур. (−КД, +эффект)',
     synthesis: {
       labLevel: 8,
       buildingId: 'turret_perimeter',
@@ -111,17 +116,18 @@ export const QUANTUM_SKILLS: SkillDef[] = [
     branch: 'quantum',
     tier: 6,
     isQuantum: true,
-    shortHint: 'Омега-разгон · +50% ОД',
+    shortHint: 'Тир VI · Омега-разгон + Волна',
     description:
-      'На 5.5 сек перегружает вооружение Героя: +100% крит-шанс, сдвоенные выстрелы, мгновенный перехват и ударная волна.',
+      'На 5.5+ сек активирует Овердрайв + Двойной ствол + Перехват, ударную волну (+40% по Боссам) и мгновенное добивание врагов <20% ОЗ.',
+    tierBonusLabel: SKILL_COMBAT_PROFILES.omega_resonance.tierBonusSummary,
     accent: '#F472B6',
-    baseCooldown: 38,
-    cooldownStep: 1.8,
+    baseCooldown: SKILL_COMBAT_PROFILES.omega_resonance.baseCooldown,
+    cooldownStep: SKILL_COMBAT_PROFILES.omega_resonance.cooldownStep,
     maxLevel: 7,
     upgradeBaseCost: 85,
     upgradeCostStep: 50,
     upgradeAlloyCost: 30,
-    upgradeBonusLabel: '+0.5с разгона, +18% волны, -1.8с КД',
+    upgradeBonusLabel: '+9.5% мощи за ур. (−КД, +эффект)',
     synthesis: {
       labLevel: 8,
       buildingId: 'energy_reactor',

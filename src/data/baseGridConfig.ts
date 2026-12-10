@@ -2,6 +2,7 @@ import {
   BaseGridItem,
   BaseState,
   BuildingId,
+  BuildingMasteryBuffsMap,
   ConsumableDef,
   ConsumableId,
   ExpeditionDef,
@@ -14,6 +15,7 @@ import {
   PlayerProgress,
   SupportHeroKind,
 } from '../types/game';
+import { computeBuildingMasteryBonuses } from './buildingMasteryBuffs';
 
 import {
   BUILD_CATALOG_TABS,
@@ -31,6 +33,7 @@ import {
   getResourceStorageCaps,
   getStructureMaxCount,
   getStructureUnlockHint,
+  getTheoreticalMaxStorageCapsForHq,
   getUnlockCcLevel,
   getUnlockedBounds,
   isCellUnlocked,
@@ -46,6 +49,7 @@ export {
   getResourceStorageCaps,
   getStructureMaxCount,
   getStructureUnlockHint,
+  getTheoreticalMaxStorageCapsForHq,
   getUnlockCcLevel,
   getUnlockedBounds,
   isCellUnlocked,
@@ -192,13 +196,13 @@ export const GRID_STRUCTURES: GridStructureDef[] = [
     accent: '#2DD4BF',
     size: 3,
     maxLevel: 15,
-    baseAlloyCost: 30,
-    alloyCostStep: 25,
-    baseCrystalCost: 18,
-    crystalCostStep: 14,
-    plasmaCostFromLevel: 5,
-    basePlasmaCost: 8,
-    plasmaCostStep: 6,
+    baseAlloyCost: 55,
+    alloyCostStep: 45,
+    baseCrystalCost: 0,
+    crystalCostStep: 0,
+    plasmaCostFromLevel: 4,
+    basePlasmaCost: 220,
+    plasmaCostStep: 230,
     energyPerLevel: -10,
     hpBase: 520,
     hpPerLevel: 130,
@@ -227,7 +231,7 @@ export const GRID_STRUCTURES: GridStructureDef[] = [
     role: 'Пассивная добыча Сплава',
     description:
       'Переплавляет обломки Роя в Сплав в реальном времени (включая офлайн). Лимит растёт со Штабом до 5 заводов.',
-    bonusPerLevelLabel: '+8 Сплава/ч · +48 буфер (6ч)',
+    bonusPerLevelLabel: '+8 Сплава/ч · запас 4–24ч',
     accent: '#F59E0B',
     size: 2,
     maxLevel: 15,
@@ -305,7 +309,7 @@ export const GRID_STRUCTURES: GridStructureDef[] = [
     role: 'Добыча Квантовой плазмы',
     description:
       'Пассивно генерирует Квантовую плазму и позволяет вручную перерабатывать излишки Сплава в Плазму. До 4 шт.',
-    bonusPerLevelLabel: '+3 Плазмы/ч · +18 буфер (6ч)',
+    bonusPerLevelLabel: '+3 Плазмы/ч · запас 4–24ч',
     accent: '#0EA5E9',
     size: 2,
     maxLevel: 15,
@@ -343,7 +347,7 @@ export const GRID_STRUCTURES: GridStructureDef[] = [
     role: 'Добыча Нанитов и регенерация',
     description:
       'Выращивает Наниты (офлайн) и во время Обороны Базы периодически чинит постройки и стены Цитадели. До 3 шт.',
-    bonusPerLevelLabel: '+4 Нанитов/ч · +24 буфер (6ч)',
+    bonusPerLevelLabel: '+4 Нанитов/ч · запас 4–24ч',
     accent: '#10B981',
     size: 2,
     maxLevel: 15,
@@ -570,11 +574,11 @@ export const GRID_STRUCTURES: GridStructureDef[] = [
     shortName: 'Ангар',
     role: 'Автономные вылазки дронов',
     description:
-      'Открывает автономные вылазки дронов за ресурсами. До 4 слотов (ур. 1 / 3 / 6 / 10). На макс. ур. 10 открывается элитная экспедиция за Алмаз.',
+      'Открывает автономные вылазки дронов за ресурсами. До 4 слотов (ур. 1 / 3 / 6 / 10). На ур. 10 открывается элитная экспедиция за Алмаз, на ур. 15 — Омега-модуль.',
     bonusPerLevelLabel: 'До 4 слотов · ур. 10 — Алмаз',
     accent: '#34D399',
     size: 2,
-    maxLevel: 10,
+    maxLevel: 15,
     baseAlloyCost: 24,
     alloyCostStep: 18,
     baseCrystalCost: 14,
@@ -651,13 +655,13 @@ export const GRID_STRUCTURES: GridStructureDef[] = [
     accent: '#FB923C',
     size: 2,
     maxLevel: 15,
-    baseAlloyCost: 26,
-    alloyCostStep: 18,
-    baseCrystalCost: 16,
-    crystalCostStep: 12,
-    plasmaCostFromLevel: 6,
-    basePlasmaCost: 7,
-    plasmaCostStep: 5,
+    baseAlloyCost: 50,
+    alloyCostStep: 35,
+    baseCrystalCost: 0,
+    crystalCostStep: 0,
+    plasmaCostFromLevel: 3,
+    basePlasmaCost: 250,
+    plasmaCostStep: 250,
     energyPerLevel: 2,
     hpBase: 215,
     hpPerLevel: 50,
@@ -1644,17 +1648,188 @@ export function getExpeditionSlots(hangarLevel: number): number {
 
 // HQ limits & unlock hints are re-exported from ./baseHqProgression
 
+export interface GridStructureCost {
+  alloy: number;
+  crystals: number;
+  plasma: number;
+  nanites: number;
+  techData: number;
+  swarmCores: number;
+}
+
+type TieredKeyBuildingCost = {
+  alloy: number;
+  plasma?: number;
+  nanites?: number;
+  techData?: number;
+  swarmCores?: number;
+};
+
+/**
+ * Ребаланс стоимости «Командного Центра (Штаба)» по целевым уровням (Ур. 2..15).
+ * Только игровые ресурсы Базы (без Алмазов), с проверкой потолка складов <= 85%.
+ */
+const COMMAND_CENTER_UPGRADE_COSTS: Record<number, TieredKeyBuildingCost> = {
+  // Ур. 2–4: Сплав (×1.8+) + Квантовая плазма с 4 ур.
+  2: { alloy: 100 },
+  3: { alloy: 145 },
+  4: { alloy: 195, plasma: 220 },
+  // Ур. 5–7: Сплав + Квантовая плазма (450 → 1 100) + Наниты (250 → 700)
+  5: { alloy: 420, plasma: 450, nanites: 250 },
+  6: { alloy: 720, plasma: 750, nanites: 460 },
+  7: { alloy: 1150, plasma: 1100, nanites: 700 },
+  // Ур. 8–10: Сплав + Плазма (1 500 → 2 800) + Техноданные (400 → 1 100) + Ядра Роя (5 / 9 / 15)
+  8: { alloy: 1750, plasma: 1500, techData: 400, swarmCores: 5 },
+  9: { alloy: 2450, plasma: 2100, techData: 720, swarmCores: 9 },
+  10: { alloy: 3300, plasma: 2800, techData: 1100, swarmCores: 15 },
+  // Ур. 11–15 (Тир «Омега»): эндгейм-вложения + Ядра Роя (22 → 32 → 45 → 60 → 75)
+  11: { alloy: 4800, plasma: 3350, nanites: 1400, swarmCores: 22 },
+  12: { alloy: 6400, plasma: 3850, techData: 1850, swarmCores: 32 },
+  13: { alloy: 8200, plasma: 4350, nanites: 2350, swarmCores: 45 },
+  14: { alloy: 10400, plasma: 4850, techData: 2900, swarmCores: 60 },
+  15: { alloy: 13000, plasma: 5400, techData: 3500, swarmCores: 75 },
+};
+
+/**
+ * Ребаланс стоимости «Оружейной Кузницы» по целевым уровням (Ур. 1 постройка .. Ур. 15).
+ * Оружейные ресурсы: Сплав + Квантовая плазма + Техноданные + Ядра Роя (без Алмазов).
+ */
+const WEAPON_FORGE_UPGRADE_COSTS: Record<number, TieredKeyBuildingCost> = {
+  // Ур. 1 (постройка) – Ур. 3: Сплав (×1.8+) + Квантовая плазма на 3 ур. (250)
+  1: { alloy: 50 },
+  2: { alloy: 85 },
+  3: { alloy: 130, plasma: 250 },
+  // Ур. 4–6: Сплав + Плазма (500 → 1 200) + Техноданные (200 → 650)
+  4: { alloy: 280, plasma: 500, techData: 200 },
+  5: { alloy: 520, plasma: 820, techData: 400 },
+  6: { alloy: 860, plasma: 1200, techData: 650 },
+  // Ур. 7–10: Сплав + Плазма (1 600 → 3 200) + Техноданные (900 → 2 200) + Ядра Роя (6 / 10 / 16 / 22)
+  7: { alloy: 1350, plasma: 1600, techData: 900, swarmCores: 6 },
+  8: { alloy: 1950, plasma: 2100, techData: 1300, swarmCores: 10 },
+  9: { alloy: 2700, plasma: 2650, techData: 1750, swarmCores: 16 },
+  10: { alloy: 3700, plasma: 3200, techData: 2200, swarmCores: 22 },
+  // Ур. 11–15 (Тир «Омега»): Сплав + Плазма + Техноданные (2 600 → 5 500) + Ядра Роя (30 → 90)
+  11: { alloy: 5200, plasma: 3650, techData: 2600, swarmCores: 30 },
+  12: { alloy: 7000, plasma: 4100, techData: 3250, swarmCores: 42 },
+  13: { alloy: 9200, plasma: 4550, techData: 3950, swarmCores: 55 },
+  14: { alloy: 11600, plasma: 5000, techData: 4700, swarmCores: 72 },
+  15: { alloy: 14400, plasma: 5400, techData: 5500, swarmCores: 90 },
+};
+
+const STORAGE_CAP_SAFETY_RATIO = 0.85;
+
+/**
+ * Железная защита от софтлока по лимиту складов:
+ * стоимость Сплава, Плазмы и Нанитов никогда не превышает 85% от макс. склада
+ * на доступном уровне Штаба. Излишек автоматически переносится в Техноданные.
+ */
+function clampCostToHqStorageCap(
+  raw: GridStructureCost,
+  requiredHqLevel: number
+): GridStructureCost {
+  const caps = getTheoreticalMaxStorageCapsForHq(requiredHqLevel);
+  const maxAlloy = Math.floor(caps.alloy * STORAGE_CAP_SAFETY_RATIO);
+  const maxPlasma = Math.floor(caps.plasma * STORAGE_CAP_SAFETY_RATIO);
+  const maxNanites = Math.floor(caps.nanites * STORAGE_CAP_SAFETY_RATIO);
+
+  let alloy = raw.alloy;
+  let plasma = raw.plasma;
+  let nanites = raw.nanites;
+  let extraTechData = 0;
+
+  if (alloy > maxAlloy) {
+    extraTechData += Math.ceil(((alloy - maxAlloy) * 0.2) / 5) * 5;
+    alloy = maxAlloy;
+  }
+  if (plasma > maxPlasma) {
+    extraTechData += Math.ceil(((plasma - maxPlasma) * 0.45) / 5) * 5;
+    plasma = maxPlasma;
+  }
+  if (nanites > maxNanites) {
+    extraTechData += Math.ceil(((nanites - maxNanites) * 0.4) / 5) * 5;
+    nanites = maxNanites;
+  }
+
+  return {
+    alloy,
+    crystals: raw.crystals,
+    plasma,
+    nanites,
+    techData: raw.techData + extraTechData,
+    swarmCores: raw.swarmCores,
+  };
+}
+
+export function getGridBuildCost(def: GridStructureDef): GridStructureCost {
+  if (def.id === 'weapon_forge') {
+    const entry = WEAPON_FORGE_UPGRADE_COSTS[1];
+    return clampCostToHqStorageCap(
+      {
+        alloy: entry.alloy,
+        crystals: 0,
+        plasma: entry.plasma ?? 0,
+        nanites: entry.nanites ?? 0,
+        techData: entry.techData ?? 0,
+        swarmCores: entry.swarmCores ?? 0,
+      },
+      1
+    );
+  }
+  return {
+    alloy: def.baseAlloyCost,
+    crystals: def.baseCrystalCost,
+    plasma: 0,
+    nanites: 0,
+    techData: 0,
+    swarmCores: 0,
+  };
+}
+
 export function getGridUpgradeCost(
   def: GridStructureDef,
   currentLevel: number
-): { alloy: number; crystals: number; plasma: number } {
-  const nextLv = currentLevel + 1;
+): GridStructureCost {
+  const nextLv = Math.max(1, Math.min(def.maxLevel, currentLevel + 1));
+
+  if (def.id === 'command_center') {
+    const entry = COMMAND_CENTER_UPGRADE_COSTS[nextLv] || COMMAND_CENTER_UPGRADE_COSTS[15];
+    // Для улучшения Штаба N -> N+1 доступны склады уровня Штаба N
+    const availableHq = Math.max(1, Math.min(15, currentLevel));
+    return clampCostToHqStorageCap(
+      {
+        alloy: entry.alloy,
+        crystals: 0,
+        plasma: entry.plasma ?? 0,
+        nanites: entry.nanites ?? 0,
+        techData: entry.techData ?? 0,
+        swarmCores: entry.swarmCores ?? 0,
+      },
+      availableHq
+    );
+  }
+
+  if (def.id === 'weapon_forge') {
+    const entry = WEAPON_FORGE_UPGRADE_COSTS[nextLv] || WEAPON_FORGE_UPGRADE_COSTS[15];
+    // Для улучшения Кузницы до уровня nextLv требуется Штаб >= nextLv
+    return clampCostToHqStorageCap(
+      {
+        alloy: entry.alloy,
+        crystals: 0,
+        plasma: entry.plasma ?? 0,
+        nanites: entry.nanites ?? 0,
+        techData: entry.techData ?? 0,
+        swarmCores: entry.swarmCores ?? 0,
+      },
+      nextLv
+    );
+  }
+
   if (def.isWall && nextLv >= 5) {
     // Прогрессивная цена стен на Ур. 5–15: главный слив Сплава и Квантовой плазмы без траты кристаллов
     const tier = nextLv - 5; // 0..10
     const alloy = Math.round(45 * Math.pow(1.25, tier));
     const plasma = Math.round(15 * Math.pow(1.25, tier));
-    return { alloy, crystals: 0, plasma };
+    return { alloy, crystals: 0, plasma, nanites: 0, techData: 0, swarmCores: 0 };
   }
   const alloy = def.baseAlloyCost + currentLevel * def.alloyCostStep;
   const crystals = def.baseCrystalCost + currentLevel * def.crystalCostStep;
@@ -1663,7 +1838,7 @@ export function getGridUpgradeCost(
     nextLv >= plasmaFrom
       ? (def.basePlasmaCost ?? 4) + (nextLv - plasmaFrom) * (def.plasmaCostStep ?? 3)
       : 0;
-  return { alloy, crystals, plasma };
+  return { alloy, crystals, plasma, nanites: 0, techData: 0, swarmCores: 0 };
 }
 
 export function isAreaFree(
@@ -1741,7 +1916,10 @@ export function getItemAtCell(gridItems: BaseGridItem[], cx: number, cy: number)
   );
 }
 
-export function getGridEnergyStats(gridItems: BaseGridItem[]): {
+export function getGridEnergyStats(
+  gridItems: BaseGridItem[],
+  masteryBuffs?: BuildingMasteryBuffsMap
+): {
   produced: number;
   used: number;
   free: number;
@@ -1766,6 +1944,12 @@ export function getGridEnergyStats(gridItems: BaseGridItem[]): {
       used += reservedLevel * def.energyPerLevel;
     }
   }
+  if (masteryBuffs) {
+    const m = computeBuildingMasteryBonuses(masteryBuffs);
+    if (m.baseEnergyMult !== 1) {
+      produced = Math.round(produced * m.baseEnergyMult);
+    }
+  }
   return {
     produced,
     used,
@@ -1773,94 +1957,337 @@ export function getGridEnergyStats(gridItems: BaseGridItem[]): {
   };
 }
 
-export function computeGridResourceYields(
-  base: BaseState,
-  now = Date.now()
+export type CollectorBuildingId = 'alloy_factory' | 'plasma_synthesizer' | 'nano_incubator';
+export type CollectorResourceKind = 'alloy' | 'plasma' | 'nanites';
+
+export interface CollectorCapacityBonuses {
+  specId?: 'a' | 'b';
+  ccLogisticsMult?: number;
+  storageYieldMult?: number;
+  masteryYieldMult?: number;
+  masteryStorageMult?: number;
+  energyStorageLevel?: number;
+  extraCapacityMult?: number;
+}
+
+export interface CollectorItemState {
+  uid: string;
+  defId: CollectorBuildingId;
+  resourceKind: CollectorResourceKind;
+  level: number;
+  perHour: number;
+  autonomyHours: number;
+  capacity: number;
+  accumulatedExact: number;
+  pending: number;
+  fillRatio: number;
+  isFull: boolean;
+  secondsToFull: number;
+}
+
+/**
+ * Autonomy hours per collector level (Lv 1 -> Lv 15):
+ * Lv 1 = 4h, Lv 2 = 5.5h, Lv 5 = 10h, Lv 10 = 17h, Lv 15 = 24h.
+ */
+const COLLECTOR_AUTONOMY_HOURS_BY_LEVEL: readonly number[] = [
+  4, 5.5, 7, 8.5, 10, 11.5, 13, 14, 15.5, 17, 18.5, 20, 21, 22.5, 24,
+];
+
+export function isCollectorBuildingId(id: GridStructureId): id is CollectorBuildingId {
+  return id === 'alloy_factory' || id === 'plasma_synthesizer' || id === 'nano_incubator';
+}
+
+export function getCollectorResourceKind(id: CollectorBuildingId): CollectorResourceKind {
+  if (id === 'alloy_factory') return 'alloy';
+  if (id === 'plasma_synthesizer') return 'plasma';
+  return 'nanites';
+}
+
+export function getCollectorAutonomyHours(level: number): number {
+  const clamped = Math.max(1, Math.min(15, Math.floor(level || 1)));
+  return COLLECTOR_AUTONOMY_HOURS_BY_LEVEL[clamped - 1];
+}
+
+export function formatAutonomyHours(hours: number): string {
+  return Number.isInteger(hours) ? `${hours}ч` : `${hours.toFixed(1)}ч`;
+}
+
+export function formatCollectorTimeToFull(seconds: number): string {
+  if (!Number.isFinite(seconds) || seconds <= 0) return '0м';
+  const totalMin = Math.ceil(seconds / 60);
+  if (totalMin < 1) return '< 1м';
+  const h = Math.floor(totalMin / 60);
+  const m = totalMin % 60;
+  if (h <= 0) return `${m}м`;
+  if (m === 0) return `${h}ч`;
+  return `${h}ч ${m}м`;
+}
+
+export function getCollectorHourlyProduction(
+  buildingId: CollectorBuildingId,
+  level: number,
+  bonuses?: CollectorCapacityBonuses
+): number {
+  const lv = Math.max(1, Math.min(15, Math.floor(level || 1)));
+  const ccMult = bonuses?.ccLogisticsMult ?? 1.0;
+  const storageYieldMult = bonuses?.storageYieldMult ?? 1.0;
+  const masteryYieldMult = bonuses?.masteryYieldMult ?? 1.0;
+
+  if (buildingId === 'alloy_factory') {
+    const specYield = bonuses?.specId === 'a' ? 1.4 : 1.0;
+    return Math.max(1, Math.round((14 + lv * 8) * specYield * ccMult * storageYieldMult * masteryYieldMult));
+  }
+  if (buildingId === 'plasma_synthesizer') {
+    const specYield = bonuses?.specId === 'a' ? 1.45 : 1.0;
+    return Math.max(1, Math.round((4 + lv * 3) * specYield * ccMult * storageYieldMult * masteryYieldMult));
+  }
+  const specYield = bonuses?.specId === 'a' ? 1.45 : 1.0;
+  return Math.max(1, Math.round((6 + lv * 4) * specYield * ccMult * storageYieldMult * masteryYieldMult));
+}
+
+function roundCollectorCap(raw: number, buildingId: CollectorBuildingId): number {
+  const step = buildingId === 'alloy_factory' ? 10 : raw >= 100 ? 10 : 5;
+  return Math.max(step, Math.round(raw / step) * step);
+}
+
+/**
+ * Internal bunker capacity for a single resource-collector building (alloy_factory,
+ * plasma_synthesizer, nano_incubator). Strictly grows on every level (Lv 1 -> Lv 15)
+ * via hourlyProduction * autonomyHours (4h -> 24h) multiplied by Base bonuses
+ * (Energy Storage +25%/lv, mastery storage buffs, Titan Bunker spec B).
+ * Does NOT apply to diamond_mine (which retains its separate 100-day capacity).
+ */
+export function getCollectorStorageCapacity(
+  buildingId: CollectorBuildingId,
+  level: number,
+  bonuses?: CollectorCapacityBonuses
+): number {
+  const lv = Math.max(1, Math.min(15, Math.floor(level || 1)));
+  const specCapMult = buildingId === 'alloy_factory' && bonuses?.specId === 'b' ? 1.75 : 1.0;
+  const energyStorageLv = Math.max(0, Math.floor(bonuses?.energyStorageLevel ?? 0));
+  const energyStorageMult = 1 + energyStorageLv * 0.25;
+  const masteryStorageMult = bonuses?.masteryStorageMult ?? 1.0;
+  const extraCapMult = bonuses?.extraCapacityMult ?? 1.0;
+  const totalCapMult = specCapMult * energyStorageMult * masteryStorageMult * extraCapMult;
+
+  const computeAtLevel = (targetLv: number): number => {
+    const hourly = getCollectorHourlyProduction(buildingId, targetLv, bonuses);
+    const autonomy = getCollectorAutonomyHours(targetLv);
+    const raw = Math.round(hourly * autonomy) * totalCapMult;
+    return roundCollectorCap(raw, buildingId);
+  };
+
+  let cap = computeAtLevel(lv);
+  if (lv > 1) {
+    const step = buildingId === 'alloy_factory' ? 10 : 5;
+    const prevCap = computeAtLevel(lv - 1);
+    if (cap <= prevCap) {
+      cap = prevCap + step;
+    }
+  }
+  return cap;
+}
+
+export function getBaseCollectorBonusContext(
+  base: BaseState | undefined,
+  masteryBuffs?: BuildingMasteryBuffsMap
 ): {
-  alloy: { pending: number; cap: number; perHour: number };
-  plasma: { pending: number; cap: number; perHour: number };
-  nanites: { pending: number; cap: number; perHour: number };
+  ccLogisticsMult: number;
+  storageYieldMultByKind: Record<CollectorResourceKind, number>;
+  masteryYieldMultByKind: Record<CollectorResourceKind, number>;
+  masteryStorageMultByKind: Record<CollectorResourceKind, number>;
+  energyStorageLevel: number;
 } {
-  const cc = base.gridItems.find((i) => i.defId === 'command_center');
+  const items = base?.gridItems || [];
+  const cc = items.find((i) => i.defId === 'command_center');
   const ccLogisticsMult = cc?.specId === 'b' ? 1.15 : 1.0;
 
-  let alloyBonusMult = 1.0;
-  let plasmaBonusMult = 1.0;
-  let nanitesBonusMult = 1.0;
-  let alloyStorageBuffer = 0;
-  let plasmaStorageBuffer = 0;
-  let naniteStorageBuffer = 0;
+  let alloyYieldMult = 1.0;
+  let plasmaYieldMult = 1.0;
+  let nanitesYieldMult = 1.0;
+  let energyStorageLevel = 0;
 
-  for (const item of base.gridItems) {
+  for (const item of items) {
     if (item.level <= 0) continue;
-    if (item.defId === 'alloy_storage') {
-      if (item.specId === 'a') alloyBonusMult += 0.1;
-      alloyStorageBuffer += Math.round(80 * item.level * (item.specId === 'b' ? 1.4 : 1.0));
-    } else if (item.defId === 'plasma_storage') {
-      if (item.specId === 'a') plasmaBonusMult += 0.1;
-      plasmaStorageBuffer += Math.round(30 * item.level * (item.specId === 'b' ? 1.4 : 1.0));
-    } else if (item.defId === 'nanite_bunker') {
-      if (item.specId === 'a') nanitesBonusMult += 0.1;
-      naniteStorageBuffer += Math.round(40 * item.level * (item.specId === 'b' ? 1.4 : 1.0));
+    if (item.defId === 'alloy_storage' && item.specId === 'a') {
+      alloyYieldMult += 0.1;
+    } else if (item.defId === 'plasma_storage' && item.specId === 'a') {
+      plasmaYieldMult += 0.1;
+    } else if (item.defId === 'nanite_bunker' && item.specId === 'a') {
+      nanitesYieldMult += 0.1;
+    } else if ((item.defId as string) === 'energy_storage') {
+      energyStorageLevel += item.level;
     }
   }
 
-  let alloyPerHour = 0;
-  let alloyCap = 0;
-  let plasmaPerHour = 0;
-  let plasmaCap = 0;
-  let nanitesPerHour = 0;
-  let nanitesCap = 0;
-
-  for (const item of base.gridItems) {
-    if (item.level <= 0) continue;
-    if (item.defId === 'alloy_factory') {
-      const specYield = item.specId === 'a' ? 1.4 : 1.0;
-      const specCap = item.specId === 'b' ? 1.75 : 1.0;
-      alloyPerHour += Math.round(
-        (14 + item.level * 8) * specYield * ccLogisticsMult * alloyBonusMult
-      );
-      alloyCap += Math.round((80 + item.level * 48) * specCap);
-    } else if (item.defId === 'plasma_synthesizer') {
-      const specYield = item.specId === 'a' ? 1.45 : 1.0;
-      plasmaPerHour += Math.round(
-        (4 + item.level * 3) * specYield * ccLogisticsMult * plasmaBonusMult
-      );
-      plasmaCap += 22 + item.level * 18;
-    } else if (item.defId === 'nano_incubator') {
-      const specYield = item.specId === 'a' ? 1.45 : 1.0;
-      nanitesPerHour += Math.round(
-        (6 + item.level * 4) * specYield * ccLogisticsMult * nanitesBonusMult
-      );
-      nanitesCap += 32 + item.level * 24;
-    }
-  }
-
-  alloyCap = Math.max(30, alloyCap) + alloyStorageBuffer;
-  if (plasmaPerHour > 0) plasmaCap += plasmaStorageBuffer;
-  if (nanitesPerHour > 0) nanitesCap += naniteStorageBuffer;
-
-  const alloyHours = Math.max(0, (now - (base.lastAlloyCollectAt || now)) / 3600000);
-  const plasmaHours = Math.max(0, (now - (base.lastPlasmaCollectAt || now)) / 3600000);
-  const nanitesHours = Math.max(0, (now - (base.lastNanitesCollectAt || now)) / 3600000);
+  const mastery = masteryBuffs ? computeBuildingMasteryBonuses(masteryBuffs) : null;
 
   return {
-    alloy: {
-      pending: Math.min(alloyCap, Math.floor(alloyHours * alloyPerHour)),
-      cap: alloyCap,
-      perHour: alloyPerHour,
+    ccLogisticsMult,
+    storageYieldMultByKind: {
+      alloy: alloyYieldMult,
+      plasma: plasmaYieldMult,
+      nanites: nanitesYieldMult,
     },
-    plasma: {
-      pending: Math.min(plasmaCap, Math.floor(plasmaHours * plasmaPerHour)),
-      cap: plasmaCap,
-      perHour: plasmaPerHour,
+    masteryYieldMultByKind: {
+      alloy: mastery ? mastery.baseAlloyYieldMult : 1.0,
+      plasma: mastery ? mastery.basePlasmaYieldMult : 1.0,
+      nanites: mastery ? mastery.baseNanitesYieldMult : 1.0,
     },
-    nanites: {
-      pending: Math.min(nanitesCap, Math.floor(nanitesHours * nanitesPerHour)),
-      cap: nanitesCap,
-      perHour: nanitesPerHour,
+    masteryStorageMultByKind: {
+      alloy: mastery ? mastery.baseAlloyStorageMult : 1.0,
+      plasma: mastery ? mastery.basePlasmaStorageMult : 1.0,
+      nanites: mastery ? mastery.baseNanitesStorageMult : 1.0,
     },
+    energyStorageLevel,
   };
+}
+
+export function getCollectorBonusesForItem(
+  item: BaseGridItem,
+  base: BaseState | undefined,
+  masteryBuffs?: BuildingMasteryBuffsMap
+): CollectorCapacityBonuses {
+  if (!isCollectorBuildingId(item.defId)) return {};
+  const ctx = getBaseCollectorBonusContext(base, masteryBuffs);
+  const kind = getCollectorResourceKind(item.defId);
+  return {
+    specId: item.specId,
+    ccLogisticsMult: ctx.ccLogisticsMult,
+    storageYieldMult: ctx.storageYieldMultByKind[kind],
+    masteryYieldMult: ctx.masteryYieldMultByKind[kind],
+    masteryStorageMult: ctx.masteryStorageMultByKind[kind],
+    energyStorageLevel: ctx.energyStorageLevel,
+  };
+}
+
+function getFallbackCollectTimestamp(
+  base: BaseState,
+  kind: CollectorResourceKind,
+  now: number
+): number {
+  if (kind === 'alloy') return base.lastAlloyCollectAt || now;
+  if (kind === 'plasma') return base.lastPlasmaCollectAt || now;
+  return base.lastNanitesCollectAt || now;
+}
+
+export function computeSingleCollectorState(
+  item: BaseGridItem,
+  base: BaseState,
+  now = Date.now(),
+  masteryBuffs?: BuildingMasteryBuffsMap,
+  levelOverride?: number
+): CollectorItemState | null {
+  if (!isCollectorBuildingId(item.defId)) return null;
+  const lv = levelOverride ?? item.level;
+  if (lv <= 0) return null;
+
+  const kind = getCollectorResourceKind(item.defId);
+  const bonuses = getCollectorBonusesForItem(item, base, masteryBuffs);
+  const perHour = getCollectorHourlyProduction(item.defId, lv, bonuses);
+  const autonomyHours = getCollectorAutonomyHours(lv);
+  const capacity = getCollectorStorageCapacity(item.defId, lv, bonuses);
+
+  const lastAt =
+    typeof item.lastCollectedAt === 'number' &&
+    Number.isFinite(item.lastCollectedAt) &&
+    item.lastCollectedAt > 0
+      ? item.lastCollectedAt
+      : getFallbackCollectTimestamp(base, kind, now);
+  const baseStored =
+    typeof item.storedAmount === 'number' && Number.isFinite(item.storedAmount) && item.storedAmount > 0
+      ? Math.min(capacity, item.storedAmount)
+      : 0;
+
+  const elapsedHours = Math.max(0, (now - lastAt) / 3600000);
+  const produced = elapsedHours * perHour;
+  const accumulatedExact = Math.min(capacity, baseStored + produced);
+  const pending = Math.min(capacity, Math.floor(accumulatedExact));
+  const fillRatio = capacity > 0 ? Math.min(1, accumulatedExact / capacity) : 0;
+  const isFull = pending >= capacity || accumulatedExact >= capacity - 1e-6;
+  const remaining = Math.max(0, capacity - accumulatedExact);
+  const secondsToFull = isFull || perHour <= 0 ? 0 : (remaining / perHour) * 3600;
+
+  return {
+    uid: item.uid,
+    defId: item.defId,
+    resourceKind: kind,
+    level: lv,
+    perHour,
+    autonomyHours,
+    capacity,
+    accumulatedExact,
+    pending,
+    fillRatio,
+    isFull,
+    secondsToFull,
+  };
+}
+
+export function computeCollectorStates(
+  base: BaseState,
+  now = Date.now(),
+  masteryBuffs?: BuildingMasteryBuffsMap
+): Record<string, CollectorItemState> {
+  const result: Record<string, CollectorItemState> = {};
+  for (const item of base.gridItems || []) {
+    if (item.level <= 0 || !isCollectorBuildingId(item.defId)) continue;
+    const state = computeSingleCollectorState(item, base, now, masteryBuffs);
+    if (state) {
+      result[item.uid] = state;
+    }
+  }
+  return result;
+}
+
+/**
+ * Snapshots a collector building's stored resource right before its level increases so that:
+ * 1) Already-produced resources up to the previous capacity are preserved without loss.
+ * 2) Its `lastCollectedAt` resets to `transitionTime`, so if it was paused at 100%,
+ *    production automatically resumes immediately toward the new higher level capacity.
+ */
+export function snapshotCollectorOnLevelUp(
+  item: BaseGridItem,
+  base: BaseState,
+  transitionTime: number,
+  masteryBuffs?: BuildingMasteryBuffsMap
+): { storedAmount: number; lastCollectedAt: number } | null {
+  if (!isCollectorBuildingId(item.defId)) return null;
+  if (item.level <= 0) {
+    return { storedAmount: 0, lastCollectedAt: transitionTime };
+  }
+  const prevState = computeSingleCollectorState(item, base, transitionTime, masteryBuffs, item.level);
+  return {
+    storedAmount: prevState ? prevState.accumulatedExact : 0,
+    lastCollectedAt: transitionTime,
+  };
+}
+
+export function computeGridResourceYields(
+  base: BaseState,
+  now = Date.now(),
+  masteryBuffs?: BuildingMasteryBuffsMap
+): {
+  alloy: { pending: number; cap: number; perHour: number; anyFull: boolean };
+  plasma: { pending: number; cap: number; perHour: number; anyFull: boolean };
+  nanites: { pending: number; cap: number; perHour: number; anyFull: boolean };
+} {
+  const states = computeCollectorStates(base, now, masteryBuffs);
+  const totals = {
+    alloy: { pending: 0, cap: 0, perHour: 0, anyFull: false },
+    plasma: { pending: 0, cap: 0, perHour: 0, anyFull: false },
+    nanites: { pending: 0, cap: 0, perHour: 0, anyFull: false },
+  };
+
+  for (const st of Object.values(states)) {
+    const bucket = totals[st.resourceKind];
+    bucket.pending += st.pending;
+    bucket.cap += st.capacity;
+    bucket.perHour += st.perHour;
+    if (st.isFull) bucket.anyFull = true;
+  }
+
+  return totals;
 }
 
 export function syncBuildingsSummary(
@@ -1988,11 +2415,15 @@ export function resetBaseGridWithRefund(gridItems: BaseGridItem[]): {
   refundAlloy: number;
   refundCrystals: number;
   refundPlasma: number;
+  refundNanites: number;
+  refundTechData: number;
   refundCores: number;
 } {
   let refundAlloy = 0;
   let refundCrystals = 0;
   let refundPlasma = 0;
+  let refundNanites = 0;
+  let refundTechData = 0;
   let refundCores = 0;
 
   const ccOld = gridItems.find((i) => i.defId === 'command_center');
@@ -2006,6 +2437,9 @@ export function resetBaseGridWithRefund(gridItems: BaseGridItem[]): {
         refundAlloy += item.constructionSpent.alloy;
         refundCrystals += item.constructionSpent.crystals;
         refundPlasma += item.constructionSpent.plasma;
+        refundNanites += item.constructionSpent.nanites || 0;
+        refundTechData += item.constructionSpent.techData || 0;
+        refundCores += item.constructionSpent.swarmCores || 0;
       }
       continue;
     }
@@ -2015,22 +2449,36 @@ export function resetBaseGridWithRefund(gridItems: BaseGridItem[]): {
       refundAlloy += item.constructionSpent.alloy;
       refundCrystals += item.constructionSpent.crystals;
       refundPlasma += item.constructionSpent.plasma;
+      refundNanites += item.constructionSpent.nanites || 0;
+      refundTechData += item.constructionSpent.techData || 0;
+      refundCores += item.constructionSpent.swarmCores || 0;
       continue;
     }
     if (!isStarterFactory) {
-      refundAlloy += def.baseAlloyCost;
-      refundCrystals += def.baseCrystalCost;
+      const buildCost = getGridBuildCost(def);
+      refundAlloy += buildCost.alloy;
+      refundCrystals += buildCost.crystals;
+      refundPlasma += buildCost.plasma;
+      refundNanites += buildCost.nanites;
+      refundTechData += buildCost.techData;
+      refundCores += buildCost.swarmCores;
     }
     for (let lv = 1; lv < item.level; lv++) {
       const step = getGridUpgradeCost(def, lv);
       refundAlloy += step.alloy;
       refundCrystals += step.crystals;
       refundPlasma += step.plasma;
+      refundNanites += step.nanites;
+      refundTechData += step.techData;
+      refundCores += step.swarmCores;
     }
     if (item.constructionEndTime && item.constructionSpent) {
       refundAlloy += item.constructionSpent.alloy;
       refundCrystals += item.constructionSpent.crystals;
       refundPlasma += item.constructionSpent.plasma;
+      refundNanites += item.constructionSpent.nanites || 0;
+      refundTechData += item.constructionSpent.techData || 0;
+      refundCores += item.constructionSpent.swarmCores || 0;
     }
     if (item.specId) {
       const specOpt = def.specializations.find((s) => s.id === item.specId);
@@ -2065,6 +2513,8 @@ export function resetBaseGridWithRefund(gridItems: BaseGridItem[]): {
     refundAlloy,
     refundCrystals,
     refundPlasma,
+    refundNanites,
+    refundTechData,
     refundCores,
   };
 }
@@ -2219,24 +2669,27 @@ export function getSpeedupCrystalCost(remainingSec: number): number {
   return Math.max(1, Math.round(Math.pow(remainingSec / 60, 0.72) * 1.45));
 }
 
-export function getCancelRefund(item: BaseGridItem): {
-  alloy: number;
-  crystals: number;
-  plasma: number;
-} {
+export function getCancelRefund(item: BaseGridItem): GridStructureCost {
   if (item.constructionSpent) {
     return {
       alloy: Math.floor(item.constructionSpent.alloy * 0.8),
       crystals: Math.floor(item.constructionSpent.crystals * 0.8),
       plasma: Math.floor(item.constructionSpent.plasma * 0.8),
+      nanites: Math.floor((item.constructionSpent.nanites || 0) * 0.8),
+      techData: Math.floor((item.constructionSpent.techData || 0) * 0.8),
+      swarmCores: Math.floor((item.constructionSpent.swarmCores || 0) * 0.8),
     };
   }
   const def = getGridStructureById(item.defId);
   if (item.level <= 0) {
+    const buildCost = getGridBuildCost(def);
     return {
-      alloy: Math.floor(def.baseAlloyCost * 0.8),
-      crystals: Math.floor(def.baseCrystalCost * 0.8),
-      plasma: 0,
+      alloy: Math.floor(buildCost.alloy * 0.8),
+      crystals: Math.floor(buildCost.crystals * 0.8),
+      plasma: Math.floor(buildCost.plasma * 0.8),
+      nanites: Math.floor(buildCost.nanites * 0.8),
+      techData: Math.floor(buildCost.techData * 0.8),
+      swarmCores: Math.floor(buildCost.swarmCores * 0.8),
     };
   }
   const step = getGridUpgradeCost(def, item.level);
@@ -2244,6 +2697,9 @@ export function getCancelRefund(item: BaseGridItem): {
     alloy: Math.floor(step.alloy * 0.8),
     crystals: Math.floor(step.crystals * 0.8),
     plasma: Math.floor(step.plasma * 0.8),
+    nanites: Math.floor(step.nanites * 0.8),
+    techData: Math.floor(step.techData * 0.8),
+    swarmCores: Math.floor(step.swarmCores * 0.8),
   };
 }
 
@@ -2259,13 +2715,28 @@ export interface CompletedConstructionEvent {
 
 export function finalizeCompletedConstructions(
   gridItems: BaseGridItem[],
-  now = Date.now()
+  now = Date.now(),
+  baseContext?: BaseState,
+  masteryBuffs?: BuildingMasteryBuffsMap
 ): {
   nextItems: BaseGridItem[];
   completed: CompletedConstructionEvent[];
 } {
   const completed: CompletedConstructionEvent[] = [];
   let changed = false;
+
+  const syntheticBase: BaseState = baseContext || {
+    buildings: syncBuildingsSummary(gridItems),
+    lastAlloyCollectAt: now,
+    lastPlasmaCollectAt: now,
+    lastNanitesCollectAt: now,
+    siegeLevel: 1,
+    gridItems,
+    expansionStage: 0,
+    expeditions: [],
+    consumables: { nano_repair: 0, emp_strike: 0, plasma_overcharge: 0, citadel_shield: 0 },
+    onboardingClaimed: [],
+  };
 
   const nextItems = gridItems.map((item) => {
     if (
@@ -2279,6 +2750,14 @@ export function finalizeCompletedConstructions(
         1,
         Math.min(def.maxLevel, item.constructionTargetLevel ?? item.level + 1)
       );
+      const completionTime = Math.min(now, item.constructionEndTime);
+      const collectorSnap = snapshotCollectorOnLevelUp(
+        item,
+        syntheticBase,
+        completionTime,
+        masteryBuffs
+      );
+
       completed.push({
         uid: item.uid,
         defId: item.defId,
@@ -2299,6 +2778,7 @@ export function finalizeCompletedConstructions(
         ...clean,
         level: targetLv,
         constructionEndTime: null,
+        ...(collectorSnap ? collectorSnap : {}),
       };
     }
     return item;

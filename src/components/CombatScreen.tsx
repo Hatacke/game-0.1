@@ -10,6 +10,7 @@ import {
   Gauge,
   Gem,
   Hexagon,
+  Info,
   Lock,
   Orbit,
   Pause,
@@ -25,10 +26,15 @@ import {
   Volume2,
   VolumeX,
   Wrench,
+  X,
   Zap,
   ZapOff,
 } from 'lucide-react';
 import { soundEngine } from '../audio/soundEngine';
+import {
+  getPrimaryModifierDef,
+  getTacticalModifierDef,
+} from '../config/dailyRift';
 import { createBaseSiegeMissionConfig } from '../data/baseConfig';
 import {
   getSectorById,
@@ -134,6 +140,7 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
   const [outcome, setOutcome] = useState<MissionOutcome | null>(null);
   const [showEpilogue, setShowEpilogue] = useState(false);
   const [showFourLaneHint, setShowFourLaneHint] = useState(false);
+  const [showRiftTooltip, setShowRiftTooltip] = useState(false);
   const [runKey, setRunKey] = useState(0);
 
   const toastTimerRef = useRef<number | null>(null);
@@ -175,6 +182,7 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
     setOutcome(null);
     setShowEpilogue(false);
     setShowFourLaneHint(false);
+    setShowRiftTooltip(false);
 
     const engine = new CombatEngine(canvas, mission, latestProgressRef.current, {
       onHudUpdate: (snapshot) => setHud(snapshot),
@@ -486,16 +494,7 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
   ).slice(0, 3);
 
   const bossCinematic = hud?.bossDefeatCinematic?.active ? hud.bossDefeatCinematic : null;
-  const bossCinematicSubtitle =
-    bossCinematic?.animType === 'chain_detonation'
-      ? 'Цепная детонация корпуса'
-      : bossCinematic?.animType === 'reactor_collapse'
-        ? 'Коллапс энергетического ядра'
-        : bossCinematic?.animType === 'rift_collapse'
-          ? 'Пространственное схлопывание'
-          : bossCinematic?.animType === 'cryo_shatter'
-            ? 'Критический раскол брони'
-            : '';
+  const bossCinematicFinisher = bossCinematic?.finisherLabel || 'ЛИКВИДАЦИЯ';
 
   return (
     <div className="relative flex h-full w-full flex-col bg-[#080D18]">
@@ -509,20 +508,32 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
         <div className="flex items-center justify-between gap-2">
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5 text-[11px] text-slate-400">
-              {!mission.isEndless && !mission.isBaseSiege && !mission.isDeepRaid && (
-                <span
-                  className="shrink-0 rounded border px-1.5 py-px font-mono-num text-[10px] font-bold whitespace-nowrap"
-                  style={{
-                    borderColor: `${sector.palette.accentHex}55`,
-                    backgroundColor: `${sector.palette.accentHex}16`,
-                    color: sector.palette.accentHex,
-                  }}
-                >
-                  {formatActLevelLabel(mission, true)}
+              {mission.isDailyRift ? (
+                <span className="shrink-0 rounded border border-amber-400/50 bg-amber-500/15 px-1.5 py-px text-[10px] font-bold text-amber-200 whitespace-nowrap">
+                  ⚡ Разлом дня
                 </span>
+              ) : (
+                !mission.isEndless &&
+                !mission.isBaseSiege &&
+                !mission.isDeepRaid && (
+                  <span
+                    className="shrink-0 rounded border px-1.5 py-px font-mono-num text-[10px] font-bold whitespace-nowrap"
+                    style={{
+                      borderColor: `${sector.palette.accentHex}55`,
+                      backgroundColor: `${sector.palette.accentHex}16`,
+                      color: sector.palette.accentHex,
+                    }}
+                  >
+                    {formatActLevelLabel(mission, true)}
+                  </span>
+                )
               )}
               <span className="truncate font-semibold text-slate-200">
-                {mission.isEndless ? sector.name : mission.name}
+                {mission.isDailyRift
+                  ? (mission.dailyRift?.title ?? mission.name)
+                  : mission.isEndless
+                    ? sector.name
+                    : mission.name}
               </span>
               {!(mission.objectiveType === 'defeat_miniboss' || Boolean(mission.miniBoss)) && (
                 <>
@@ -616,28 +627,53 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
             <div className="mb-0.5 flex items-center justify-between text-[10px]">
               <span className="font-semibold text-slate-300">
                 Бастион
+                {hud?.dailyRift?.glassCannon && (
+                  <span className="ml-1.5 font-mono-num text-[9.5px] font-bold text-rose-400">
+                    · СТЕКЛО
+                  </span>
+                )}
                 {hud && hud.stasisTimer > 0 && (
                   <span className="ml-1.5 text-violet-300">
                     · Стазис {hud.stasisTimer.toFixed(1)}с
                   </span>
                 )}
               </span>
-              <span className="font-mono-num text-slate-200">
-                {hud?.bastionHp ?? 120}/{hud?.bastionMaxHp ?? 120}
-                {hud && hud.bastionShield > 0 && (
+              <span
+                className={`font-mono-num ${
+                  hud?.dailyRift?.glassCannon
+                    ? 'font-bold text-rose-300'
+                    : 'text-slate-200'
+                }`}
+              >
+                {hud?.dailyRift?.glassCannon
+                  ? `${Math.min(1, hud.bastionHp)}/1 ОЗ`
+                  : `${hud?.bastionHp ?? 120}/${hud?.bastionMaxHp ?? 120}`}
+                {!hud?.dailyRift?.glassCannon && hud && hud.bastionShield > 0 && (
                   <span className="ml-1 text-sky-300">+{hud.bastionShield}</span>
                 )}
               </span>
             </div>
-            <div className="relative h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
+            <div
+              className={`relative h-1.5 w-full overflow-hidden rounded-full ${
+                hud?.dailyRift?.glassCannon
+                  ? 'bg-rose-950/90 ring-1 ring-rose-500/50'
+                  : 'bg-slate-800'
+              }`}
+            >
               <div
-                className="h-full transition-all duration-150"
+                className={`h-full transition-all duration-150 ${
+                  hud?.dailyRift?.glassCannon ? 'animate-pulse' : ''
+                }`}
                 style={{
                   width: `${hpPct}%`,
-                  backgroundColor: hpPct > 40 ? sector.palette.allyPrimary : '#FB7185',
+                  backgroundColor: hud?.dailyRift?.glassCannon
+                    ? '#F43F5E'
+                    : hpPct > 40
+                      ? sector.palette.allyPrimary
+                      : '#FB7185',
                 }}
               />
-              {hud && hud.bastionShield > 0 && (
+              {!hud?.dailyRift?.glassCannon && hud && hud.bastionShield > 0 && (
                 <div
                   className="absolute inset-y-0 left-0 bg-gradient-to-r from-sky-400 to-amber-300 transition-all duration-150"
                   style={{
@@ -685,6 +721,128 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
             </span>
           </div>
         </div>
+
+        {/* Daily Rift active modifiers compact bar + toggleable Russian tooltip */}
+        {hud?.dailyRift && (() => {
+          const dr = hud.dailyRift;
+          const pDef = getPrimaryModifierDef(dr.primaryId);
+          const tDef = getTacticalModifierDef(dr.tacticalId);
+          return (
+            <div className="relative mt-1">
+              <div className="flex flex-wrap items-center justify-between gap-1 text-[9.5px]">
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundEngine.uiClick();
+                    setShowRiftTooltip((prev) => !prev);
+                  }}
+                  title="Показать описание правил Разлома дня"
+                  className="flex min-w-0 items-center gap-1 rounded border border-amber-400/35 bg-amber-500/10 px-1.5 py-0.5 text-left transition-colors hover:bg-amber-500/20"
+                >
+                  <span className="font-semibold text-amber-200 whitespace-nowrap">
+                    {pDef.shortName}
+                  </span>
+                  <span className="text-slate-500">+</span>
+                  <span className="font-semibold text-sky-200 whitespace-nowrap">
+                    {tDef.shortName}
+                  </span>
+                  <Info className="ml-0.5 h-3 w-3 shrink-0 text-slate-400" />
+                </button>
+
+                <div className="flex flex-wrap items-center justify-end gap-1 font-mono-num">
+                  {dr.commandersTotal > 0 && (
+                    <span className="rounded border border-purple-400/45 bg-purple-500/15 px-1.5 py-0.5 font-bold text-purple-200">
+                      Командир {Math.min(dr.commandersTotal, dr.commandersDefeated + (dr.nextCommanderTimer > 0 ? 0 : 1))}/{dr.commandersTotal}
+                      {dr.nextCommanderTimer > 0 && ` · ${dr.nextCommanderTimer.toFixed(1)}с`}
+                    </span>
+                  )}
+                  {dr.overheated && (
+                    <span className="rounded border border-rose-500/55 bg-rose-500/20 px-1.5 py-0.5 font-bold text-rose-200">
+                      ПЕРЕГРЕВ -50%
+                    </span>
+                  )}
+                  {!dr.overheated && dr.swapBoostTimer > 0 && (
+                    <span className="rounded border border-emerald-400/50 bg-emerald-500/20 px-1.5 py-0.5 font-bold text-emerald-200">
+                      СМЕНА +15%
+                    </span>
+                  )}
+                  {dr.adrenalineStacks > 0 && (
+                    <span className="rounded border border-amber-400/50 bg-amber-500/20 px-1.5 py-0.5 font-bold text-amber-200">
+                      АДР. +{Math.min(35, dr.adrenalineStacks * 3)}%
+                    </span>
+                  )}
+                  {dr.jamDamageBoostActive && (
+                    <span className="rounded border border-cyan-400/50 bg-cyan-500/20 px-1.5 py-0.5 font-bold text-cyan-200">
+                      НАВЫКИ +15%
+                    </span>
+                  )}
+                  {(() => {
+                    const infectedLanes =
+                      dr.infectedLanes && dr.infectedLanes.length > 0
+                        ? dr.infectedLanes
+                        : dr.infectedLane !== null
+                          ? [dr.infectedLane]
+                          : [];
+                    if (infectedLanes.length === 0) return null;
+                    const lanesLabel = infectedLanes.map((l) => l + 1).join(',');
+                    if (dr.infectedActiveTimer > 0) {
+                      return (
+                        <span className="rounded border border-rose-400/50 bg-rose-500/20 px-1.5 py-0.5 font-bold text-rose-200">
+                          ТОКСИН Л.{lanesLabel}
+                        </span>
+                      );
+                    }
+                    if (dr.infectedWarnTimer > 0) {
+                      return (
+                        <span className="rounded border border-orange-400/50 bg-orange-500/20 px-1.5 py-0.5 font-bold text-orange-200">
+                          ЗАРАЖЕНИЕ Л.{lanesLabel}
+                        </span>
+                      );
+                    }
+                    return null;
+                  })()}
+                  {dr.gravWarnTimer > 0 && dr.gravDir !== 0 && (
+                    <span className="rounded border border-violet-400/50 bg-violet-500/20 px-1.5 py-0.5 font-bold text-violet-200">
+                      СДВИГ {dr.gravDir > 0 ? '→' : '←'}
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              {showRiftTooltip && (
+                <div className="absolute left-0 right-0 top-full z-30 mt-1.5 rounded-xl border border-amber-400/45 bg-[#0A1120]/98 p-2.5 text-[10.5px] shadow-2xl">
+                  <div className="mb-1.5 flex items-center justify-between gap-2">
+                    <span className="font-display font-semibold text-amber-200">
+                      Активные правила Разлома дня
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setShowRiftTooltip(false)}
+                      aria-label="Закрыть подсказку"
+                      className="rounded p-0.5 text-slate-400 hover:bg-slate-800 hover:text-slate-100"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                  <div className="space-y-1.5">
+                    <div className="rounded-lg border border-rose-400/30 bg-rose-500/10 px-2 py-1.5">
+                      <div className="font-semibold text-rose-200">
+                        Главное правило: {pDef.name}
+                      </div>
+                      <div className="mt-0.5 leading-snug text-slate-200">{pDef.summary}</div>
+                    </div>
+                    <div className="rounded-lg border border-sky-400/30 bg-sky-500/10 px-2 py-1.5">
+                      <div className="font-semibold text-sky-200">
+                        Тактический модификатор: {tDef.name}
+                      </div>
+                      <div className="mt-0.5 leading-snug text-slate-200">{tDef.summary}</div>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+          );
+        })()}
 
         {/* Optional Row 3: Boss HP bar + Cast bar OR Sector modifier */}
         {hud?.boss ? (
@@ -757,7 +915,7 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
               </div>
             )}
           </div>
-        ) : sector.modifierType !== 'none' && hud ? (
+        ) : !mission.isDailyRift && sector.modifierType !== 'none' && hud ? (
           <div className="mt-1 flex items-center justify-between text-[10px] text-slate-400">
             <span className="flex items-center gap-1">
               {sector.modifierType === 'ion_storm' && <Zap className="h-3 w-3 text-cyan-300" />}
@@ -1369,10 +1527,14 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
               >
                 {bossCinematic.bannerTitle}
               </div>
-              <div className="mt-1.5 flex items-center justify-center gap-2 text-[11px] font-semibold">
-                <span style={{ color: bossCinematic.accentColor }}>{bossCinematic.bossName}</span>
-                <span className="text-slate-500">·</span>
-                <span className="text-slate-300">{bossCinematicSubtitle}</span>
+              <div className="mt-1 text-[12px] font-bold tracking-wide text-slate-100">
+                {bossCinematic.bossName}
+              </div>
+              <div
+                className="font-mono-num mt-1.5 text-[10.5px] font-extrabold tracking-[0.2em] uppercase"
+                style={{ color: bossCinematic.accentColor }}
+              >
+                • {bossCinematicFinisher} •
               </div>
               <div
                 className="mx-auto mt-2.5 h-[2px] w-32 rounded-full"
@@ -1938,9 +2100,11 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
           <div className="w-full max-w-[345px] rounded-2xl border border-slate-700/80 bg-[#0C1322] p-5 text-center shadow-2xl">
             <h3 className="font-display text-base font-semibold text-slate-100">Пауза</h3>
             <p className="mt-1 text-xs text-slate-400">
-              {!mission.isEndless && !mission.isBaseSiege && !mission.isDeepRaid
-                ? `${formatActLevelLabel(mission)} · ${mission.name}`
-                : mission.name}
+              {mission.isDailyRift
+                ? `Разлом дня · ${mission.dailyRift?.title ?? mission.name}`
+                : !mission.isEndless && !mission.isBaseSiege && !mission.isDeepRaid
+                  ? `${formatActLevelLabel(mission)} · ${mission.name}`
+                  : mission.name}
             </p>
             <p
               className="mt-0.5 text-[11px] font-medium"
@@ -2133,10 +2297,18 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
                 <h3 className="font-display mt-1 text-lg font-bold text-slate-100">
                   {outcome.victory ? 'Победа' : 'Поражение'}
                 </h3>
-                {!mission.isEndless && !mission.isBaseSiege && !mission.isDeepRaid && (
-                  <p className="mt-1 text-xs font-medium text-slate-300">
-                    {formatActLevelLabel(mission)} · {mission.name}
+                {mission.isDailyRift ? (
+                  <p className="mt-1 text-xs font-medium text-amber-200">
+                    ⚡ Разлом дня · {mission.dailyRift?.title ?? mission.name}
                   </p>
+                ) : (
+                  !mission.isEndless &&
+                  !mission.isBaseSiege &&
+                  !mission.isDeepRaid && (
+                    <p className="mt-1 text-xs font-medium text-slate-300">
+                      {formatActLevelLabel(mission)} · {mission.name}
+                    </p>
+                  )
                 )}
 
                 {outcome.victory && (
@@ -2206,7 +2378,9 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
                   {(outcome.diamondsEarned ?? 0) > 0 && (
                     <div className="flex items-center justify-between rounded-lg border border-sky-400/40 bg-sky-500/12 px-2.5 py-1.5">
                       <span className="font-semibold text-sky-200">
-                        Первая победа над Боссом
+                        {outcome.isDailyRift
+                          ? 'Награда Разлома дня'
+                          : 'Первая победа над Боссом'}
                       </span>
                       <span className="font-mono-num font-bold text-sky-300">
                         💎 +{outcome.diamondsEarned} Алмазов
@@ -2224,6 +2398,18 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
                     </div>
                   )}
                 </div>
+
+                {outcome.isDailyRift && outcome.victory && (
+                  <p
+                    className={`mt-2.5 text-[11px] font-semibold ${
+                      outcome.dailyRiftFirstClearToday ? 'text-amber-300' : 'text-slate-400'
+                    }`}
+                  >
+                    {outcome.dailyRiftFirstClearToday
+                      ? `Разлом дня закрыт! Серия побед: ${outcome.dailyRiftStreakAfter ?? 1} дн.`
+                      : 'Награда за сегодня уже получена · тренировочный забег'}
+                  </p>
+                )}
 
                 {outcome.isBaseSiege && outcome.victory && (
                   <p className="mt-2.5 text-[11px] font-semibold text-cyan-300">
@@ -2354,7 +2540,8 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
                       outcome.victory &&
                       !outcome.isBaseSiege &&
                       !outcome.isEndless &&
-                      !outcome.isDeepRaid
+                      !outcome.isDeepRaid &&
+                      !outcome.isDailyRift
                         ? isActFinaleMission(mission.id)
                         : undefined;
                     if (outcome.isFinalCampaignVictory || finaleActDef) {
@@ -2371,7 +2558,13 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
                         </button>
                       );
                     }
-                    if (outcome.victory && !outcome.isBaseSiege && !outcome.isDeepRaid && nextMission) {
+                    if (
+                      outcome.victory &&
+                      !outcome.isBaseSiege &&
+                      !outcome.isDeepRaid &&
+                      !outcome.isDailyRift &&
+                      nextMission
+                    ) {
                       return (
                         <button
                           type="button"
@@ -2404,21 +2597,26 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
                           ? 'Следующая осада'
                           : outcome.isDeepRaid
                             ? 'Повторить рейд'
-                            : 'Повторить миссию'}
+                            : outcome.isDailyRift
+                              ? 'Повторить Разлом'
+                              : 'Повторить миссию'}
                       </button>
                     );
                   })()}
 
                   <div className="flex items-center gap-2">
-                    {outcome.victory && !outcome.isBaseSiege && !outcome.isDeepRaid && (
-                      <button
-                        type="button"
-                        onClick={handleRestart}
-                        className="flex-1 rounded-xl border border-slate-700 bg-slate-900 py-2.5 text-xs font-semibold text-slate-300 whitespace-nowrap hover:bg-slate-800"
-                      >
-                        Переиграть
-                      </button>
-                    )}
+                    {outcome.victory &&
+                      !outcome.isBaseSiege &&
+                      !outcome.isDeepRaid &&
+                      !outcome.isDailyRift && (
+                        <button
+                          type="button"
+                          onClick={handleRestart}
+                          className="flex-1 rounded-xl border border-slate-700 bg-slate-900 py-2.5 text-xs font-semibold text-slate-300 whitespace-nowrap hover:bg-slate-800"
+                        >
+                          Переиграть
+                        </button>
+                      )}
                     <button
                       type="button"
                       onClick={() => {

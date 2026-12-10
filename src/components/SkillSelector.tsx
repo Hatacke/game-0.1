@@ -3,9 +3,11 @@ import { Check, Database, Gem, Lock, Wrench } from 'lucide-react';
 import { soundEngine } from '../audio/soundEngine';
 import { getBuildingById } from '../data/baseConfig';
 import {
+  computeSkillPowerRating,
   getSkillById,
   getSkillCooldownForLevel,
   getSkillSynthesisStatus,
+  getSkillTierBadgeMeta,
   getSkillUpgradeAlloyCost,
   getSkillUpgradeCost,
   SKILLS_CATALOG,
@@ -152,7 +154,6 @@ export const SkillEmblem: React.FC<{
 
   return (
     <svg width={size} height={size} viewBox="0 0 36 36" fill="none" className="shrink-0">
-      {/* Hexagonal sci-fi emblem casing */}
       <polygon
         points="18,1.5 32.5,9.5 32.5,26.5 18,34.5 3.5,26.5 3.5,9.5"
         fill="#080E1C"
@@ -194,19 +195,43 @@ export const SkillSelector: React.FC<SkillSelectorProps> = ({
 }) => {
   const [activeSlotIndex, setActiveSlotIndex] = useState<0 | 1 | 2>(0);
   const [branchFilter, setBranchFilter] = useState<SkillBranch | 'all'>('all');
+  const [sortMode, setSortMode] = useState<'branch' | 'power'>('branch');
   const [lockedPreviewId, setLockedPreviewId] = useState<SkillId | null>(null);
 
   const equipped = progress.equippedSkills;
   const activeSlotSkillId = equipped[activeSlotIndex] ?? equipped[0];
   const previewSkill = getSkillById(lockedPreviewId ?? activeSlotSkillId);
-  const previewLocked = Boolean(lockedPreviewId && !progress.unlockedSkills.includes(lockedPreviewId));
+  const previewLv = progress.skillLevels[previewSkill.id] || 1;
+  const previewPower = computeSkillPowerRating(previewSkill.id, previewLv);
+  const previewTierMeta = getSkillTierBadgeMeta(previewSkill.tier);
+
+  const equippedPowers = equipped.map((id) =>
+    computeSkillPowerRating(id, progress.skillLevels[id] || 1).powerPct
+  );
+  const weakestEquippedPower =
+    equippedPowers.length > 0 ? Math.min(...equippedPowers) : 100;
 
   const unlockedList = SKILLS_CATALOG.filter((s) => progress.unlockedSkills.includes(s.id));
-  const filteredCatalog = SKILLS_CATALOG.filter(
+  const baseFiltered = SKILLS_CATALOG.filter(
     (s) => branchFilter === 'all' || s.branch === branchFilter
   );
+  const filteredCatalog =
+    sortMode === 'power'
+      ? [...baseFiltered].sort((a, b) => {
+          const pA = computeSkillPowerRating(a.id, progress.skillLevels[a.id] || 1).powerPct;
+          const pB = computeSkillPowerRating(b.id, progress.skillLevels[b.id] || 1).powerPct;
+          if (pB !== pA) return pB - pA;
+          return b.tier - a.tier;
+        })
+      : baseFiltered;
 
   if (mode === 'compact') {
+    const sortedCompact = [...unlockedList].sort((a, b) => {
+      const pA = computeSkillPowerRating(a.id, progress.skillLevels[a.id] || 1).powerPct;
+      const pB = computeSkillPowerRating(b.id, progress.skillLevels[b.id] || 1).powerPct;
+      return pB - pA;
+    });
+
     return (
       <div className="rounded-xl border border-slate-800 bg-slate-900/65 p-2.5">
         <div className="mb-2 flex items-center justify-between gap-2 text-[11px]">
@@ -224,6 +249,8 @@ export const SkillSelector: React.FC<SkillSelectorProps> = ({
             const sId = equipped[slotIdx] ?? SKILLS_CATALOG[slotIdx].id;
             const def = getSkillById(sId);
             const lv = progress.skillLevels[sId] || 1;
+            const rating = computeSkillPowerRating(def.id, lv);
+            const tierMeta = getSkillTierBadgeMeta(def.tier);
             const isSlotSelected = activeSlotIndex === slotIdx;
             return (
               <button
@@ -252,9 +279,9 @@ export const SkillSelector: React.FC<SkillSelectorProps> = ({
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center justify-between gap-1 font-mono-num text-[9px]">
                     <span className="font-bold" style={{ color: def.accent }}>
-                      {SLOT_KEYS[slotIdx]}
+                      {SLOT_KEYS[slotIdx]} · {tierMeta.shortLabel}
                     </span>
-                    <span className="text-slate-400">Ур.{lv}</span>
+                    <span className="text-teal-300">{rating.powerPct}%</span>
                   </div>
                   <div className="truncate text-[9.5px] font-medium text-slate-200">{def.name}</div>
                 </div>
@@ -263,12 +290,15 @@ export const SkillSelector: React.FC<SkillSelectorProps> = ({
           })}
         </div>
 
-        {/* Unlocked Skills Grid (compact scrollable) */}
-        <div className="grid max-h-[144px] grid-cols-3 gap-1.5 overflow-y-auto custom-scroll pr-0.5">
-          {unlockedList.map((def) => {
+        {/* Unlocked Skills Grid (compact scrollable, sorted by Power %) */}
+        <div className="grid max-h-[154px] grid-cols-3 gap-1.5 overflow-y-auto custom-scroll pr-0.5">
+          {sortedCompact.map((def) => {
             const slotIdx = equipped.indexOf(def.id);
             const isEquipped = slotIdx !== -1;
             const lv = progress.skillLevels[def.id] || 1;
+            const rating = computeSkillPowerRating(def.id, lv);
+            const tierMeta = getSkillTierBadgeMeta(def.tier);
+            const deltaWeakest = rating.powerPct - weakestEquippedPower;
             return (
               <button
                 key={def.id}
@@ -285,11 +315,24 @@ export const SkillSelector: React.FC<SkillSelectorProps> = ({
                 }`}
                 style={isEquipped ? { borderColor: def.accent } : undefined}
               >
+                <span
+                  className={`absolute left-1 top-1 rounded border px-1 font-mono-num text-[7.5px] font-bold ${tierMeta.bgClass} ${tierMeta.borderClass} ${tierMeta.textClass}`}
+                >
+                  {tierMeta.shortLabel}
+                </span>
                 <SkillEmblem skill={def} size={22} />
                 <span className="mt-1 w-full truncate text-center text-[9px] font-medium text-slate-200">
                   {def.name}
                 </span>
-                <span className="font-mono-num text-[8.5px] text-slate-400">Ур.{lv}</span>
+                <div className="flex items-center gap-1 font-mono-num text-[8.5px]">
+                  <span className="text-slate-300">Ур.{lv}</span>
+                  <span className="text-teal-300">{rating.powerPct}%</span>
+                  {!isEquipped && deltaWeakest !== 0 && (
+                    <span className={deltaWeakest > 0 ? 'text-emerald-400' : 'text-rose-400'}>
+                      {deltaWeakest > 0 ? `+${deltaWeakest}%` : `${deltaWeakest}%`}
+                    </span>
+                  )}
+                </div>
                 {isEquipped && (
                   <span
                     className="absolute right-1 top-1 flex h-3.5 min-w-[14px] items-center justify-center rounded bg-slate-950/90 px-0.5 font-mono-num text-[8px] font-bold"
@@ -305,7 +348,9 @@ export const SkillSelector: React.FC<SkillSelectorProps> = ({
 
         <div className="mt-2 text-[10px] leading-snug text-slate-400">
           <span>
-            <strong style={{ color: previewSkill.accent }}>{previewSkill.name}:</strong>{' '}
+            <strong style={{ color: previewSkill.accent }}>
+              {previewSkill.name} ({previewTierMeta.shortLabel} · Мощь {previewPower.powerPct}%):
+            </strong>{' '}
             {previewSkill.description}
           </span>
         </div>
@@ -329,6 +374,8 @@ export const SkillSelector: React.FC<SkillSelectorProps> = ({
             const def = getSkillById(sId);
             const lv = progress.skillLevels[sId] || 1;
             const cd = getSkillCooldownForLevel(def, lv);
+            const rating = computeSkillPowerRating(def.id, lv);
+            const tierMeta = getSkillTierBadgeMeta(def.tier);
             const isSlotSelected = activeSlotIndex === slotIdx;
 
             return (
@@ -356,6 +403,11 @@ export const SkillSelector: React.FC<SkillSelectorProps> = ({
                 <div className="flex w-full items-center justify-between gap-1">
                   <SkillEmblem skill={def} size={24} />
                   <span
+                    className={`rounded border px-1 py-0.5 font-mono-num text-[9px] font-bold ${tierMeta.bgClass} ${tierMeta.borderClass} ${tierMeta.textClass}`}
+                  >
+                    {tierMeta.shortLabel}
+                  </span>
+                  <span
                     className="font-mono-num text-[10px] font-bold"
                     style={{ color: def.accent }}
                   >
@@ -366,7 +418,7 @@ export const SkillSelector: React.FC<SkillSelectorProps> = ({
                   {def.name}
                 </div>
                 <div className="font-mono-num text-[10px] text-slate-400">
-                  Ур.{lv} · {cd}с
+                  Ур.{lv} · {cd}с · <span className="text-teal-300">{rating.powerPct}%</span>
                 </div>
               </button>
             );
@@ -406,6 +458,35 @@ export const SkillSelector: React.FC<SkillSelectorProps> = ({
         ))}
       </HorizontalScrollStrip>
 
+      {/* Sort Toggle Row */}
+      <div className="flex items-center justify-between gap-2 text-[11px]">
+        <span className="text-slate-400">Сортировка списка:</span>
+        <div className="flex gap-1.5">
+          <button
+            type="button"
+            onClick={() => setSortMode('branch')}
+            className={`rounded-lg border px-2.5 py-1 font-semibold transition-colors ${
+              sortMode === 'branch'
+                ? 'border-teal-400/70 bg-slate-800 text-teal-300'
+                : 'border-slate-800 bg-slate-950/70 text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            По веткам
+          </button>
+          <button
+            type="button"
+            onClick={() => setSortMode('power')}
+            className={`rounded-lg border px-2.5 py-1 font-semibold transition-colors ${
+              sortMode === 'power'
+                ? 'border-amber-400/70 bg-slate-800 text-amber-300'
+                : 'border-slate-800 bg-slate-950/70 text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            По мощи (сначала сильные)
+          </button>
+        </div>
+      </div>
+
       {/* Filtered Skills */}
       <div className="space-y-2.5">
         {filteredCatalog.map((def) => {
@@ -417,6 +498,9 @@ export const SkillSelector: React.FC<SkillSelectorProps> = ({
           const level = progress.skillLevels[def.id] || 1;
           const isMax = level >= def.maxLevel;
           const cooldownSec = getSkillCooldownForLevel(def, level);
+          const rating = computeSkillPowerRating(def.id, unlocked ? level : 1);
+          const tierMeta = getSkillTierBadgeMeta(def.tier);
+          const deltaWeakest = rating.powerPct - weakestEquippedPower;
           const crystalCost = getSkillUpgradeCost(def, level);
           const alloyCost = getSkillUpgradeAlloyCost(def, level);
           const canUpgrade =
@@ -451,15 +535,41 @@ export const SkillSelector: React.FC<SkillSelectorProps> = ({
                     <SkillEmblem skill={def} size={38} />
                   </div>
                   <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                      <h3 className="text-sm font-semibold text-slate-100">{def.name}</h3>
-                      <span className="text-[11px] font-medium" style={{ color: def.accent }}>
-                        {def.shortHint}
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span
+                        className={`rounded border px-1.5 py-0.5 font-mono-num text-[10px] font-bold ${tierMeta.bgClass} ${tierMeta.borderClass} ${tierMeta.textClass}`}
+                      >
+                        {tierMeta.label}
                       </span>
+                      <h3 className="text-sm font-semibold text-slate-100">{def.name}</h3>
+                      <span className="rounded border border-teal-500/35 bg-teal-950/50 px-1.5 py-0.5 font-mono-num text-[10px] font-bold text-teal-300">
+                        Мощь: {rating.powerPct}%
+                      </span>
+                      {!isEquipped && deltaWeakest !== 0 && (
+                        <span
+                          className={`rounded border px-1.5 py-0.5 font-mono-num text-[10px] font-bold ${
+                            deltaWeakest > 0
+                              ? 'border-emerald-500/40 bg-emerald-950/45 text-emerald-300'
+                              : 'border-rose-500/40 bg-rose-950/45 text-rose-300'
+                          }`}
+                        >
+                          {deltaWeakest > 0
+                            ? `+${deltaWeakest}% к слабому слоту`
+                            : `${deltaWeakest}% к слабому слоту`}
+                        </span>
+                      )}
+                    </div>
+                    <div className="mt-0.5 text-[11px] font-medium" style={{ color: def.accent }}>
+                      {def.shortHint}
                     </div>
                     <p className="mt-0.5 text-xs leading-relaxed text-slate-400">
                       {def.description}
                     </p>
+                    {def.tier >= 3 && def.tierBonusLabel && (
+                      <div className="mt-1 rounded border border-emerald-500/25 bg-emerald-950/25 px-2 py-1 text-[11px] text-emerald-300">
+                        Бонус Тира: {def.tierBonusLabel}
+                      </div>
+                    )}
                   </div>
                 </div>
 
@@ -561,7 +671,7 @@ export const SkillSelector: React.FC<SkillSelectorProps> = ({
                   <div className="mt-2.5 flex items-center justify-between gap-2 rounded-lg border border-slate-800/90 bg-slate-950/75 p-2.5">
                     <div className="min-w-0 space-y-0.5 text-[11px]">
                       <div className="font-semibold text-violet-300">
-                        Синтез в Лаборатории (Тир {def.tier})
+                        Синтез в Лаборатории ({tierMeta.label} · КД {cooldownSec}с)
                       </div>
                       <div className="text-slate-400">
                         <span className={synth.labMet ? 'text-teal-300' : 'text-rose-300'}>

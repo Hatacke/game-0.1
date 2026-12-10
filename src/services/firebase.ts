@@ -1,6 +1,6 @@
 import { FirebaseApp, getApps, initializeApp } from 'firebase/app';
 import { Auth, getAuth } from 'firebase/auth';
-import { Firestore, getFirestore } from 'firebase/firestore';
+import { Firestore, getFirestore, setLogLevel } from 'firebase/firestore/lite';
 
 const env = import.meta.env;
 
@@ -43,6 +43,8 @@ if (isFirebaseConfigured) {
     app = getApps().length > 0 ? getApps()[0] : initializeApp(firebaseConfig);
     auth = getAuth(app);
     db = getFirestore(app);
+    // All Firestore errors are caught and surfaced in UI via try/catch; silence raw SDK console noise on offline/aborted fetches.
+    setLogLevel('silent');
   } catch {
     app = null;
     auth = null;
@@ -82,10 +84,18 @@ export function translateFirebaseError(err: unknown): string {
     case 'permission-denied':
       return 'Нет прав доступа к облачному сохранению (проверьте правила Firestore)';
     case 'unavailable':
-      return 'Сервер облака временно недоступен. Попробуйте позже';
+    case 'deadline-exceeded':
+    case 'unknown':
+      return 'Нет подключения к серверу облака. Игра сохраняется локально';
     default:
       if (typeof navigator !== 'undefined' && !navigator.onLine) {
         return 'Нет подключения к интернету (режим офлайн)';
+      }
+      if (
+        err instanceof TypeError &&
+        /fetch|network/i.test(err.message || '')
+      ) {
+        return 'Нет подключения к сети. Проверьте интернет';
       }
       return 'Ошибка облачной синхронизации. Попробуйте позже';
   }

@@ -10,11 +10,16 @@ import {
   getSectorById,
   getSkillById,
   getSkillCooldownForLevel,
+  getSkillCombatProfile,
+  getSkillDurationForLevel,
+  getSkillEffectLevelMult,
+  getSkillMinCooldownFloor,
   getWeaponById,
   getWeaponForMission,
   ROGUELITE_UPGRADES,
   SKILLS_CATALOG,
 } from '../data/campaign';
+import type { SkillCombatProfile } from '../data/skillBalance';
 import {
   generateEndlessWave,
   getEndlessCycleNumber,
@@ -32,10 +37,20 @@ import {
 } from '../data/campaignActs';
 import { getHeroSkinById } from '../data/exoticWeaponsAndSkins';
 import { getBossDiamondKey, getBossDiamondReward } from '../data/diamondContent';
+import {
+  applyDiamondWeaponUpgrades,
+  getDiamondWeaponLevel,
+  isDiamondWeaponId,
+} from '../data/diamondWeaponUpgrades';
 import { getGarrisonBonuses, getTechProtocolBonuses } from '../data/resourceSinks';
+import {
+  BuildingMasteryBonuses,
+  computeBuildingMasteryBonuses,
+} from '../data/buildingMasteryBuffs';
 import { FrameBudgetMonitor, ObjectPool } from '../game/ObjectPool';
 import { drawCitadelHeroUnit } from '../render/baseBuildingsRenderer';
 import { drawGuardianHeroUnit } from '../render/heroRenderer';
+import { drawEnemyProjectile, drawEnemySpecialBeam } from '../render/enemyShipsRenderer';
 import { drawEnemyModel, getEnemyShardColor } from './enemyRenderer';
 import { drawMiniBossModel } from './miniBossRenderer';
 import { formatMiniBossAbilitiesSummary, getSectorMainBossBaseHp } from '../data/miniBosses';
@@ -48,6 +63,7 @@ import {
   stepBossDefeatCinematic,
 } from './bossDefeatCinematic';
 import {
+  DailyRiftHudState,
   DiscoveryEvent,
   DiscoveryId,
   EnemyType,
@@ -78,6 +94,8 @@ const LANE_CENTERS_4: [number, number, number, number] = [48, 136, 224, 312];
 const LANE_WIDTH_4 = 80;
 const HERO_Y = 648;
 const BASTION_Y = 688;
+const MINI_BOSS_RANGED_CHARGE_DURATION = 0.64;
+const SAPPER_DETONATE_Y = HERO_Y - 46;
 
 const HERO_DEBUFF_META: Record<
   HeroDebuffType,
@@ -158,6 +176,7 @@ interface EnemyEntity {
   shieldFlash: number;
   bayFlash: number;
   slowTimer: number;
+  teslaSlowTimer?: number;
   stunTimer: number;
   attackCooldown: number;
   specialCooldown: number; // phase blink / medic heal / juggernaut shot / carrier spawn / sniper aim
@@ -217,6 +236,18 @@ interface EnemyEntity {
   bossFastAttackSeq: number;
   // Mini-Boss runtime state (pre-boss field commander)
   miniBoss?: MiniBossRuntimeState;
+  // Daily Rift tactical runtime fields
+  riftEnergyShield?: number;
+  riftMaxEnergyShield?: number;
+  riftPhantomEligible?: boolean;
+  riftPhantomUsed?: boolean;
+  riftPhantomTimer?: number;
+  riftLastDamagedElapsed?: number;
+  // Visual-only spacecraft animation state
+  muzzleFlash?: number;
+  meleeFlash?: number;
+  bankAngle?: number;
+  prevVisualX?: number;
 }
 
 interface MiniBossRuntimeState {
@@ -329,7 +360,7 @@ interface EnemyBoltEntity {
   maxHp?: number;
   radius?: number;
   hitFlash?: number;
-  kind?: 'plasma' | 'ice_shard' | 'sniper_bolt' | 'mortar_shell' | 'boss_orb' | 'boss_debuff';
+  kind?: 'plasma' | 'ice_shard' | 'sniper_bolt' | 'mortar_shell' | 'rocket' | 'boss_orb' | 'boss_debuff';
   debuffType?: HeroDebuffType;
   fastSeq?: number;
 }
@@ -391,7 +422,13 @@ interface VisualEffect {
     | 'nova_ring'
     | 'meteor_strike'
     | 'laser_sat'
-    | 'cleanse_wave';
+    | 'cleanse_wave'
+    | 'medic_heal'
+    | 'siphon_drain'
+    | 'jammer_wave'
+    | 'sniper_fire_beam'
+    | 'melee_cannon'
+    | 'melee_ram_arc';
   timer: number;
   duration: number;
   lane?: LaneIndex;
@@ -461,6 +498,7 @@ export class CombatEngine {
   private heroMuzzleColor = '#38BDF8';
   private shotsFiredCounter = 0;
   private weapon: WeaponDef;
+  private diamondWeaponLevel = 1;
   private voidResonatorTargetKey: string | null = null;
   private voidResonatorHits = 0;
   private gatlingRampStacks = 0;
@@ -521,6 +559,7 @@ export class CombatEngine {
   private baseTurrets: { lane: LaneIndex; x: number; y: number; timer: number }[] = [];
 
   // Overdrive gauge mechanic
+  private masteryBonuses: BuildingMasteryBonuses = computeBuildingMasteryBonuses();
   private overdriveCharge = 0; // 0..100
   private overdriveActiveTimer = 0;
   private overdriveMaxTimer = 6;
@@ -609,7 +648,10 @@ export class CombatEngine {
   private lastBossFastDebuff: HeroDebuffType | null = null;
   private miniBossSpawned = false;
   private miniBossDefeated = false;
+  private hasTriggeredMiniBossDefeat = false;
   private miniBossDefeatTimer = 0;
+  private miniBossEscortTimer = 0;
+  private miniBossEscortSapperCd = 0;
   private miniBossBonusCrystals = 0;
   private thrownMinions: ThrownMinionArc[] = [];
   private jammedSkill: { skillId: SkillId; remaining: number; duration: number } | null = null;
@@ -738,6 +780,25 @@ export class CombatEngine {
   private specialLane: LaneIndex | null = null; // overheat / cryo / polarity / lava / conveyor / act2 lane
   private specialLaneTimer = 0;
 
+  // Daily Rift runtime state
+  private dailyRiftLaneStayTimer = 0;
+  private dailyRiftOverheated = false;
+  private dailyRiftSwapBoostTimer = 0;
+  private dailyRiftAdrenalineStacks = 0;
+  private dailyRiftAdrenalineTimer = 0;
+  private dailyRiftInfectedCycleTimer = 7;
+  private dailyRiftInfectedLanes: LaneIndex[] = [];
+  private dailyRiftInfectedWarnTimer = 0;
+  private dailyRiftInfectedActiveTimer = 0;
+  private dailyRiftGravCycleTimer = 6;
+  private dailyRiftGravWarnTimer = 0;
+  private dailyRiftGravDir: -1 | 1 = 1;
+  private dailyRiftJamCycleTimer = 12;
+  private dailyRiftSpawnCounter = 0;
+  private dailyRiftCommandersKilled = 0;
+  private dailyRiftNextCommanderTimer = 0;
+  private dailyRiftChainDepth = 0;
+
   // Camera shake
   private shakeIntensity = 0;
   private shakeX = 0;
@@ -759,7 +820,11 @@ export class CombatEngine {
     this.mission = mission;
     this.sector = getSectorById(mission.sectorId);
     this.progress = progress;
-    this.weapon = getWeaponById(progress.selectedWeapon);
+    const baseWeapon = getWeaponById(progress.selectedWeapon);
+    this.diamondWeaponLevel = isDiamondWeaponId(baseWeapon.id)
+      ? getDiamondWeaponLevel(progress.diamondWeaponLevels, baseWeapon.id)
+      : 1;
+    this.weapon = applyDiamondWeaponUpgrades(baseWeapon, this.diamondWeaponLevel);
     this.heroSkin = getHeroSkinById(progress.selectedSkin);
     this.hapticsEnabled = progress.hapticsEnabled ?? true;
     this.frameBudget.setHighFpsMode(progress.performanceMode === 'high_fps');
@@ -778,15 +843,8 @@ export class CombatEngine {
     this.emitHud();
   }
 
-  private vibrate(pattern: number | number[]) {
-    if (!this.hapticsEnabled) return;
-    try {
-      if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
-        navigator.vibrate(pattern);
-      }
-    } catch {
-      // Ignore unsupported haptic environments
-    }
+  private vibrate(_pattern: number | number[]) {
+    // Vibration intentionally disabled across gameplay for crisp mobile responsiveness
   }
 
   private initAmbient() {
@@ -905,24 +963,69 @@ export class CombatEngine {
     this.supportHeroMuzzleFlash = 0;
     this.supportHeroAngle = -Math.PI / 2;
 
+    this.masteryBonuses = computeBuildingMasteryBonuses(this.progress.buildingMasteryBuffs);
+    const m = this.masteryBonuses;
     const fragileRaid = Boolean(this.mission.deepRaidMutators?.includes('fragile_shield'));
     const hpPenalty = fragileRaid ? 0.75 : 1.0;
     const armorBoosterMult = activeBoosters.includes('armor') ? 1.25 : 1.0;
-    this.bastionMaxHp = Math.round(
-      120 *
-        (1 + hpMeta * 0.18) *
-        (1 + ccLv * 0.05) *
-        hpPenalty *
-        garrisonBonuses.fortificationHpMult *
-        armorBoosterMult
-    );
-    this.bastionHp = this.bastionMaxHp;
-    this.bastionMaxShield = Math.round(this.bastionMaxHp * 0.5 * (1 + domeLv * 0.08));
-    this.bastionShield = this.isBaseSiege && domeLv > 0 ? Math.round(this.bastionMaxShield * 0.45) : 0;
-    this.bastionShieldTimer = this.bastionShield > 0 ? 18 : 0;
+    const isGlassCannonRift = this.mission.dailyRift?.primaryId === 'glass_cannon';
+    if (isGlassCannonRift) {
+      this.bastionMaxHp = 1;
+      this.bastionHp = 1;
+      this.bastionMaxShield = 0;
+      this.bastionShield = 0;
+      this.bastionShieldTimer = 0;
+    } else {
+      this.bastionMaxHp = Math.round(
+        120 *
+          (1 + hpMeta * 0.18) *
+          (1 + ccLv * 0.05) *
+          hpPenalty *
+          garrisonBonuses.fortificationHpMult *
+          armorBoosterMult *
+          m.campaignBastionHpMult
+      );
+      this.bastionHp = this.bastionMaxHp;
+      this.bastionMaxShield = Math.round(
+        this.bastionMaxHp * 0.5 * (1 + domeLv * 0.08) * m.campaignShieldCapacityMult
+      );
+      let startShield =
+        this.isBaseSiege && domeLv > 0 ? Math.round(this.bastionMaxShield * 0.45) : 0;
+      if (m.campaignStartBarrierPct > 0) {
+        startShield += Math.round(this.bastionMaxHp * m.campaignStartBarrierPct);
+      }
+      if (startShield > 0) {
+        this.bastionMaxShield = Math.max(this.bastionMaxShield, startShield);
+        this.bastionShield = Math.min(this.bastionMaxShield, startShield);
+        this.bastionShieldTimer = Math.max(18, m.campaignStartBarrierPct > 0 ? 22 : 18);
+      } else {
+        this.bastionShield = 0;
+        this.bastionShieldTimer = 0;
+      }
+    }
+    this.overdriveCharge = Math.min(100, Math.max(0, m.campaignStartOverdrive));
     this.tutorialStep = 0;
-    this.stasisMaxTimer = 6 + skillMeta * 0.4;
+    this.stasisMaxTimer = (6 + skillMeta * 0.4) * m.campaignControlDurationMult;
     this.gold = Math.round(25 * (1 + goldMeta * 0.1));
+
+    // Reset Daily Rift runtime state
+    this.dailyRiftLaneStayTimer = 0;
+    this.dailyRiftOverheated = false;
+    this.dailyRiftSwapBoostTimer = 0;
+    this.dailyRiftAdrenalineStacks = 0;
+    this.dailyRiftAdrenalineTimer = 0;
+    this.dailyRiftInfectedCycleTimer = 7;
+    this.dailyRiftInfectedLanes = [];
+    this.dailyRiftInfectedWarnTimer = 0;
+    this.dailyRiftInfectedActiveTimer = 0;
+    this.dailyRiftGravCycleTimer = 6;
+    this.dailyRiftGravWarnTimer = 0;
+    this.dailyRiftGravDir = 1;
+    this.dailyRiftJamCycleTimer = 12;
+    this.dailyRiftSpawnCounter = 0;
+    this.dailyRiftCommandersKilled = 0;
+    this.dailyRiftNextCommanderTimer = 0;
+    this.dailyRiftChainDepth = 0;
 
     if (this.isBaseSiege) {
       this.baseWallMaxHp = getBaseWallMaxHp(this.progress);
@@ -1142,6 +1245,42 @@ export class CombatEngine {
    */
   forceCompleteBossDefeat() {
     if (this.ended) return;
+    if (this.mission.isEndless) {
+      if (!this.hasTriggeredBossDefeat && !this.bossDefeatCinematic) return;
+      this.hasTriggeredBossDefeat = false;
+      this.bossDefeatCinematic = null;
+      this.defeatStartedAt = null;
+      this.paused = false;
+      this.shakeIntensity = 0;
+      this.shakeX = 0;
+      this.shakeY = 0;
+      this.heroFireTimer = 0.25;
+
+      try {
+        soundEngine.victory();
+      } catch {
+        // ignore audio errors
+      }
+      const bonusGold = 70 + (this.currentWaveIdx + 1) * 6;
+      this.gold += bonusGold;
+      this.goldEarnedInMatch += bonusGold;
+      const healAmt = Math.round(this.bastionMaxHp * 0.1);
+      this.bastionHp = Math.min(this.bastionMaxHp, this.bastionHp + healAmt);
+      this.spawnFloatingText(
+        WORLD_W / 2,
+        BASTION_Y - 26,
+        `+${bonusGold} ЗОЛ · +${healAmt} ОЗ`,
+        '#34D399',
+        1.05
+      );
+      this.callbacks.onIskraMessage(
+        `Флагман уничтожен! «Бастион» восстановил +${healAmt} ОЗ и получил резерв золота.`,
+        'victory'
+      );
+      this.emitHud();
+      return;
+    }
+
     this.hasTriggeredBossDefeat = true;
     this.bossDefeatCinematic = null;
     this.paused = false;
@@ -1248,6 +1387,17 @@ export class CombatEngine {
       duration: 0.16,
     };
     this.gatlingRampStacks = 0;
+
+    // Daily Rift «Режим перегрева»: instant lane switch cools weapon and grants +15% damage for 1.2s
+    if (this.mission.dailyRift?.primaryId === 'overheat_mode') {
+      const wasHeated = this.dailyRiftOverheated || this.dailyRiftLaneStayTimer >= 1.2;
+      this.dailyRiftLaneStayTimer = 0;
+      this.dailyRiftOverheated = false;
+      this.dailyRiftSwapBoostTimer = 1.2;
+      if (wasHeated) {
+        this.spawnFloatingText(centers[lane], HERO_Y - 40, '+15% ОХЛАЖДЕНИЕ!', '#38BDF8', 0.96);
+      }
+    }
 
     // Detect "УКЛОНЕНИЕ!" when leaving a dangerous boss lane just before impact onto a safe lane
     let dodgeKey: string | null = null;
@@ -1697,7 +1847,8 @@ export class CombatEngine {
           fluxMult *
           solarMult *
           act2OdMult *
-          act4OdMult
+          act4OdMult *
+          this.masteryBonuses.campaignOverdriveGainMult
     );
   }
 
@@ -1716,9 +1867,24 @@ export class CombatEngine {
     const baseCd = getSkillCooldownForLevel(def, this.getSkillLevel(skillId));
     const beaconCdMult = this.mission.activeBoosters?.includes('beacon') ? 0.8 : 1.0;
     const protocolCdMult = getTechProtocolBonuses(this.progress.techProtocols).skillCooldownMult;
+    const masteryCdMult = this.masteryBonuses.campaignSkillCdMult;
+    const riftPrimary = this.mission.dailyRift?.primaryId;
+    const riftCdMult =
+      riftPrimary === 'energy_storm' ? 0.55 : riftPrimary === 'hyper_accel' ? 0.85 : 1.0;
+    // Железный предохранитель: жёсткий контроль >= 14–16с, атакующие >= 8с, инвульн-барьеры <= 40% аптайма
+    const minFloor = getSkillMinCooldownFloor(skillId);
     return Math.max(
-      8,
-      Number((baseCd * this.getCooldownMultiplier() * beaconCdMult * protocolCdMult).toFixed(1))
+      minFloor,
+      Number(
+        (
+          baseCd *
+          this.getCooldownMultiplier() *
+          beaconCdMult *
+          protocolCdMult *
+          masteryCdMult *
+          riftCdMult
+        ).toFixed(1)
+      )
     );
   }
 
@@ -1739,7 +1905,21 @@ export class CombatEngine {
       (this.sector.modifierType === 'act4_astral_monolith' && this.act4SurgeActive ? 1.45 : 1.0) *
       (this.sector.modifierType === 'act4_rift_heart' ? 1.45 : 1.0);
     const weakenMult = this.heroDebuffs.weaken > 0 ? 0.65 : 1.0;
-    return (1 + metaLv * 0.16) * gravBonus * naniteBonus * act2SkillBonus * weakenMult;
+    const rift = this.mission.dailyRift;
+    const riftGlassMult = rift?.primaryId === 'glass_cannon' ? 1.75 : 1.0;
+    const riftJamMult = rift?.tacticalId === 'arsenal_jam' && this.jammedSkill ? 1.15 : 1.0;
+    const riftGravMult = 1.0;
+    return (
+      (1 + metaLv * 0.16) *
+      gravBonus *
+      naniteBonus *
+      act2SkillBonus *
+      weakenMult *
+      riftGlassMult *
+      riftJamMult *
+      riftGravMult *
+      this.masteryBonuses.campaignSkillPowerMult
+    );
   }
 
   private getHeroBaseDamage(): number {
@@ -1750,10 +1930,10 @@ export class CombatEngine {
     const singularityBonus = this.singularitySurgeActive ? 1.3 : 1.0;
     const crimsonBonus = this.crimsonOverdriveActive ? 1.4 : 1.0;
     const eternityBonus = this.eternityCollapseActive ? 1.35 : 1.0;
-    const reactorBonus = this.reactorOverdriveTimer > 0 ? 1.35 : 1.0;
+    const reactorBonus = this.reactorOverdriveTimer > 0 ? 1.38 : 1.0;
     const indestructibilityBonus =
       this.indestructibilityTimer > 0
-        ? 1.4 + (this.getSkillLevel('indestructibility') - 1) * 0.08
+        ? 1 + 0.46 * getSkillEffectLevelMult(this.getSkillLevel('indestructibility'))
         : 1.0;
     const act3DmgBonus =
       (this.sector.modifierType === 'act3_void_tides' && this.act3SurgeActive ? 1.3 : 1.0) *
@@ -1769,6 +1949,19 @@ export class CombatEngine {
         ? 1.3
         : 1.0;
     const weakenMult = this.heroDebuffs.weaken > 0 ? 0.65 : 1.0;
+    const riftPrimary = this.mission.dailyRift?.primaryId;
+    const riftDmgMult =
+      riftPrimary === 'glass_cannon'
+        ? 1.75
+        : riftPrimary === 'energy_storm'
+          ? 0.45
+          : riftPrimary === 'overheat_mode'
+            ? this.dailyRiftOverheated
+              ? 0.5
+              : this.dailyRiftSwapBoostTimer > 0
+                ? 1.15
+                : 1.0
+            : 1.0;
     return (
       base *
       (1 + this.tacticalDamageLv * 0.1) *
@@ -1779,7 +1972,9 @@ export class CombatEngine {
       indestructibilityBonus *
       act3DmgBonus *
       polarityBonus *
-      weakenMult
+      weakenMult *
+      riftDmgMult *
+      this.masteryBonuses.campaignAllDamageMult
     );
   }
 
@@ -1839,6 +2034,17 @@ export class CombatEngine {
     const bossBeamSlow = this.bossSlowFireTimer > 0 ? 0.6 : 1.0;
     const slowDebuffMult = this.heroDebuffs.slow > 0 ? 0.6 : 1.0;
     const garrisonFireRateMult = getGarrisonBonuses(this.progress.garrison).campaignFireRateMult;
+    const rift = this.mission.dailyRift;
+    const riftFireRateMult =
+      (rift?.primaryId === 'hyper_accel' ? 1.15 : 1.0) *
+      (rift?.primaryId === 'adrenaline_sprint'
+        ? 1 + Math.min(0.35, this.dailyRiftAdrenalineStacks * 0.03)
+        : 1.0) *
+      (rift?.tacticalId === 'infected_lane' &&
+      this.dailyRiftInfectedActiveTimer > 0 &&
+      this.dailyRiftInfectedLanes.includes(this.activeLane)
+        ? 0.5
+        : 1.0);
     return (
       base *
       tac *
@@ -1858,6 +2064,8 @@ export class CombatEngine {
       act3RateBonus *
       bossBeamSlow *
       slowDebuffMult *
+      riftFireRateMult *
+      this.masteryBonuses.campaignFireRateMult *
       this.weapon.fireRateMult
     );
   }
@@ -1877,18 +2085,27 @@ export class CombatEngine {
             ? 1.3
             : 1.0;
     const goldImpulseMult = this.goldImpulseTimer > 0 ? 2.0 : 1.0;
-    return (1 + metaLv * 0.1) * (1 + rogueLv * 0.25) * anomalyGold * naniteGold * act2Gold * goldImpulseMult;
+    return (
+      (1 + metaLv * 0.1) *
+      (1 + rogueLv * 0.25) *
+      anomalyGold *
+      naniteGold *
+      act2Gold *
+      goldImpulseMult *
+      this.masteryBonuses.campaignCombatGoldMult
+    );
   }
 
   private getTacticalCosts() {
     const dmgLv = this.tacticalDamageLv;
     const spdLv = this.tacticalSpeedLv;
     const tbLv = this.tacticalTurretBoostLv;
+    const costMult = this.masteryBonuses.campaignTacticalUpgradeCostMult;
     return {
-      damage: 40 + dmgLv * 28 + Math.floor(dmgLv * dmgLv * 5),
-      speed: 40 + spdLv * 28 + Math.floor(spdLv * spdLv * 5),
-      repair: 45 + this.tacticalRepairCount * 25,
-      turretBoost: 50 + tbLv * 35,
+      damage: Math.max(15, Math.round((40 + dmgLv * 28 + Math.floor(dmgLv * dmgLv * 5)) * costMult)),
+      speed: Math.max(15, Math.round((40 + spdLv * 28 + Math.floor(spdLv * spdLv * 5)) * costMult)),
+      repair: Math.max(15, Math.round((45 + this.tacticalRepairCount * 25) * costMult)),
+      turretBoost: Math.max(15, Math.round((50 + tbLv * 35) * costMult)),
     };
   }
 
@@ -1907,8 +2124,9 @@ export class CombatEngine {
     if (this.gold < cost) return;
 
     if (kind === 'repair') {
-      const hpFull = this.bastionHp >= this.bastionMaxHp;
-      const shieldFull = this.bastionShield >= this.bastionMaxShield;
+      const isGlassCannonRift = this.mission.dailyRift?.primaryId === 'glass_cannon';
+      const hpFull = isGlassCannonRift || this.bastionHp >= this.bastionMaxHp;
+      const shieldFull = isGlassCannonRift || this.bastionShield >= this.bastionMaxShield;
       const wallFull = !this.isBaseSiege || this.baseWallHp >= this.baseWallMaxHp;
       const hadDebuffs = this.hasActiveHeroDebuffs();
       if (hpFull && shieldFull && wallFull && !hadDebuffs) return;
@@ -1917,7 +2135,9 @@ export class CombatEngine {
       this.goldSpentInMatch += cost;
       this.tacticalUpgradesBoughtInMatch += 1;
       this.tacticalRepairCount += 1;
-      const consumableAmp = getTechProtocolBonuses(this.progress.techProtocols).consumableAndTrapMult;
+      const consumableAmp =
+        getTechProtocolBonuses(this.progress.techProtocols).consumableAndTrapMult *
+        this.masteryBonuses.campaignBarrierHealMult;
       const amount = Math.round(this.bastionMaxHp * 0.2 * consumableAmp);
 
       let hpGain = 0;
@@ -2013,9 +2233,90 @@ export class CombatEngine {
 
     this.skillsUsedInMatch += 1;
     const lv = this.getSkillLevel(skillId);
+    const profile = getSkillCombatProfile(skillId);
+    const eff = getSkillEffectLevelMult(lv);
+    const dur = getSkillDurationForLevel(profile, lv);
     const powerMult = this.getSkillPowerMultiplier();
+    const aoeRadiusMult = this.mission.dailyRift?.tacticalId === 'gravity_shift_rift' ? 1.1 : 1.0;
+    const ctrlMult = this.masteryBonuses.campaignControlDurationMult;
     const maxCd = this.getSkillMaxCooldown(skillId);
     this.skillCooldowns[skillId] = maxCd;
+
+    const calcSkillDmg = (overrideBase?: number, overrideScale?: number) => {
+      const b = overrideBase ?? profile.baseDamage;
+      const sc = overrideScale ?? profile.tacticalDmgScale;
+      return Math.max(1, Math.round((b + this.tacticalDamageLv * sc) * powerMult * eff));
+    };
+
+    const applyTierDamageToEnemy = (
+      e: EnemyEntity,
+      baseDmg: number,
+      hitLane: LaneIndex,
+      armorPierceOverride?: number,
+      isIntercept = false
+    ) => {
+      let dmg = baseDmg;
+      if ((e.isBoss || e.miniBoss) && profile.bossBonusMult > 0) {
+        dmg = Math.round(dmg * (1 + profile.bossBonusMult));
+      }
+      const isShieldedOrElite =
+        e.elite ||
+        e.miniBoss ||
+        e.type === 'shieldbearer' ||
+        e.type === 'nexus_guard' ||
+        e.type === 'null_paladin' ||
+        e.type === 'entropy_sentinel' ||
+        (e.riftEnergyShield || 0) > 0;
+      if (isShieldedOrElite && profile.eliteShieldBonusMult > 0) {
+        dmg = Math.round(dmg * (1 + profile.eliteShieldBonusMult));
+      }
+      if (profile.vulnDebuffBonus > 0 && profile.vulnDebuffDuration > 0) {
+        const vDur = profile.vulnDebuffDuration * ctrlMult;
+        e.vulnerableTimer = Math.max(e.vulnerableTimer, vDur);
+        e.vulnerableBonus = Math.max(e.vulnerableBonus, profile.vulnDebuffBonus * eff);
+      }
+      const pierce = armorPierceOverride ?? profile.armorPierce;
+      this.damageEnemy(e, dmg, true, pierce >= 0.5, isIntercept, hitLane, pierce);
+      // Tier V / VI instant execute for weakened regular/elite enemies (never Boss or Mini-Boss)
+      if (
+        profile.executeThreshold > 0 &&
+        !e.isBoss &&
+        !e.miniBoss &&
+        e.hp > 0 &&
+        e.maxHp > 0 &&
+        e.hp / e.maxHp <= profile.executeThreshold &&
+        this.enemies.includes(e)
+      ) {
+        this.spawnFloatingText(e.x, e.y - 18, 'ДОБИВАНИЕ!', '#FDE047', 0.96);
+        this.damageEnemy(e, e.hp + 999, true, true, false, hitLane, 1);
+      }
+    };
+
+    const applyEnemyStunSafe = (e: EnemyEntity, stunSec: number, slowSec = 0) => {
+      if (stunSec > 0) {
+        // Боссы и Мини-боссы получают 40% длительности жёсткого контроля — защита от перма-стана
+        const scaledStun = e.isBoss || e.miniBoss ? stunSec * 0.4 : stunSec;
+        if (e.isBoss) {
+          e.slowTimer = Math.max(e.slowTimer, Math.max(slowSec, scaledStun * 1.35));
+        } else {
+          e.stunTimer = Math.max(e.stunTimer, scaledStun);
+        }
+      }
+      if (slowSec > 0) {
+        e.slowTimer = Math.max(e.slowTimer, slowSec);
+      }
+    };
+
+    const grantMicroShieldAndOd = () => {
+      if (profile.overdriveCharge > 0) {
+        this.addOverdriveCharge(Math.round(profile.overdriveCharge * eff));
+      }
+      if (profile.bonusMicroShieldPct > 0 && this.mission.dailyRift?.primaryId !== 'glass_cannon') {
+        const add = Math.max(1, Math.round(this.bastionMaxHp * profile.bonusMicroShieldPct * eff));
+        this.bastionShield = Math.min(this.bastionMaxShield + add, this.bastionShield + add);
+        this.bastionShieldTimer = Math.max(this.bastionShieldTimer, 10);
+      }
+    };
 
     if (skillId === 'pulse_wave') {
       soundEngine.skillPulseWave();
@@ -2027,8 +2328,7 @@ export class CombatEngine {
         color: this.sector.palette.allyPrimary,
       });
 
-      const levelMult = 1 + (lv - 1) * 0.18;
-      const baseDmg = Math.round((36 + this.tacticalDamageLv * 9) * 1.35 * powerMult * levelMult);
+      const baseDmg = calcSkillDmg();
       for (const e of [...this.enemies]) {
         if (e.isBoss) {
           for (const mod of e.bossModules) {
@@ -2037,34 +2337,25 @@ export class CombatEngine {
             }
           }
           const dmg = this.applyLaneIncomingModifiers(baseDmg, 1, false);
-          this.damageEnemy(e, dmg, true, false, false, 1);
+          applyTierDamageToEnemy(e, dmg, 1);
           if (e.telegraphTimer > 0) {
-            e.telegraphTimer = Math.max(0.05, e.telegraphTimer - e.telegraphDuration * 0.38);
+            e.telegraphTimer = Math.max(0.05, e.telegraphTimer - e.telegraphDuration * 0.35);
           }
         } else {
           const dmg = this.applyLaneIncomingModifiers(baseDmg, e.lane, false);
-          this.damageEnemy(e, dmg, true, false, false, e.lane);
-          if (e.sniperAimProgress > 0) {
-            e.sniperAimProgress = 0;
-          }
-          if (e.type === 'juggernaut') {
-            e.y = Math.max(46, e.y - 28);
-            e.slowTimer = Math.max(e.slowTimer, 1.2);
-          } else {
-            e.y = Math.max(46, e.y - 110);
-            e.slowTimer = Math.max(e.slowTimer, 1.6);
-          }
+          applyTierDamageToEnemy(e, dmg, e.lane);
+          if (e.sniperAimProgress > 0) e.sniperAimProgress = 0;
+          const pushDist = e.miniBoss ? 36 : e.type === 'juggernaut' ? 32 : 108;
+          e.y = Math.max(46, e.y - pushDist);
+          applyEnemyStunSafe(e, 0, Math.max(1.2, dur));
         }
       }
       for (const fo of [...this.fieldObjects]) {
         this.damageFieldObject(fo, baseDmg);
       }
-      // Pulse wave also shatters Cryo boss ice shards across the field
       for (let bi = this.enemyBolts.length - 1; bi >= 0; bi--) {
         const b = this.enemyBolts[bi];
-        if (b.destructible) {
-          this.damageIceShard(b, baseDmg);
-        }
+        if (b.destructible) this.damageIceShard(b, baseDmg);
       }
     } else if (skillId === 'orbital_beam') {
       soundEngine.skillOrbitalBeam();
@@ -2078,8 +2369,7 @@ export class CombatEngine {
         color: '#F59E0B',
       });
 
-      const levelMult = 1 + (lv - 1) * 0.2;
-      const baseDmg = Math.round((105 + this.tacticalDamageLv * 20) * 1.4 * powerMult * levelMult);
+      const baseDmg = calcSkillDmg();
       for (const e of [...this.enemies]) {
         if (e.isBoss) {
           const laneMod = e.bossModules.find((m) => !m.destroyed && m.lane === targetLane);
@@ -2087,29 +2377,25 @@ export class CombatEngine {
             this.damageBossModule(e, laneMod, baseDmg, true, false);
           } else {
             const dmg = this.applyLaneIncomingModifiers(baseDmg, targetLane, true);
-            this.damageEnemy(e, dmg, true, true, false, targetLane);
+            applyTierDamageToEnemy(e, dmg, targetLane, 1.0);
           }
         } else if (e.lane === targetLane) {
           const dmg = this.applyLaneIncomingModifiers(baseDmg, e.lane, true);
-          this.damageEnemy(e, dmg, true, true, false, e.lane);
+          applyTierDamageToEnemy(e, dmg, e.lane, 1.0);
         }
       }
       for (const fo of [...this.fieldObjects]) {
-        if (fo.lane === targetLane) {
-          this.damageFieldObject(fo, baseDmg);
-        }
+        if (fo.lane === targetLane) this.damageFieldObject(fo, baseDmg);
       }
       for (let bi = this.enemyBolts.length - 1; bi >= 0; bi--) {
         const b = this.enemyBolts[bi];
-        if (b.destructible && b.lane === targetLane) {
-          this.damageIceShard(b, baseDmg);
-        }
+        if (b.destructible && b.lane === targetLane) this.damageIceShard(b, baseDmg);
       }
       this.spawnBurst(this.getLaneCenters()[targetLane], 320, '#FBBF24', 20);
     } else if (skillId === 'stasis_storm') {
       soundEngine.skillStasisStorm();
       const skillMeta = this.progress.metaUpgrades.skillPower || 0;
-      const duration = 4.2 + Math.min(1.8, skillMeta * 0.06) + (lv - 1) * 0.35;
+      const duration = Math.min(6.0, (dur + Math.min(0.6, skillMeta * 0.03)) * ctrlMult);
       this.stasisMaxTimer = duration;
       this.stasisTimer = duration;
       this.stasisStrikeTimer = 0.16;
@@ -2133,8 +2419,7 @@ export class CombatEngine {
             : 250;
       const wellY = Math.max(125, Math.min(BASTION_Y - 115, rawWellY));
       const wellX = this.getLaneCenters()[targetLane];
-      const vulnBonus = 0.25 + (lv - 1) * 0.05;
-      const pullDmg = Math.round((28 + this.tacticalDamageLv * 6) * powerMult);
+      const pullDmg = calcSkillDmg();
 
       this.effects.push({
         kind: 'gravity_well',
@@ -2149,75 +2434,83 @@ export class CombatEngine {
       laneEnemies.forEach((e, idx) => {
         const offset = (idx - (laneEnemies.length - 1) / 2) * 5;
         e.y = Math.max(55, Math.min(BASTION_Y - 70, wellY + offset));
-        e.vulnerableTimer = Math.max(e.vulnerableTimer, 4.0);
-        e.vulnerableBonus = Math.max(e.vulnerableBonus, vulnBonus);
-        e.slowTimer = Math.max(e.slowTimer, 1.5);
+        applyEnemyStunSafe(e, 0, 2.0 * ctrlMult);
         if (e.sniperAimProgress > 0) e.sniperAimProgress = 0;
-        this.damageEnemy(e, pullDmg, true, false, false, targetLane);
+        applyTierDamageToEnemy(e, pullDmg, targetLane);
       });
 
       if (activeBoss) {
-        activeBoss.vulnerableTimer = Math.max(activeBoss.vulnerableTimer, 4.0);
-        activeBoss.vulnerableBonus = Math.max(activeBoss.vulnerableBonus, vulnBonus);
         const mod = activeBoss.bossModules.find((m) => !m.destroyed && m.lane === targetLane);
         if (mod) {
           this.damageBossModule(activeBoss, mod, pullDmg, true, false);
         } else {
-          this.damageEnemy(activeBoss, pullDmg, true, false, false, targetLane);
+          applyTierDamageToEnemy(activeBoss, pullDmg, targetLane);
         }
       }
+      grantMicroShieldAndOd();
 
       this.spawnBurst(wellX, wellY, '#EC4899', 18);
       this.spawnFloatingText(
         wellX,
         wellY - 24,
-        `ГРАВИ-ВОРОНКА +${Math.round(vulnBonus * 100)}%`,
+        `ГРАВИ-ВОРОНКА +${Math.round(profile.vulnDebuffBonus * eff * 100)}%`,
         '#F472B6',
         1.08
       );
     } else if (skillId === 'interceptor_drone') {
       soundEngine.skillInterceptorDrone();
-      const duration = 8 + (lv - 1) * 1.5;
+      const droneBoost = this.masteryBonuses.campaignDronePowerMult;
+      const duration = dur * (1 + (droneBoost - 1) * 0.4);
       this.droneMaxTimer = duration;
       this.droneTimer = duration;
       this.droneX = this.heroX;
       this.droneY = HERO_Y - 52;
       this.droneFireTimer = 0.08;
-      this.droneDamageMult = 0.72 * (1 + (lv - 1) * 0.15);
+      this.droneDamageMult = 0.78 * eff * droneBoost;
       this.droneTargetPos = null;
+      grantMicroShieldAndOd();
       this.spawnBurst(this.heroX, HERO_Y - 34, '#38BDF8', 14);
       this.spawnFloatingText(this.heroX, HERO_Y - 48, 'ДРОН-ПЕРЕХВАТЧИК!', '#7DD3FC', 1.08);
     } else if (skillId === 'core_overcharge') {
       soundEngine.skillCoreOvercharge();
       this.triggerShake(5);
-      const duration = 5 + (lv - 1) * 0.7;
-      const overdriveGain = 35 + (lv - 1) * 5;
-      this.coreOverchargeMaxTimer = duration;
-      this.coreOverchargeTimer = duration;
-      this.addOverdriveCharge(overdriveGain);
+      this.coreOverchargeMaxTimer = dur;
+      this.coreOverchargeTimer = dur;
+      grantMicroShieldAndOd();
       this.spawnBurst(this.heroX, HERO_Y - 8, '#FACC15', 18);
       this.spawnFloatingText(
         this.heroX,
         HERO_Y - 38,
-        `ФОРСАЖ +${overdriveGain}% ОД`,
+        `ФОРСАЖ +${Math.round(profile.overdriveCharge * eff)}% ОД`,
         '#FDE047',
         1.12
       );
     } else if (skillId === 'plasma_barrage') {
       soundEngine.skillOrbitalBeam();
       this.triggerShake(8);
-      const dmg = Math.round((44 + this.tacticalDamageLv * 10) * powerMult * (1 + (lv - 1) * 0.22));
+      const dmg = calcSkillDmg();
       const centers = this.getLaneCenters();
       const shots = this.laneCount * 2;
       for (let k = 0; k < shots; k++) {
         const lane = (k % this.laneCount) as LaneIndex;
         const bx = centers[lane];
         const by = 140 + Math.floor(k / this.laneCount) * 180 + Math.random() * 60;
-        this.effects.push({ kind: 'plasma_splash', timer: 0, duration: 0.35, x: bx, y: by, radius: 66, color: '#FB923C' });
+        this.effects.push({
+          kind: 'plasma_splash',
+          timer: 0,
+          duration: 0.35,
+          x: bx,
+          y: by,
+          radius: Math.round(68 * aoeRadiusMult),
+          color: '#FB923C',
+        });
         this.spawnBurst(bx, by, '#FB923C', 10);
         for (const e of [...this.enemies]) {
-          if ((e.isBoss && e.y > 10) || (e.lane === lane && Math.abs(e.y - by) < 120)) {
-            this.damageEnemy(e, dmg, true, false, false, lane);
+          if (
+            (e.isBoss && e.y > 10) ||
+            (e.lane === lane && Math.abs(e.y - by) < 120 * aoeRadiusMult)
+          ) {
+            applyTierDamageToEnemy(e, Math.round(dmg * 0.65), lane);
           }
         }
       }
@@ -2225,16 +2518,22 @@ export class CombatEngine {
     } else if (skillId === 'carpet_strike') {
       soundEngine.skillOrbitalBeam();
       this.triggerShake(9.5);
-      const dmg = Math.round((68 + this.tacticalDamageLv * 14) * powerMult * (1 + (lv - 1) * 0.22));
+      const dmg = calcSkillDmg();
       for (const lane of this.getAllLanes()) {
-        this.effects.push({ kind: 'orbital_beam', timer: 0, duration: 0.48, lane, color: '#F97316' });
+        this.effects.push({
+          kind: 'orbital_beam',
+          timer: 0,
+          duration: 0.48,
+          lane,
+          color: '#F97316',
+        });
         for (const e of [...this.enemies]) {
           if (e.isBoss) {
             const mod = e.bossModules.find((m) => !m.destroyed && m.lane === lane);
             if (mod) this.damageBossModule(e, mod, Math.round(dmg * 0.7), true, false);
-            else this.damageEnemy(e, Math.round(dmg * 0.55), true, false, false, lane);
+            else applyTierDamageToEnemy(e, Math.round(dmg * 0.6), lane);
           } else if (e.lane === lane) {
-            this.damageEnemy(e, dmg, true, true, false, lane);
+            applyTierDamageToEnemy(e, dmg, lane);
           }
         }
       }
@@ -2242,13 +2541,23 @@ export class CombatEngine {
     } else if (skillId === 'rail_salvo') {
       soundEngine.interceptShot();
       this.triggerShake(7.5);
-      const dmg = Math.round((88 + this.tacticalDamageLv * 16) * powerMult * (1 + (lv - 1) * 0.2));
+      const dmg = calcSkillDmg();
       const centers = this.getLaneCenters();
+      grantMicroShieldAndOd();
       for (const lane of this.getAllLanes()) {
-        this.effects.push({ kind: 'intercept_beam', timer: 0, duration: 0.28, x: centers[lane], y: HERO_Y - 12, x2: centers[lane], y2: 24, color: '#FACC15' });
+        this.effects.push({
+          kind: 'intercept_beam',
+          timer: 0,
+          duration: 0.28,
+          x: centers[lane],
+          y: HERO_Y - 12,
+          x2: centers[lane],
+          y2: 24,
+          color: '#FACC15',
+        });
         for (const e of [...this.enemies]) {
           if (e.isBoss || e.lane === lane) {
-            this.damageEnemy(e, dmg, true, true, false, lane, 1.0);
+            applyTierDamageToEnemy(e, dmg, lane, 1.0);
           }
         }
       }
@@ -2256,10 +2565,18 @@ export class CombatEngine {
     } else if (skillId === 'shrapnel_bomb') {
       soundEngine.empBlast();
       this.triggerShake(8);
-      const dmg = Math.round((62 + this.tacticalDamageLv * 12) * powerMult * (1 + (lv - 1) * 0.22));
-      this.effects.push({ kind: 'sapper_blast', timer: 0, duration: 0.45, x: WORLD_W / 2, y: 290, color: '#FB7185' });
+      const dmg = calcSkillDmg();
+      grantMicroShieldAndOd();
+      this.effects.push({
+        kind: 'sapper_blast',
+        timer: 0,
+        duration: 0.45,
+        x: WORLD_W / 2,
+        y: 290,
+        color: '#FB7185',
+      });
       for (const e of [...this.enemies]) {
-        if (e.y > 0) this.damageEnemy(e, dmg, true, false, false, e.lane);
+        if (e.y > 0) applyTierDamageToEnemy(e, dmg, e.lane);
       }
       for (let s = 0; s < 10; s++) {
         const a = (Math.PI * 2 * s) / 10;
@@ -2269,7 +2586,7 @@ export class CombatEngine {
           y: 290,
           vx: Math.cos(a) * 460,
           vy: Math.sin(a) * 460,
-          damage: Math.round(dmg * 0.45),
+          damage: Math.round(dmg * 0.5),
           isCrit: false,
           isIntercept: false,
           targetId: 0,
@@ -2282,7 +2599,7 @@ export class CombatEngine {
           splashRadius: 0,
           splashMult: 0,
           weaponArcProc: false,
-          armorPierce: 0.25,
+          armorPierce: profile.armorPierce,
           hitIds: new Set(),
           color: '#FBBF24',
           fromTurret: true,
@@ -2293,6 +2610,7 @@ export class CombatEngine {
     } else if (skillId === 'solar_collapse') {
       soundEngine.skillGravityWell();
       this.triggerShake(10);
+      grantMicroShieldAndOd();
       const counts = [0, 0, 0, 0];
       for (const e of this.enemies) {
         if (!e.isBoss && e.y > 0) counts[e.lane] += 1;
@@ -2306,97 +2624,144 @@ export class CombatEngine {
         }
       }
 
-      const dmg = Math.round((115 + this.tacticalDamageLv * 20) * powerMult * (1 + (lv - 1) * 0.25));
+      const dmg = calcSkillDmg();
+      const splashDmg = Math.round(dmg * (profile.adjacentSplashMult || 0.45));
       const cx = this.getLaneCenters()[targetLane];
-      this.effects.push({ kind: 'phase_burst', timer: 0, duration: 0.65, x: cx, y: 260, color: '#F59E0B' });
-      this.effects.push({ kind: 'orbital_beam', timer: 0, duration: 0.52, lane: targetLane, color: '#F59E0B' });
+      this.effects.push({
+        kind: 'phase_burst',
+        timer: 0,
+        duration: 0.65,
+        x: cx,
+        y: 260,
+        color: '#F59E0B',
+      });
+      this.effects.push({
+        kind: 'orbital_beam',
+        timer: 0,
+        duration: 0.52,
+        lane: targetLane,
+        color: '#F59E0B',
+      });
       for (const e of [...this.enemies]) {
         if (e.isBoss) {
-          this.damageEnemy(e, Math.round(dmg * 1.5), true, true, false, targetLane, 0.5);
+          applyTierDamageToEnemy(e, dmg, targetLane);
         } else if (e.lane === targetLane && e.y > 10) {
           e.y = Math.max(80, Math.min(BASTION_Y - 120, e.y + (260 - e.y) * 0.45));
-          e.stunTimer = Math.max(e.stunTimer, 2.0 + (lv - 1) * 0.25);
-          this.damageEnemy(e, dmg, true, true, false, e.lane);
+          applyEnemyStunSafe(e, dur * ctrlMult);
+          applyTierDamageToEnemy(e, dmg, e.lane);
+        } else if (Math.abs(e.lane - targetLane) === 1 && e.y > 10) {
+          applyTierDamageToEnemy(e, splashDmg, e.lane);
         }
       }
       this.spawnFloatingText(cx, 240, 'СОЛНЕЧНЫЙ КОЛЛАПС!', '#FDE047', 1.2);
     } else if (skillId === 'cryo_freeze') {
       soundEngine.skillStasisStorm();
       this.triggerShake(6);
-      const freezeDur = 3.0 + (lv - 1) * 0.45;
-      const dmg = Math.round((40 + this.tacticalDamageLv * 8) * powerMult);
+      const freezeDur = dur * ctrlMult;
+      const dmg = calcSkillDmg();
       const laneX = this.getLaneCenters()[this.activeLane];
       this.effects.push({ kind: 'gravity_wave', timer: 0, duration: 0.5, color: '#38BDF8' });
       for (const e of [...this.enemies]) {
         if (e.isBoss) {
-          e.slowTimer = Math.max(e.slowTimer, freezeDur);
-          this.damageEnemy(e, dmg, true, false, false, this.activeLane);
+          applyEnemyStunSafe(e, freezeDur, freezeDur * 1.3);
+          applyTierDamageToEnemy(e, dmg, this.activeLane);
         } else if (e.lane === this.activeLane) {
-          e.stunTimer = Math.max(e.stunTimer, freezeDur);
-          e.slowTimer = Math.max(e.slowTimer, 5.0);
-          this.damageEnemy(e, dmg, true, false, false, e.lane);
+          applyEnemyStunSafe(e, freezeDur, freezeDur + 1.5);
+          applyTierDamageToEnemy(e, dmg, e.lane);
         }
       }
       this.spawnFloatingText(laneX, 280, 'КРИО-ЗАМОРОЗКА!', '#7DD3FC', 1.18);
     } else if (skillId === 'emp_flash') {
       soundEngine.empBlast();
       this.triggerShake(7.5);
-      const stunDur = 2.4 + (lv - 1) * 0.35;
-      const dmg = Math.round((46 + this.tacticalDamageLv * 9) * powerMult);
-      this.effects.push({ kind: 'emp_ring', timer: 0, duration: 0.55, x: WORLD_W / 2, y: 340, color: '#38BDF8' });
+      const stunDur = dur * ctrlMult;
+      const dmg = calcSkillDmg();
+      grantMicroShieldAndOd();
+      this.effects.push({
+        kind: 'emp_ring',
+        timer: 0,
+        duration: 0.55,
+        x: WORLD_W / 2,
+        y: 340,
+        color: '#38BDF8',
+      });
       for (const e of [...this.enemies]) {
         e.acidMeltTimer = Math.max(e.acidMeltTimer, 6);
-        if (!e.isBoss) e.stunTimer = Math.max(e.stunTimer, stunDur);
-        else if (e.telegraphTimer > 0) {
+        if (e.isBoss && e.telegraphTimer > 0) {
           e.telegraphLanes = [];
           e.telegraphTimer = 0;
           e.bossCastLabel = null;
         }
-        this.damageEnemy(e, dmg, true, false, false, e.lane);
+        if (e.sniperAimProgress > 0) e.sniperAimProgress = 0;
+        applyEnemyStunSafe(e, stunDur, stunDur);
+        applyTierDamageToEnemy(e, dmg, e.lane);
       }
       this.spawnFloatingText(WORLD_W / 2, 310, 'ЭМИ-ВСПЫШКА!', '#7DD3FC', 1.15);
     } else if (skillId === 'grav_rewind') {
       soundEngine.gravityShift();
       this.triggerShake(7);
-      const push = 160 + (lv - 1) * 22;
-      for (const e of this.enemies) {
+      const push = 155 + (lv - 1) * 14;
+      const dmg = calcSkillDmg();
+      grantMicroShieldAndOd();
+      for (const e of [...this.enemies]) {
         if (!e.isBoss) {
-          e.y = Math.max(32, e.y - push);
-          e.slowTimer = Math.max(e.slowTimer, 3.0);
+          e.y = Math.max(32, e.y - (e.miniBoss ? push * 0.45 : push));
+          applyEnemyStunSafe(e, 0, dur * ctrlMult);
+        } else {
+          applyEnemyStunSafe(e, 0, dur * 0.5);
         }
+        if (e.y > 0) applyTierDamageToEnemy(e, dmg, e.lane);
       }
       this.effects.push({ kind: 'pulse_wave', timer: 0, duration: 0.5, color: '#C084FC' });
       this.spawnFloatingText(WORLD_W / 2, 320, 'ГРАВИ-ОТКАТ!', '#E9D5FF', 1.15);
     } else if (skillId === 'time_loop') {
       soundEngine.skillStasisStorm();
-      this.timeLoopTimer = 5.0 + (lv - 1) * 0.7;
+      this.timeLoopTimer = dur * ctrlMult;
+      const flatDmg = calcSkillDmg();
+      grantMicroShieldAndOd();
       for (const e of [...this.enemies]) {
-        const dmg = Math.min(280, Math.round(e.hp * (0.14 + (lv - 1) * 0.02)));
-        if (dmg > 0) this.damageEnemy(e, dmg, true, false, false, e.lane);
+        const pctCap = Math.min(Math.round(flatDmg * 1.45), Math.round(e.hp * 0.14 * eff));
+        const dmg = Math.max(flatDmg, pctCap);
+        applyEnemyStunSafe(e, 0, dur * ctrlMult);
+        applyTierDamageToEnemy(e, dmg, e.lane);
       }
       this.spawnFloatingText(WORLD_W / 2, 300, 'ПЕТЛЯ ВРЕМЕНИ!', '#A78BFA', 1.15);
     } else if (skillId === 'magnetic_trap') {
       soundEngine.skillGravityWell();
-      this.magneticTrapTimer = 7.0 + (lv - 1) * 1.0;
+      this.magneticTrapTimer = dur * ctrlMult;
       this.magneticTrapTick = 0.25;
+      grantMicroShieldAndOd();
+      const initialDmg = calcSkillDmg();
+      for (const e of [...this.enemies]) {
+        if (e.y > 0) applyTierDamageToEnemy(e, initialDmg, e.lane);
+      }
       this.spawnFloatingText(WORLD_W / 2, 320, 'МАГНИТНАЯ ЛОВУШКА!', '#38BDF8', 1.12);
     } else if (skillId === 'sentry_turret') {
       soundEngine.skillInterceptorDrone();
+      const droneBoost = this.masteryBonuses.campaignDronePowerMult;
       this.tempTurrets.push({
         lane: this.activeLane,
-        timer: 10 + (lv - 1) * 1.5,
+        timer: dur * (1 + (droneBoost - 1) * 0.35),
         fireTimer: 0.1,
-        dmgMult: 0.85 + (lv - 1) * 0.15,
+        dmgMult: 0.9 * eff * droneBoost,
       });
-      this.spawnFloatingText(this.getLaneCenters()[this.activeLane], HERO_Y - 52, 'ТУРЕЛЬ РАЗВЁРНУТА!', '#2DD4BF', 1.05);
+      this.spawnFloatingText(
+        this.getLaneCenters()[this.activeLane],
+        HERO_Y - 52,
+        'ТУРЕЛЬ РАЗВЁРНУТА!',
+        '#2DD4BF',
+        1.05
+      );
     } else if (skillId === 'micro_drone_swarm') {
       soundEngine.skillInterceptorDrone();
-      const dur = 7 + (lv - 1) * 1.0;
+      const droneBoost = this.masteryBonuses.campaignDronePowerMult;
+      const swarmDur = dur * (1 + (droneBoost - 1) * 0.35);
+      grantMicroShieldAndOd();
       for (let d = 0; d < 5; d++) {
         this.microDrones.push({
           x: this.heroX + (d - 2) * 16,
           y: HERO_Y - 38,
-          timer: dur,
+          timer: swarmDur,
           fireTimer: 0.1 + d * 0.08,
           angle: (Math.PI * 2 * d) / 5,
         });
@@ -2404,237 +2769,413 @@ export class CombatEngine {
       this.spawnFloatingText(this.heroX, HERO_Y - 54, 'РОЙ МИКРО-ДРОНОВ!', '#7DD3FC', 1.08);
     } else if (skillId === 'laser_satellite') {
       soundEngine.skillOrbitalBeam();
-      this.laserSatelliteTimer = 4.2 + (lv - 1) * 0.5;
+      const droneBoost = this.masteryBonuses.campaignDronePowerMult;
+      grantMicroShieldAndOd();
+      this.laserSatelliteTimer = dur * (1 + (droneBoost - 1) * 0.35);
       this.laserSatelliteFireTimer = 0.05;
       this.laserSatelliteLane = this.activeLane;
-      this.laserSatelliteDmg = Math.round((46 + this.tacticalDamageLv * 10) * powerMult * (1 + (lv - 1) * 0.18));
+      this.laserSatelliteDmg = Math.round(calcSkillDmg() * droneBoost);
       this.spawnFloatingText(WORLD_W / 2, 160, 'ЛАЗЕРНЫЙ СПУТНИК!', '#FDE047', 1.15);
     } else if (skillId === 'demolition_drone') {
       soundEngine.empBlast();
+      const droneBoost = this.masteryBonuses.campaignDronePowerMult;
+      grantMicroShieldAndOd();
       const target = [...this.enemies].sort((a, b) => b.hp - a.hp)[0];
       const tx = target ? target.x : this.getLaneCenters()[this.activeLane];
       const ty = target ? target.y : 220;
-      const dmg = Math.round((135 + this.tacticalDamageLv * 22) * powerMult * (1 + (lv - 1) * 0.22));
-      this.effects.push({ kind: 'sapper_blast', timer: 0, duration: 0.55, x: tx, y: ty, color: '#F97316' });
+      const targetLane = target ? target.lane : this.activeLane;
+      const dmg = Math.round(calcSkillDmg() * droneBoost);
+      const adjSplashDmg = Math.round(dmg * (profile.adjacentSplashMult || 0.4));
+      this.effects.push({
+        kind: 'sapper_blast',
+        timer: 0,
+        duration: 0.55,
+        x: tx,
+        y: ty,
+        color: '#F97316',
+      });
       this.spawnBurst(tx, ty, '#F97316', 22);
       for (const e of [...this.enemies]) {
-        if (Math.hypot(e.x - tx, e.y - ty) < 165) {
-          this.damageEnemy(e, dmg, true, true, false, e.lane);
+        if (Math.hypot(e.x - tx, e.y - ty) < 170 * aoeRadiusMult) {
+          applyTierDamageToEnemy(e, dmg, e.lane);
+        } else if (Math.abs(e.lane - targetLane) === 1 && e.y > 10) {
+          applyTierDamageToEnemy(e, adjSplashDmg, e.lane);
         }
       }
-      this.spawnFloatingText(tx, ty - 20, 'ДРОН-СМЕРТНИК!', '#FB923C', 1.15);
+      this.spawnFloatingText(tx, ty - 20, 'ДРОН-ПОДРЫВНИК!', '#FB923C', 1.15);
     } else if (skillId === 'auto_repair_drone') {
       soundEngine.upgradePick();
-      this.repairDroneTimer = 8.0 + (lv - 1) * 1.0;
+      const droneBoost = this.masteryBonuses.campaignDronePowerMult;
+      this.repairDroneTimer = dur * (1 + (droneBoost - 1) * 0.35);
       this.repairDroneTickTimer = 0.2;
-      this.repairDroneAmt = Math.max(
-        1,
-        Math.round(this.bastionMaxHp * (0.04275 + (lv - 1) * 0.0095))
-      );
-      this.spawnFloatingText(WORLD_W / 2, BASTION_Y - 34, 'РЕМДРОН АКТИВЕН!', '#34D399', 1.1);
+      const totalHealPct = profile.healPct * eff;
+      const ticks = Math.max(4, Math.round(this.repairDroneTimer));
+      this.repairDroneAmt = Math.max(1, Math.round((this.bastionMaxHp * totalHealPct) / ticks));
+      if (profile.shieldPct > 0 && this.mission.dailyRift?.primaryId !== 'glass_cannon') {
+        const sGain = Math.round(this.bastionMaxHp * profile.shieldPct * eff);
+        this.bastionShield = Math.min(this.bastionMaxShield + sGain, this.bastionShield + sGain);
+        this.bastionShieldTimer = Math.max(this.bastionShieldTimer, 12);
+      }
+      grantMicroShieldAndOd();
+      this.spawnFloatingText(WORLD_W / 2, BASTION_Y - 34, 'АВТО-РЕМОНТНИК АКТИВЕН!', '#34D399', 1.1);
     } else if (skillId === 'kinetic_barrier') {
       soundEngine.upgradePick();
-      const gain = Math.round(this.bastionMaxHp * (0.33 + (lv - 1) * 0.06));
-      this.bastionShield = Math.min(this.bastionMaxShield + Math.round(gain * 0.4), this.bastionShield + gain);
-      if (this.bastionShield >= this.bastionMaxShield) this.reachedMaxShieldInMatch = true;
-      this.bastionShieldTimer = 14;
+      const gain = Math.round(this.bastionMaxHp * profile.shieldPct * eff);
+      if (this.mission.dailyRift?.primaryId !== 'glass_cannon') {
+        this.bastionShield = Math.min(this.bastionMaxShield + Math.round(gain * 0.45), this.bastionShield + gain);
+        if (this.bastionShield >= this.bastionMaxShield) this.reachedMaxShieldInMatch = true;
+        this.bastionShieldTimer = 14;
+      }
+      grantMicroShieldAndOd();
       this.effects.push({ kind: 'barrier_wave', timer: 0, duration: 0.45, color: '#38BDF8' });
-      const holdDur = 4.0 + (lv - 1) * 0.5;
-      for (const e of this.enemies) {
+      const dmg = calcSkillDmg();
+      for (const e of [...this.enemies]) {
         if (!e.isBoss && e.lane === this.activeLane && e.y > 40) {
-          e.y = Math.max(60, e.y - 110);
-          e.stunTimer = Math.max(e.stunTimer, Math.min(3.5, holdDur * 0.6));
-          e.slowTimer = Math.max(e.slowTimer, holdDur);
+          e.y = Math.max(60, e.y - (e.miniBoss ? 48 : 110));
+          applyEnemyStunSafe(e, Math.min(2.6, dur * 0.55), dur * ctrlMult);
+          applyTierDamageToEnemy(e, dmg, e.lane);
         }
       }
-      this.spawnFloatingText(this.getLaneCenters()[this.activeLane], BASTION_Y - 24, `КИНЕТИК-БАРЬЕР +${gain}`, '#7DD3FC', 1.12);
+      this.spawnFloatingText(
+        this.getLaneCenters()[this.activeLane],
+        BASTION_Y - 24,
+        `КИНЕТИК-БАРЬЕР +${gain}`,
+        '#7DD3FC',
+        1.12
+      );
     } else if (skillId === 'reflective_dome') {
       soundEngine.upgradePick();
-      this.reflectiveDomeTimer = 4.0 + (lv - 1) * 0.4;
-      this.spawnFloatingText(WORLD_W / 2, BASTION_Y - 26, 'ЗЕРКАЛЬНЫЙ КУПОЛ!', '#A5F3FC', 1.12);
+      this.reflectiveDomeTimer = Math.min(4.7, dur);
+      if (this.mission.dailyRift?.primaryId !== 'glass_cannon' && profile.shieldPct > 0) {
+        const gain = Math.round(this.bastionMaxHp * profile.shieldPct * eff);
+        this.bastionShield = Math.min(this.bastionMaxShield + gain, this.bastionShield + gain);
+        this.bastionShieldTimer = Math.max(this.bastionShieldTimer, 10);
+      }
+      grantMicroShieldAndOd();
+      this.spawnFloatingText(WORLD_W / 2, BASTION_Y - 26, 'ОТРАЖАЮЩИЙ КУПОЛ!', '#A5F3FC', 1.12);
     } else if (skillId === 'emergency_reset') {
       soundEngine.skillCoreOvercharge();
+      const refundSec = profile.cdRefundSec * eff;
       for (const eq of this.equippedSkills) {
         if (eq !== skillId) {
-          this.skillCooldowns[eq] = Math.max(
-            0,
-            (this.skillCooldowns[eq] ?? 0) * (1 - (0.5 + (lv - 1) * 0.06))
-          );
+          this.skillCooldowns[eq] = Math.max(0, (this.skillCooldowns[eq] ?? 0) - refundSec);
         }
       }
-      const heal = Math.round(this.bastionMaxHp * (0.15 + (lv - 1) * 0.04));
-      this.bastionHp = Math.min(this.bastionMaxHp, this.bastionHp + heal);
-      for (const e of this.enemies) {
-        if (!e.isBoss && e.y > BASTION_Y - 240) e.y = Math.max(60, e.y - 120);
+      const heal =
+        this.mission.dailyRift?.primaryId === 'glass_cannon'
+          ? 0
+          : Math.round(this.bastionMaxHp * profile.healPct * eff);
+      if (heal > 0) this.bastionHp = Math.min(this.bastionMaxHp, this.bastionHp + heal);
+      if (profile.shieldPct > 0 && this.mission.dailyRift?.primaryId !== 'glass_cannon') {
+        const shieldAdd = Math.round(this.bastionMaxHp * profile.shieldPct * eff);
+        this.bastionShield = Math.min(this.bastionMaxShield + shieldAdd, this.bastionShield + shieldAdd);
+        this.bastionShieldTimer = Math.max(this.bastionShieldTimer, 10);
       }
-      this.addOverdriveCharge(25 + (lv - 1) * 4);
+      const dmg = calcSkillDmg();
+      for (const e of [...this.enemies]) {
+        if (!e.isBoss && e.y > BASTION_Y - 240) {
+          e.y = Math.max(60, e.y - (e.miniBoss ? 50 : 120));
+        }
+        if (e.y > 0) applyTierDamageToEnemy(e, dmg, e.lane);
+      }
+      grantMicroShieldAndOd();
       this.spawnFloatingText(this.heroX, HERO_Y - 38, `АВАРИЙНЫЙ СБРОС +${heal}`, '#67E8F9', 1.12);
     } else if (skillId === 'energy_absorption') {
       soundEngine.skillCoreOvercharge();
-      this.energyAbsorptionTimer = 5.0 + (lv - 1) * 0.6;
-      const gain = 38 + (lv - 1) * 6;
-      this.addOverdriveCharge(gain);
-      const shieldAdd = Math.round(this.bastionMaxShield * 0.3);
-      this.bastionShield = Math.min(this.bastionMaxShield, this.bastionShield + shieldAdd);
-      this.bastionShieldTimer = 12;
-      this.spawnFloatingText(WORLD_W / 2, BASTION_Y - 26, `ПОГЛОЩЕНИЕ +${gain}% ОД`, '#38BDF8', 1.12);
+      this.energyAbsorptionTimer = Math.min(5.2, dur);
+      grantMicroShieldAndOd();
+      if (this.mission.dailyRift?.primaryId !== 'glass_cannon') {
+        const shieldAdd = Math.round(this.bastionMaxHp * profile.shieldPct * eff);
+        this.bastionShield = Math.min(this.bastionMaxShield + shieldAdd, this.bastionShield + shieldAdd);
+        this.bastionShieldTimer = 12;
+      }
+      for (const e of this.enemies) {
+        if (e.y > BASTION_Y - 240 && profile.vulnDebuffBonus > 0) {
+          e.vulnerableTimer = Math.max(e.vulnerableTimer, profile.vulnDebuffDuration);
+          e.vulnerableBonus = Math.max(e.vulnerableBonus, profile.vulnDebuffBonus * eff);
+        }
+      }
+      this.spawnFloatingText(
+        WORLD_W / 2,
+        BASTION_Y - 26,
+        `ПОГЛОЩЕНИЕ +${Math.round(profile.overdriveCharge * eff)}% ОД`,
+        '#38BDF8',
+        1.12
+      );
     } else if (skillId === 'indestructibility') {
       soundEngine.overdriveActivate();
-      this.indestructibilityTimer = 3.2 + (lv - 1) * 0.3;
-      const heal = Math.round(this.bastionMaxHp * 0.1);
-      this.bastionHp = Math.min(this.bastionMaxHp, this.bastionHp + heal);
-      this.spawnFloatingText(WORLD_W / 2, BASTION_Y - 28, 'НЕРУШИМОСТЬ!', '#FDE047', 1.2);
+      this.indestructibilityTimer = Math.min(4.1, dur);
+      if (this.mission.dailyRift?.primaryId !== 'glass_cannon') {
+        const heal = Math.round(this.bastionMaxHp * profile.healPct * eff);
+        this.bastionHp = Math.min(this.bastionMaxHp, this.bastionHp + heal);
+      }
+      grantMicroShieldAndOd();
+      const waveDmg = calcSkillDmg();
+      this.effects.push({ kind: 'barrier_wave', timer: 0, duration: 0.55, color: '#FBBF24' });
+      for (const e of [...this.enemies]) {
+        if (e.y > 0) {
+          applyEnemyStunSafe(e, 0.9);
+          applyTierDamageToEnemy(e, waveDmg, e.lane);
+        }
+      }
+      this.spawnFloatingText(WORLD_W / 2, BASTION_Y - 28, 'НЕСОКРУШИМОСТЬ!', '#FDE047', 1.2);
     } else if (skillId === 'twin_barrel') {
       soundEngine.shot(true);
-      this.twinBarrelTimer = 6.0 + (lv - 1) * 0.8;
-      this.spawnFloatingText(this.heroX, HERO_Y - 36, 'СДВОЕННЫЙ ОГОНЬ!', '#FB7185', 1.12);
+      this.twinBarrelTimer = dur;
+      grantMicroShieldAndOd();
+      this.spawnFloatingText(this.heroX, HERO_Y - 36, 'ДВОЙНОЙ СТВОЛ!', '#FB7185', 1.12);
     } else if (skillId === 'headhunter') {
       soundEngine.shot(true);
-      this.headhunterTimer = 7.0;
+      this.headhunterTimer = dur;
+      grantMicroShieldAndOd();
       this.spawnFloatingText(this.heroX, HERO_Y - 36, 'ОХОТНИК ЗА ГОЛОВАМИ!', '#FDE047', 1.12);
     } else if (skillId === 'chain_resonance') {
       soundEngine.interceptShot();
-      this.chainResonanceTimer = 6.0 + (lv - 1) * 0.8;
+      this.chainResonanceTimer = dur;
+      grantMicroShieldAndOd();
       this.spawnFloatingText(this.heroX, HERO_Y - 36, 'ЦЕПНОЙ РЕЗОНАНС!', '#38BDF8', 1.12);
     } else if (skillId === 'instant_intercept') {
       soundEngine.interceptShot();
       this.interceptCooldown = 0;
       this.interceptActiveTimer = 2.5;
-      this.instantInterceptTimer = 6.0 + (lv - 1) * 0.8;
-      this.spawnFloatingText(this.heroX, HERO_Y - 36, 'МОЛНИЕНОСНЫЙ ПЕРЕХВАТ!', '#2DD4BF', 1.14);
+      this.instantInterceptTimer = dur;
+      grantMicroShieldAndOd();
+      const burstDmg = calcSkillDmg();
+      const target = [...this.enemies].filter((e) => e.y > 10).sort((a, b) => b.y - a.y)[0];
+      if (target) {
+        this.effects.push({
+          kind: 'intercept_beam',
+          timer: 0,
+          duration: 0.28,
+          x: this.heroX,
+          y: HERO_Y - 12,
+          x2: target.x,
+          y2: target.y,
+          color: '#2DD4BF',
+        });
+        applyTierDamageToEnemy(target, burstDmg, target.lane);
+      }
+      this.spawnFloatingText(this.heroX, HERO_Y - 36, 'МГНОВЕННЫЙ ПЕРЕХВАТ!', '#2DD4BF', 1.14);
     } else if (skillId === 'reactor_overdrive') {
       soundEngine.skillCoreOvercharge();
-      this.reactorOverdriveTimer = 5.0 + (lv - 1) * 0.6;
-      this.addOverdriveCharge(35 + (lv - 1) * 5);
+      this.reactorOverdriveTimer = dur;
+      grantMicroShieldAndOd();
       for (const eq of this.equippedSkills) {
         if (eq !== skillId) {
-          this.skillCooldowns[eq] = Math.max(0, (this.skillCooldowns[eq] ?? 0) - 5.0);
+          this.skillCooldowns[eq] = Math.max(0, (this.skillCooldowns[eq] ?? 0) - profile.cdRefundSec * eff);
         }
       }
-      this.spawnFloatingText(this.heroX, HERO_Y - 36, 'ФОРСАЖ РЕАКТОРА!', '#FACC15', 1.15);
+      const pulseDmg = calcSkillDmg();
+      this.effects.push({
+        kind: 'nova_ring',
+        timer: 0,
+        duration: 0.45,
+        x: this.heroX,
+        y: HERO_Y - 20,
+        radius: 200,
+        color: '#FACC15',
+      });
+      for (const e of [...this.enemies]) {
+        if (e.y > 0) applyTierDamageToEnemy(e, pulseDmg, e.lane);
+      }
+      this.spawnFloatingText(this.heroX, HERO_Y - 36, 'ПЕРЕГРУЗКА РЕАКТОРА!', '#FACC15', 1.15);
     } else if (skillId === 'vulnerability_mark') {
       soundEngine.gravityShift();
-      const bonus = 0.4 + (lv - 1) * 0.06;
-      for (const e of this.enemies) {
+      const dmg = calcSkillDmg();
+      grantMicroShieldAndOd();
+      for (const e of [...this.enemies]) {
         if (e.isBoss || e.lane === this.activeLane) {
-          e.vulnerableTimer = Math.max(e.vulnerableTimer, 6.0);
-          e.vulnerableBonus = Math.max(e.vulnerableBonus, bonus);
+          applyTierDamageToEnemy(e, dmg, e.lane);
         }
       }
-      this.spawnFloatingText(this.getLaneCenters()[this.activeLane], 260, `МЕТКА УЯЗВИМОСТИ +${Math.round(bonus * 100)}%`, '#F472B6', 1.12);
+      this.spawnFloatingText(
+        this.getLaneCenters()[this.activeLane],
+        260,
+        `МЕТКА УЯЗВИМОСТИ +${Math.round(profile.vulnDebuffBonus * eff * 100)}%`,
+        '#F472B6',
+        1.12
+      );
     } else if (skillId === 'swarm_hack') {
       soundEngine.empBlast();
-      const maxTargets = 2 + Math.floor((lv - 1) / 2);
+      const maxTargets = Math.min(5, 2 + Math.floor((lv - 1) / 2) + (lv >= 3 ? 1 : 0));
       const targets = this.enemies.filter((e) => !e.isBoss && e.y > 10).slice(0, maxTargets);
-      const hackDmg = Math.round((85 + this.tacticalDamageLv * 16) * powerMult * (1 + (lv - 1) * 0.2));
+      const hackDmg = calcSkillDmg();
+      grantMicroShieldAndOd();
       for (const t of targets) {
-        t.stunTimer = Math.max(t.stunTimer, 3.5);
-        t.vulnerableTimer = Math.max(t.vulnerableTimer, 5.0);
-        t.vulnerableBonus = Math.max(t.vulnerableBonus, 0.35);
-        this.gold += 8;
-        this.goldEarnedInMatch += 8;
-        this.effects.push({ kind: 'sapper_blast', timer: 0, duration: 0.38, x: t.x, y: t.y, color: '#C084FC' });
+        applyEnemyStunSafe(t, Math.min(3.5, dur * 0.65 * ctrlMult));
+        this.gold += 10;
+        this.goldEarnedInMatch += 10;
+        this.effects.push({
+          kind: 'sapper_blast',
+          timer: 0,
+          duration: 0.38,
+          x: t.x,
+          y: t.y,
+          color: '#C084FC',
+        });
         this.spawnBurst(t.x, t.y, '#A78BFA', 10);
         for (const other of [...this.enemies]) {
-          if (Math.hypot(other.x - t.x, other.y - t.y) < 115) {
-            this.damageEnemy(other, hackDmg, true, false, false, other.lane);
+          if (Math.hypot(other.x - t.x, other.y - t.y) < 120 * aoeRadiusMult) {
+            applyTierDamageToEnemy(other, hackDmg, other.lane);
           }
         }
       }
       this.spawnFloatingText(WORLD_W / 2, 280, `ВЗЛОМ РОЯ (${targets.length})!`, '#C4B5FD', 1.12);
     } else if (skillId === 'gold_impulse') {
       soundEngine.upgradePick();
-      const bonus = 45 + (lv - 1) * 15;
+      const bonus = Math.round(50 * eff);
       this.gold += bonus;
       this.goldEarnedInMatch += bonus;
-      this.goldImpulseTimer = 6.0;
-      const dmg = Math.round((32 + this.tacticalDamageLv * 6) * powerMult);
+      this.goldImpulseTimer = dur;
+      grantMicroShieldAndOd();
+      const dmg = calcSkillDmg();
       for (const e of [...this.enemies]) {
-        if (e.y > 0) this.damageEnemy(e, dmg, true, false, false, e.lane);
+        if (e.y > 0) {
+          if (!e.isBoss) e.y = Math.max(40, e.y - (e.miniBoss ? 22 : 48));
+          applyTierDamageToEnemy(e, dmg, e.lane);
+        }
       }
       this.spawnFloatingText(WORLD_W / 2, HERO_Y - 40, `+${bonus} ЗОЛОТА · ×2!`, '#FDE047', 1.18);
     } else if (skillId === 'crystal_detonation') {
       soundEngine.crystalShatter();
       this.triggerShake(8);
-      const blastDmg = Math.round((90 + this.tacticalDamageLv * 18) * powerMult * (1 + (lv - 1) * 0.2));
-      for (const fo of [...this.fieldObjects]) {
-        const fx = fo.x;
-        const fy = fo.y;
-        this.damageFieldObject(fo, fo.maxHp + 100);
-        this.effects.push({ kind: 'sapper_blast', timer: 0, duration: 0.42, x: fx, y: fy, color: '#22D3EE' });
-        for (const e of [...this.enemies]) {
-          if (Math.hypot(e.x - fx, e.y - fy) < 160) {
-            this.damageEnemy(e, blastDmg, true, true, false, e.lane);
+      grantMicroShieldAndOd();
+      const blastDmg = calcSkillDmg();
+      if (this.fieldObjects.length > 0) {
+        for (const fo of [...this.fieldObjects]) {
+          const fx = fo.x;
+          const fy = fo.y;
+          this.damageFieldObject(fo, fo.maxHp + 100);
+          this.effects.push({
+            kind: 'sapper_blast',
+            timer: 0,
+            duration: 0.42,
+            x: fx,
+            y: fy,
+            color: '#22D3EE',
+          });
+          for (const e of [...this.enemies]) {
+            if (Math.hypot(e.x - fx, e.y - fy) < 165 * aoeRadiusMult) {
+              applyTierDamageToEnemy(e, blastDmg, e.lane);
+            }
           }
+        }
+      } else {
+        // Резервный квантовый подрыв в центре поля, если объектов сейчас нет
+        this.effects.push({
+          kind: 'sapper_blast',
+          timer: 0,
+          duration: 0.48,
+          x: WORLD_W / 2,
+          y: 280,
+          color: '#22D3EE',
+        });
+        for (const e of [...this.enemies]) {
+          if (e.y > 0) applyTierDamageToEnemy(e, Math.round(blastDmg * 0.9), e.lane);
         }
       }
       this.spawnFloatingText(WORLD_W / 2, 290, 'ДЕТОНАЦИЯ КРИСТАЛЛОВ!', '#67E8F9', 1.15);
     } else if (skillId === 'acid_field') {
       soundEngine.gravityShift();
-      const dur = 5.5 + (lv - 1) * 0.8;
-      const tickDmg = Math.round((16 + this.tacticalDamageLv * 4) * powerMult * (1 + (lv - 1) * 0.18));
+      grantMicroShieldAndOd();
+      const initDmg = calcSkillDmg();
+      const tickDmg = Math.max(
+        6,
+        Math.round((profile.sustainedDamageBase / 12 + this.tacticalDamageLv * 3.5) * powerMult * eff)
+      );
       const centers = this.getLaneCenters();
       for (const lane of this.getAllLanes()) {
         this.acidPools.push({
           lane,
           x: centers[lane],
           y: 340,
-          radius: 170,
+          radius: Math.round(175 * aoeRadiusMult),
           timer: dur,
           tickTimer: 0.2,
           dmg: tickDmg,
         });
       }
+      for (const e of [...this.enemies]) {
+        if (e.y > 0) {
+          e.acidMeltTimer = Math.max(e.acidMeltTimer, dur);
+          applyTierDamageToEnemy(e, initDmg, e.lane);
+        }
+      }
       this.spawnFloatingText(WORLD_W / 2, 320, 'КИСЛОТНОЕ ПОЛЕ!', '#84CC16', 1.15);
     } else if (skillId === 'quantum_singularity') {
       soundEngine.skillGravityWell();
       this.triggerShake(11);
+      grantMicroShieldAndOd();
       const centerX = WORLD_W / 2;
       const centerY = 270;
       const pullLane: LaneIndex = this.laneCount === 4 ? (this.activeLane <= 1 ? 1 : 2) : 1;
-      this.effects.push({ kind: 'gravity_well', timer: 0, duration: 0.95, x: centerX, y: centerY, color: '#E879F9' });
-      this.effects.push({ kind: 'nova_ring', timer: 0, duration: 0.6, x: centerX, y: centerY, radius: 175, color: '#C084FC' });
-      const collapseDmg = Math.round((155 + this.tacticalDamageLv * 24) * powerMult * (1 + (lv - 1) * 0.24));
+      this.effects.push({
+        kind: 'gravity_well',
+        timer: 0,
+        duration: 0.95,
+        x: centerX,
+        y: centerY,
+        color: '#E879F9',
+      });
+      this.effects.push({
+        kind: 'nova_ring',
+        timer: 0,
+        duration: 0.6,
+        x: centerX,
+        y: centerY,
+        radius: Math.round(175 * aoeRadiusMult),
+        color: '#C084FC',
+      });
+      const collapseDmg = calcSkillDmg();
       for (const e of [...this.enemies]) {
         if (e.y < 10) continue;
         if (!e.isBoss) {
           e.lane = pullLane;
           e.x = centerX;
           e.y = Math.max(60, e.y + (centerY - e.y) * 0.62);
-          e.stunTimer = Math.max(e.stunTimer, 2.2);
+          applyEnemyStunSafe(e, Math.min(2.6, dur * 0.48 * ctrlMult));
+        } else {
+          if (e.telegraphTimer > 0 && e.bossCastInterruptible) {
+            e.telegraphLanes = [];
+            e.telegraphTimer = 0;
+            e.bossCastLabel = null;
+          }
+          applyEnemyStunSafe(e, dur * 0.45 * ctrlMult);
         }
-        e.vulnerableTimer = Math.max(e.vulnerableTimer, 5.5);
-        e.vulnerableBonus = Math.max(e.vulnerableBonus, 0.35);
-        this.damageEnemy(e, collapseDmg, true, true, false, pullLane, 1);
+        applyTierDamageToEnemy(e, collapseDmg, pullLane, 1.0);
       }
       this.spawnBurst(centerX, centerY, '#E879F9', 26);
-      this.spawnFloatingText(centerX, centerY - 26, 'КВАНТОВАЯ СИНГУЛЯРНОСТЬ!', '#F0ABFC', 1.22);
+      this.spawnFloatingText(centerX, centerY - 26, 'СИНГУЛЯРНОСТЬ РАЗЛОМА!', '#F0ABFC', 1.22);
     } else if (skillId === 'chrono_inversion') {
       soundEngine.skillStasisStorm();
       this.triggerShake(8);
-      const freezeDur = 3.2 + (lv - 1) * 0.25;
-      const rewindDist = 110 + (lv - 1) * 14;
+      const freezeDur = Math.min(3.8, dur * ctrlMult);
+      const rewindDist = Math.round(115 * eff);
       this.stasisTimer = Math.max(this.stasisTimer, freezeDur);
       this.enemyBolts = [];
-      const healPct = 0.13 + (lv - 1) * 0.03;
-      const hpHeal = Math.round(this.bastionMaxHp * healPct);
-      const shieldHeal = Math.round(this.bastionMaxShield * healPct);
-      this.bastionHp = Math.min(this.bastionMaxHp, this.bastionHp + hpHeal);
-      this.bastionShield = Math.min(this.bastionMaxShield, this.bastionShield + shieldHeal);
-      this.bastionShieldTimer = Math.max(this.bastionShieldTimer, 10);
-      for (const e of this.enemies) {
+      let hpHeal = 0;
+      if (this.mission.dailyRift?.primaryId !== 'glass_cannon') {
+        hpHeal = Math.round(this.bastionMaxHp * profile.healPct * eff);
+        const shieldHeal = Math.round(this.bastionMaxHp * profile.shieldPct * eff);
+        this.bastionHp = Math.min(this.bastionMaxHp, this.bastionHp + hpHeal);
+        this.bastionShield = Math.min(this.bastionMaxShield + shieldHeal, this.bastionShield + shieldHeal);
+        this.bastionShieldTimer = Math.max(this.bastionShieldTimer, 10);
+      }
+      grantMicroShieldAndOd();
+      const dmg = calcSkillDmg();
+      for (const e of [...this.enemies]) {
         if (e.y > 0) {
           if (!e.isBoss) {
-            e.y = Math.max(36, e.y - rewindDist);
-            e.stunTimer = Math.max(e.stunTimer, freezeDur * 0.65);
+            e.y = Math.max(36, e.y - (e.miniBoss ? rewindDist * 0.45 : rewindDist));
+            applyEnemyStunSafe(e, freezeDur * 0.65, freezeDur);
           } else {
-            e.slowTimer = Math.max(e.slowTimer, freezeDur);
+            applyEnemyStunSafe(e, freezeDur, freezeDur);
           }
-          e.slowTimer = Math.max(e.slowTimer, freezeDur);
+          applyTierDamageToEnemy(e, dmg, e.lane);
           this.spawnBurst(e.x, e.y, '#38BDF8', 5);
         }
       }
-      const refundSec = Math.min(5.0, 3.0 + (lv - 1) * 0.35);
+      const refundSec = Math.min(6.0, profile.cdRefundSec * eff);
       for (const eq of this.equippedSkills) {
         if (eq !== skillId) {
           this.skillCooldowns[eq] = Math.max(0, (this.skillCooldowns[eq] ?? 0) - refundSec);
@@ -2644,51 +3185,81 @@ export class CombatEngine {
     } else if (skillId === 'photon_cataclysm') {
       soundEngine.skillOrbitalBeam();
       this.triggerShake(13);
-      const laneDmg = Math.round((175 + this.tacticalDamageLv * 28) * powerMult * (1 + (lv - 1) * 0.24));
+      grantMicroShieldAndOd();
+      const laneDmg = calcSkillDmg();
       const centers = this.getLaneCenters();
       for (const lane of this.getAllLanes()) {
-        this.effects.push({ kind: 'orbital_beam', timer: 0, duration: 0.72, lane, color: '#FDE047' });
+        this.effects.push({
+          kind: 'orbital_beam',
+          timer: 0,
+          duration: 0.72,
+          lane,
+          color: '#FDE047',
+        });
         this.spawnBurst(centers[lane], 280, '#FDE047', 12);
       }
       for (const e of [...this.enemies]) {
         if (e.y > -10) {
           if (e.isBoss) {
             for (const mod of e.bossModules) {
-              if (!mod.destroyed) this.damageBossModule(e, mod, Math.round(laneDmg * 0.8), true, false);
+              if (!mod.destroyed) {
+                this.damageBossModule(e, mod, Math.round(laneDmg * 0.85), true, false);
+              }
             }
           }
-          this.damageEnemy(e, laneDmg, true, true, false, e.lane, 1);
+          applyTierDamageToEnemy(e, laneDmg, e.lane, 1.0);
         }
       }
       this.spawnFloatingText(WORLD_W / 2, 250, 'ФОТОННЫЙ КАТАКЛИЗМ!', '#FEF08A', 1.25);
     } else if (skillId === 'aegis_protocol') {
       soundEngine.overdriveActivate();
-      const dur = 4.2 + (lv - 1) * 0.35;
-      this.aegisProtocolTimer = Math.max(this.aegisProtocolTimer, dur);
+      const cappedDur = Math.min(4.8, dur);
+      this.aegisProtocolTimer = Math.max(this.aegisProtocolTimer, cappedDur);
       this.aegisBoltTimer = 0.25;
-      this.indestructibilityTimer = Math.max(this.indestructibilityTimer, dur);
-      const heal = Math.round(this.bastionMaxHp * (0.15 + (lv - 1) * 0.03));
-      this.bastionHp = Math.min(this.bastionMaxHp, this.bastionHp + heal);
-      const shieldRefill = Math.round(this.bastionMaxShield * 0.95);
-      this.bastionShield = Math.min(this.bastionMaxShield, this.bastionShield + shieldRefill);
-      this.bastionShieldTimer = 14;
+      this.indestructibilityTimer = Math.max(this.indestructibilityTimer, cappedDur);
+      let heal = 0;
+      if (this.mission.dailyRift?.primaryId !== 'glass_cannon') {
+        heal = Math.round(this.bastionMaxHp * profile.healPct * eff);
+        this.bastionHp = Math.min(this.bastionMaxHp, this.bastionHp + heal);
+        const shieldRefill = Math.round(this.bastionMaxHp * profile.shieldPct * eff);
+        this.bastionShield = Math.min(this.bastionMaxShield + shieldRefill, this.bastionShield + shieldRefill);
+        this.bastionShieldTimer = 14;
+      }
+      grantMicroShieldAndOd();
+      const initDmg = calcSkillDmg();
+      for (const e of [...this.enemies]) {
+        if (e.y > 0) applyTierDamageToEnemy(e, initDmg, e.lane, 1.0);
+      }
       this.effects.push({ kind: 'barrier_wave', timer: 0, duration: 0.65, color: '#2DD4BF' });
-      this.spawnFloatingText(WORLD_W / 2, BASTION_Y - 30, `ПРОТОКОЛ ЭГИДА +${heal} ОЗ`, '#5EEAD4', 1.2);
+      this.spawnFloatingText(WORLD_W / 2, BASTION_Y - 30, `ПРОТОКОЛ «ЭГИДА» +${heal} ОЗ`, '#5EEAD4', 1.2);
     } else if (skillId === 'omega_resonance') {
       soundEngine.overdriveActivate();
       this.triggerShake(10);
-      const buffDur = 5.5 + (lv - 1) * 0.5;
-      this.overdriveActiveTimer = Math.max(this.overdriveActiveTimer, buffDur);
-      this.overdriveMaxTimer = Math.max(this.overdriveMaxTimer, buffDur);
-      this.twinBarrelTimer = Math.max(this.twinBarrelTimer, buffDur);
-      this.instantInterceptTimer = Math.max(this.instantInterceptTimer, buffDur);
+      this.overdriveActiveTimer = Math.max(this.overdriveActiveTimer, dur);
+      this.overdriveMaxTimer = Math.max(this.overdriveMaxTimer, dur);
+      this.twinBarrelTimer = Math.max(this.twinBarrelTimer, dur);
+      this.instantInterceptTimer = Math.max(this.instantInterceptTimer, dur);
       this.interceptCooldown = 0;
-      const shockDmg = Math.round((95 + this.tacticalDamageLv * 16) * powerMult * (1 + (lv - 1) * 0.18));
-      this.effects.push({ kind: 'nova_ring', timer: 0, duration: 0.55, x: this.heroX, y: HERO_Y - 24, radius: 220, color: '#FDE047' });
-      for (const e of [...this.enemies]) {
-        if (e.y > 0) this.damageEnemy(e, shockDmg, true, true, true, e.lane, 1);
+      grantMicroShieldAndOd();
+      for (const eq of this.equippedSkills) {
+        if (eq !== skillId) {
+          this.skillCooldowns[eq] = Math.max(0, (this.skillCooldowns[eq] ?? 0) - profile.cdRefundSec * eff);
+        }
       }
-      this.spawnFloatingText(this.heroX, HERO_Y - 44, 'ОМЕГА-РЕЗОНАНС!', '#FDE047', 1.26);
+      const shockDmg = calcSkillDmg();
+      this.effects.push({
+        kind: 'nova_ring',
+        timer: 0,
+        duration: 0.55,
+        x: this.heroX,
+        y: HERO_Y - 24,
+        radius: 220,
+        color: '#FDE047',
+      });
+      for (const e of [...this.enemies]) {
+        if (e.y > 0) applyTierDamageToEnemy(e, shockDmg, e.lane, 1.0, true);
+      }
+      this.spawnFloatingText(this.heroX, HERO_Y - 44, 'РЕЗОНАНС ОМЕГИ!', '#FDE047', 1.26);
     }
 
     this.emitHud();
@@ -3099,7 +3670,7 @@ export class CombatEngine {
     type: EnemyType,
     lane: LaneIndex,
     elite: boolean,
-    options?: { fromBossSummon?: boolean }
+    options?: { fromBossSummon?: boolean; hpMult?: number; suppressDuplication?: boolean }
   ) {
     if (this.hasTriggeredBossDefeat || this.ended) return;
     this.discoveredInMatch.add(type);
@@ -3136,7 +3707,7 @@ export class CombatEngine {
     let radius = 16;
     let damage = 12;
     let goldValue = 11;
-    let isBoss = false;
+    let isBoss = type.startsWith('boss_');
     let bossName: string | undefined;
     let specialCooldown = 3.5;
 
@@ -3178,14 +3749,14 @@ export class CombatEngine {
       radius = 24;
       damage = Math.round(18 * dmgScale * waveDmgScale);
       goldValue = elite ? 22 : 16;
-      specialCooldown = 2.8;
+      specialCooldown = 1.4;
     } else if (type === 'sniper') {
       hp = Math.round(64 * hpBaseBoost * hpSectorScale * waveHpScale * eliteMult);
       speed = (46 + speedSectorOffset * 2.2) * speedBaseBoost * waveSpeedScale;
       radius = 16;
       damage = Math.round(24 * dmgScale * waveDmgScale);
       goldValue = elite ? 16 : 12;
-      specialCooldown = 2.4;
+      specialCooldown = 1.92;
     } else if (type === 'carrier') {
       hp = Math.round(175 * hpBaseBoost * hpSectorScale * waveHpScale * eliteMult);
       speed = (24 + speedSectorOffset * 1.4) * speedBaseBoost * waveSpeedScale;
@@ -3230,14 +3801,14 @@ export class CombatEngine {
       radius = 20;
       damage = Math.round(26 * dmgScale * waveDmgScale);
       goldValue = elite ? 19 : 14;
-      specialCooldown = 3.4;
+      specialCooldown = 1.6;
     } else if (type === 'leech') {
       hp = Math.round(84 * hpSectorScale * waveHpScale * eliteMult);
       speed = (42 + speedSectorOffset * 2.0) * speedBaseBoost * waveSpeedScale;
       radius = 17;
       damage = Math.round(12 * dmgScale * waveDmgScale);
       goldValue = elite ? 17 : 12;
-      specialCooldown = 3.2;
+      specialCooldown = 2.55;
     } else if (type === 'mirror') {
       hp = Math.round(98 * hpSectorScale * waveHpScale * eliteMult);
       speed = (40 + speedSectorOffset * 2.0) * speedBaseBoost * waveSpeedScale;
@@ -3426,7 +3997,7 @@ export class CombatEngine {
       radius = 15;
       damage = Math.round(14 * dmgScale * waveDmgScale);
       goldValue = elite ? 14 : 10;
-      specialCooldown = 3.6;
+      specialCooldown = 2.85;
     } else if (type === 'cryo_drone') {
       hp = Math.round(92 * hpSectorScale * waveHpScale * eliteMult);
       speed = (38 + speedSectorOffset * 1.8) * speedBaseBoost * waveSpeedScale;
@@ -3439,7 +4010,7 @@ export class CombatEngine {
       radius = 17;
       damage = Math.round(15 * dmgScale * waveDmgScale);
       goldValue = elite ? 18 : 14;
-      specialCooldown = 3.6;
+      specialCooldown = 2.85;
     } else if (type === 'rammer') {
       hp = Math.round(135 * hpSectorScale * waveHpScale * eliteMult);
       speed = (46 + speedSectorOffset * 2.1) * speedBaseBoost * waveSpeedScale;
@@ -3683,7 +4254,7 @@ export class CombatEngine {
       radius = 19;
       damage = Math.round(26 * dmgScale * waveDmgScale);
       goldValue = elite ? 32 : 24;
-      specialCooldown = 3.2;
+      specialCooldown = 2.55;
     } else if (type === 'entropy_sentinel') {
       hp = Math.round(315 * hpSectorScale * waveHpScale * eliteMult);
       speed = (33 + speedSectorOffset * 1.5) * speedBaseBoost * waveSpeedScale;
@@ -3696,14 +4267,14 @@ export class CombatEngine {
       radius = 19;
       damage = Math.round(30 * dmgScale * waveDmgScale);
       goldValue = elite ? 34 : 25;
-      specialCooldown = 3.0;
+      specialCooldown = 2.4;
     } else if (type === 'cosmic_juggernaut') {
       hp = Math.round(415 * hpSectorScale * waveHpScale * eliteMult);
       speed = (25 + speedSectorOffset * 1.2) * speedBaseBoost * waveSpeedScale;
       radius = 25;
       damage = Math.round(42 * dmgScale * waveDmgScale);
       goldValue = elite ? 42 : 30;
-      specialCooldown = 2.6;
+      specialCooldown = 1.3;
     } else if (type === 'boss_abyss_warden') {
       isBoss = true;
       bossName = 'Страж Бездны';
@@ -3800,6 +4371,69 @@ export class CombatEngine {
       radius = 60;
       damage = Math.round(580 * (isEndless ? Math.min(2.4, waveDmgScale) : 1));
       goldValue = 5600;
+    } else if (type === 'boss_prism') {
+      isBoss = true;
+      bossName = 'Призматический Архонт';
+      hp = Math.round(14500 * bossHpScale);
+      speed = 40 * speedBaseBoost;
+      radius = 52;
+      damage = Math.round(150 * (isEndless ? Math.min(2.4, waveDmgScale) : 1));
+      goldValue = 820;
+    } else if (type === 'boss_singularity') {
+      isBoss = true;
+      bossName = 'Ядро Сингулярности';
+      hp = Math.round(18500 * bossHpScale);
+      speed = 38 * speedBaseBoost;
+      radius = 54;
+      damage = Math.round(175 * (isEndless ? Math.min(2.4, waveDmgScale) : 1));
+      goldValue = 980;
+    } else if (type === 'boss_magnetar') {
+      isBoss = true;
+      bossName = 'Магнетар Разлома';
+      hp = Math.round(22000 * bossHpScale);
+      speed = 40 * speedBaseBoost;
+      radius = 54;
+      damage = Math.round(190 * (isEndless ? Math.min(2.4, waveDmgScale) : 1));
+      goldValue = 1120;
+    } else if (type === 'boss_hydra') {
+      isBoss = true;
+      bossName = 'Гидра Роя';
+      hp = Math.round(25500 * bossHpScale);
+      speed = 41 * speedBaseBoost;
+      radius = 54;
+      damage = Math.round(205 * (isEndless ? Math.min(2.4, waveDmgScale) : 1));
+      goldValue = 1280;
+    } else if (type === 'boss_crimson') {
+      isBoss = true;
+      bossName = 'Багровый Жнец';
+      hp = Math.round(31000 * bossHpScale);
+      speed = 43 * speedBaseBoost;
+      radius = 55;
+      damage = Math.round(225 * (isEndless ? Math.min(2.4, waveDmgScale) : 1));
+      goldValue = 1480;
+    } else if (type === 'boss_chronos') {
+      isBoss = true;
+      bossName = 'Хронос-Хранитель';
+      hp = Math.round(38000 * bossHpScale);
+      speed = 43 * speedBaseBoost;
+      radius = 55;
+      damage = Math.round(245 * (isEndless ? Math.min(2.4, waveDmgScale) : 1));
+      goldValue = 1700;
+    } else if (type === 'boss_eternity') {
+      isBoss = true;
+      bossName = 'Страж Вечности';
+      hp = Math.round(48000 * bossHpScale);
+      speed = 44 * speedBaseBoost;
+      radius = 58;
+      damage = Math.round(275 * (isEndless ? Math.min(2.4, waveDmgScale) : 1));
+      goldValue = 2100;
+    } else if (isBoss) {
+      bossName = 'Флагман Разлома';
+      hp = Math.round(16000 * bossHpScale);
+      speed = 40 * speedBaseBoost;
+      radius = 52;
+      damage = Math.round(160 * (isEndless ? Math.min(2.4, waveDmgScale) : 1));
+      goldValue = 900;
     }
 
     const isOmegaBoss = isBoss && Boolean(this.mission.bossIsOmega);
@@ -3864,6 +4498,92 @@ export class CombatEngine {
       }
     }
 
+    // Daily Rift Individual Adaptive Scaling & Modifiers (Target TTK + Safety Clamps)
+    const rift = this.mission.dailyRift;
+    let riftEnergyShield = 0;
+    let riftMaxEnergyShield = 0;
+    let riftPhantomEligible = false;
+    if (rift && !isBoss) {
+      const sc = rift.scaling;
+      const isRangedType = type === 'sniper' || type === 'mortar';
+      const isHeavyType =
+        type === 'juggernaut' ||
+        type === 'carrier' ||
+        type === 'breaker' ||
+        type === 'commander' ||
+        type === 'nexus_guard' ||
+        type === 'brood_queen' ||
+        type === 'rift_colossus' ||
+        type === 'null_paladin';
+      const isLightType =
+        type === 'scout' ||
+        type === 'phase_jumper' ||
+        type === 'stealth' ||
+        type === 'warper' ||
+        type === 'parasite';
+
+      const roleHpMult = elite
+        ? 1.0
+        : isHeavyType
+          ? 1.65
+          : isRangedType
+            ? 0.92
+            : isLightType
+              ? 0.84
+              : 1.15;
+      const waveRamp = 1 + Math.min(0.32, this.currentWaveIdx * 0.075);
+      hp = Math.max(
+        20,
+        Math.round((elite ? sc.baseEliteHp : sc.baseMobHp * roleHpMult) * waveRamp)
+      );
+      damage = isRangedType
+        ? sc.rangedBoltDamage
+        : Math.max(4, Math.round(sc.contactMobDamage * (isHeavyType ? 1.2 : 1.0)));
+
+      if (rift.primaryId === 'sniper_range') {
+        hp = Math.round(hp * 1.35);
+        if (isRangedType || type === 'juggernaut' || type === 'cosmic_juggernaut') {
+          specialCooldown = Number((specialCooldown * 0.85).toFixed(2));
+        }
+      }
+      if (rift.tacticalId === 'chain_detonation') {
+        hp = Math.round(hp * 1.45);
+      }
+      if (rift.primaryId === 'hyper_accel') {
+        speed *= 1.75;
+      } else if (rift.primaryId === 'adrenaline_sprint') {
+        speed *= 1.15;
+      }
+      const speedCap = isHeavyType ? sc.maxHeavySpeed : sc.maxEnemySpeed;
+      speed = Math.min(speedCap, Math.max(18, speed));
+
+      if (rift.tacticalId === 'swarm_shields') {
+        riftMaxEnergyShield = Math.max(8, Math.round(hp * 0.35));
+        riftEnergyShield = riftMaxEnergyShield;
+      }
+      if (rift.tacticalId === 'phantom_vanguard') {
+        this.dailyRiftSpawnCounter += 1;
+        if (this.dailyRiftSpawnCounter % 3 === 0) {
+          riftPhantomEligible = true;
+        }
+      }
+    }
+
+    // Все обычные враги, выходящие во время фазы Мини-босса, получают -25% HP для быстрой зачистки линий
+    const effectiveHpMult =
+      options?.hpMult !== undefined
+        ? options.hpMult
+        : !isBoss && !options?.fromBossSummon && this.hasAliveMiniBoss()
+          ? 0.75
+          : 1.0;
+    if (effectiveHpMult !== 1.0) {
+      hp = Math.max(8, Math.round(hp * effectiveHpMult));
+      if (riftMaxEnergyShield > 0) {
+        riftMaxEnergyShield = Math.max(6, Math.round(riftMaxEnergyShield * effectiveHpMult));
+        riftEnergyShield = riftMaxEnergyShield;
+      }
+    }
+
     const centers = this.getLaneCenters();
     const enemy: EnemyEntity = {
       id: this.entityCounter++,
@@ -3883,11 +4603,17 @@ export class CombatEngine {
       bayFlash: 0,
       slowTimer: 0,
       stunTimer: 0,
-      attackCooldown: isBoss ? 3.8 : 1.0,
+      attackCooldown: isBoss ? 3.2 : 0.36 + Math.random() * 0.12,
       specialCooldown,
       sniperAimProgress: 0,
       elite,
       isBoss,
+      riftEnergyShield: riftMaxEnergyShield > 0 ? riftEnergyShield : undefined,
+      riftMaxEnergyShield: riftMaxEnergyShield > 0 ? riftMaxEnergyShield : undefined,
+      riftPhantomEligible: riftPhantomEligible || undefined,
+      riftPhantomUsed: false,
+      riftPhantomTimer: 0,
+      riftLastDamagedElapsed: this.elapsedTime,
       bossPhase: 1,
       bossPhaseTransitionTimer: 0,
       bossOverheatTimer: 0,
@@ -3901,7 +4627,7 @@ export class CombatEngine {
       bossMoveTimer: 3.5,
       telegraphLanes: [],
       telegraphTimer: 0,
-      telegraphDuration: 2.2,
+      telegraphDuration: 1.85,
       summonCooldown: 6.4,
       bossModules: [],
       bossShieldedLanes: [],
@@ -3923,7 +4649,7 @@ export class CombatEngine {
       vulnerableBonus: 0,
       hitCounter: 0,
       acidMeltTimer: 0,
-      leechTimer: 3.0,
+      leechTimer: 2.4,
       bossSubPhase3: false,
       omega: isOmegaBoss,
       reflectTimer:
@@ -3934,10 +4660,10 @@ export class CombatEngine {
             : 0,
       reflectActive: this.sector.modifierType === 'act2_mirror_prism' && !isBoss,
       warped: false,
-      bossFastAttackCooldown: isBoss ? 4.2 + Math.random() * 1.2 : 99,
+      bossFastAttackCooldown: isBoss ? 3.6 + Math.random() * 1.0 : 99,
       bossFastTelegraphLane: null,
       bossFastTelegraphTimer: 0,
-      bossFastTelegraphDuration: 0.88,
+      bossFastTelegraphDuration: 0.78,
       bossFastDebuff: null,
       bossFastAttackSeq: 0,
     };
@@ -3950,6 +4676,7 @@ export class CombatEngine {
     if (
       !this.hasTriggeredBossDefeat &&
       !isBoss &&
+      !options?.suppressDuplication &&
       this.sector.modifierType === 'duplication' &&
       (type === 'scout' || type === 'splitter') &&
       Math.random() < 0.16 &&
@@ -4023,13 +4750,13 @@ export class CombatEngine {
       }
       case 'boss_core': {
         boss.bossInterruptThreshold = Math.max(120, Math.round(boss.maxHp * 0.08));
-        boss.attackCooldown = 3.2;
+        boss.attackCooldown = 2.7;
         break;
       }
       case 'boss_cryo': {
         boss.bossCryoLane = 0;
         boss.bossPatternTimer = 6.5;
-        boss.bossShardTimer = 2.6;
+        boss.bossShardTimer = 2.2;
         break;
       }
       case 'boss_architect': {
@@ -4045,7 +4772,7 @@ export class CombatEngine {
       }
       case 'boss_helios': {
         boss.bossHeliosStage = 0;
-        boss.attackCooldown = 2.4;
+        boss.attackCooldown = 2.05;
         break;
       }
       case 'boss_omega': {
@@ -4683,6 +5410,7 @@ export class CombatEngine {
     }
 
     this.updateLocationModifier(dt);
+    this.updateDailyRift(dt);
 
     if (this.heroDebuffs.skill_lock <= 0) {
       const cdRate =
@@ -4730,12 +5458,14 @@ export class CombatEngine {
       this.aegisProtocolTimer = Math.max(0, this.aegisProtocolTimer - dt);
       this.aegisBoltTimer -= dt;
       if (this.aegisBoltTimer <= 0 && this.enemies.length > 0) {
-        this.aegisBoltTimer = 0.72;
+        this.aegisBoltTimer = 0.65;
         const targets = [...this.enemies]
           .filter((e) => e.y > 20)
           .sort((a, b) => b.y - a.y)
           .slice(0, 3);
-        const boltDmg = Math.round((48 + this.tacticalDamageLv * 10) * this.getSkillPowerMultiplier());
+        const aegisEff = getSkillEffectLevelMult(this.getSkillLevel('aegis_protocol'));
+        const aegisProf = getSkillCombatProfile('aegis_protocol');
+        const boltDmg = Math.round((46 + this.tacticalDamageLv * 10) * this.getSkillPowerMultiplier() * aegisEff);
         for (const t of targets) {
           this.effects.push({
             kind: 'lightning_arc',
@@ -4747,7 +5477,8 @@ export class CombatEngine {
             ],
             color: '#2DD4BF',
           });
-          this.damageEnemy(t, boltDmg, true, true, false, t.lane, 1);
+          const dmgFinal = (t.isBoss || t.miniBoss) ? Math.round(boltDmg * (1 + aegisProf.bossBonusMult)) : boltDmg;
+          this.damageEnemy(t, dmgFinal, true, true, false, t.lane, 1);
         }
       }
     }
@@ -4769,8 +5500,12 @@ export class CombatEngine {
     if (this.phoenixShieldTimer > 0) {
       this.phoenixShieldTimer = Math.max(0, this.phoenixShieldTimer - dt);
     }
-    // Нано-протокол «Нано-регенерация Бастиона» (+0.5%/ур. макс. HP каждые 5с)
-    const bastionRegenPct = getTechProtocolBonuses(this.progress.techProtocols).bastionRegenPctPer5s;
+    // Нано-протокол «Нано-регенерация Бастиона» + мастерство Нано-инкубатора — отключено в «Стеклянной пушке»
+    const bastionRegenPct =
+      this.mission.dailyRift?.primaryId === 'glass_cannon'
+        ? 0
+        : getTechProtocolBonuses(this.progress.techProtocols).bastionRegenPctPer5s +
+          this.masteryBonuses.campaignBastionRegenPctPer5s;
     if (bastionRegenPct > 0 && !this.ended && this.bastionHp > 0) {
       this.bastionNanoRegenTimer += dt;
       if (this.bastionNanoRegenTimer >= 5) {
@@ -4867,12 +5602,17 @@ export class CombatEngine {
       this.magneticTrapTick -= dt;
       if (this.magneticTrapTick <= 0) {
         this.magneticTrapTick = 0.6;
-        const trapDmg = Math.round(22 * this.getSkillPowerMultiplier());
+        const trapProf = getSkillCombatProfile('magnetic_trap');
+        const trapEff = getSkillEffectLevelMult(this.getSkillLevel('magnetic_trap'));
+        const trapDmg = Math.round((24 + this.tacticalDamageLv * 5) * this.getSkillPowerMultiplier() * trapEff);
         for (const e of [...this.enemies]) {
-          if (!e.isBoss && e.y > 40) {
-            e.slowTimer = Math.max(e.slowTimer, 1.0);
-            e.y = Math.max(40, e.y + (290 - e.y) * 0.14);
-            this.damageEnemy(e, trapDmg, true, false, false, e.lane);
+          if (e.y > 30) {
+            if (!e.isBoss) {
+              e.slowTimer = Math.max(e.slowTimer, 1.0);
+              e.y = Math.max(40, e.y + (290 - e.y) * (e.miniBoss ? 0.06 : 0.14));
+            }
+            const dmgFinal = e.isBoss || e.miniBoss ? Math.round(trapDmg * (1 + trapProf.bossBonusMult)) : trapDmg;
+            this.damageEnemy(e, dmgFinal, true, false, false, e.lane, trapProf.armorPierce);
           }
         }
       }
@@ -4971,19 +5711,53 @@ export class CombatEngine {
       }
     }
 
-    // Auto Repair Drone
+    // Auto Repair Drone (blocked from exceeding 1 HP in Glass Cannon Daily Rift) + Tier V ПВО-перехват с ответным залпом
     if (this.repairDroneTimer > 0) {
       this.repairDroneTimer = Math.max(0, this.repairDroneTimer - dt);
       this.repairDroneTickTimer -= dt;
       if (this.repairDroneTickTimer <= 0) {
         this.repairDroneTickTimer = 1.0;
-        const heal = this.repairDroneAmt;
-        this.bastionHp = Math.min(this.bastionMaxHp, this.bastionHp + heal);
-        if (this.isBaseSiege && this.baseWallMaxHp > 0) {
-          this.baseWallHp = Math.min(this.baseWallMaxHp, this.baseWallHp + Math.round(heal * 1.4));
+        if (this.mission.dailyRift?.primaryId !== 'glass_cannon') {
+          const heal = this.repairDroneAmt;
+          this.bastionHp = Math.min(this.bastionMaxHp, this.bastionHp + heal);
+          if (this.isBaseSiege && this.baseWallMaxHp > 0) {
+            this.baseWallHp = Math.min(this.baseWallMaxHp, this.baseWallHp + Math.round(heal * 1.4));
+          }
+          this.spawnBurst(WORLD_W / 2, BASTION_Y - 12, '#34D399', 6);
+          this.spawnFloatingText(WORLD_W / 2, BASTION_Y - 24, `+${heal} РЕМДРОН`, '#34D399', 0.85);
         }
-        this.spawnBurst(WORLD_W / 2, BASTION_Y - 12, '#34D399', 6);
-        this.spawnFloatingText(WORLD_W / 2, BASTION_Y - 24, `+${heal} РЕМДРОН`, '#34D399', 0.85);
+        // ПВО-перехват подлетающих снарядов и ответный залп по ближайшему врагу/боссу
+        let intercepted = 0;
+        for (let bi = this.enemyBolts.length - 1; bi >= 0 && intercepted < 3; bi--) {
+          const b = this.enemyBolts[bi];
+          if (!b.destructible && b.y > 160) {
+            this.spawnBurst(b.x, b.y, '#34D399', 4);
+            this.enemyBolts.splice(bi, 1);
+            intercepted += 1;
+          }
+        }
+        const repProf = getSkillCombatProfile('auto_repair_drone');
+        const repEff = getSkillEffectLevelMult(this.getSkillLevel('auto_repair_drone'));
+        const salvoTarget = [...this.enemies].filter((e) => e.y > 20).sort((a, b) => b.y - a.y)[0];
+        if (salvoTarget) {
+          const salvoDmg = Math.round(
+            (28 + this.tacticalDamageLv * 5) *
+              this.getSkillPowerMultiplier() *
+              repEff *
+              (salvoTarget.isBoss || salvoTarget.miniBoss ? 1 + repProf.bossBonusMult : 1)
+          );
+          this.effects.push({
+            kind: 'intercept_beam',
+            timer: 0,
+            duration: 0.2,
+            x: WORLD_W / 2,
+            y: BASTION_Y - 18,
+            x2: salvoTarget.x,
+            y2: salvoTarget.y,
+            color: '#34D399',
+          });
+          this.damageEnemy(salvoTarget, salvoDmg, true, false, false, salvoTarget.lane, repProf.armorPierce);
+        }
       }
     }
 
@@ -5091,6 +5865,7 @@ export class CombatEngine {
       }
     }
     this.updateThrownMinions(dt);
+    this.updateMiniBossEscort(dt);
     this.heroRecoil = Math.max(0, this.heroRecoil - dt * 18);
     this.weaponRecoil = Math.max(0, this.weaponRecoil - dt * 24);
     this.heroMuzzleFlash = Math.max(0, this.heroMuzzleFlash - dt * 9.0);
@@ -5258,12 +6033,24 @@ export class CombatEngine {
     }
 
     this.updateEnemies(dt);
-    if (this.ended) return;
+    if (this.ended || this.hasTriggeredBossDefeat || this.bossDefeatCinematic?.active) return;
 
     this.updateEnemyBolts(dt);
-    if (this.ended) return;
+    if (this.ended || this.hasTriggeredBossDefeat || this.bossDefeatCinematic?.active) return;
 
     this.updateProjectiles(dt);
+    if (this.ended || this.hasTriggeredBossDefeat || this.bossDefeatCinematic?.active) return;
+
+    // Iron-clad post-tick sweep: catch any boss reduced to <= 0 HP by DoT/splash/indirect damage
+    for (let i = this.enemies.length - 1; i >= 0; i--) {
+      const candidate = this.enemies[i];
+      if ((candidate.isBoss || candidate.type.startsWith('boss_')) && candidate.hp <= 0) {
+        this.enemies.splice(i, 1);
+        this.onEnemyDefeated(candidate);
+        if (this.ended || this.hasTriggeredBossDefeat || this.bossDefeatCinematic?.active) return;
+      }
+    }
+
     this.updateEffects(dt);
 
     for (const node of this.ambientNodes) {
@@ -5283,6 +6070,7 @@ export class CombatEngine {
       this.shakeY = 0;
     }
 
+    if (this.ended || this.hasTriggeredBossDefeat || this.bossDefeatCinematic?.active) return;
     this.checkProgression(dt);
 
     this.hudSyncAccum += dt;
@@ -5835,6 +6623,7 @@ export class CombatEngine {
     const echoCloseCrit =
       this.sector.modifierType === 'act2_echo_nebula' && targetEnemy && targetEnemy.y > 320 ? 0.25 : 0;
     const aimGlitched = this.heroDebuffs.aim_glitch > 0;
+    const riftSwarmShields = this.mission.dailyRift?.tacticalId === 'swarm_shields';
     const critChance = aimGlitched
       ? 0
       : (isOverdrive ? 1.0 : 0.08 + (this.upgradeStacks['crit'] || 0) * 0.15 + forgeLv * 0.02) +
@@ -5848,6 +6637,8 @@ export class CombatEngine {
         (this.sector.modifierType === 'act3_quantum_drift' && this.act3SurgeActive ? 0.3 : 0) +
         (this.sector.modifierType === 'act4_abyss_rift' && this.act4SurgeActive ? 0.32 : 0) +
         (this.sector.modifierType === 'act4_astral_monolith' && this.act4SurgeActive ? 0.25 : 0) +
+        (riftSwarmShields ? 0.1 : 0) +
+        this.masteryBonuses.campaignCritChance +
         echoCloseCrit;
     const isCrit = aimGlitched ? false : isIntercept || Math.random() < critChance;
     const mirrorCritBoost =
@@ -5856,7 +6647,9 @@ export class CombatEngine {
       (this.sector.modifierType === 'act4_prism_horizon' && this.act4SurgeActive ? 1.35 : 1.0) *
       (this.sector.modifierType === 'act4_dark_forge' ? 1.25 : 1.0) *
       (this.sector.modifierType === 'act4_rift_heart' ? 1.35 : 1.0);
-    const baseCritMult = (this.weapon.critDamageMult || 2.0) * mirrorCritBoost;
+    const baseCritMult =
+      ((this.weapon.critDamageMult || 2.0) + this.masteryBonuses.campaignCritDamageBonus) *
+      mirrorCritBoost;
     const act2InterceptBonus =
       (this.sector.modifierType === 'act2_monolith_shadow' ? 1.25 : 1.0) *
       (this.sector.modifierType === 'act2_resonance_tunnel' && this.act2BurstActive ? 1.25 : 1.0) *
@@ -5990,10 +6783,21 @@ export class CombatEngine {
           (this.coreOverchargeTimer > 0 ? 1 : 0) +
           (this.sector.modifierType === 'act3_quantum_drift' && this.act3SurgeActive ? 1 : 0) +
           (this.sector.modifierType === 'act4_abyss_rift' && this.act4SurgeActive ? 1 : 0),
-        splashRadius: this.weapon.splashRadius,
-        splashMult: this.weapon.splashMult,
+        splashRadius:
+          this.weapon.splashRadius > 0
+            ? Math.round(this.weapon.splashRadius * this.masteryBonuses.campaignAoeRadiusMult)
+            : 0,
+        splashMult:
+          this.weapon.splashMult > 0
+            ? this.weapon.splashMult * this.masteryBonuses.campaignAoeDamageMult
+            : 0,
         weaponArcProc: bx === barrelOffsets[0] ? weaponArcProc : false,
-        armorPierce: this.weapon.armorPierce,
+        armorPierce: Math.min(
+          1,
+          this.weapon.armorPierce +
+            (riftSwarmShields ? 0.1 : 0) +
+            this.masteryBonuses.campaignArmorPierce
+        ),
         hitIds: new Set(),
         color: projectileColor,
         fromTurret: false,
@@ -6036,7 +6840,7 @@ export class CombatEngine {
       this.heroRecoil = 2.6;
       this.weaponRecoil = 5.4;
       this.weaponHeat = Math.min(1, this.weaponHeat + 0.24);
-      this.heroMuzzleFlash = 1.0;
+      this.heroMuzzleFlash = this.diamondWeaponLevel >= 5 ? 1.35 : 1.0;
       this.heroMuzzleColor = '#2DD4BF';
       soundEngine.interceptShot();
     } else {
@@ -6065,7 +6869,7 @@ export class CombatEngine {
               ? 0.2
               : 0.13;
       this.weaponHeat = Math.min(1, this.weaponHeat + heatStep);
-      this.heroMuzzleFlash = 1.0;
+      this.heroMuzzleFlash = this.diamondWeaponLevel >= 5 ? 1.35 : 1.0;
       this.heroMuzzleColor = projectileColor;
       soundEngine.shot(isCrit, this.weapon.id);
     }
@@ -6290,24 +7094,195 @@ export class CombatEngine {
     }
   }
 
+  private updateDailyRift(dt: number) {
+    const rift = this.mission.dailyRift;
+    if (!rift) return;
+
+    // 1. Glass Cannon strict invariant: Bastion HP locked at 1/1, Shield locked at 0
+    if (rift.primaryId === 'glass_cannon') {
+      this.bastionMaxHp = 1;
+      if (this.bastionHp > 1) this.bastionHp = 1;
+      this.bastionMaxShield = 0;
+      this.bastionShield = 0;
+      this.bastionShieldTimer = 0;
+      this.phoenixShieldTimer = 0;
+    }
+
+    // 2. Overheat Mode: >2.5s on same lane overheats (-50% dmg); lane swap grants 1.2s +15% dmg
+    if (rift.primaryId === 'overheat_mode') {
+      if (this.dailyRiftSwapBoostTimer > 0) {
+        this.dailyRiftSwapBoostTimer = Math.max(0, this.dailyRiftSwapBoostTimer - dt);
+      }
+      if (this.enemies.length > 0 || this.spawnQueue.length > 0) {
+        this.dailyRiftLaneStayTimer += dt;
+        if (this.dailyRiftLaneStayTimer >= 2.5 && !this.dailyRiftOverheated) {
+          this.dailyRiftOverheated = true;
+          this.spawnFloatingText(this.heroX, HERO_Y - 40, 'ПЕРЕГРЕВ -50%!', '#F97316', 1.0);
+        }
+      }
+    }
+
+    // 3. Adrenaline Sprint: stacks decay after 2.0s without kill
+    if (rift.primaryId === 'adrenaline_sprint' && this.dailyRiftAdrenalineStacks > 0) {
+      this.dailyRiftAdrenalineTimer -= dt;
+      if (this.dailyRiftAdrenalineTimer <= 0) {
+        this.dailyRiftAdrenalineStacks = 0;
+        this.dailyRiftAdrenalineTimer = 0;
+      }
+    }
+
+    // 4. Infected Lane: every 7s random lane (2 lanes on 4-lane maps) warns 1.2s, then acid anomaly active 5s (-50% Hero fire rate, +25% enemy speed)
+    if (rift.tacticalId === 'infected_lane') {
+      if (this.dailyRiftInfectedWarnTimer > 0) {
+        this.dailyRiftInfectedWarnTimer -= dt;
+        if (this.dailyRiftInfectedWarnTimer <= 0) {
+          this.dailyRiftInfectedWarnTimer = 0;
+          this.dailyRiftInfectedActiveTimer = 5.0;
+          const centers = this.getLaneCenters();
+          for (const laneIdx of this.dailyRiftInfectedLanes) {
+            const cx = centers[laneIdx];
+            this.spawnFloatingText(cx, 120, 'ЗАРАЖЕНИЕ!', '#84CC16', 0.96);
+          }
+        }
+      } else if (this.dailyRiftInfectedActiveTimer > 0) {
+        this.dailyRiftInfectedActiveTimer -= dt;
+        if (this.dailyRiftInfectedActiveTimer <= 0) {
+          this.dailyRiftInfectedActiveTimer = 0;
+          this.dailyRiftInfectedLanes = [];
+          this.dailyRiftInfectedCycleTimer = 7.0;
+        }
+      } else if (this.enemies.length > 0 || this.spawnQueue.length > 0) {
+        this.dailyRiftInfectedCycleTimer -= dt;
+        if (this.dailyRiftInfectedCycleTimer <= 0) {
+          const pool = [...this.getAllLanes()];
+          const count = this.laneCount >= 4 ? 2 : 1;
+          const picked: LaneIndex[] = [];
+          for (let k = 0; k < count && pool.length > 0; k++) {
+            const idx = Math.floor(Math.random() * pool.length);
+            picked.push(pool.splice(idx, 1)[0]);
+          }
+          picked.sort((a, b) => a - b);
+          this.dailyRiftInfectedLanes = picked;
+          this.dailyRiftInfectedWarnTimer = 1.2;
+        }
+      }
+    }
+
+    // 5. Gravity Shift Rift: every 6s warns 1.0s with directional arrows, then synchronously shifts regular enemies 1 lane
+    if (rift.tacticalId === 'gravity_shift_rift') {
+      if (this.dailyRiftGravWarnTimer > 0) {
+        this.dailyRiftGravWarnTimer -= dt;
+        if (this.dailyRiftGravWarnTimer <= 0) {
+          this.dailyRiftGravWarnTimer = 0;
+          this.dailyRiftGravCycleTimer = 6.0;
+          const centers = this.getLaneCenters();
+          const dir = this.dailyRiftGravDir;
+          let shiftedAny = false;
+          for (const e of this.enemies) {
+            if (!e.isBoss && !e.miniBoss && e.y > 0) {
+              const nextLane = (((e.lane + dir) % this.laneCount) + this.laneCount) % this.laneCount;
+              e.lane = nextLane as LaneIndex;
+              e.x = centers[e.lane];
+              shiftedAny = true;
+            }
+          }
+          if (shiftedAny) {
+            soundEngine.gravityShift();
+            this.spawnFloatingText(
+              WORLD_W / 2,
+              155,
+              dir > 0 ? 'ГРАВИ-СДВИГ →' : '← ГРАВИ-СДВИГ',
+              '#C084FC',
+              1.05
+            );
+          }
+        }
+      } else if (this.enemies.length > 0) {
+        this.dailyRiftGravCycleTimer -= dt;
+        if (this.dailyRiftGravCycleTimer <= 0) {
+          this.dailyRiftGravDir = Math.random() < 0.5 ? -1 : 1;
+          this.dailyRiftGravWarnTimer = 1.0;
+        }
+      }
+    }
+
+    // 6. Arsenal Jam: every 12s blocks 1 random equipped skill for 5.0s; remaining skills gain +15% dmg
+    if (rift.tacticalId === 'arsenal_jam' && this.equippedSkills.length > 0) {
+      if (!this.jammedSkill && (this.enemies.length > 0 || this.spawnQueue.length > 0)) {
+        this.dailyRiftJamCycleTimer -= dt;
+        if (this.dailyRiftJamCycleTimer <= 0) {
+          this.dailyRiftJamCycleTimer = 12.0;
+          const picked =
+            this.equippedSkills[Math.floor(Math.random() * this.equippedSkills.length)];
+          this.jammedSkill = { skillId: picked, remaining: 5.0, duration: 5.0 };
+          soundEngine.empBlast();
+          this.spawnFloatingText(WORLD_W / 2, HERO_Y - 56, 'ПОМЕХИ! ДРУГИЕ НАВЫКИ +15%', '#FB7185', 1.02);
+        }
+      }
+    }
+
+    // 7. Commander Hunt: 2.5s breather between sequential Mini-Bosses #1 -> #2 -> #3
+    if (rift.primaryId === 'commander_hunt' && this.dailyRiftNextCommanderTimer > 0) {
+      this.dailyRiftNextCommanderTimer = Math.max(0, this.dailyRiftNextCommanderTimer - dt);
+      if (this.dailyRiftNextCommanderTimer <= 0 && !this.ended) {
+        const list = rift.commanderMiniBosses || [];
+        const nextCfg = list[this.dailyRiftCommandersKilled];
+        if (nextCfg) {
+          this.spawnMiniBoss(nextCfg);
+          this.callbacks.onIskraMessage(
+            `⚠ КОМАНДИР ${this.dailyRiftCommandersKilled + 1}/3: ${nextCfg.name} (${nextCfg.archetypeLabel})!`,
+            'alert',
+            3800
+          );
+          this.emitHud();
+        }
+      }
+    }
+  }
+
   private spawnMiniBoss(cfg: MiniBossConfig) {
     if (this.hasTriggeredBossDefeat || this.ended) return;
     const sectorId = this.mission.sectorId;
     const centers = this.getLaneCenters();
     const startLane = (this.laneCount === 4 ? 1 : 1) as LaneIndex;
 
-    // Iron-clad balance: 35-45% of sector's main Boss HP
-    const mainBossHp = getSectorMainBossBaseHp(sectorId) * getCampaignBossHpMult(sectorId);
-    const hp = Math.max(180, Math.round(mainBossHp * cfg.hpRatioOfSectorBoss));
+    const rift = this.mission.dailyRift;
+    let hp: number;
+    let speed: number;
+    let damage: number;
+    let riftMaxEnergyShield = 0;
 
-    // Slow forward speed: ~36-43% of Scout speed, clamped so top->Bastion takes ~22-30 seconds
-    const speedSectorOffset = Math.min(10, sectorId - 1);
-    const scoutSpeed = (74 + speedSectorOffset * 5) * 1.035;
-    const speed = Math.min(28, Math.max(20, scoutSpeed * cfg.speedRatioOfScout));
+    if (rift) {
+      const sc = rift.scaling;
+      const huntMult = rift.primaryId === 'commander_hunt' ? 0.85 : 1.0;
+      const chainMult = rift.tacticalId === 'chain_detonation' ? 1.45 : 1.0;
+      const sniperHpMult = rift.primaryId === 'sniper_range' ? 1.35 : 1.0;
+      hp = Math.max(480, Math.round(sc.baseMiniBossHp * huntMult * chainMult * sniperHpMult));
+      const baseSpeed = 24;
+      speed =
+        rift.primaryId === 'hyper_accel'
+          ? Math.min(sc.maxHeavySpeed, baseSpeed * 1.75)
+          : rift.primaryId === 'adrenaline_sprint'
+            ? Math.min(sc.maxHeavySpeed, baseSpeed * 1.15)
+            : baseSpeed;
+      damage = Math.max(6, Math.round(sc.contactMobDamage * 1.15));
+      if (rift.tacticalId === 'swarm_shields') {
+        riftMaxEnergyShield = Math.max(60, Math.round(hp * 0.35));
+      }
+    } else {
+      // Iron-clad balance: 35-45% of sector's main Boss HP
+      const mainBossHp = getSectorMainBossBaseHp(sectorId) * getCampaignBossHpMult(sectorId);
+      hp = Math.max(180, Math.round(mainBossHp * cfg.hpRatioOfSectorBoss));
 
-    // Reduced Bastion contact/melee damage (-42% vs previous)
-    const dmgScale = getCampaignEnemyDmgScale(sectorId, this.mission.numberInSector);
-    const damage = Math.max(6, Math.round(14 * dmgScale));
+      // Slow forward speed: ~36-43% of Scout speed, clamped so top->Bastion takes ~22-30 seconds
+      const speedSectorOffset = Math.min(10, sectorId - 1);
+      const scoutSpeed = (74 + speedSectorOffset * 5) * 1.035;
+      speed = Math.min(28, Math.max(20, scoutSpeed * cfg.speedRatioOfScout));
+
+      // Reduced Bastion contact/melee damage (-42% vs previous)
+      const dmgScale = getCampaignEnemyDmgScale(sectorId, this.mission.numberInSector);
+      damage = Math.max(6, Math.round(14 * dmgScale));
+    }
 
     const startX = centers[startLane];
     const entity: EnemyEntity = {
@@ -6333,6 +7308,9 @@ export class CombatEngine {
       sniperAimProgress: 0,
       elite: true,
       isBoss: false,
+      riftEnergyShield: riftMaxEnergyShield > 0 ? riftMaxEnergyShield : undefined,
+      riftMaxEnergyShield: riftMaxEnergyShield > 0 ? riftMaxEnergyShield : undefined,
+      riftLastDamagedElapsed: this.elapsedTime,
       bossPhase: 1,
       bossPhaseTransitionTimer: 0,
       bossOverheatTimer: 0,
@@ -6388,7 +7366,7 @@ export class CombatEngine {
         moveDuration: 0.14,
         retreatTimer: 0,
         meleeAttackCd: 0,
-        rangedCd: 3.6,
+        rangedCd: 2.9,
         rangedChargeTimer: 0,
         rangedShotsLeft: 0,
         rangedShotInterval: 0,
@@ -6412,9 +7390,145 @@ export class CombatEngine {
     };
 
     this.enemies.push(entity);
+    this.hasTriggeredMiniBossDefeat = false;
+    this.miniBossEscortTimer = 2.4;
+    this.miniBossEscortSapperCd = 5.0;
     this.spawnBurst(startX, 24, cfg.accentColor, 18);
     this.spawnFloatingText(startX, 58, `МИНИ-БОСС: ${cfg.name.toUpperCase()}`, '#FDE047', 1.15);
     this.triggerShake(5.5);
+  }
+
+  private hasAliveMiniBoss(): boolean {
+    if (this.hasTriggeredMiniBossDefeat || this.miniBossDefeated || this.miniBossDefeatTimer > 0) {
+      return false;
+    }
+    return this.enemies.some((e) => Boolean(e.miniBoss) && e.hp > 0);
+  }
+
+  private getNextMiniBossEscortInterval(hasThrowMinions: boolean): number {
+    const baseMin = this.laneCount >= 4 ? 3.5 : 3.8;
+    const baseMax = this.laneCount >= 4 ? 4.5 : 4.8;
+    const extra = hasThrowMinions ? 2.0 : 0;
+    return baseMin + extra + Math.random() * (baseMax - baseMin);
+  }
+
+  private pickMiniBossEscortType(allowSapperThisTick: boolean): EnemyType {
+    const sectorId = this.mission.sectorId;
+    const hasAliveSapper = this.enemies.some((e) => e.type === 'sapper' && e.hp > 0);
+    const hasAliveSniper = this.enemies.some((e) => e.type === 'sniper' && e.hp > 0);
+
+    const missionTypes = new Set<EnemyType>();
+    for (const wave of this.mission.waves) {
+      for (const s of wave.spawns) {
+        missionTypes.add(s.type);
+      }
+    }
+
+    // Никогда не спавним элитных врагов, Джаггернаутов или двух Сапёров одновременно
+    const canSpawnSapper =
+      allowSapperThisTick &&
+      !hasAliveSapper &&
+      this.miniBossEscortSapperCd <= 0 &&
+      (sectorId >= 2 || missionTypes.has('sapper'));
+
+    const canSpawnSniper =
+      !hasAliveSniper &&
+      (sectorId >= 11 || missionTypes.has('sniper'));
+
+    const canSpawnShield = sectorId >= 2 || missionTypes.has('shieldbearer');
+
+    const roll = Math.random();
+    if (canSpawnSapper && roll < 0.14) {
+      return 'sapper';
+    }
+    if (canSpawnSniper && roll < (canSpawnSapper ? 0.25 : 0.13)) {
+      return 'sniper';
+    }
+    if (canSpawnShield && roll < 0.48) {
+      return 'shieldbearer';
+    }
+    return 'scout';
+  }
+
+  private updateMiniBossEscort(dt: number) {
+    if (
+      this.hasTriggeredMiniBossDefeat ||
+      this.miniBossDefeated ||
+      this.miniBossDefeatTimer > 0 ||
+      this.hasTriggeredBossDefeat ||
+      this.ended
+    ) {
+      return;
+    }
+
+    // Исключение для «Разлома дня»: сценарий «Охота на командиров» («Только мини-боссы»)
+    if (this.mission.dailyRift?.primaryId === 'commander_hunt') return;
+
+    const miniBoss = this.enemies.find((e) => Boolean(e.miniBoss) && e.hp > 0);
+    if (!miniBoss || !miniBoss.miniBoss) return;
+    if (miniBoss.y < 12) return;
+
+    if (this.miniBossEscortSapperCd > 0) {
+      this.miniBossEscortSapperCd = Math.max(0, this.miniBossEscortSapperCd - dt);
+    }
+
+    const abilities = miniBoss.miniBoss.config.abilities;
+    const hasThrowMinions = abilities.includes('throw_minions');
+
+    // Жёсткий лимит обычных врагов рядом с Мини-боссом: 3 (3 линии) / 4 (4 линии), -1 при throw_minions
+    const baseCap = this.laneCount >= 4 ? 4 : 3;
+    const escortCap = Math.max(1, baseCap - (hasThrowMinions ? 1 : 0));
+
+    const regularMobs = this.enemies.filter((e) => !e.isBoss && !e.miniBoss && e.hp > 0);
+    // Если лимит достигнут — ставим таймер на паузу до освобождения места
+    if (regularMobs.length >= escortCap) {
+      return;
+    }
+
+    this.miniBossEscortTimer -= dt;
+    if (this.miniBossEscortTimer > 0) return;
+
+    const freeSlots = escortCap - regularMobs.length;
+    const desiredCount = Math.random() < 0.55 ? 2 : 1;
+    const spawnCount = Math.min(freeSlots, desiredCount);
+
+    const allLanes = this.getAllLanes();
+    const usedLanesThisTick = new Set<LaneIndex>();
+    let spawnedSapperThisTick = false;
+
+    for (let k = 0; k < spawnCount; k++) {
+      // Предпочитаем свободные дорожки (не дорожку Мини-босса), чтобы не прикрывать его «живым щитом»
+      const nonBossLanes = allLanes.filter((l) => l !== miniBoss.lane && !usedLanesThisTick.has(l));
+      const freeTopNonBoss = nonBossLanes.filter(
+        (l) => !regularMobs.some((m) => m.lane === l && m.y < 210)
+      );
+      const lanePool =
+        freeTopNonBoss.length > 0
+          ? freeTopNonBoss
+          : nonBossLanes.length > 0
+            ? nonBossLanes
+            : allLanes.filter((l) => !usedLanesThisTick.has(l));
+
+      const pickedLane =
+        lanePool.length > 0
+          ? lanePool[Math.floor(Math.random() * lanePool.length)]
+          : allLanes[Math.floor(Math.random() * allLanes.length)];
+
+      usedLanesThisTick.add(pickedLane);
+
+      const escortType = this.pickMiniBossEscortType(!spawnedSapperThisTick);
+      if (escortType === 'sapper') {
+        spawnedSapperThisTick = true;
+        this.miniBossEscortSapperCd = 12 + Math.random() * 3;
+      }
+
+      this.spawnEnemy(escortType, pickedLane, false, {
+        hpMult: 0.75,
+        suppressDuplication: true,
+      });
+    }
+
+    this.miniBossEscortTimer = this.getNextMiniBossEscortInterval(hasThrowMinions);
   }
 
   private updateThrownMinions(dt: number) {
@@ -6423,7 +7537,7 @@ export class CombatEngine {
       arc.elapsed += dt;
       if (arc.elapsed >= arc.duration) {
         this.thrownMinions.splice(i, 1);
-        if (!this.hasTriggeredBossDefeat && !this.ended && this.enemies.length < 44) {
+        if (!this.hasTriggeredBossDefeat && !this.hasTriggeredMiniBossDefeat && !this.ended && this.enemies.length < 44) {
           this.spawnMinionAt('scout', arc.targetLane, Math.max(40, Math.min(BASTION_Y - 120, arc.targetY)));
           const landed = this.enemies[this.enemies.length - 1];
           if (landed && !landed.isBoss && !landed.miniBoss) {
@@ -6569,7 +7683,7 @@ export class CombatEngine {
       pausedForCast = true;
       mb.rangedChargeTimer = Math.max(0, mb.rangedChargeTimer - actionDt);
       mb.castLabel = 'ОБСТРЕЛ';
-      mb.castProgress = 1 - mb.rangedChargeTimer / 0.8;
+      mb.castProgress = 1 - mb.rangedChargeTimer / MINI_BOSS_RANGED_CHARGE_DURATION;
       if (mb.rangedChargeTimer <= 0) {
         mb.rangedShotsLeft = 3;
         mb.rangedShotInterval = 0;
@@ -6628,10 +7742,10 @@ export class CombatEngine {
         mb.roamCd = 4.2 + Math.random() * 1.2;
       }
 
-      // 2. Ranged Burst
+      // 2. Ranged Burst (snappy 0.64s red telegraph)
       if (abilities.includes('ranged_burst') && mb.rangedCd <= 0 && !pausedForCast && mb.stealthTimer <= 0) {
-        mb.rangedChargeTimer = 0.8;
-        mb.rangedCd = 5.4 + Math.random() * 1.2;
+        mb.rangedChargeTimer = MINI_BOSS_RANGED_CHARGE_DURATION;
+        mb.rangedCd = 4.5 + Math.random() * 1.0;
       }
 
       // 3. Throw Minions (parabolic arc with shadow to 2-3 random lanes)
@@ -6726,13 +7840,13 @@ export class CombatEngine {
       }
     }
 
-    // Reached Bastion front line: hold position and strike at a fair 1.9s interval
+    // Reached Bastion front line: hold position and strike at a snappy 1.5s interval
     if (e.y >= BASTION_Y - 18) {
       e.y = BASTION_Y - 18;
       if (mb.meleeAttackCd <= 0) {
         const strikeMult = abilities.includes('melee_strike') ? 1.35 : 1.0;
         this.damageBastion(Math.max(4, Math.round(e.damage * strikeMult)));
-        mb.meleeAttackCd = 1.9;
+        mb.meleeAttackCd = 1.5;
         e.recoilY = -6;
         this.triggerShake(4.8);
         this.spawnBurst(e.x, BASTION_Y - 10, '#F43F5E', 10);
@@ -6771,6 +7885,29 @@ export class CombatEngine {
       e.shieldFlash = Math.max(0, e.shieldFlash - dt);
       e.bayFlash = Math.max(0, e.bayFlash - dt);
       if (e.acidMeltTimer > 0) e.acidMeltTimer = Math.max(0, e.acidMeltTimer - dt);
+      // Daily Rift tactical enemy behaviors (Phantom Vanguard + Vampiric Swarm)
+      const activeRift = this.mission.dailyRift;
+      if (activeRift && !e.isBoss) {
+        if (activeRift.tacticalId === 'phantom_vanguard') {
+          if (e.riftPhantomTimer && e.riftPhantomTimer > 0) {
+            e.riftPhantomTimer = Math.max(0, e.riftPhantomTimer - dt);
+          } else if (e.riftPhantomEligible && !e.riftPhantomUsed && e.y >= 260 && e.y < BASTION_Y - 110) {
+            e.riftPhantomUsed = true;
+            e.riftPhantomTimer = 1.8;
+            this.spawnBurst(e.x, e.y, '#A855F7', 8);
+            this.spawnFloatingText(e.x, e.y - 18, 'ФАЗА!', '#C084FC', 0.88);
+          }
+        }
+        if (
+          activeRift.tacticalId === 'vampiric_swarm' &&
+          e.hp > 0 &&
+          e.hp < e.maxHp &&
+          e.y > 20 &&
+          this.elapsedTime - (e.riftLastDamagedElapsed ?? 0) >= 2.0
+        ) {
+          e.hp = Math.min(e.maxHp, e.hp + e.maxHp * 0.06 * dt);
+        }
+      }
       if (e.reflectTimer && e.reflectTimer > 0) {
         e.reflectTimer -= dt;
         if (e.reflectTimer <= 0) {
@@ -6787,6 +7924,23 @@ export class CombatEngine {
         e.recoilY *= Math.max(0, 1 - dt * 18);
         if (Math.abs(e.recoilY) < 0.08) e.recoilY = 0;
       }
+      if (e.muzzleFlash && e.muzzleFlash > 0) {
+        e.muzzleFlash = Math.max(0, e.muzzleFlash - dt * 5.2);
+      }
+      if (e.meleeFlash && e.meleeFlash > 0) {
+        e.meleeFlash = Math.max(0, e.meleeFlash - dt * 4.8);
+      }
+      const prevX = e.prevVisualX ?? e.x;
+      const dxVisual = e.x - prevX;
+      e.prevVisualX = e.x;
+      if (Math.abs(dxVisual) > 0.4) {
+        const targetBank = Math.max(-0.26, Math.min(0.26, dxVisual * 0.015));
+        e.bankAngle = targetBank;
+      } else if (e.bankAngle && Math.abs(e.bankAngle) > 0.005) {
+        e.bankAngle *= Math.max(0, 1 - dt * 7.5);
+      } else if (e.bankAngle) {
+        e.bankAngle = 0;
+      }
       if (e.elite && !e.isBoss && e.y > 0 && this.particles.length < 220 && Math.random() < dt * 2.4) {
         this.particles.push({
           x: e.x + (Math.random() * 24 - 12),
@@ -6802,6 +7956,9 @@ export class CombatEngine {
         });
       }
       if (e.slowTimer > 0) e.slowTimer = Math.max(0, e.slowTimer - dt);
+      if (e.teslaSlowTimer && e.teslaSlowTimer > 0) {
+        e.teslaSlowTimer = Math.max(0, e.teslaSlowTimer - dt);
+      }
       if (e.vulnerableTimer > 0) {
         e.vulnerableTimer = Math.max(0, e.vulnerableTimer - dt);
         if (e.vulnerableTimer <= 0) e.vulnerableBonus = 0;
@@ -6842,12 +7999,20 @@ export class CombatEngine {
 
       const novaSupportSlow =
         this.supportHeroActiveTimer > 0 && this.supportHeroKind === 'nova' ? 0.6 : 1.0;
+      const infectedLaneEnemyBoost =
+        activeRift?.tacticalId === 'infected_lane' &&
+        this.dailyRiftInfectedActiveTimer > 0 &&
+        this.dailyRiftInfectedLanes.includes(e.lane)
+          ? 1.25
+          : 1.0;
 
       const slowMult =
         (e.slowTimer > 0 ? 0.72 : 1.0) *
+        (e.teslaSlowTimer && e.teslaSlowTimer > 0 ? 0.85 : 1.0) *
         novaSupportSlow *
         cryoSlow *
         conveyorBoost *
+        infectedLaneEnemyBoost *
         berserkBoost *
         rammerCharge *
         lancerBoost *
@@ -6892,9 +8057,11 @@ export class CombatEngine {
           const otherLanes = this.getAllLanes().filter((l) => l !== e.lane);
           const nextLane = otherLanes[Math.floor(Math.random() * otherLanes.length)];
           const blinkCol = e.type === 'astral_lancer' ? '#38BDF8' : '#C084FC';
+          const oldX = e.x;
           this.spawnBurst(e.x, e.y, blinkCol, 8);
           e.lane = nextLane;
           e.x = this.getLaneCenters()[nextLane];
+          e.bankAngle = Math.max(-0.26, Math.min(0.26, (e.x - oldX) * 0.003));
           this.spawnBurst(e.x, e.y, '#E9D5FF', 10);
           soundEngine.phaseBlink();
           this.spawnFloatingText(e.x, e.y - 16, 'ФАЗА', blinkCol, 0.85);
@@ -6907,6 +8074,7 @@ export class CombatEngine {
         if (e.specialCooldown <= 0) {
           e.specialCooldown = 3.5;
           let healedAny = false;
+          let beamCount = 0;
           for (const ally of this.enemies) {
             if (ally.hp < ally.maxHp && Math.hypot(ally.x - e.x, ally.y - e.y) < 150) {
               const healAmt = ally.isBoss
@@ -6914,9 +8082,23 @@ export class CombatEngine {
                 : Math.round(ally.maxHp * 0.18);
               ally.hp = Math.min(ally.maxHp, ally.hp + healAmt);
               healedAny = true;
+              if (ally.id !== e.id && beamCount < 4) {
+                beamCount++;
+                this.effects.push({
+                  kind: 'medic_heal',
+                  timer: 0,
+                  duration: 0.44,
+                  x: e.x,
+                  y: e.y + 10,
+                  x2: ally.x,
+                  y2: ally.y,
+                  color: '#34D399',
+                });
+              }
             }
           }
           if (healedAny) {
+            e.muzzleFlash = 0.85;
             soundEngine.medicHeal();
             this.effects.push({
               kind: 'heal_ring',
@@ -6972,7 +8154,7 @@ export class CombatEngine {
       ) {
         e.specialCooldown -= stasisActionDt;
         if (e.specialCooldown <= 0) {
-          e.specialCooldown = e.type === 'singularity_orb' ? 3.4 : e.type === 'siphon' ? 3.8 : 4.2;
+          e.specialCooldown = e.type === 'singularity_orb' ? 2.7 : e.type === 'siphon' ? 3.05 : 3.35;
           if (e.type === 'siphon' || e.type === 'singularity_orb') {
             if (this.bastionShield > 0) {
               const sDrain = Math.min(this.bastionShield, Math.round(e.damage * 0.7));
@@ -6986,6 +8168,17 @@ export class CombatEngine {
             const pDmg = Math.max(3, Math.round(e.damage * 0.4));
             this.damageBastion(pDmg);
           }
+          e.muzzleFlash = 0.9;
+          this.effects.push({
+            kind: 'siphon_drain',
+            timer: 0,
+            duration: 0.42,
+            x: e.x,
+            y: e.y + 12,
+            x2: e.x,
+            y2: BASTION_Y - 10,
+            color: e.type === 'singularity_orb' ? '#818CF8' : '#C084FC',
+          });
           this.spawnBurst(e.x, e.y, '#A855F7', 5);
         }
       }
@@ -7000,6 +8193,16 @@ export class CombatEngine {
               this.skillCooldowns[sk] = (this.skillCooldowns[sk] || 0) + 0.6;
             }
           }
+          e.muzzleFlash = 0.9;
+          this.effects.push({
+            kind: 'jammer_wave',
+            timer: 0,
+            duration: 0.52,
+            x: e.x,
+            y: e.y + 14,
+            radius: 105,
+            color: '#F472B6',
+          });
           this.spawnBurst(e.x, e.y, '#F472B6', 6);
           this.spawnFloatingText(e.x, e.y - 14, 'ПОМЕХИ', '#F472B6', 0.78);
         }
@@ -7009,10 +8212,21 @@ export class CombatEngine {
       if ((e.type === 'leech' || e.type === 'abyssal_leecher') && e.y > 140 && e.y < BASTION_Y - 70) {
         e.leechTimer -= stasisActionDt;
         if (e.leechTimer <= 0) {
-          e.leechTimer = e.type === 'abyssal_leecher' ? 2.9 : 3.2;
+          e.leechTimer = e.type === 'abyssal_leecher' ? 2.3 : 2.55;
           const drain = Math.max(3, Math.round(e.damage * 0.45));
           this.damageBastion(drain);
           const lCol = e.type === 'abyssal_leecher' ? '#FB7185' : '#A855F7';
+          e.muzzleFlash = 0.9;
+          this.effects.push({
+            kind: 'siphon_drain',
+            timer: 0,
+            duration: 0.46,
+            x: e.x,
+            y: e.y + 13,
+            x2: e.x,
+            y2: BASTION_Y - 10,
+            color: lCol,
+          });
           this.spawnBurst(e.x, e.y, lCol, 6);
           this.spawnFloatingText(e.x, e.y - 14, `ПИЯВКА -${drain}`, '#C084FC', 0.8);
         }
@@ -7026,9 +8240,12 @@ export class CombatEngine {
         } else {
           e.specialCooldown -= stasisActionDt;
           if (e.specialCooldown <= 0) {
-            e.specialCooldown = 3.4;
+            e.specialCooldown = activeRift?.primaryId === 'sniper_range' ? 2.3 : 2.7;
             const dmg = this.applyOverheatOutgoing(e.damage, e.lane);
             const shellHp = Math.max(20, Math.round(this.getHeroBaseDamage() * 1.4));
+            e.muzzleFlash = 1;
+            e.recoilY = -2.8;
+            e.bayFlash = 0.45;
             this.enemyBolts.push({
               id: this.entityCounter++,
               x: e.x,
@@ -7057,18 +8274,45 @@ export class CombatEngine {
           e.y += e.speed * stormSpeedMult * slowMult * dt;
           e.sniperAimProgress = 0;
         } else {
-          e.sniperAimProgress += stasisActionDt / 2.4;
+          const sniperAimDur = activeRift?.primaryId === 'sniper_range' ? 1.92 * 0.85 : 1.92;
+          e.sniperAimProgress += stasisActionDt / sniperAimDur;
           if (e.sniperAimProgress >= 1) {
             e.sniperAimProgress = 0;
             const dmg = this.applyOverheatOutgoing(e.damage, e.lane);
+            const isSniperRangeRift = this.mission.dailyRift?.primaryId === 'sniper_range';
+            e.muzzleFlash = 1;
+            e.recoilY = -3.0;
+            this.effects.push({
+              kind: 'sniper_fire_beam',
+              timer: 0,
+              duration: 0.17,
+              x: e.x,
+              y: e.y + 18,
+              x2: e.x,
+              y2: BASTION_Y - 8,
+              color: '#FB7185',
+            });
             this.enemyBolts.push({
               x: e.x,
               y: e.y + 18,
-              vy: 420,
+              vy: isSniperRangeRift ? 245 : 420,
               damage: dmg,
               lane: e.lane,
               color: '#FB7185',
+              kind: 'sniper_bolt',
             });
+            if (isSniperRangeRift) {
+              // Telegraphed 2-shot burst in «Снайперский тир»
+              this.enemyBolts.push({
+                x: e.x,
+                y: e.y - 14,
+                vy: 245,
+                damage: Math.max(2, Math.round(dmg * 0.7)),
+                lane: e.lane,
+                color: '#F472B6',
+                kind: 'sniper_bolt',
+              });
+            }
             soundEngine.shot(true);
             this.spawnBurst(e.x, e.y + 18, '#FB7185', 6);
           }
@@ -7084,9 +8328,13 @@ export class CombatEngine {
         } else {
           e.specialCooldown -= stasisActionDt;
           if (e.specialCooldown <= 0) {
-            e.specialCooldown = e.type === 'cosmic_juggernaut' ? 2.4 : 2.7;
+            const baseJugCd = e.type === 'cosmic_juggernaut' ? 1.92 : 2.15;
+            e.specialCooldown =
+              activeRift?.primaryId === 'sniper_range' ? baseJugCd * 0.85 : baseJugCd;
             const boltDmg = this.applyOverheatOutgoing(e.damage, e.lane);
             const col = e.type === 'cosmic_juggernaut' ? '#FDE047' : '#FB923C';
+            e.muzzleFlash = 1;
+            e.recoilY = -2.8;
             this.enemyBolts.push({
               x: e.x,
               y: e.y + 20,
@@ -7094,15 +8342,16 @@ export class CombatEngine {
               damage: boltDmg,
               lane: e.lane,
               color: col,
+              kind: e.type === 'juggernaut' ? 'rocket' : 'plasma',
             });
-            this.spawnBurst(e.x, e.y + 20, col, 5);
+            this.spawnBurst(e.x, e.y + 20, col, 6);
           }
         }
         continue;
       }
 
-      // Standard lane advance (stops cleanly above Hero barrel so normal shots never overshoot)
-      const stopY = e.type === 'sapper' ? HERO_Y - 24 : HERO_Y - 28;
+      // Standard lane advance (stops cleanly above Hero barrel; sappers trigger ~20% sooner near Bastion)
+      const stopY = e.type === 'sapper' ? SAPPER_DETONATE_Y : HERO_Y - 28;
       if (e.y < stopY) {
         e.y += e.speed * stormSpeedMult * slowMult * dt;
       } else {
@@ -7113,8 +8362,31 @@ export class CombatEngine {
         } else {
           e.attackCooldown -= stasisActionDt;
           if (e.attackCooldown <= 0) {
-            e.attackCooldown = 1.35;
+            e.attackCooldown = 1.05;
             const dmg = this.applyOverheatOutgoing(e.damage, e.lane);
+            e.muzzleFlash = 1;
+            e.meleeFlash = 1;
+            e.recoilY = -2.6;
+            const isRamUnit =
+              e.type === 'rammer' ||
+              e.type === 'berserker' ||
+              e.type === 'breaker' ||
+              e.type === 'shieldbearer' ||
+              e.type === 'astral_lancer' ||
+              e.type === 'nexus_guard' ||
+              e.type === 'rift_colossus';
+            const atkColor = getEnemyShardColor(e.type, this.sector.palette.enemyPrimary);
+            this.effects.push({
+              kind: isRamUnit ? 'melee_ram_arc' : 'melee_cannon',
+              timer: 0,
+              duration: 0.2,
+              x: e.x,
+              y: e.y + 12,
+              x2: e.x,
+              y2: BASTION_Y - 6,
+              color: atkColor,
+            });
+            this.spawnBurst(e.x, BASTION_Y - 8, atkColor, 5);
             this.damageBastion(dmg, e.type === 'breaker');
           }
         }
@@ -7172,7 +8444,7 @@ export class CombatEngine {
       return;
     }
     const beforeLen = this.enemies.length;
-    this.spawnEnemy(type, lane, false);
+    this.spawnEnemy(type, lane, false, { hpMult: 1.0, suppressDuplication: true });
     if (this.enemies.length > beforeLen) {
       const spawned = this.enemies[this.enemies.length - 1];
       spawned.y = y;
@@ -7220,12 +8492,19 @@ export class CombatEngine {
   }
 
   private updateEnemyBolts(dt: number) {
+    const rift = this.mission.dailyRift;
     for (let i = this.enemyBolts.length - 1; i >= 0; i--) {
       const b = this.enemyBolts[i];
       if (b.hitFlash && b.hitFlash > 0) {
         b.hitFlash = Math.max(0, b.hitFlash - dt);
       }
-      b.y += b.vy * dt;
+      const effectiveVy = rift
+        ? Math.min(
+            rift.scaling.maxBoltSpeed,
+            rift.primaryId === 'hyper_accel' ? b.vy * 1.75 : b.vy
+          )
+        : b.vy;
+      b.y += effectiveVy * dt;
       // Titan Companion Shield intercepts non-debuff enemy projectiles in a wide arc
       if (
         this.supportHeroActiveTimer > 0 &&
@@ -7672,7 +8951,7 @@ export class CombatEngine {
     boss.telegraphTimer = 0;
     boss.bossInterruptDamage = 0;
     boss.bossAttackCycleIndex += 1;
-    const durBonus = this.laneCount === 4 ? 0.25 : 0;
+    const durBonus = this.laneCount === 4 ? 0.21 : 0;
 
     // Optional Chronos X / Chrono Nemesis / Eternal Horizon / Rift Overlord interruptible cast every 3rd cycle
     if (
@@ -7686,7 +8965,7 @@ export class CombatEngine {
     ) {
       boss.bossActiveAttackKind = null;
       boss.telegraphLanes = this.laneCount === 4 ? [1, 2] : [1];
-      boss.telegraphDuration = 3.0 + durBonus;
+      boss.telegraphDuration = 2.55 + durBonus;
       boss.bossCastLabel =
         boss.type === 'boss_supernova_avatar'
           ? 'ПЕРЕГРЕВ СВЕРХНОВОЙ (СБИВАЙ ЦЕНТР!)'
@@ -7756,14 +9035,14 @@ export class CombatEngine {
             : this.randomLane();
         boss.telegraphLanes = allLanes.filter((l) => l !== safeLane);
       }
-      boss.telegraphDuration = 1.6 + durBonus;
+      boss.telegraphDuration = 1.36 + durBonus;
       boss.bossCastLabel = 'ПРОЖИГАЮЩИЙ ЛУЧ';
     } else if (kind === 'fan_sweep') {
       const leftToRight = boss.bossAttackCycleIndex % 2 === 1;
       boss.bossFanSequence = leftToRight ? [...allLanes] : [...allLanes].reverse();
       boss.bossFanIndex = 0;
       boss.telegraphLanes = [boss.bossFanSequence[0]];
-      boss.telegraphDuration = 0.7 + durBonus;
+      boss.telegraphDuration = 0.6 + durBonus;
       boss.bossCastLabel = 'ВЕЕРНЫЙ ЗАЛП';
     } else if (kind === 'plasma_barrage') {
       const others = allLanes.filter((l) => l !== this.activeLane);
@@ -7779,7 +9058,7 @@ export class CombatEngine {
       } else {
         boss.telegraphLanes = [lockedLane];
       }
-      boss.telegraphDuration = 1.4 + durBonus;
+      boss.telegraphDuration = 1.19 + durBonus;
       boss.bossCastLabel = 'ПЛАЗМЕННЫЙ ОБСТРЕЛ';
     } else {
       // energy_waves: 2 lanes telegraphed leaving >= 1 (or 2 on 4 lanes) open lanes, then launch slow destructible orbs
@@ -7802,7 +9081,7 @@ export class CombatEngine {
             : this.randomLane();
         boss.telegraphLanes = allLanes.filter((l) => l !== safeLane);
       }
-      boss.telegraphDuration = 0.85 + durBonus;
+      boss.telegraphDuration = 0.72 + durBonus;
       boss.bossCastLabel = 'ЭНЕРГОБАРЬЕРЫ-ВОЛНЫ';
     }
 
@@ -7870,7 +9149,7 @@ export class CombatEngine {
       boss.bossCastLabel = 'ПЕРЕСТРОЙКА ЯДРА';
       if (boss.bossPhaseTransitionTimer <= 0) {
         boss.bossCastLabel = null;
-        boss.attackCooldown = 0.75;
+        boss.attackCooldown = 0.65;
       }
       return;
     }
@@ -7918,7 +9197,7 @@ export class CombatEngine {
         }
       } else if (mod.kind === 'sniper_pod') {
         if (boss.telegraphLanes.length === 0) {
-          mod.sniperAim += actionDt / (boss.bossPhase === 3 ? 2.5 : boss.bossPhase === 2 ? 2.8 : 3.5);
+          mod.sniperAim += actionDt / (boss.bossPhase === 3 ? 2.15 : boss.bossPhase === 2 ? 2.4 : 2.95);
           if (mod.sniperAim >= 1) {
             mod.sniperAim = 0;
             const boltDmg = this.applyOverheatOutgoing(Math.round(boss.damage * 0.42), mod.lane);
@@ -7938,7 +9217,7 @@ export class CombatEngine {
       } else if (mod.kind === 'wing_turret') {
         mod.actionTimer -= actionDt;
         if (mod.actionTimer <= 0) {
-          mod.actionTimer = boss.bossPhase === 3 ? 2.2 : boss.bossPhase === 2 ? 2.5 : 3.3;
+          mod.actionTimer = boss.bossPhase === 3 ? 1.9 : boss.bossPhase === 2 ? 2.15 : 2.8;
           const boltDmg = this.applyOverheatOutgoing(Math.round(boss.damage * 0.36), mod.lane);
           this.enemyBolts.push({
             x: mx,
@@ -8055,7 +9334,7 @@ export class CombatEngine {
       boss.bossShardTimer -= actionDt;
       if (boss.bossShardTimer <= 0) {
         boss.bossShardTimer =
-          boss.bossPhase === 3 ? 2.4 : boss.bossPhase === 2 ? 2.7 : 3.2;
+          boss.bossPhase === 3 ? 2.1 : boss.bossPhase === 2 ? 2.4 : 2.8;
         const targetLanes = allLanes.filter((l) => l !== boss.bossCryoLane);
         const shardHp = Math.max(18, Math.round(this.getHeroBaseDamage() * 1.45));
         for (const sl of targetLanes) {
@@ -8305,7 +9584,7 @@ export class CombatEngine {
           boss.bossInterruptDamage = 0;
           boss.bossActiveAttackKind = null;
           this.startBossOverheat(boss);
-          boss.attackCooldown = boss.bossPhase === 3 ? 2.4 : boss.bossPhase === 2 ? 3.1 : 3.9;
+          boss.attackCooldown = boss.bossPhase === 3 ? 2.1 : boss.bossPhase === 2 ? 2.7 : 3.35;
           return;
         }
 
@@ -8342,7 +9621,7 @@ export class CombatEngine {
           boss.bossCastLabel = null;
           boss.bossActiveAttackKind = null;
           this.startBossOverheat(boss);
-          boss.attackCooldown = boss.bossPhase === 3 ? 2.6 : boss.bossPhase === 2 ? 3.2 : 4.0;
+          boss.attackCooldown = boss.bossPhase === 3 ? 2.25 : boss.bossPhase === 2 ? 2.8 : 3.45;
           return;
         }
 
@@ -8376,7 +9655,7 @@ export class CombatEngine {
           boss.bossCastLabel = null;
           boss.bossActiveAttackKind = null;
           this.startBossOverheat(boss);
-          boss.attackCooldown = boss.bossPhase === 3 ? 2.4 : boss.bossPhase === 2 ? 3.1 : 3.9;
+          boss.attackCooldown = boss.bossPhase === 3 ? 2.1 : boss.bossPhase === 2 ? 2.7 : 3.35;
           return;
         }
 
@@ -8393,7 +9672,7 @@ export class CombatEngine {
             boss.bossFanIndex = nextIdx;
             boss.telegraphLanes = [boss.bossFanSequence[nextIdx]];
             boss.telegraphTimer = 0;
-            boss.telegraphDuration = 0.7 + (this.laneCount === 4 ? 0.25 : 0);
+            boss.telegraphDuration = 0.6 + (this.laneCount === 4 ? 0.21 : 0);
             boss.bossCastLabel = 'ВЕЕРНЫЙ ЗАЛП';
             soundEngine.bossWarning();
             return;
@@ -8406,7 +9685,7 @@ export class CombatEngine {
           boss.bossFanSequence = [];
           boss.bossFanIndex = 0;
           this.startBossOverheat(boss);
-          boss.attackCooldown = boss.bossPhase === 3 ? 2.4 : boss.bossPhase === 2 ? 3.1 : 3.9;
+          boss.attackCooldown = boss.bossPhase === 3 ? 2.1 : boss.bossPhase === 2 ? 2.7 : 3.35;
           return;
         }
 
@@ -8438,7 +9717,7 @@ export class CombatEngine {
           boss.bossCastLabel = null;
           boss.bossActiveAttackKind = null;
           this.startBossOverheat(boss);
-          boss.attackCooldown = boss.bossPhase === 3 ? 2.5 : boss.bossPhase === 2 ? 3.1 : 3.9;
+          boss.attackCooldown = boss.bossPhase === 3 ? 2.15 : boss.bossPhase === 2 ? 2.7 : 3.35;
           return;
         }
 
@@ -8455,7 +9734,7 @@ export class CombatEngine {
         boss.bossInterruptDamage = 0;
         boss.bossActiveAttackKind = null;
         this.startBossOverheat(boss);
-        boss.attackCooldown = boss.bossPhase === 3 ? 2.4 : boss.bossPhase === 2 ? 3.1 : 3.9;
+        boss.attackCooldown = boss.bossPhase === 3 ? 2.1 : boss.bossPhase === 2 ? 2.7 : 3.35;
       }
     } else {
       boss.attackCooldown -= actionDt;
@@ -8464,7 +9743,7 @@ export class CombatEngine {
       }
     }
 
-    // Boss Fast Debuff Attacks (every 5-7s, faster in Phase 2 & 3, strictly targeting Hero's current lane)
+    // Boss Fast Debuff Attacks (every ~4.2-6s, faster in Phase 2 & 3, strictly targeting Hero's current lane)
     if (boss.bossFastTelegraphLane !== null && boss.bossFastDebuff) {
       boss.bossFastTelegraphTimer += actionDt;
       if (boss.bossFastTelegraphTimer >= boss.bossFastTelegraphDuration) {
@@ -8490,10 +9769,10 @@ export class CombatEngine {
         boss.bossFastDebuff = null;
         boss.bossFastAttackCooldown =
           boss.bossPhase === 3
-            ? 4.8 + Math.random() * 0.6
+            ? 4.2 + Math.random() * 0.5
             : boss.bossPhase === 2
-              ? 5.3 + Math.random() * 0.8
-              : 6.0 + Math.random() * 1.0;
+              ? 4.6 + Math.random() * 0.7
+              : 5.2 + Math.random() * 0.85;
       }
     } else {
       boss.bossFastAttackCooldown -= actionDt;
@@ -8501,9 +9780,12 @@ export class CombatEngine {
         const debuff = this.pickBossFastDebuff(boss);
         boss.bossFastTelegraphLane = this.activeLane;
         boss.bossFastTelegraphTimer = 0;
-        boss.bossFastTelegraphDuration =
-          (boss.bossPhase === 3 ? 0.82 : boss.bossPhase === 2 ? 0.87 : 0.92) +
-          (this.laneCount === 4 ? 0.15 : 0);
+        // Strict safety floor: never shorter than 0.68-0.70s so instant lane-switch dodge always works
+        boss.bossFastTelegraphDuration = Math.max(
+          0.68,
+          (boss.bossPhase === 3 ? 0.7 : boss.bossPhase === 2 ? 0.74 : 0.78) +
+            (this.laneCount === 4 ? 0.13 : 0)
+        );
         boss.bossFastDebuff = debuff;
         boss.bossFastAttackSeq += 1;
         this.lastBossFastDebuff = debuff;
@@ -8669,15 +9951,16 @@ export class CombatEngine {
             e.y = Math.max(24, e.y - p.knockbackPower);
           }
           if (p.acidDuration && !p.isRicochet) {
+            const isStarLv5 = p.weaponId === 'star_annihilator' && this.diamondWeaponLevel >= 5;
             e.acidMeltTimer = Math.max(e.acidMeltTimer, p.acidDuration);
             this.acidPools.push({
               lane: hitLane,
               x: centers[hitLane],
               y: e.isBoss ? e.y + 18 : e.y,
-              radius: 56,
+              radius: isStarLv5 ? Math.round(56 * 1.3) : 56,
               timer: p.acidDuration,
               tickTimer: 0.4,
-              dmg: Math.max(4, Math.round(dmg * 0.25)),
+              dmg: Math.max(4, Math.round(dmg * 0.25 * (isStarLv5 ? 1.3 : 1.0))),
             });
           }
 
@@ -8746,9 +10029,22 @@ export class CombatEngine {
               if (
                 other.id !== e.id &&
                 (isBeyondNova || other.isBoss || other.lane === hitLane) &&
-                Math.hypot(other.x - nx, other.y - ny) < (isBeyondNova ? 158 : 105)
+                Math.hypot(other.x - nx, other.y - ny) <
+                  (isBeyondNova ? 158 : 105) * this.masteryBonuses.campaignAoeRadiusMult
               ) {
-                this.damageEnemy(other, Math.round(dmg * (isBeyondNova ? 0.64 : 0.65)), true, false, false, other.lane, p.armorPierce);
+                this.damageEnemy(
+                  other,
+                  Math.round(
+                    dmg *
+                      (isBeyondNova ? 0.64 : 0.65) *
+                      this.masteryBonuses.campaignAoeDamageMult
+                  ),
+                  true,
+                  false,
+                  false,
+                  other.lane,
+                  p.armorPierce
+                );
               }
             }
           }
@@ -8768,22 +10064,28 @@ export class CombatEngine {
               color: p.color,
             });
             this.spawnBurst(splashOriginX, splashOriginY, p.color, 6);
+            const isQuantumLv5 = p.weaponId === 'quantum_devastator' && this.diamondWeaponLevel >= 5;
+            const effectivePullRadius = isQuantumLv5 ? p.splashRadius * 1.12 : p.splashRadius;
             for (const other of [...this.enemies]) {
               if (other.id === e.id || other.isBoss || other.lane !== hitLane) continue;
-              if (Math.hypot(other.x - splashOriginX, other.y - splashOriginY) <= p.splashRadius) {
+              const dist = Math.hypot(other.x - splashOriginX, other.y - splashOriginY);
+              if (dist <= effectivePullRadius) {
                 if (p.singularityPull) {
-                  other.y = Math.max(24, other.y + (splashOriginY - other.y) * 0.45);
-                  other.slowTimer = Math.max(other.slowTimer, 1.2);
+                  const pullFactor = isQuantumLv5 ? 0.62 : 0.45;
+                  other.y = Math.max(24, other.y + (splashOriginY - other.y) * pullFactor);
+                  other.slowTimer = Math.max(other.slowTimer, isQuantumLv5 ? 1.45 : 1.2);
                 }
-                this.damageEnemy(
-                  other,
-                  splashDmg,
-                  false,
-                  false,
-                  false,
-                  other.lane,
-                  p.armorPierce
-                );
+                if (dist <= p.splashRadius) {
+                  this.damageEnemy(
+                    other,
+                    splashDmg,
+                    false,
+                    false,
+                    false,
+                    other.lane,
+                    p.armorPierce
+                  );
+                }
               }
             }
           }
@@ -8901,7 +10203,8 @@ export class CombatEngine {
     const targets = [...adjacentTargets, ...otherLaneTargets].slice(0, maxTargets);
     if (targets.length === 0) return;
 
-    const arcDmg = Math.max(1, Math.round(baseHitDmg * (maxTargets > 1 ? 0.52 : 0.4)));
+    const arcDmgMult = this.weapon.chainArcDamageMult ?? (maxTargets > 1 ? 0.52 : 0.4);
+    const arcDmg = Math.max(1, Math.round(baseHitDmg * arcDmgMult));
     let prevX = originX;
     let prevY = originY;
     for (const target of targets) {
@@ -8916,7 +10219,13 @@ export class CombatEngine {
         color: this.weapon.id === 'tesla_storm_mk4' ? '#38BDF8' : '#A78BFA',
       });
       this.damageEnemy(target, arcDmg, false, false, false, target.lane, this.weapon.armorPierce);
-      target.slowTimer = Math.max(target.slowTimer, 1.4);
+      if (this.weapon.id === 'tesla_storm_mk4') {
+        if (this.diamondWeaponLevel >= 5) {
+          target.teslaSlowTimer = Math.max(target.teslaSlowTimer || 0, 1.5);
+        }
+      } else {
+        target.slowTimer = Math.max(target.slowTimer, 1.4);
+      }
       prevX = target.x;
       prevY = target.y;
     }
@@ -9165,7 +10474,7 @@ export class CombatEngine {
           enemy.bossCastInterruptible = false;
           enemy.bossInterruptDamage = 0;
           enemy.bossActiveAttackKind = null;
-          enemy.attackCooldown = 3.2;
+          enemy.attackCooldown = 2.75;
           soundEngine.moduleDestroy();
           this.triggerShake(7.5);
           this.spawnBurst(enemy.x, enemy.y + 10, '#34D399', 18);
@@ -9174,13 +10483,70 @@ export class CombatEngine {
       }
     }
 
-    if (this.headhunterTimer > 0 && (enemy.elite || enemy.isBoss)) {
-      const hhBonus = 0.65 + (this.getSkillLevel('headhunter') - 1) * 0.1;
+    if (
+      this.headhunterTimer > 0 &&
+      (enemy.elite || enemy.isBoss || enemy.miniBoss || enemy.type === 'shieldbearer')
+    ) {
+      const hhBonus = 0.65 * getSkillEffectLevelMult(this.getSkillLevel('headhunter'));
       finalDmg = Math.round(finalDmg * (1 + hhBonus));
     }
 
     if (enemy.vulnerableTimer > 0 && enemy.vulnerableBonus > 0) {
       finalDmg = Math.round(finalDmg * (1 + enemy.vulnerableBonus));
+    }
+
+    // Building Mastery Lv10/Lv15 conditional damage bonuses
+    const m = this.masteryBonuses;
+    if ((enemy.isBoss || enemy.miniBoss) && m.campaignBossDamageMult > 1) {
+      finalDmg = Math.round(finalDmg * m.campaignBossDamageMult);
+    }
+    if ((enemy.elite || enemy.miniBoss) && m.campaignEliteDamageMult > 1) {
+      finalDmg = Math.round(finalDmg * m.campaignEliteDamageMult);
+    }
+    if (
+      (shielded || (enemy.riftEnergyShield || 0) > 0) &&
+      m.campaignShieldedDamageMult > 1
+    ) {
+      finalDmg = Math.round(finalDmg * m.campaignShieldedDamageMult);
+    }
+    if (
+      (enemy.slowTimer > 0 ||
+        (enemy.teslaSlowTimer && enemy.teslaSlowTimer > 0) ||
+        enemy.stunTimer > 0 ||
+        this.stasisTimer > 0) &&
+      m.campaignSlowedDamageMult > 1
+    ) {
+      finalDmg = Math.round(finalDmg * m.campaignSlowedDamageMult);
+    }
+    if (enemy.y > BASTION_Y - 190 && m.campaignCloseRangeDamageMult > 1) {
+      finalDmg = Math.round(finalDmg * m.campaignCloseRangeDamageMult);
+    }
+    if (
+      (this.chainResonanceTimer > 0 || this.quantumResonanceActive || this.naniteSwarmActive) &&
+      m.campaignComboDamageMult > 1
+    ) {
+      finalDmg = Math.round(finalDmg * m.campaignComboDamageMult);
+    }
+
+    // Daily Rift tactical combat interactions (Vampiric Swarm, Phantom Vanguard, Swarm Shields)
+    enemy.riftLastDamagedElapsed = this.elapsedTime;
+    const activeRift = this.mission.dailyRift;
+    if (activeRift && !enemy.isBoss) {
+      if (activeRift.tacticalId === 'vampiric_swarm' && enemy.hp < enemy.maxHp * 0.5) {
+        finalDmg = Math.round(finalDmg * 1.1);
+      }
+      if (activeRift.tacticalId === 'phantom_vanguard' && (enemy.riftPhantomTimer ?? 0) > 0) {
+        if (!isSkill) {
+          finalDmg = Math.max(1, Math.round(finalDmg * 0.25));
+          shielded = true;
+        } else {
+          enemy.riftPhantomTimer = 0;
+          finalDmg = Math.round(finalDmg * 1.35);
+          isCrit = true;
+          this.spawnBurst(enemy.x, enemy.y, '#C084FC', 12);
+          this.spawnFloatingText(enemy.x, enemy.y - 24, 'ФАЗА СБИТА!', '#E9D5FF', 1.04);
+        }
+      }
     }
 
     if (enemy.isBoss) {
@@ -9197,7 +10563,20 @@ export class CombatEngine {
         this.triggerBossPhaseTransition(enemy, 3);
       }
     } else {
-      enemy.hp -= finalDmg;
+      let dmgToHp = finalDmg;
+      if (enemy.riftEnergyShield && enemy.riftEnergyShield > 0) {
+        const absorbed = Math.min(enemy.riftEnergyShield, dmgToHp);
+        enemy.riftEnergyShield = Math.max(0, enemy.riftEnergyShield - absorbed);
+        dmgToHp -= absorbed;
+        enemy.shieldFlash = 0.16;
+        if (enemy.riftEnergyShield <= 0) {
+          this.spawnBurst(enemy.x, enemy.y, '#22D3EE', 10);
+          this.spawnFloatingText(enemy.x, enemy.y - 20, 'ЩИТ ПРОБИТ!', '#67E8F9', 0.92);
+        }
+      }
+      if (dmgToHp > 0) {
+        enemy.hp -= dmgToHp;
+      }
     }
     enemy.hitFlash = 0.075;
     enemy.recoilY = enemy.isBoss ? -1.8 : -3.0;
@@ -9339,7 +10718,7 @@ export class CombatEngine {
         boss.bossInterruptDamage = 0;
         boss.bossActiveAttackKind = null;
       }
-      boss.attackCooldown = Math.max(boss.attackCooldown, 2.8);
+      boss.attackCooldown = Math.max(boss.attackCooldown, 2.45);
 
       if (
         boss.bossVoidNodesDeployed &&
@@ -9405,9 +10784,10 @@ export class CombatEngine {
   }
 
   private onEnemyDefeated(enemy: EnemyEntity) {
-    const isFinalBossKill = enemy.isBoss && !this.mission.isEndless;
-    if (isFinalBossKill) {
+    const isBossUnit = enemy.isBoss || enemy.type.startsWith('boss_');
+    if (isBossUnit) {
       if (this.hasTriggeredBossDefeat || this.ended) return;
+      enemy.isBoss = true;
       this.hasTriggeredBossDefeat = true;
       this.defeatStartedAt = performance.now();
     }
@@ -9488,18 +10868,17 @@ export class CombatEngine {
       }
     }
 
-    if (!isFinalBossKill) {
+    if (!isBossUnit) {
       soundEngine.enemyExplode(
-        enemy.isBoss ||
-          enemy.type === 'shieldbearer' ||
+        enemy.type === 'shieldbearer' ||
           enemy.type === 'juggernaut' ||
           enemy.type === 'carrier' ||
           enemy.type === 'sapper' ||
           enemy.type === 'breaker'
       );
       const shardColor = getEnemyShardColor(enemy.type, this.sector.palette.enemyPrimary);
-      this.spawnBurst(enemy.x, enemy.y, shardColor, enemy.isBoss ? 18 : 8);
-      this.spawnShards(enemy.x, enemy.y, shardColor, enemy.isBoss ? 10 : 7);
+      this.spawnBurst(enemy.x, enemy.y, shardColor, 8);
+      this.spawnShards(enemy.x, enemy.y, shardColor, 7);
       if (enemy.type === 'sapper' && enemy.y > BASTION_Y - 220) {
         this.spawnFloatingText(enemy.x, enemy.y - 16, 'ОБЕЗВРЕЖЕН!', '#34D399', 0.95);
       }
@@ -9527,13 +10906,44 @@ export class CombatEngine {
       this.endlessScore += pts;
     }
 
+    // Daily Rift on-kill effects (Adrenaline Sprint + Chain Detonation)
+    const riftKill = this.mission.dailyRift;
+    if (riftKill && !this.hasTriggeredBossDefeat) {
+      if (riftKill.primaryId === 'adrenaline_sprint') {
+        this.dailyRiftAdrenalineStacks = Math.min(12, this.dailyRiftAdrenalineStacks + 1);
+        this.dailyRiftAdrenalineTimer = 2.0;
+      }
+      if (riftKill.tacticalId === 'chain_detonation' && this.dailyRiftChainDepth < 4) {
+        this.dailyRiftChainDepth += 1;
+        const blastDmg = Math.max(10, Math.round(enemy.maxHp * 0.25));
+        this.effects.push({
+          kind: 'sapper_blast',
+          timer: 0,
+          duration: 0.36,
+          x: enemy.x,
+          y: enemy.y,
+          color: '#F97316',
+        });
+        for (const other of [...this.enemies]) {
+          if (other.id !== enemy.id && Math.hypot(other.x - enemy.x, other.y - enemy.y) < 115) {
+            this.damageEnemy(other, blastDmg, true, false, false, other.lane);
+          }
+        }
+        this.dailyRiftChainDepth = Math.max(0, this.dailyRiftChainDepth - 1);
+      }
+    }
+
     if (enemy.miniBoss) {
       const mbCfg = enemy.miniBoss.config;
-      this.miniBossDefeated = true;
+      const isCommanderHunt = this.mission.dailyRift?.primaryId === 'commander_hunt';
+      if (isCommanderHunt) {
+        this.dailyRiftCommandersKilled += 1;
+      }
+      const isFinalCommander = !isCommanderHunt || this.dailyRiftCommandersKilled >= 3;
+
       this.alloyEarnedInMatch += mbCfg.bonusAlloy;
       this.miniBossBonusCrystals += mbCfg.bonusCrystals;
       this.jammedSkill = null;
-      this.spawnQueue = [];
       this.thrownMinions = [];
       this.enemyBolts = [];
       this.triggerShake(10.5);
@@ -9549,61 +10959,78 @@ export class CombatEngine {
       this.spawnBurst(enemy.x, enemy.y, mbCfg.accentColor, 28);
       this.spawnBurst(enemy.x, enemy.y, '#FDE047', 18);
       this.spawnShards(enemy.x, enemy.y, mbCfg.accentColor, 16);
-      this.spawnFloatingText(enemy.x, enemy.y - 30, 'МИНИ-БОСС ПОВЕРЖЕН!', '#FDE047', 1.24);
-      this.spawnFloatingText(
-        enemy.x,
-        enemy.y - 10,
-        `+${mbCfg.bonusAlloy} Сплав · +${mbCfg.bonusCrystals} Кр.`,
-        '#C084FC',
-        0.98
-      );
 
-      // Shockwave cleanly wipes remaining regular mobs so victory triggers smoothly after 1.0s
-      const stragglers = this.enemies.filter((o) => o.id !== enemy.id && !o.isBoss && !o.miniBoss);
-      for (const mob of stragglers) {
-        const mobGold = Math.round(mob.goldValue * this.getGoldMultiplier());
-        this.gold += mobGold;
-        this.goldEarnedInMatch += mobGold;
-        this.enemiesDefeatedTotal += 1;
-        this.spawnBurst(mob.x, mob.y, '#FDE047', 6);
-        this.spawnShards(mob.x, mob.y, mbCfg.accentColor, 4);
+      if (isFinalCommander) {
+        this.hasTriggeredMiniBossDefeat = true;
+        this.miniBossDefeated = true;
+        this.miniBossEscortTimer = 0;
+        this.spawnQueue = [];
+        this.effects.push({
+          kind: 'pulse_wave',
+          timer: 0,
+          duration: 0.65,
+          x: enemy.x,
+          y: enemy.y,
+          color: '#FDE047',
+        });
+        this.spawnFloatingText(
+          enemy.x,
+          enemy.y - 30,
+          isCommanderHunt ? 'ВСЕ 3 КОМАНДИРА ПОВЕРЖЕНЫ!' : 'МИНИ-БОСС ПОВЕРЖЕН!',
+          '#FDE047',
+          1.22
+        );
+        if (!this.mission.isDailyRift) {
+          this.spawnFloatingText(
+            enemy.x,
+            enemy.y - 10,
+            `+${mbCfg.bonusAlloy} Сплав · +${mbCfg.bonusCrystals} Кр.`,
+            '#C084FC',
+            0.98
+          );
+        }
+
+        // Shockwave cleanly wipes remaining regular mobs so victory triggers smoothly after 1.0s
+        const stragglers = this.enemies.filter((o) => o.id !== enemy.id && !o.isBoss && !o.miniBoss);
+        for (const mob of stragglers) {
+          const mobGold = Math.round(mob.goldValue * this.getGoldMultiplier());
+          this.gold += mobGold;
+          this.goldEarnedInMatch += mobGold;
+          this.enemiesDefeatedTotal += 1;
+          this.spawnBurst(mob.x, mob.y, '#FDE047', 6);
+          this.spawnShards(mob.x, mob.y, mbCfg.accentColor, 4);
+        }
+        this.enemies = this.enemies.filter((o) => o.isBoss || Boolean(o.miniBoss));
+
+        this.miniBossDefeatTimer = 1.0;
+      } else {
+        // Sequential Commander Hunt: clear stragglers and queue next Commander in 2.5s
+        this.enemies = this.enemies.filter((o) => o.isBoss || Boolean(o.miniBoss));
+        this.dailyRiftNextCommanderTimer = 2.5;
+        this.spawnFloatingText(
+          enemy.x,
+          enemy.y - 30,
+          `КОМАНДИР ${this.dailyRiftCommandersKilled}/3 ПОВЕРЖЕН!`,
+          '#FDE047',
+          1.18
+        );
+        this.callbacks.onIskraMessage(
+          `Командир ${this.dailyRiftCommandersKilled}/3 уничтожен! Следующий выйдет через 2.5 сек.`,
+          'calm',
+          2600
+        );
       }
-      this.enemies = this.enemies.filter((o) => o.isBoss || Boolean(o.miniBoss));
-
-      this.miniBossDefeatTimer = 1.0;
       this.emitHud();
     }
 
-    if (enemy.isBoss) {
+    if (isBossUnit) {
       this.bossesDefeatedCount += 1;
       this.alloyEarnedInMatch += 12;
       this.techDataEarnedInMatch += 6;
       this.bossHazardZones = [];
       this.bossSlowFireTimer = 0;
       this.triggerShake(12);
-      if (this.mission.isEndless) {
-        this.enemyBolts = [];
-        soundEngine.victory();
-        const bonusGold = 70 + (this.currentWaveIdx + 1) * 6;
-        this.gold += bonusGold;
-        this.goldEarnedInMatch += bonusGold;
-        const healAmt = Math.round(this.bastionMaxHp * 0.1);
-        this.bastionHp = Math.min(this.bastionMaxHp, this.bastionHp + healAmt);
-        this.spawnFloatingText(enemy.x, enemy.y - 22, 'БОСС ПОВЕРЖЕН!', '#FDE047', 1.25);
-        this.spawnFloatingText(
-          WORLD_W / 2,
-          BASTION_Y - 26,
-          `+${bonusGold} ЗОЛ · +${healAmt} ОЗ`,
-          '#34D399',
-          1.0
-        );
-        this.callbacks.onIskraMessage(
-          `Флагман уничтожен! «Бастион» восстановил +${healAmt} ОЗ и получил резерв золота.`,
-          'victory'
-        );
-      } else {
-        this.startBossDefeatCinematic(enemy);
-      }
+      this.startBossDefeatCinematic(enemy);
     }
   }
 
@@ -9611,13 +11038,14 @@ export class CombatEngine {
     if (this.bossDefeatCinematic || this.ended) return;
 
     this.hasTriggeredBossDefeat = true;
-    this.defeatStartedAt = this.defeatStartedAt ?? performance.now();
+    this.defeatStartedAt = performance.now();
 
     try {
       // 1. Immediate full player protection: wipe all enemy projectiles, lasers, hazards, spawns & debuffs
       this.enemyBolts = [];
       this.bossHazardZones = [];
       this.acidPools = [];
+      this.thrownMinions = [];
       this.bossSlowFireTimer = 0;
       this.bossWarningText = null;
       this.bossWarningTimer = 0;
@@ -9681,9 +11109,10 @@ export class CombatEngine {
       this.heroMoveTargetX = targetAlignX;
       this.heroMoveElapsed = 0;
 
-      // 4. Initialize the real-time cinematic boss destruction sequence (with 3200ms wall-clock failsafe)
+      // 4. Initialize the real-time cinematic boss destruction sequence (with 3400ms wall-clock failsafe)
       this.bossDefeatChordPlayed = false;
       const cin = createBossDefeatCinematic({
+        bossId: String(boss.id),
         bossType: boss.type,
         bossName: boss.bossName || 'Босс сектора',
         sectorId: this.sector.id,
@@ -9694,6 +11123,7 @@ export class CombatEngine {
         omega: Boolean(boss.omega),
         sectorPrimary: this.sector.palette.enemyPrimary,
         accentColor: this.getBossAccentColor(boss.type),
+        endlessWaveIdx: this.mission.isEndless ? this.currentWaveIdx : undefined,
       });
       cin.defeatStartedAt = this.defeatStartedAt;
       this.bossDefeatCinematic = cin;
@@ -9865,13 +11295,17 @@ export class CombatEngine {
         this.spawnFloatingText(fo.x, fo.y - 10, 'ПЛАЗМО-ВЗРЫВ!', '#FDBA74', 1.18);
       } else if (fo.kind === 'data_capsule') {
         soundEngine.crystalShatter();
-        this.techDataEarnedInMatch += 4;
-        this.alloyEarnedInMatch += 4;
+        const foBonus = Math.round(4 * this.masteryBonuses.campaignFieldObjectBonusMult);
+        this.techDataEarnedInMatch += foBonus;
+        this.alloyEarnedInMatch += foBonus;
         this.spawnBurst(fo.x, fo.y, '#A78BFA', 18);
-        this.spawnFloatingText(fo.x, fo.y - 10, '+4 ТЕХНО · +4 СПЛАВ', '#C4B5FD', 1.05);
+        this.spawnFloatingText(fo.x, fo.y - 10, `+${foBonus} ТЕХНО · +${foBonus} СПЛАВ`, '#C4B5FD', 1.05);
       } else if (fo.kind === 'repair_pod' || fo.kind === 'repair_container') {
         soundEngine.upgradePick();
-        const consumableAmp = getTechProtocolBonuses(this.progress.techProtocols).consumableAndTrapMult;
+        const consumableAmp =
+          getTechProtocolBonuses(this.progress.techProtocols).consumableAndTrapMult *
+          this.masteryBonuses.campaignBarrierHealMult *
+          this.masteryBonuses.campaignFieldObjectBonusMult;
         const healAmt = Math.round(
           this.bastionMaxHp * (fo.kind === 'repair_container' ? 0.17 : 0.11) * consumableAmp
         );
@@ -9963,10 +11397,16 @@ export class CombatEngine {
     }
 
     let remaining = this.crimsonOverdriveActive ? Math.round(amount * 1.15) : amount;
-    // Гарнизон «Нано-броня и живучесть»: снижение входящего урона Бастиону (до -35%)
+    // Гарнизон «Нано-броня и живучесть» + мастерство зданий (до -20% от мастерства)
     const nanoArmorDr = getGarrisonBonuses(this.progress.garrison).damageReduction;
     if (nanoArmorDr > 0) {
       remaining = Math.max(1, Math.round(remaining * (1 - nanoArmorDr)));
+    }
+    if (this.masteryBonuses.campaignDamageReduction > 0) {
+      remaining = Math.max(
+        1,
+        Math.round(remaining * (1 - this.masteryBonuses.campaignDamageReduction))
+      );
     }
     if (this.reflectiveDomeTimer > 0) {
       const reflected = Math.round(remaining);
@@ -10017,8 +11457,9 @@ export class CombatEngine {
     this.triggerShake(6.5);
     this.spawnFloatingText(WORLD_W / 2, BASTION_Y - 16, `-${remaining}`, '#FB7185', 1.15);
 
-    // Бустер «Протокол «Феникс»»: 1 раз за бой при HP < 25% восстанавливает 35% макс. HP + щит на 3с
+    // Бустер «Протокол «Феникс»»: отключён в «Стеклянной пушке» (1/1 HP жёстко)
     if (
+      this.mission.dailyRift?.primaryId !== 'glass_cannon' &&
       !this.phoenixUsed &&
       this.mission.activeBoosters?.includes('phoenix') &&
       this.bastionHp < this.bastionMaxHp * 0.25
@@ -10057,7 +11498,14 @@ export class CombatEngine {
   }
 
   private checkProgression(dt: number) {
-    if (this.ended || this.miniBossDefeatTimer > 0) return;
+    if (
+      this.ended ||
+      this.miniBossDefeatTimer > 0 ||
+      this.bossDefeatCinematic?.active ||
+      this.hasTriggeredBossDefeat
+    ) {
+      return;
+    }
 
     const miniBossMission = this.isMiniBossMission();
 
@@ -10105,9 +11553,23 @@ export class CombatEngine {
       !this.isBaseSiege &&
       this.mission.objectiveType !== 'defeat_boss' &&
       !isLastWavePreview;
-    const requiredWaveClearDelay = isRegularInterWave
-      ? REGULAR_WAVE_PACING.interWaveBreatherSec
-      : 0.75;
+    const requiredWaveClearDelay = this.mission.dailyRift
+      ? Math.max(this.mission.dailyRift.scaling.interWavePauseSec, isRegularInterWave ? REGULAR_WAVE_PACING.interWaveBreatherSec : 1.5)
+      : isRegularInterWave
+        ? REGULAR_WAVE_PACING.interWaveBreatherSec
+        : 0.75;
+
+    if (
+      this.mission.dailyRift?.primaryId === 'commander_hunt' &&
+      (this.dailyRiftNextCommanderTimer > 0 || this.dailyRiftCommandersKilled < 3)
+    ) {
+      if (!this.miniBossSpawned && this.mission.miniBoss) {
+        this.miniBossSpawned = true;
+        this.spawnMiniBoss(this.mission.miniBoss);
+        this.emitHud();
+      }
+      return;
+    }
 
     this.waveClearDelay += dt;
     if (this.waveClearDelay < requiredWaveClearDelay) return;
@@ -10209,6 +11671,10 @@ export class CombatEngine {
 
   private finishMission(victory: boolean) {
     if (this.ended) return;
+    // Iron-clad guard: NEVER prematurely jump to Victory while Boss fatality cinematic is playing
+    if (victory && this.bossDefeatCinematic?.active) {
+      return;
+    }
     // Iron-clad guard: NEVER allow premature victory on a Mini-Boss level before the Mini-Boss is defeated
     if (victory && this.isMiniBossMission() && (!this.miniBossSpawned || !this.miniBossDefeated)) {
       return;
@@ -10240,6 +11706,15 @@ export class CombatEngine {
     const hpPercent = this.bastionMaxHp > 0 ? Math.round((this.bastionHp / this.bastionMaxHp) * 100) : 0;
     const isEndless = Boolean(this.mission.isEndless);
     const isDeepRaid = Boolean(this.mission.isDeepRaid);
+    const isDailyRift = Boolean(this.mission.isDailyRift && this.mission.dailyRift);
+    const dailyRiftData = this.mission.dailyRift;
+    const dailyRiftFirstClearToday = Boolean(
+      isDailyRift &&
+        dailyRiftData &&
+        victory &&
+        !dailyRiftData.alreadyCompletedToday &&
+        this.progress.dailyRift?.lastCompletedDate !== dailyRiftData.dateKey
+    );
     let stars = 0;
     try {
       if (!isEndless && victory) {
@@ -10257,10 +11732,11 @@ export class CombatEngine {
     }
 
     const prevStars = this.progress.missionStars[this.mission.id] || 0;
-    const isFirstClear = !isEndless && !this.isBaseSiege && !isDeepRaid && victory && prevStars === 0;
+    const isFirstClear =
+      !isEndless && !this.isBaseSiege && !isDeepRaid && !isDailyRift && victory && prevStars === 0;
     let crystalsEarned = 0;
-    let alloyEarned = this.alloyEarnedInMatch;
-    let techDataEarned = this.techDataEarnedInMatch;
+    let alloyEarned = isDailyRift ? 0 : this.alloyEarnedInMatch;
+    let techDataEarned = isDailyRift ? 0 : this.techDataEarnedInMatch;
     let plasmaEarned = 0;
     let swarmCoresEarned = 0;
     let diamondsEarned = 0;
@@ -10270,7 +11746,13 @@ export class CombatEngine {
     let isFinalCampaignVictory = false;
 
     try {
-      if (isDeepRaid) {
+      if (isDailyRift && dailyRiftData) {
+        if (dailyRiftFirstClearToday) {
+          diamondsEarned = dailyRiftData.rewards.diamonds;
+          crystalsEarned = dailyRiftData.rewards.crystals;
+          swarmCoresEarned = dailyRiftData.rewards.swarmCores;
+        }
+      } else if (isDeepRaid) {
         const depth = this.mission.deepRaidDepth || 1;
         const rewMult = this.mission.deepRaidRewardMult || 1;
         const mutCount = this.mission.deepRaidMutators?.length || 0;
@@ -10342,7 +11824,20 @@ export class CombatEngine {
         alloyEarned += Math.min(8, Math.floor(this.enemiesDefeatedTotal / 3));
       }
 
-      if (this.mission.activeBoosters?.includes('loot_scanner')) {
+      if (!isDailyRift) {
+        const m = this.masteryBonuses;
+        if (alloyEarned > 0 && m.campaignMissionAlloyMult > 1) {
+          alloyEarned = Math.round(alloyEarned * m.campaignMissionAlloyMult);
+        }
+        if (plasmaEarned > 0 && m.campaignMissionPlasmaMult > 1) {
+          plasmaEarned = Math.round(plasmaEarned * m.campaignMissionPlasmaMult);
+        }
+        if (crystalsEarned > 0 && m.campaignMissionCrystalsMult > 1) {
+          crystalsEarned = Math.round(crystalsEarned * m.campaignMissionCrystalsMult);
+        }
+      }
+
+      if (!isDailyRift && this.mission.activeBoosters?.includes('loot_scanner')) {
         alloyEarned = Math.round(alloyEarned * 1.35);
         plasmaEarned = Math.round(plasmaEarned * 1.35);
         if (swarmCoresEarned > 0) {
@@ -10354,7 +11849,7 @@ export class CombatEngine {
         (t) => !(this.progress.discoveredEnemies || []).includes(t)
       );
 
-      const bossWeapon = !isEndless && !this.isBaseSiege && !isDeepRaid && victory ? getWeaponForMission(this.mission) : undefined;
+      const bossWeapon = !isEndless && !this.isBaseSiege && !isDeepRaid && !isDailyRift && victory ? getWeaponForMission(this.mission) : undefined;
       newlyUnlockedWeapon =
         bossWeapon && !(this.progress.unlockedWeapons || []).includes(bossWeapon.id)
           ? bossWeapon.id
@@ -10364,6 +11859,7 @@ export class CombatEngine {
         !isEndless &&
         !this.isBaseSiege &&
         !isDeepRaid &&
+        !isDailyRift &&
         victory &&
         Boolean(isActFinaleMission(this.mission.id));
     } catch (err) {
@@ -10427,6 +11923,10 @@ export class CombatEngine {
         goldSpent: this.goldSpentInMatch,
         goldEarned: this.goldEarnedInMatch,
         weaponId: this.weapon.id,
+        isDailyRift,
+        dailyRiftDateKey: dailyRiftData?.dateKey,
+        dailyRiftFirstClearToday,
+        dailyRiftStreakAfter: dailyRiftData?.rewards.effectiveStreak,
       });
     } catch (err) {
       console.error('[CombatEngine] onMissionComplete callback error:', err);
@@ -10594,6 +12094,17 @@ export class CombatEngine {
       objCurrent = Math.min(this.eliteDestroyed, this.mission.targetCount);
       objTarget = this.mission.targetCount;
       objText = `Элита: ${objCurrent}/${objTarget}`;
+    } else if (this.mission.dailyRift?.primaryId === 'commander_hunt') {
+      const activeMiniBoss = this.enemies.find((e) => Boolean(e.miniBoss));
+      const mbName = activeMiniBoss?.miniBoss?.config.name;
+      objCurrent = this.dailyRiftCommandersKilled;
+      objTarget = 3;
+      objText =
+        this.dailyRiftCommandersKilled >= 3
+          ? 'Все 3 командира ликвидированы!'
+          : mbName
+            ? `Командир ${this.dailyRiftCommandersKilled + 1}/3: ${mbName}`
+            : `Командиры: ${this.dailyRiftCommandersKilled}/3 (выход...)`;
     } else if (this.isMiniBossMission()) {
       const warmupTotal = Math.max(1, this.mission.waves.length - 1);
       const activeMiniBoss = this.enemies.find((e) => Boolean(e.miniBoss));
@@ -10829,6 +12340,47 @@ export class CombatEngine {
           }
         : null,
       bossDefeatCinematic: getBossDefeatHudSnapshot(this.bossDefeatCinematic),
+      dailyRift: this.mission.dailyRift
+        ? (() => {
+            const dr = this.mission.dailyRift;
+            const state: DailyRiftHudState = {
+              primaryId: dr.primaryId,
+              tacticalId: dr.tacticalId,
+              difficultyTier: dr.difficultyTier,
+              overheatRatio:
+                dr.primaryId === 'overheat_mode'
+                  ? Math.min(1, this.dailyRiftLaneStayTimer / 2.5)
+                  : 0,
+              overheated: dr.primaryId === 'overheat_mode' && this.dailyRiftOverheated,
+              swapBoostTimer:
+                dr.primaryId === 'overheat_mode' ? this.dailyRiftSwapBoostTimer : 0,
+              adrenalineStacks:
+                dr.primaryId === 'adrenaline_sprint' ? this.dailyRiftAdrenalineStacks : 0,
+              adrenalineTimer:
+                dr.primaryId === 'adrenaline_sprint' ? this.dailyRiftAdrenalineTimer : 0,
+              infectedLane:
+                dr.tacticalId === 'infected_lane' ? (this.dailyRiftInfectedLanes[0] ?? null) : null,
+              infectedLanes:
+                dr.tacticalId === 'infected_lane' ? [...this.dailyRiftInfectedLanes] : [],
+              infectedWarnTimer:
+                dr.tacticalId === 'infected_lane' ? this.dailyRiftInfectedWarnTimer : 0,
+              infectedActiveTimer:
+                dr.tacticalId === 'infected_lane' ? this.dailyRiftInfectedActiveTimer : 0,
+              gravWarnTimer:
+                dr.tacticalId === 'gravity_shift_rift' ? this.dailyRiftGravWarnTimer : 0,
+              gravDir: this.dailyRiftGravDir,
+              commandersDefeated:
+                dr.primaryId === 'commander_hunt' ? this.dailyRiftCommandersKilled : 0,
+              commandersTotal: dr.primaryId === 'commander_hunt' ? 3 : 0,
+              nextCommanderTimer:
+                dr.primaryId === 'commander_hunt' ? this.dailyRiftNextCommanderTimer : 0,
+              glassCannon: dr.primaryId === 'glass_cannon',
+              jamDamageBoostActive:
+                dr.tacticalId === 'arsenal_jam' && Boolean(this.jammedSkill),
+            };
+            return state;
+          })()
+        : null,
       nextWaveBreather:
         !isEndless &&
         !this.isBaseSiege &&
@@ -11081,6 +12633,33 @@ export class CombatEngine {
         }
       }
 
+      // Daily Rift «Заражённая линия» visual overlay (NO shadowBlur)
+      if (
+        this.mission.dailyRift?.tacticalId === 'infected_lane' &&
+        this.dailyRiftInfectedLanes.includes(laneIdx) &&
+        (this.dailyRiftInfectedWarnTimer > 0 || this.dailyRiftInfectedActiveTimer > 0)
+      ) {
+        const isWarn = this.dailyRiftInfectedWarnTimer > 0;
+        const pulse = 0.5 + 0.5 * Math.sin(this.elapsedTime * (isWarn ? 16 : 6));
+        ctx.save();
+        ctx.fillStyle = isWarn
+          ? `rgba(163, 230, 53, ${(0.08 + pulse * 0.1).toFixed(3)})`
+          : `rgba(132, 204, 22, ${(0.16 + pulse * 0.08).toFixed(3)})`;
+        ctx.fillRect(left + 1, 8, laneW - 2, BASTION_Y - 12);
+        ctx.strokeStyle = isWarn
+          ? `rgba(217, 249, 157, ${(0.55 + pulse * 0.35).toFixed(3)})`
+          : `rgba(163, 230, 53, ${(0.72 + pulse * 0.25).toFixed(3)})`;
+        ctx.lineWidth = isWarn ? 1.8 : 2.2;
+        if (isWarn) ctx.setLineDash([8, 6]);
+        ctx.strokeRect(left + 1.5, 9, laneW - 3, BASTION_Y - 14);
+        ctx.setLineDash([]);
+        ctx.font = '800 8px "JetBrains Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = isWarn ? '#ECFCCB' : '#D9F99D';
+        ctx.fillText(isWarn ? '⚠ ЗАРАЖЕНИЕ' : '☣ -50% / +25%', cx, 42);
+        ctx.restore();
+      }
+
       // Extended tactical lane chevrons down the longer track (softly dimmed during boss telegraphs)
       ctx.save();
       ctx.strokeStyle = isActive ? activeAccent : pal.gridLine;
@@ -11094,6 +12673,39 @@ export class CombatEngine {
         ctx.lineTo(cx + chevHalf, y);
         ctx.stroke();
       }
+      ctx.restore();
+    }
+
+    // Daily Rift «Гравитационный сдвиг» 1.0s directional arrow telegraph across arena (NO shadowBlur)
+    if (
+      this.mission.dailyRift?.tacticalId === 'gravity_shift_rift' &&
+      this.dailyRiftGravWarnTimer > 0
+    ) {
+      const pulse = 0.55 + 0.45 * Math.sin(this.elapsedTime * 20);
+      const dir = this.dailyRiftGravDir;
+      ctx.save();
+      ctx.strokeStyle = `rgba(192, 132, 252, ${(0.45 + pulse * 0.45).toFixed(3)})`;
+      ctx.fillStyle = `rgba(216, 180, 254, ${(0.35 + pulse * 0.4).toFixed(3)})`;
+      ctx.lineWidth = 2.2;
+      for (const ay of [190, 320, 450]) {
+        for (let k = 0; k < 3; k++) {
+          const ax = 82 + k * 98 + dir * Math.sin(this.elapsedTime * 12) * 5;
+          ctx.beginPath();
+          ctx.moveTo(ax - dir * 12, ay - 9);
+          ctx.lineTo(ax + dir * 10, ay);
+          ctx.lineTo(ax - dir * 12, ay + 9);
+          ctx.stroke();
+        }
+      }
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+      ctx.fillRect(WORLD_W / 2 - 74, 128, 148, 22);
+      ctx.strokeStyle = '#C084FC';
+      ctx.lineWidth = 1.4;
+      ctx.strokeRect(WORLD_W / 2 - 74, 128, 148, 22);
+      ctx.font = '800 10px "JetBrains Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#E9D5FF';
+      ctx.fillText(dir > 0 ? 'ГРАВИ-СДВИГ ➔' : '⬅ ГРАВИ-СДВИГ', WORLD_W / 2, 143);
       ctx.restore();
     }
 
@@ -11613,6 +13225,54 @@ export class CombatEngine {
       ctx.fillRect(0, 0, WORLD_W, 260);
     }
 
+    // 7d. Live energy tethers between Linkers / Shield Projectors and nearby allies (zero shadowBlur)
+    for (const e of this.enemies) {
+      if (e.isBoss || e.y < 10) continue;
+      if (e.type === 'linker') {
+        let linked = 0;
+        for (const ally of this.enemies) {
+          if (ally.id === e.id || ally.isBoss) continue;
+          if (Math.hypot(ally.x - e.x, ally.y - e.y) < 145) {
+            drawEnemySpecialBeam(ctx, {
+              kind: 'energy_link',
+              x1: e.x,
+              y1: e.y,
+              x2: ally.x,
+              y2: ally.y,
+              color: '#818CF8',
+              progress: 0.35,
+              time: this.elapsedTime,
+            });
+            linked++;
+            if (linked >= 2) break;
+          }
+        }
+      } else if (e.type === 'shield_proj') {
+        let bestAlly: EnemyEntity | null = null;
+        let bestDist = 185;
+        for (const ally of this.enemies) {
+          if (ally.id === e.id || ally.isBoss || ally.lane !== e.lane || ally.y < e.y) continue;
+          const d = ally.y - e.y;
+          if (d < bestDist) {
+            bestDist = d;
+            bestAlly = ally;
+          }
+        }
+        if (bestAlly) {
+          drawEnemySpecialBeam(ctx, {
+            kind: 'shield_tether',
+            x1: e.x,
+            y1: e.y + 12,
+            x2: bestAlly.x,
+            y2: bestAlly.y - 8,
+            color: '#38BDF8',
+            progress: 0.35,
+            time: this.elapsedTime,
+          });
+        }
+      }
+    }
+
     // 8. Enemies & Boss
     for (const e of this.enemies) {
       this.renderEnemy(ctx, e);
@@ -11665,138 +13325,35 @@ export class CombatEngine {
       ctx.restore();
     }
 
-    // 9. Enemy Ranged Bolts, Boss Orbs & Destructible Cryo Ice Shards
+    // 9. Enemy Ranged Bolts, Rockets, Mortar Shells, Boss Orbs & Ice Shards (zero shadowBlur)
     for (const b of this.enemyBolts) {
-      ctx.save();
-      if (b.kind === 'boss_orb') {
-        const flash = (b.hitFlash || 0) > 0;
-        const r = b.radius || 20;
-        ctx.translate(b.x, b.y);
-        ctx.shadowColor = '#FB923C';
-        ctx.shadowBlur = 12;
-        ctx.fillStyle = flash ? '#FFFFFF' : 'rgba(234, 88, 12, 0.9)';
-        ctx.strokeStyle = '#FED7AA';
-        ctx.lineWidth = 2.2;
-        ctx.beginPath();
-        ctx.arc(0, 0, r, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-
-        ctx.shadowBlur = 0;
-        ctx.strokeStyle = '#FEF08A';
-        ctx.lineWidth = 1.6;
-        ctx.beginPath();
-        ctx.arc(0, 0, r * 0.56, this.elapsedTime * 5, this.elapsedTime * 5 + Math.PI * 1.45);
-        ctx.stroke();
-
-        ctx.fillStyle = '#FFFBEB';
-        ctx.beginPath();
-        ctx.arc(0, 0, r * 0.24, 0, Math.PI * 2);
-        ctx.fill();
-
-        if (b.hp !== undefined && b.maxHp) {
-          const bw = 34;
-          ctx.fillStyle = 'rgba(2, 6, 23, 0.88)';
-          ctx.fillRect(-bw / 2, -r - 8, bw, 4);
-          ctx.fillStyle = '#FB923C';
-          ctx.fillRect(-bw / 2, -r - 8, bw * Math.max(0, b.hp / b.maxHp), 4);
-        }
-      } else if (b.kind === 'mortar_shell') {
-        const flash = (b.hitFlash || 0) > 0;
-        const r = b.radius || 11;
-        ctx.fillStyle = flash ? '#FFFFFF' : '#EA580C';
-        ctx.strokeStyle = '#FED7AA';
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        ctx.arc(b.x, b.y, r, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = '#FEF08A';
-        ctx.beginPath();
-        ctx.arc(b.x, b.y, r * 0.42, 0, Math.PI * 2);
-        ctx.fill();
-        if (b.hp !== undefined && b.maxHp) {
-          ctx.fillStyle = 'rgba(2, 6, 23, 0.85)';
-          ctx.fillRect(b.x - 10, b.y - r - 6, 20, 3);
-          ctx.fillStyle = '#FB923C';
-          ctx.fillRect(b.x - 10, b.y - r - 6, 20 * Math.max(0, b.hp / b.maxHp), 3);
-        }
-      } else if (b.kind === 'ice_shard' || b.destructible) {
-        const flash = (b.hitFlash || 0) > 0;
-        const r = b.radius || 14;
-        ctx.translate(b.x, b.y);
-        ctx.fillStyle = flash ? '#FFFFFF' : '#0284C7';
-        ctx.strokeStyle = '#E0F2FE';
-        ctx.lineWidth = 1.6;
-        ctx.beginPath();
-        ctx.moveTo(0, r);
-        ctx.lineTo(r * 0.68, -r * 0.15);
-        ctx.lineTo(0, -r * 0.9);
-        ctx.lineTo(-r * 0.68, -r * 0.15);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-
-        ctx.fillStyle = '#BAE6FD';
-        ctx.beginPath();
-        ctx.moveTo(0, r * 0.6);
-        ctx.lineTo(r * 0.28, -r * 0.15);
-        ctx.lineTo(0, -r * 0.5);
-        ctx.lineTo(-r * 0.28, -r * 0.15);
-        ctx.closePath();
-        ctx.fill();
-
-        if (b.hp !== undefined && b.maxHp) {
-          const bw = 24;
-          ctx.fillStyle = 'rgba(2, 6, 23, 0.85)';
-          ctx.fillRect(-bw / 2, -r - 7, bw, 3.5);
-          ctx.fillStyle = '#7DD3FC';
-          ctx.fillRect(-bw / 2, -r - 7, bw * Math.max(0, b.hp / b.maxHp), 3.5);
-        }
-      } else if (b.kind === 'boss_debuff') {
-        ctx.translate(b.x, b.y);
-        ctx.shadowColor = b.color;
-        ctx.shadowBlur = 12;
-        // High-speed glowing diamond lance + trailing streak
-        const trailGrad = ctx.createLinearGradient(0, -34, 0, 10);
-        trailGrad.addColorStop(0, 'rgba(255,255,255,0)');
-        trailGrad.addColorStop(1, b.color);
-        ctx.fillStyle = trailGrad;
-        ctx.fillRect(-3, -34, 6, 36);
-
-        ctx.fillStyle = b.color;
-        ctx.beginPath();
-        ctx.moveTo(0, 13);
-        ctx.lineTo(8, 0);
-        ctx.lineTo(0, -13);
-        ctx.lineTo(-8, 0);
-        ctx.closePath();
-        ctx.fill();
-
-        ctx.fillStyle = '#FFFFFF';
-        ctx.beginPath();
-        ctx.moveTo(0, 7);
-        ctx.lineTo(3.5, 0);
-        ctx.lineTo(0, -7);
-        ctx.lineTo(-3.5, 0);
-        ctx.closePath();
-        ctx.fill();
-      } else if (b.kind === 'sniper_bolt') {
-        ctx.fillStyle = b.color;
-        ctx.fillRect(b.x - 2.2, b.y - 10, 4.4, 20);
-        ctx.fillStyle = '#FFF1F2';
-        ctx.fillRect(b.x - 1, b.y - 7, 2, 14);
-      } else {
-        ctx.fillStyle = b.color;
-        ctx.beginPath();
-        ctx.arc(b.x, b.y, 5.5, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#FFF7ED';
-        ctx.beginPath();
-        ctx.arc(b.x, b.y, 2.5, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.restore();
+      const boltKind =
+        b.kind === 'boss_orb' ||
+        b.kind === 'mortar_shell' ||
+        b.kind === 'ice_shard' ||
+        b.kind === 'boss_debuff' ||
+        b.kind === 'sniper_bolt' ||
+        b.kind === 'rocket'
+          ? b.kind
+          : b.destructible
+            ? 'ice_shard'
+            : 'plasma';
+      drawEnemyProjectile(ctx, {
+        kind: boltKind,
+        x: b.x,
+        y: b.y,
+        vy: b.vy,
+        color: b.color,
+        radius: b.radius,
+        time: this.elapsedTime,
+        hitFlash: (b.hitFlash || 0) > 0,
+        hp: b.hp,
+        maxHp: b.maxHp,
+        arcProgress:
+          boltKind === 'mortar_shell'
+            ? Math.max(0, Math.min(1, (b.y - 250) / Math.max(1, BASTION_Y - 250)))
+            : undefined,
+      });
     }
 
     // 10. Hero Projectiles (detailed weapon-specific silhouettes & wakes)
@@ -12414,8 +13971,24 @@ export class CombatEngine {
         ctx.fillRect(-4, -1.2, 23, 2.4);
       } else {
         // Pulse rifle & turret elongated tapered plasma bolt with incandescent core & thruster wake
-        const len = p.fromOverdrive ? 19 : p.isCrit ? 16 : p.fromTurret ? 11 : 14;
-        const wid = p.fromOverdrive ? 4.4 : p.isCrit ? 3.8 : p.fromTurret ? 2.4 : 3.1;
+        const isLv5DiamondShot =
+          !p.fromTurret && Boolean(p.weaponId && isDiamondWeaponId(p.weaponId)) && this.diamondWeaponLevel >= 5;
+        const len = (p.fromOverdrive ? 19 : p.isCrit ? 16 : p.fromTurret ? 11 : 14) * (isLv5DiamondShot ? 1.18 : 1);
+        const wid = (p.fromOverdrive ? 4.4 : p.isCrit ? 3.8 : p.fromTurret ? 2.4 : 3.1) * (isLv5DiamondShot ? 1.2 : 1);
+        if (isLv5DiamondShot) {
+          ctx.save();
+          ctx.globalAlpha = 0.34;
+          ctx.fillStyle = p.color;
+          ctx.beginPath();
+          ctx.ellipse(0, 0, len * 1.15, wid * 2.1, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.globalAlpha = 0.5;
+          ctx.fillStyle = '#FDE047';
+          ctx.beginPath();
+          ctx.ellipse(len * 0.15, 0, len * 0.65, wid * 1.2, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
         const boltGrad = ctx.createLinearGradient(-len * 0.9, 0, len, 0);
         boltGrad.addColorStop(0, 'rgba(56, 189, 248, 0)');
         boltGrad.addColorStop(0.45, p.color);
@@ -12429,9 +14002,9 @@ export class CombatEngine {
         ctx.closePath();
         ctx.fill();
 
-        ctx.fillStyle = '#FFFFFF';
+        ctx.fillStyle = isLv5DiamondShot ? '#FEF9C3' : '#FFFFFF';
         ctx.beginPath();
-        ctx.ellipse(len * 0.28, 0, len * 0.42, wid * 0.36, 0, 0, Math.PI * 2);
+        ctx.ellipse(len * 0.28, 0, len * (isLv5DiamondShot ? 0.5 : 0.42), wid * (isLv5DiamondShot ? 0.46 : 0.36), 0, 0, Math.PI * 2);
         ctx.fill();
       }
       ctx.restore();
@@ -13287,6 +14860,39 @@ export class CombatEngine {
       ctx.restore();
     }
 
+    // Daily Rift «Режим перегрева» crisp heat/boost gauge right below Hero (NO shadowBlur)
+    if (this.mission.dailyRift?.primaryId === 'overheat_mode') {
+      const gw = 46;
+      const gh = 5;
+      const gx = -gw / 2;
+      const gy = 22;
+      const isBoost = this.dailyRiftSwapBoostTimer > 0 && !this.dailyRiftOverheated;
+      const ratio = isBoost
+        ? Math.min(1, this.dailyRiftSwapBoostTimer / 1.2)
+        : Math.min(1, this.dailyRiftLaneStayTimer / 2.5);
+      ctx.save();
+      ctx.fillStyle = 'rgba(2, 6, 23, 0.88)';
+      ctx.fillRect(gx, gy, gw, gh);
+      ctx.strokeStyle = this.dailyRiftOverheated
+        ? '#F97316'
+        : isBoost
+          ? '#38BDF8'
+          : 'rgba(148, 163, 184, 0.45)';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(gx, gy, gw, gh);
+      ctx.fillStyle = this.dailyRiftOverheated
+        ? '#EF4444'
+        : isBoost
+          ? '#38BDF8'
+          : ratio > 0.72
+            ? '#F97316'
+            : '#FACC15';
+      if (ratio > 0) {
+        ctx.fillRect(gx + 0.5, gy + 0.5, Math.max(2, (gw - 1) * ratio), gh - 1);
+      }
+      ctx.restore();
+    }
+
     ctx.restore();
   }
 
@@ -13552,7 +15158,9 @@ export class CombatEngine {
     }
 
     const danger =
-      e.type === 'sapper' ? Math.max(0, Math.min(1, (e.y - (BASTION_Y - 280)) / 260)) : 0;
+      e.type === 'sapper'
+        ? Math.max(0, Math.min(1, (e.y - (BASTION_Y - 280)) / (SAPPER_DETONATE_Y - (BASTION_Y - 280))))
+        : 0;
     const phaseGlitch =
       e.type === 'phase_jumper' && e.y > 100 && e.y < BASTION_Y - 120 && e.specialCooldown < 0.85
         ? Math.max(0, Math.min(1, 1 - e.specialCooldown / 0.85))
@@ -13564,8 +15172,18 @@ export class CombatEngine {
     const carrierCharge = Math.max(carrierPrep, Math.min(1, e.bayFlash / 0.45));
 
     const isStealthCloaked = e.type === 'stealth' && e.y < 430 && !flash;
+    const isRiftPhased = (e.riftPhantomTimer ?? 0) > 0;
     if (isStealthCloaked) {
       ctx.globalAlpha = 0.28;
+    } else if (isRiftPhased) {
+      ctx.globalAlpha = 0.44;
+      ctx.strokeStyle = '#C084FC';
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([4, 3]);
+      ctx.beginPath();
+      ctx.arc(0, 0, e.radius + 5, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
     }
 
     if (e.acidMeltTimer > 0) {
@@ -13655,7 +15273,8 @@ export class CombatEngine {
         invulnActive: mb.invulnTimer > 0,
         reflectTelegraph: mb.reflectTelegraphTimer > 0 ? 1 - mb.reflectTelegraphTimer / 1.0 : 0,
         reflectActive: mb.reflectActiveTimer > 0,
-        rangedCharge: mb.rangedChargeTimer > 0 ? 1 - mb.rangedChargeTimer / 0.8 : 0,
+        rangedCharge:
+          mb.rangedChargeTimer > 0 ? 1 - mb.rangedChargeTimer / MINI_BOSS_RANGED_CHARGE_DURATION : 0,
         laserLen: Math.max(0, BASTION_Y - drawY),
         vulnerable: e.vulnerableTimer > 0 && mb.invulnTimer <= 0,
         castLabel: mb.castLabel,
@@ -13663,6 +15282,15 @@ export class CombatEngine {
         bayOpen: Math.min(1, mb.bayOpenTimer),
       });
     } else {
+      const mortarPrep =
+        e.type === 'mortar' && e.y >= 245 && e.specialCooldown < 0.75
+          ? Math.max(0, Math.min(1, 1 - e.specialCooldown / 0.75))
+          : 0;
+      const afterburnerBoost =
+        (e.type === 'rammer' && e.y >= 320) ||
+        (e.type === 'astral_lancer' && e.y >= 340) ||
+        (e.type === 'berserker' && e.hp < e.maxHp * 0.65);
+
       drawEnemyModel(ctx, {
         type: e.type,
         time: this.elapsedTime,
@@ -13678,6 +15306,14 @@ export class CombatEngine {
         shieldFlash: Math.min(1, e.shieldFlash / 0.24),
         phaseGlitch,
         carrierCharge,
+        bayCharge: Math.max(carrierCharge, mortarPrep),
+        muzzleFlash: e.muzzleFlash ?? 0,
+        meleeFlash: e.meleeFlash ?? 0,
+        recoilOffset: Math.max(0, -e.recoilY),
+        bankAngle: e.bankAngle ?? 0,
+        hpRatio: e.hp / Math.max(1, e.maxHp),
+        afterburnerBoost,
+        shieldActive: true,
         sectorPrimary: pal.enemyPrimary,
       });
     }
@@ -13756,8 +15392,9 @@ export class CombatEngine {
       }
     }
 
-    // Cleaner HP bar: visible only when damaged OR for elite units
-    if (!e.isBoss && (e.hp < e.maxHp || e.elite)) {
+    // Cleaner HP bar: visible when damaged, elite, or holding a Daily Rift energy shield
+    const hasRiftShield = Boolean(e.riftMaxEnergyShield && (e.riftEnergyShield ?? 0) > 0);
+    if (!e.isBoss && (e.hp < e.maxHp || e.elite || hasRiftShield)) {
       const bw = Math.max(24, e.radius * 2.05 * entityScale);
       const bh = e.elite ? 4.5 : 3.8;
       const bx = e.x - bw / 2;
@@ -13781,6 +15418,18 @@ export class CombatEngine {
         ctx.roundRect(bx + 0.5, by + 0.5, Math.max(2, (bw - 1) * ratio), bh - 1, 1.5);
         ctx.fill();
       }
+
+      // Daily Rift «Энергощиты Роя» cyan shield bar stacked cleanly above HP bar (NO shadowBlur)
+      if (hasRiftShield && e.riftMaxEnergyShield) {
+        const sRatio = Math.max(0, Math.min(1, (e.riftEnergyShield || 0) / e.riftMaxEnergyShield));
+        const sby = by - 4.2;
+        ctx.fillStyle = 'rgba(2, 6, 23, 0.85)';
+        ctx.fillRect(bx, sby, bw, 3);
+        ctx.fillStyle = '#22D3EE';
+        if (sRatio > 0) {
+          ctx.fillRect(bx + 0.5, sby + 0.5, Math.max(2, (bw - 1) * sRatio), 2);
+        }
+      }
       ctx.restore();
     }
   }
@@ -13792,7 +15441,28 @@ export class CombatEngine {
       const t = ef.timer / ef.duration;
       const alpha = 1 - t;
 
-      if (ef.kind === 'pulse_wave') {
+      if (
+        (ef.kind === 'medic_heal' ||
+          ef.kind === 'siphon_drain' ||
+          ef.kind === 'jammer_wave' ||
+          ef.kind === 'sniper_fire_beam' ||
+          ef.kind === 'melee_cannon' ||
+          ef.kind === 'melee_ram_arc') &&
+        ef.x !== undefined &&
+        ef.y !== undefined
+      ) {
+        drawEnemySpecialBeam(ctx, {
+          kind: ef.kind,
+          x1: ef.x,
+          y1: ef.y,
+          x2: ef.x2,
+          y2: ef.y2,
+          radius: ef.radius,
+          color: ef.color,
+          progress: t,
+          time: this.elapsedTime,
+        });
+      } else if (ef.kind === 'pulse_wave') {
         const y = BASTION_Y - t * (BASTION_Y + 20);
         ctx.save();
         ctx.strokeStyle = ef.color;
@@ -13944,11 +15614,16 @@ export class CombatEngine {
       } else if (ef.kind === 'cleanse_wave' && ef.x !== undefined && ef.y !== undefined) {
         const r = 14 + t * 115;
         ctx.save();
-        ctx.shadowColor = '#2DD4BF';
-        ctx.shadowBlur = 14;
+        ctx.strokeStyle = 'rgba(45, 212, 191, 0.25)';
+        ctx.globalAlpha = alpha * 0.9;
+        ctx.lineWidth = 10 * (1 - t * 0.45);
+        ctx.beginPath();
+        ctx.arc(ef.x, ef.y, r, 0, Math.PI * 2);
+        ctx.stroke();
+
         ctx.strokeStyle = '#2DD4BF';
         ctx.globalAlpha = alpha * 0.95;
-        ctx.lineWidth = 5 * (1 - t * 0.5);
+        ctx.lineWidth = 4.6 * (1 - t * 0.5);
         ctx.beginPath();
         ctx.arc(ef.x, ef.y, r, 0, Math.PI * 2);
         ctx.stroke();
@@ -13996,18 +15671,25 @@ export class CombatEngine {
         ef.y2 !== undefined
       ) {
         ctx.save();
+        // Layered translucent glow without shadowBlur for 60 FPS Android performance
+        ctx.strokeStyle = ef.color || '#2DD4BF';
+        ctx.globalAlpha = alpha * 0.32;
+        ctx.lineWidth = 12 * (1 - t * 0.45);
+        ctx.beginPath();
+        ctx.moveTo(ef.x, ef.y);
+        ctx.lineTo(ef.x2, ef.y2);
+        ctx.stroke();
+
         ctx.globalAlpha = alpha;
-        ctx.shadowColor = '#2DD4BF';
-        ctx.shadowBlur = 12;
-        ctx.strokeStyle = '#2DD4BF';
-        ctx.lineWidth = 7 * (1 - t * 0.45);
+        ctx.strokeStyle = ef.color || '#2DD4BF';
+        ctx.lineWidth = 6.2 * (1 - t * 0.45);
         ctx.beginPath();
         ctx.moveTo(ef.x, ef.y);
         ctx.lineTo(ef.x2, ef.y2);
         ctx.stroke();
 
         ctx.strokeStyle = '#FEF08A';
-        ctx.lineWidth = 2.6 * (1 - t * 0.35);
+        ctx.lineWidth = 2.4 * (1 - t * 0.35);
         ctx.beginPath();
         ctx.moveTo(ef.x, ef.y);
         ctx.lineTo(ef.x2, ef.y2);
@@ -14107,8 +15789,12 @@ export class CombatEngine {
     }
 
     ctx.translate(x, y);
-    ctx.shadowColor = '#38BDF8';
-    ctx.shadowBlur = 8;
+    // Crisp layered drone aura (zero shadowBlur)
+    ctx.fillStyle = 'rgba(56, 189, 248, 0.16)';
+    ctx.beginPath();
+    ctx.arc(0, 0, 17, 0, Math.PI * 2);
+    ctx.fill();
+
     ctx.fillStyle = '#082F49';
     ctx.strokeStyle = '#38BDF8';
     ctx.lineWidth = 1.6;

@@ -1,0 +1,471 @@
+import { MISSIONS, computeSkillPowerRating, getWeaponById } from '../data/campaign';
+import { getActForSector } from '../data/campaignActs';
+import { computeBuildingMasteryBonuses } from '../data/buildingMasteryBuffs';
+import { applyDiamondWeaponUpgrades } from '../data/diamondWeaponUpgrades';
+import { getGarrisonBonuses, getTechProtocolBonuses } from '../data/resourceSinks';
+import {
+  computeDailyRiftRewards,
+  createSeededRng,
+  generateCommanderHuntMiniBosses,
+  getDailyRiftForDate,
+  getLocalDateKey,
+  resolveDailyRiftStreakStatus,
+} from '../config/dailyRift';
+import {
+  DailyRiftMissionData,
+  DailyRiftPrimaryId,
+  DailyRiftScalingProfile,
+  DailyRiftTacticalId,
+  EnemyType,
+  MissionConfig,
+  PlayerProgress,
+  WaveConfig,
+  WaveSpawnEntry,
+} from '../types/game';
+
+export interface PlayerCombatProfile {
+  effectiveDps: number;
+  weaponDps: number;
+  skillDps: number;
+  effectiveBastionHp: number;
+  rawBastionMaxHp: number;
+  squadPower: number;
+  maxUnlockedSector: number;
+  actIndex: 1 | 2 | 3 | 4 | 5 | 6;
+}
+
+/**
+ * Hard safety clamps so Daily Rift stays intense, skill-based, and always humanly reactable.
+ */
+export const DAILY_RIFT_SAFETY_CLAMPS = {
+  maxEnemySpeed: 118, // px/s upper limit even under Hyper-Accel
+  maxHeavySpeed: 64,
+  maxBoltSpeed: 265,
+  minInterWavePauseSec: 1.5,
+  commanderHuntPauseSec: 2.5,
+} as const;
+
+/**
+ * Analyzes the specific player's real save state (equipped weapon, attack/skill/HP meta upgrades,
+ * active skill levels, Weapon Forge, Command Center, Dome Generator, Tech & Nano Protocols, Garrison)
+ * to compute effective DPS and effective Bastion survivability.
+ */
+export function computePlayerCombatProfile(progress: PlayerProgress): PlayerCombatProfile {
+  const weapon = applyDiamondWeaponUpgrades(
+    getWeaponById(progress.selectedWeapon),
+    progress.diamondWeaponLevels
+  );
+  const attackMeta = Math.max(0, progress.metaUpgrades?.attack || 0);
+  const hpMeta = Math.max(0, progress.metaUpgrades?.bastionHp || 0);
+  const skillMeta = Math.max(0, progress.metaUpgrades?.skillPower || 0);
+
+  const ccLv = Math.max(1, progress.base?.buildings?.command_center || 1);
+  const forgeLv = Math.max(0, progress.base?.buildings?.weapon_forge || 0);
+  const domeLv = Math.max(0, progress.base?.buildings?.dome_generator || 0);
+
+  const garrison = getGarrisonBonuses(progress.garrison);
+  const tech = getTechProtocolBonuses(progress.techProtocols);
+  const mastery = computeBuildingMasteryBonuses(progress.buildingMasteryBuffs);
+
+  // 1. Effective Weapon DPS (mirrors CombatEngine.getHeroBaseDamage / getHeroFireRate / crit logic)
+  const baseHeroDmg =
+    18 * (1 + attackMeta * 0.14) * garrison.campaignDamageMult * mastery.campaignAllDamageMult;
+  const shotDamage = baseHeroDmg * weapon.damageMult;
+  const fireRate =
+    2.6 * garrison.campaignFireRateMult * mastery.campaignFireRateMult * weapon.fireRateMult;
+
+  const critChance = Math.min(
+    0.95,
+    0.08 + forgeLv * 0.02 + (weapon.baseCritBonus || 0) + tech.critChance + mastery.campaignCritChance
+  );
+  const critMult = Math.max(1.5, (weapon.critDamageMult || 2.0) + mastery.campaignCritDamageBonus);
+  const expectedCritFactor = 1 + critChance * (critMult - 1);
+
+  // Moderate weapon utility bonus (pierce, splash, chain, gatling/void ramp) without inflating single-target TTK
+  const weaponUtilityFactor =
+    1 +
+    Math.min(
+      0.38,
+      (weapon.pierceCount || 0) * 0.06 +
+        (weapon.splashMult || 0) * 0.1 +
+        (weapon.chainEveryNShots > 0 ? 0.08 : 0) +
+        (weapon.gatlingMaxBonus ? weapon.gatlingMaxBonus * 0.22 : 0) +
+        (weapon.rampMaxBonus ? weapon.rampMaxBonus * 0.22 : 0) +
+        (weapon.homingSalvoCount ? 0.1 : 0)
+    );
+
+  const weaponDps = shotDamage * fireRate * expectedCritFactor * weaponUtilityFactor;
+
+  // 2. Active Skills DPS contribution (equipped Tier 0–VI Power % + levels + Skill Power meta + Skill Sync CD protocol)
+  const equipped = (progress.equippedSkills || []).slice(0, 3);
+  const avgSkillPowerFactor =
+    equipped.length > 0
+      ? equipped.reduce(
+          (acc, sid) =>
+            acc +
+            computeSkillPowerRating(sid, Math.max(1, progress.skillLevels?.[sid] || 1)).powerPct /
+              100,
+          0
+        ) / equipped.length
+      : 1.0;
+  const skillPowerMult = (1 + skillMeta * 0.16) * mastery.campaignSkillPowerMult;
+  const skillCycleMult = 1 / Math.max(0.65, tech.skillCooldownMult * mastery.campaignSkillCdMult);
+  const skillDps =
+    weaponDps * (0.19 * skillPowerMult * avgSkillPowerFactor * skillCycleMult);
+
+  const effectiveDps = Math.max(42, Math.round(weaponDps + skillDps));
+
+  // 3. Effective Bastion Survivability (HP + Armor/Garrison DR + Dome shield + Nano Regen + Mastery)
+  const rawBastionMaxHp = Math.round(
+    120 *
+      (1 + hpMeta * 0.18) *
+      (1 + ccLv * 0.05) *
+      garrison.fortificationHpMult *
+      mastery.campaignBastionHpMult
+  );
+  const bastionMaxShield = Math.round(
+    rawBastionMaxHp * 0.5 * (1 + domeLv * 0.08) * mastery.campaignShieldCapacityMult
+  );
+  const totalSurvDr = 1 - (1 - garrison.damageReduction) * (1 - mastery.campaignDamageReduction);
+  const drFactor = 1 / Math.max(0.5, 1 - totalSurvDr);
+  const regenFactor =
+    1 + (tech.bastionRegenPctPer5s + mastery.campaignBastionRegenPctPer5s) * 4.5;
+  const effectiveBastionHp = Math.max(
+    120,
+    Math.round((rawBastionMaxHp + bastionMaxShield * 0.35) * drFactor * regenFactor)
+  );
+
+  // 4. Max unlocked Campaign Sector & Act (1..6) for wave pacing & enemy variety
+  const unlockedIdx = Math.max(
+    0,
+    Math.min(MISSIONS.length - 1, Math.floor(progress.unlockedMissionIndex || 0))
+  );
+  const unlockedMissionSector = MISSIONS[unlockedIdx]?.sectorId || 1;
+  const highestClearedSector = (progress.clearedSectors || []).reduce(
+    (maxS, s) => Math.max(maxS, s),
+    0
+  );
+  const maxUnlockedSector = Math.max(1, Math.min(60, Math.max(unlockedMissionSector, highestClearedSector)));
+  const actIndex = getActForSector(maxUnlockedSector).id;
+
+  // Clean squad power index for Briefing calibration readout
+  const squadPower = Math.max(100, Math.round(effectiveDps * 4.2 + effectiveBastionHp * 0.55));
+
+  return {
+    effectiveDps,
+    weaponDps: Math.round(weaponDps),
+    skillDps: Math.round(skillDps),
+    effectiveBastionHp,
+    rawBastionMaxHp,
+    squadPower,
+    maxUnlockedSector,
+    actIndex,
+  };
+}
+
+/**
+ * Computes individual enemy HP/Damage parameters via Target TTK (no artificial HP weakening).
+ */
+export function computeDailyRiftScaling(
+  progress: PlayerProgress,
+  _primaryId: DailyRiftPrimaryId,
+  _tacticalId: DailyRiftTacticalId,
+  _totalDifficultyWeight: number
+): DailyRiftScalingProfile {
+  const profile = computePlayerCombatProfile(progress);
+
+  // No compensatory enemy HP weakening: Extreme & tough rules stay genuinely intense
+  const modifierDifficultyFactor = 1.0;
+
+  // Target TTK (+25-30% tougher enemies): 1.45s mob, 5.4s elite, 22s Mini-Boss
+  const baseMobHp = Math.max(40, Math.round(profile.effectiveDps * 1.45));
+  const baseEliteHp = Math.max(155, Math.round(profile.effectiveDps * 5.4));
+  const baseMiniBossHp = Math.max(820, Math.round(profile.effectiveDps * 22));
+
+  // Punishing Bastion damage: 12-15% (~13.5%) per melee hit, 7-9% (~8%) per ranged shot
+  const contactMobDamage = Math.max(8, Math.round(profile.rawBastionMaxHp * 0.135));
+  const rangedBoltDamage = Math.max(5, Math.round(profile.rawBastionMaxHp * 0.08));
+
+  return {
+    effectiveDps: profile.effectiveDps,
+    effectiveBastionHp: profile.effectiveBastionHp,
+    rawBastionMaxHp: profile.rawBastionMaxHp,
+    squadPower: profile.squadPower,
+    maxUnlockedSector: profile.maxUnlockedSector,
+    actIndex: profile.actIndex,
+    modifierDifficultyFactor: Number(modifierDifficultyFactor.toFixed(3)),
+    baseMobHp,
+    baseEliteHp,
+    baseMiniBossHp,
+    contactMobDamage,
+    rangedBoltDamage,
+    maxEnemySpeed: DAILY_RIFT_SAFETY_CLAMPS.maxEnemySpeed,
+    maxHeavySpeed: DAILY_RIFT_SAFETY_CLAMPS.maxHeavySpeed,
+    maxBoltSpeed: DAILY_RIFT_SAFETY_CLAMPS.maxBoltSpeed,
+    interWavePauseSec: DAILY_RIFT_SAFETY_CLAMPS.minInterWavePauseSec,
+  };
+}
+
+function getEnemyPoolForAct(actIndex: 1 | 2 | 3 | 4 | 5 | 6): {
+  light: EnemyType[];
+  medium: EnemyType[];
+  heavy: EnemyType[];
+  ranged: EnemyType[];
+} {
+  if (actIndex <= 1) {
+    return {
+      light: ['scout', 'phase_jumper'],
+      medium: ['shieldbearer', 'sapper', 'medic'],
+      heavy: ['juggernaut', 'carrier'],
+      ranged: ['sniper'],
+    };
+  }
+  if (actIndex === 2) {
+    return {
+      light: ['scout', 'phase_jumper', 'stealth'],
+      medium: ['shieldbearer', 'sapper', 'splitter', 'berserker', 'medic'],
+      heavy: ['juggernaut', 'breaker', 'commander'],
+      ranged: ['sniper', 'mortar'],
+    };
+  }
+  return {
+    light: ['scout', 'phase_jumper', 'stealth', 'warper'],
+    medium: ['shieldbearer', 'sapper', 'splitter', 'berserker', 'chrono', 'rammer'],
+    heavy: ['juggernaut', 'breaker', 'commander', 'nexus_guard'],
+    ranged: ['sniper', 'mortar'],
+  };
+}
+
+/**
+ * Generates deterministic, well-paced waves tailored to the Daily Rift rules and player Act.
+ */
+function buildDailyRiftWaves(
+  dateKey: string,
+  primaryId: DailyRiftPrimaryId,
+  tacticalId: DailyRiftTacticalId,
+  actIndex: 1 | 2 | 3 | 4 | 5 | 6
+): WaveConfig[] {
+  // Commander Hunt disables regular waves: 1 dedicated encounter wave with 3 sequential Mini-Bosses
+  if (primaryId === 'commander_hunt') {
+    return [
+      {
+        spawns: [],
+        crystals: 2,
+        empCells: 1,
+        repairPods: 0,
+        fieldItems: {
+          overclock_beacon: 1,
+          cooldown_reset: 1,
+        },
+        iskraHint:
+          'Охота на командиров! Уничтожьте 3 подвижных Мини-боссов по очереди — пауза между ними 2.5 сек.',
+      },
+    ];
+  }
+
+  let seed = 7331;
+  for (let i = 0; i < dateKey.length; i++) {
+    seed = ((seed << 5) - seed + dateKey.charCodeAt(i)) >>> 0;
+  }
+  const rng = createSeededRng(seed ^ (actIndex * 997));
+  const pool = getEnemyPoolForAct(actIndex);
+  const pick = <T,>(arr: T[]): T => arr[Math.floor(rng() * arr.length)] || arr[0];
+
+  const isAdrenaline = primaryId === 'adrenaline_sprint';
+  const isSniperRange = primaryId === 'sniper_range';
+  const isGlassCannon = primaryId === 'glass_cannon';
+  const isHyperAccel = primaryId === 'hyper_accel';
+  const intervalScale = isHyperAccel ? 0.85 : 1.0;
+  const scaledInterval = (sec: number) => Number(Math.max(0.32, sec * intervalScale).toFixed(2));
+  const waveCount = isAdrenaline || actIndex >= 4 ? 6 : 5;
+
+  const waves: WaveConfig[] = [];
+  for (let w = 0; w < waveCount; w++) {
+    const spawns: WaveSpawnEntry[] = [];
+    const lightType = pick(pool.light);
+    const medType = pick(pool.medium);
+    const heavyType = pick(pool.heavy);
+    const rangedType = pick(pool.ranged);
+
+    // Light pressure echelon
+    spawns.push({
+      type: lightType,
+      count: isAdrenaline ? 9 + w * 2 : 7 + w * 2,
+      interval: scaledInterval(isAdrenaline ? 0.48 : 0.66),
+      delay: 0.35,
+      elite: isAdrenaline && w >= 1,
+    });
+
+    // Medium tactical echelon
+    spawns.push({
+      type: medType,
+      count: isAdrenaline ? 6 + w : 5 + w,
+      interval: scaledInterval(isAdrenaline ? 0.8 : 1.0),
+      delay: 1.8,
+      elite: isAdrenaline ? w >= 1 : w >= 2,
+    });
+
+    // Ranged / Sniper echelon (doubled in Sniper Range!)
+    if (isSniperRange) {
+      spawns.push({
+        type: 'sniper',
+        count: 5 + w * 2,
+        interval: scaledInterval(1.25),
+        delay: 1.3,
+        elite: w >= 2,
+      });
+      if (pool.ranged.length > 1) {
+        spawns.push({
+          type: rangedType,
+          count: 2 + Math.floor((w + 1) / 2),
+          interval: scaledInterval(1.85),
+          delay: 3.0,
+          elite: w >= 3,
+        });
+      }
+    } else if (w >= 1) {
+      spawns.push({
+        type: rangedType,
+        count: 2 + Math.floor((w + 1) / 2),
+        interval: scaledInterval(1.75),
+        delay: 2.9,
+      });
+    }
+
+    // Heavy / Elite anchor from wave 2 onward
+    if (w >= 1) {
+      spawns.push({
+        type: heavyType,
+        count: isAdrenaline ? 2 + Math.floor((w + 1) / 2) : 1 + Math.floor((w + 1) / 2),
+        interval: scaledInterval(2.2),
+        delay: 4.0,
+        elite: isAdrenaline || w >= 2,
+      });
+    }
+
+    // Intensified final elite wave
+    if (w === waveCount - 1) {
+      spawns.push({
+        type: pick(pool.medium),
+        count: isAdrenaline ? 7 : 5,
+        interval: scaledInterval(0.78),
+        delay: 5.2,
+        elite: true,
+      });
+      spawns.push({
+        type: pick(pool.heavy),
+        count: 2,
+        interval: scaledInterval(1.9),
+        delay: 6.4,
+        elite: true,
+      });
+    }
+
+    waves.push({
+      spawns,
+      crystals: w % 2 === 0 ? 1 : 2,
+      empCells: w === 1 || w === waveCount - 2 ? 1 : 0,
+      repairPods: !isGlassCannon && w === 2 ? 1 : 0,
+      fieldItems: {
+        ...(w === 1 ? { overclock_beacon: 1 } : {}),
+        ...(w === 2 ? { plasma_barrel: 1 } : {}),
+        ...(w === 3 ? { cooldown_reset: 1 } : {}),
+        ...(w === waveCount - 1 ? { plasma_barrel: 1 } : {}),
+      },
+      iskraHint:
+        w === 0
+          ? `Разлом дня активирован! ${
+              tacticalId === 'infected_lane'
+                ? 'Следите за заражёнными дорожками и вовремя меняйте линии.'
+                : tacticalId === 'gravity_shift_rift'
+                  ? 'Готовьтесь к гравитационным сдвигам врагов по стрелкам.'
+                  : 'Враги откалиброваны под мощь вашего отряда. Покажите мастерство!'
+            }`
+          : undefined,
+    });
+  }
+
+  return waves;
+}
+
+/**
+ * Builds the complete playable MissionConfig for today's Daily Rift, individually calibrated to `progress`.
+ */
+export function buildDailyRiftMissionConfig(
+  progress: PlayerProgress,
+  dateKey = getLocalDateKey()
+): {
+  mission: MissionConfig;
+  data: DailyRiftMissionData;
+} {
+  const selection = getDailyRiftForDate(dateKey);
+  const scaling = computeDailyRiftScaling(
+    progress,
+    selection.primary.id,
+    selection.tactical.id,
+    selection.totalDifficultyWeight
+  );
+
+  const streakStatus = resolveDailyRiftStreakStatus(progress.dailyRift, dateKey);
+  const rewards = computeDailyRiftRewards(
+    scaling.actIndex,
+    selection.difficultyTier,
+    streakStatus.streakOnWinToday
+  );
+
+  const isCommanderHunt = selection.primary.id === 'commander_hunt';
+  const commanderMiniBosses = isCommanderHunt
+    ? generateCommanderHuntMiniBosses(
+        dateKey,
+        scaling.maxUnlockedSector,
+        selection.primary.id === 'glass_cannon'
+      )
+    : undefined;
+
+  const waves = buildDailyRiftWaves(
+    dateKey,
+    selection.primary.id,
+    selection.tactical.id,
+    scaling.actIndex
+  );
+
+  const data: DailyRiftMissionData = {
+    dateKey,
+    title: selection.title,
+    primaryId: selection.primary.id,
+    tacticalId: selection.tactical.id,
+    difficultyTier: selection.difficultyTier,
+    totalDifficultyWeight: selection.totalDifficultyWeight,
+    scaling,
+    rewards,
+    alreadyCompletedToday: streakStatus.completedToday,
+    commanderMiniBosses,
+  };
+
+  const laneCount: 3 | 4 = scaling.actIndex >= 4 ? 4 : 3;
+
+  const mission: MissionConfig = {
+    id: `daily_rift_${dateKey}`,
+    index: 0,
+    sectorId: selection.sectorThemeId,
+    numberInSector: 1,
+    name: `Разлом дня`,
+    objectiveType: isCommanderHunt ? 'defeat_miniboss' : 'survive_waves',
+    objectiveLabel: isCommanderHunt
+      ? 'Уничтожить 3 Командиров'
+      : `Отразить ${waves.length} ${waves.length >= 2 && waves.length <= 4 ? 'волны' : 'волн'} Разлома`,
+    targetCount: isCommanderHunt ? 3 : waves.length,
+    miniBoss: isCommanderHunt && commanderMiniBosses ? commanderMiniBosses[0] : undefined,
+    crystalRewardFirst: rewards.crystals,
+    crystalRewardReplay: 0,
+    alloyReward: 0,
+    techDataReward: 0,
+    briefing: `${selection.primary.summary} ${selection.tactical.summary}`,
+    waves,
+    laneCount,
+    isDailyRift: true,
+    dailyRift: data,
+  };
+
+  return { mission, data };
+}

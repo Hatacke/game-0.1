@@ -373,6 +373,7 @@ export function drawBaseStructureCanvas(
     fillRatio = 0.65,
     construction = null,
     completionFlash = 0,
+    mastery,
   } = opts;
 
   const u = Math.min(w, h);
@@ -659,7 +660,7 @@ export function drawBaseStructureCanvas(
     defId === 'plasma_mine' ||
     defId === 'grav_mine';
   if (!compact && !defenseMode && (!isWallOrTrap || selected) && level > 0 && u >= 18) {
-    drawTinyLevelBadge(ctx, x, y, w, h, u, level, role, tier);
+    drawTinyLevelBadge(ctx, x, y, w, h, u, level, role, tier, mastery);
   }
 
   ctx.restore();
@@ -1309,3 +1310,135 @@ function drawDiamondMine25D(
   ctx.lineTo(cx, topY - u * 0.05 + spLen);
   ctx.stroke();
 }
+
+export interface CollectorResourceBubbleOpts {
+  x: number;
+  y: number;
+  radius: number;
+  accent: string;
+  glyph: string;
+  pending: number;
+  fillRatio: number;
+  isFull: boolean;
+  time: number;
+}
+
+/**
+ * Lightweight Canvas floating resource badge above collector buildings.
+ * Strictly avoids ctx.shadowBlur for locked 60 FPS on mobile/Android.
+ */
+export function drawCollectorResourceBubble(
+  ctx: CanvasRenderingContext2D,
+  opts: CollectorResourceBubbleOpts
+): void {
+  const { x, y, radius: r, accent, glyph, pending, isFull, time } = opts;
+  const clampedRatio = Math.max(0, Math.min(1, opts.fillRatio));
+  const pulse = 0.5 + 0.5 * Math.sin(time * 5.2);
+
+  ctx.save();
+
+  // Layered translucent halo (zero shadowBlur)
+  if (isFull) {
+    // Outer pulsing warm amber-gold halo
+    ctx.globalAlpha = 0.14 + pulse * 0.14;
+    ctx.fillStyle = '#F59E0B';
+    ctx.beginPath();
+    ctx.arc(x, y, r + 5.8 + pulse * 2.2, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Inner bright gold corona
+    ctx.globalAlpha = 0.24 + pulse * 0.16;
+    ctx.fillStyle = '#FACC15';
+    ctx.beginPath();
+    ctx.arc(x, y, r + 2.8 + pulse * 0.9, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  } else {
+    ctx.globalAlpha = 0.16;
+    ctx.fillStyle = accent;
+    ctx.beginPath();
+    ctx.arc(x, y, r + 3.6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+
+  // Crisp dark-tech circular interior
+  ctx.fillStyle = isFull ? '#281C06' : '#0B1120';
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Base perimeter track ring
+  ctx.strokeStyle = isFull ? 'rgba(250, 204, 21, 0.45)' : 'rgba(148, 163, 184, 0.30)';
+  ctx.lineWidth = isFull ? 2.2 : 1.7;
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // Circular fill progress arc around perimeter
+  if (isFull) {
+    ctx.strokeStyle = pulse > 0.5 ? '#FDE047' : '#FACC15';
+    ctx.lineWidth = 2.3;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.stroke();
+  } else if (clampedRatio > 0.01) {
+    const startAng = -Math.PI / 2;
+    const endAng = startAng + Math.PI * 2 * clampedRatio;
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 2.2;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.arc(x, y, r, startAng, endAng);
+    ctx.stroke();
+    ctx.lineCap = 'butt';
+  }
+
+  // Resource glyph
+  ctx.fillStyle = isFull ? '#FEF08A' : accent;
+  ctx.font = '700 11.5px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(glyph, x, y - 2.6);
+
+  // Compact pending amount label
+  const amountText =
+    pending >= 10000
+      ? `+${(pending / 1000).toFixed(1)}k`
+      : `+${Math.floor(pending)}`;
+  ctx.fillStyle = isFull ? '#FFFBEB' : '#F8FAFC';
+  ctx.font =
+    amountText.length >= 5
+      ? '700 6.8px "JetBrains Mono", monospace'
+      : '700 7.5px "JetBrains Mono", monospace';
+  ctx.fillText(amountText, x, y + 7.2);
+
+  // Compact red-gold MAX pill badge when collector bunker is 100% full
+  if (isFull) {
+    const pillW = 24;
+    const pillH = 9.5;
+    const px = x - pillW / 2;
+    const py = y - r - pillH * 0.65;
+    const grad = ctx.createLinearGradient(px, py, px + pillW, py + pillH);
+    grad.addColorStop(0, '#DC2626');
+    grad.addColorStop(0.55, '#EA580C');
+    grad.addColorStop(1, '#F59E0B');
+
+    ctx.fillStyle = grad;
+    ctx.strokeStyle = '#FEF08A';
+    ctx.lineWidth = 0.9;
+    ctx.beginPath();
+    ctx.roundRect(px, py, pillW, pillH, 4.5);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#FFFBEB';
+    ctx.font = '800 6.5px "JetBrains Mono", monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('MAX', x, py + pillH * 0.54);
+  }
+
+  ctx.restore();
+}
+

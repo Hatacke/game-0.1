@@ -46,6 +46,7 @@ export interface BaseStructureRenderOptions {
   fillRatio?: number;
   construction?: BaseConstructionRenderState | null;
   completionFlash?: number;
+  mastery?: { lv10?: boolean; lv15?: boolean };
 }
 
 export interface BaseOutpostTerrainOptions {
@@ -626,8 +627,11 @@ export function drawTinyLevelBadge(
   u: number,
   level: number,
   role: VisualRole,
-  tier: 1 | 2 | 3
+  tier: 1 | 2 | 3,
+  mastery?: { lv10?: boolean; lv15?: boolean }
 ) {
+  const hasLv10 = Boolean(mastery?.lv10);
+  const hasLv15 = Boolean(mastery?.lv15);
   const label = `Ур.${level}`;
   const fontSize = Math.max(7, Math.min(9.5, Math.round(u * 0.21)));
   const tagH = Math.max(10.5, fontSize + 3.5);
@@ -635,26 +639,62 @@ export function drawTinyLevelBadge(
   const tx = x + w - tagW - 1.5;
   const ty = y + h - tagH - 1.5;
 
-  ctx.fillStyle = 'rgba(6, 10, 20, 0.90)';
+  // Subtle layered golden aura ring for Lv.15 Omega Mastery (zero shadowBlur)
+  if (hasLv15) {
+    ctx.strokeStyle = 'rgba(250, 204, 21, 0.36)';
+    ctx.lineWidth = 2.6;
+    roundRectPath(ctx, tx - 0.5, ty - 0.5, tagW + 1, tagH + 1, 3.5);
+    ctx.stroke();
+  }
+
+  ctx.fillStyle = hasLv15 ? 'rgba(28, 19, 6, 0.93)' : 'rgba(6, 10, 20, 0.90)';
   roundRectPath(ctx, tx, ty, tagW, tagH, 3);
   ctx.fill();
 
-  ctx.strokeStyle =
-    tier === 3
-      ? '#FACC15'
-      : role === 'economy'
-        ? 'rgba(245, 158, 11, 0.72)'
-        : role === 'defense'
-          ? 'rgba(56, 189, 248, 0.75)'
-          : 'rgba(192, 132, 252, 0.75)';
-  ctx.lineWidth = 0.85;
+  ctx.strokeStyle = hasLv15
+    ? '#FACC15'
+    : hasLv10
+      ? 'rgba(192, 132, 252, 0.92)'
+      : tier === 3
+        ? '#FACC15'
+        : role === 'economy'
+          ? 'rgba(245, 158, 11, 0.72)'
+          : role === 'defense'
+            ? 'rgba(56, 189, 248, 0.75)'
+            : 'rgba(192, 132, 252, 0.75)';
+  ctx.lineWidth = hasLv15 ? 1.25 : hasLv10 ? 1.05 : 0.85;
   ctx.stroke();
 
-  ctx.fillStyle = tier === 3 ? '#FEF08A' : '#F1F5F9';
+  ctx.fillStyle = hasLv15 || tier === 3 ? '#FEF08A' : hasLv10 ? '#E9D5FF' : '#F1F5F9';
   ctx.font = `700 ${fontSize}px "JetBrains Mono", monospace`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(label, tx + tagW / 2, ty + tagH / 2 + 0.4);
+
+  // Small crisp 4-point star/diamond at top-left corner of level badge when Lv.10 or Lv.15 active
+  if (hasLv10 || hasLv15) {
+    const sx = tx + 0.5;
+    const sy = ty + 0.5;
+    const rOuter = Math.max(3.2, Math.min(4.8, tagH * 0.34));
+    const rInner = rOuter * 0.42;
+
+    ctx.beginPath();
+    for (let i = 0; i < 8; i++) {
+      const ang = (i * Math.PI) / 4;
+      const rad = i % 2 === 0 ? rOuter : rInner;
+      const px = sx + Math.cos(ang) * rad;
+      const py = sy + Math.sin(ang) * rad;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+
+    ctx.fillStyle = hasLv15 ? '#FDE047' : '#C084FC';
+    ctx.fill();
+    ctx.strokeStyle = hasLv15 ? '#D97706' : '#22D3EE';
+    ctx.lineWidth = 0.85;
+    ctx.stroke();
+  }
 }
 
 // ============================================================================

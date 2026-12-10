@@ -1,11 +1,12 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Crosshair, Database, Gem, Play, Sparkles, Star, Wrench, X } from 'lucide-react';
-import { getSectorById, getWeaponForMission } from '../data/campaign';
+import { getEnemyArchiveEntry, getSectorById, getWeaponForMission } from '../data/campaign';
 import { formatActLevelLabel } from '../data/campaignActs';
 import { getBossDiamondKey, getBossDiamondReward } from '../data/diamondContent';
 import { formatMiniBossAbilitiesSummary } from '../data/miniBosses';
 import {
   CombatBoosterId,
+  EnemyType,
   MissionConfig,
   PlayerProgress,
   SkillId,
@@ -13,6 +14,7 @@ import {
   WeaponId,
 } from '../types/game';
 import { CombatBoostersPanel } from './CombatBoostersPanel';
+import { EnemyIllustration } from './EnemyIllustration';
 import { SupportHeroSelector } from './HeroPortraitSvg';
 import { IskraAvatar } from './IskraAvatar';
 import { SkillSelector } from './SkillSelector';
@@ -50,6 +52,25 @@ export const BriefingModal: React.FC<BriefingModalProps> = ({
   const bossDiamondReward = isBoss ? getBossDiamondReward(mission.sectorId) : 0;
   const bossDiamondClaimed =
     isBoss && (progress.claimedBossDiamondIds || []).includes(getBossDiamondKey(mission.sectorId));
+
+  const missionEnemyShips = useMemo(() => {
+    const seen = new Set<EnemyType>();
+    const list: { type: EnemyType; elite: boolean; name: string }[] = [];
+    for (const wave of mission.waves) {
+      for (const sp of wave.spawns) {
+        if (sp.type.startsWith('boss_') || seen.has(sp.type)) continue;
+        seen.add(sp.type);
+        const entry = getEnemyArchiveEntry(sp.type);
+        list.push({
+          type: sp.type,
+          elite: Boolean(sp.elite),
+          name: entry?.name ?? sp.type,
+        });
+        if (list.length >= 6) return list;
+      }
+    }
+    return list;
+  }, [mission.waves]);
 
   return (
     <div className="absolute inset-0 z-40 flex items-center justify-center bg-slate-950/82 p-4 backdrop-blur-xs">
@@ -164,6 +185,30 @@ export const BriefingModal: React.FC<BriefingModalProps> = ({
           </div>
         </div>
 
+        {/* Enemy Fleet Preview Strip */}
+        {missionEnemyShips.length > 0 && (
+          <div className="mt-3 rounded-xl border border-slate-800/90 bg-slate-900/60 px-3 py-2">
+            <div className="mb-1.5 flex items-center justify-between text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+              <span>Корабли Роя в секторе</span>
+              <span className="font-mono-num text-slate-500">{mission.waves.length} волн</span>
+            </div>
+            <div className="flex items-start gap-2 overflow-x-auto pb-0.5 custom-scroll">
+              {missionEnemyShips.map((ship) => (
+                <div
+                  key={ship.type}
+                  title={ship.name}
+                  className="flex w-[50px] shrink-0 flex-col items-center gap-1"
+                >
+                  <EnemyIllustration type={ship.type} elite={ship.elite} size={38} />
+                  <span className="w-full truncate text-center text-[9px] leading-tight text-slate-300">
+                    {ship.name}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
         {/* Pre-boss Mini-Boss tactical intel card */}
         {mission.miniBoss && (
           <div
@@ -249,6 +294,7 @@ export const BriefingModal: React.FC<BriefingModalProps> = ({
         <div className="mt-3.5 space-y-2.5">
           <WeaponSelector
             mode="compact"
+            progress={progress}
             selectedWeapon={progress.selectedWeapon}
             unlockedWeapons={progress.unlockedWeapons}
             onSelectWeapon={onSelectWeapon}

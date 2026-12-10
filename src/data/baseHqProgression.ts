@@ -1,4 +1,11 @@
-import { BaseState, GridCategory, GridStructureDef, GridStructureId } from '../types/game';
+import {
+  BaseState,
+  BuildingMasteryBuffsMap,
+  GridCategory,
+  GridStructureDef,
+  GridStructureId,
+} from '../types/game';
+import { computeBuildingMasteryBonuses } from './buildingMasteryBuffs';
 
 export const GRID_SIZE = 30;
 
@@ -165,7 +172,10 @@ export interface ResourceStorageCaps {
   nanites: number;
 }
 
-export function getResourceStorageCaps(base: BaseState | undefined): ResourceStorageCaps {
+export function getResourceStorageCaps(
+  base: BaseState | undefined,
+  masteryBuffs?: BuildingMasteryBuffsMap
+): ResourceStorageCaps {
   const items = base?.gridItems || [];
   const ccLv = items.find((i) => i.defId === 'command_center')?.level || base?.buildings?.command_center || 1;
 
@@ -186,6 +196,31 @@ export function getResourceStorageCaps(base: BaseState | undefined): ResourceSto
       nanites += Math.round((240 + (item.level - 1) * 145) * mult);
     }
   }
+
+  if (masteryBuffs) {
+    const m = computeBuildingMasteryBonuses(masteryBuffs);
+    alloy = Math.round(alloy * m.baseAlloyStorageMult);
+    plasma = Math.round(plasma * m.basePlasmaStorageMult);
+    nanites = Math.round(nanites * m.baseNanitesStorageMult);
+  }
+
+  return { alloy, plasma, nanites };
+}
+
+/**
+ * Maximum storage capacity achievable at a given HQ level (base CC + max number of
+ * storages upgraded to that HQ level, without mastery buffs or Spec B bonus).
+ * Used to guarantee upgrade costs can never softlock a player against storage caps.
+ */
+export function getTheoreticalMaxStorageCapsForHq(hqLevel: number): ResourceStorageCaps {
+  const hq = Math.max(1, Math.min(15, Math.floor(hqLevel)));
+  const alloyCount = getMaxCountForHQ('alloy_storage', hq);
+  const plasmaCount = getMaxCountForHQ('plasma_storage', hq);
+  const naniteCount = getMaxCountForHQ('nanite_bunker', hq);
+
+  const alloy = 1200 + hq * 260 + alloyCount * (650 + (hq - 1) * 380);
+  const plasma = 320 + hq * 90 + plasmaCount * (200 + (hq - 1) * 125);
+  const nanites = 360 + hq * 110 + naniteCount * (240 + (hq - 1) * 145);
 
   return { alloy, plasma, nanites };
 }

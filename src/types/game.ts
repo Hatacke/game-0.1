@@ -357,7 +357,14 @@ export interface BaseGridItem {
     alloy: number;
     crystals: number;
     plasma: number;
+    nanites?: number;
+    techData?: number;
+    swarmCores?: number;
   };
+  /** Independent accumulated resource inside a collector building (clamped to internal capacity). */
+  storedAmount?: number;
+  /** Wall-clock timestamp (ms) when this collector building's storedAmount was last synced or collected. */
+  lastCollectedAt?: number;
 }
 
 export type ConsumableId =
@@ -481,9 +488,10 @@ export interface SkillDef {
   id: SkillId;
   name: string;
   branch: SkillBranch;
-  tier: 1 | 2 | 3 | 4 | 5 | 6;
+  tier: 0 | 1 | 2 | 3 | 4 | 5 | 6;
   shortHint: string;
   description: string;
+  tierBonusLabel?: string;
   accent: string;
   baseCooldown: number;
   cooldownStep: number;
@@ -559,6 +567,7 @@ export interface WeaponDef {
   splashMult: number;
   chainEveryNShots: number;
   chainTargetsCount?: number;
+  chainArcDamageMult?: number;
   rampPerHit: number;
   rampMaxBonus: number;
   // 2.0 mechanics
@@ -885,6 +894,101 @@ export interface MissionConfig {
   deepRaidSectorName?: string;
   laneCount?: 3 | 4;
   activeBoosters?: CombatBoosterId[];
+  isDailyRift?: boolean;
+  dailyRift?: DailyRiftMissionData;
+}
+
+export type DailyRiftPrimaryId =
+  | 'commander_hunt'
+  | 'glass_cannon'
+  | 'hyper_accel'
+  | 'energy_storm'
+  | 'overheat_mode'
+  | 'sniper_range'
+  | 'adrenaline_sprint';
+
+export type DailyRiftTacticalId =
+  | 'infected_lane'
+  | 'chain_detonation'
+  | 'swarm_shields'
+  | 'phantom_vanguard'
+  | 'vampiric_swarm'
+  | 'arsenal_jam'
+  | 'gravity_shift_rift';
+
+export type DailyRiftDifficultyTier = 'hard' | 'extreme';
+
+export interface DailyRiftProgress {
+  lastCompletedDate: string | null;
+  streak: number;
+  totalCompleted: number;
+}
+
+export interface DailyRiftScalingProfile {
+  effectiveDps: number;
+  effectiveBastionHp: number;
+  rawBastionMaxHp: number;
+  squadPower: number;
+  maxUnlockedSector: number;
+  actIndex: 1 | 2 | 3 | 4 | 5 | 6;
+  modifierDifficultyFactor: number;
+  baseMobHp: number;
+  baseEliteHp: number;
+  baseMiniBossHp: number;
+  contactMobDamage: number;
+  rangedBoltDamage: number;
+  maxEnemySpeed: number;
+  maxHeavySpeed: number;
+  maxBoltSpeed: number;
+  interWavePauseSec: number;
+}
+
+export interface DailyRiftRewardPreview {
+  diamonds: number;
+  crystals: number;
+  swarmCores: number;
+  baseDiamonds: number;
+  baseCrystals: number;
+  baseSwarmCores: number;
+  extremeBonusApplied: boolean;
+  effectiveStreak: number;
+  streakResourceBonusPct: number;
+  streakDiamondBonus: number;
+}
+
+export interface DailyRiftMissionData {
+  dateKey: string;
+  title: string;
+  primaryId: DailyRiftPrimaryId;
+  tacticalId: DailyRiftTacticalId;
+  difficultyTier: DailyRiftDifficultyTier;
+  totalDifficultyWeight: number;
+  scaling: DailyRiftScalingProfile;
+  rewards: DailyRiftRewardPreview;
+  alreadyCompletedToday: boolean;
+  commanderMiniBosses?: MiniBossConfig[];
+}
+
+export interface DailyRiftHudState {
+  primaryId: DailyRiftPrimaryId;
+  tacticalId: DailyRiftTacticalId;
+  difficultyTier: DailyRiftDifficultyTier;
+  overheatRatio: number; // 0..1
+  overheated: boolean;
+  swapBoostTimer: number;
+  adrenalineStacks: number;
+  adrenalineTimer: number;
+  infectedLane: LaneIndex | null;
+  infectedLanes: LaneIndex[];
+  infectedWarnTimer: number;
+  infectedActiveTimer: number;
+  gravWarnTimer: number;
+  gravDir: -1 | 0 | 1;
+  commandersDefeated: number;
+  commandersTotal: number;
+  nextCommanderTimer: number;
+  glassCannon: boolean;
+  jamDamageBoostActive: boolean;
 }
 
 export type CombatBoosterId =
@@ -1138,7 +1242,17 @@ export interface PlayerProgress {
   tutorialStep?: TutorialStepId;
   tutorialCompleted?: boolean;
   tutorialFlags?: TutorialFlags;
+  dailyRift?: DailyRiftProgress;
+  buildingMasteryBuffs?: BuildingMasteryBuffsMap;
+  diamondWeaponLevels?: Record<string, number>;
 }
+
+export interface BuildingMasteryEntry {
+  lv10?: boolean;
+  lv15?: boolean;
+}
+
+export type BuildingMasteryBuffsMap = Record<string, BuildingMasteryEntry>;
 
 export interface HudSnapshot {
   bastionHp: number;
@@ -1258,13 +1372,19 @@ export interface HudSnapshot {
     remainingSec: number;
     totalSec: number;
   } | null;
+  dailyRift?: DailyRiftHudState | null;
 }
 
 export type BossDefeatAnimType =
   | 'chain_detonation'
   | 'reactor_collapse'
   | 'rift_collapse'
-  | 'cryo_shatter';
+  | 'cryo_shatter'
+  | 'orbital_annihilation'
+  | 'plasma_bisection'
+  | 'singularity_implosion'
+  | 'emp_execution'
+  | 'solar_meltdown';
 
 export interface BossDefeatCinematicHud {
   active: boolean;
@@ -1272,6 +1392,7 @@ export interface BossDefeatCinematicHud {
   bannerVisible: boolean;
   bannerTitle: string;
   bossName: string;
+  finisherLabel: string;
   animType: BossDefeatAnimType;
   accentColor: string;
 }
@@ -1333,6 +1454,10 @@ export interface MissionOutcome {
   goldSpent: number;
   goldEarned: number;
   weaponId: WeaponId;
+  isDailyRift?: boolean;
+  dailyRiftDateKey?: string;
+  dailyRiftFirstClearToday?: boolean;
+  dailyRiftStreakAfter?: number;
 }
 
 export interface EndlessRunRecord {

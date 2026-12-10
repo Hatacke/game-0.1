@@ -12,9 +12,14 @@ import {
 import { soundEngine } from '../audio/soundEngine';
 import { getBuildingById } from '../data/baseConfig';
 import {
+  computeSkillPowerRating,
+  getPreviousBranchSkill,
   getSkillById,
+  getSkillCombatProfile,
   getSkillCooldownForLevel,
+  getSkillInspectorNumbers,
   getSkillSynthesisStatus,
+  getSkillTierBadgeMeta,
   getSkillUpgradeAlloyCost,
   getSkillUpgradeCost,
   SKILLS_CATALOG,
@@ -51,6 +56,16 @@ export const LabTechTreeView: React.FC<LabTechTreeViewProps> = ({
     [selectedBranch]
   );
 
+  const weakestEquippedPower = useMemo(() => {
+    const equipped = progress.equippedSkills || [];
+    if (equipped.length === 0) return 100;
+    return Math.min(
+      ...equipped.map(
+        (id) => computeSkillPowerRating(id, progress.skillLevels[id] || 1).powerPct
+      )
+    );
+  }, [progress.equippedSkills, progress.skillLevels]);
+
   // Group branch skills by tier (1..6), supporting Tier 6 Quantum synthesis
   const tierGroups = useMemo(() => {
     const branchSkills = SKILLS_CATALOG.filter((s) => s.branch === selectedBranch);
@@ -66,12 +81,43 @@ export const LabTechTreeView: React.FC<LabTechTreeViewProps> = ({
 
   const inspectedSkill = inspectedSkillId ? getSkillById(inspectedSkillId) : null;
   const inspectedSynth = inspectedSkill ? getSkillSynthesisStatus(progress, inspectedSkill) : null;
-  const inspectedLv = inspectedSkill ? progress.skillLevels[inspectedSkill.id] || 1 : 1;
+  const inspectedLv = inspectedSkill
+    ? inspectedSynth?.unlocked
+      ? progress.skillLevels[inspectedSkill.id] || 1
+      : 1
+    : 1;
   const inspectedIsMax = inspectedSkill ? inspectedLv >= inspectedSkill.maxLevel : false;
+  const inspectedNextLv = inspectedSkill
+    ? Math.min(inspectedSkill.maxLevel, inspectedLv + 1)
+    : 1;
   const inspectedCdNow = inspectedSkill ? getSkillCooldownForLevel(inspectedSkill, inspectedLv) : 0;
   const inspectedCdNext = inspectedSkill
-    ? getSkillCooldownForLevel(inspectedSkill, Math.min(inspectedSkill.maxLevel, inspectedLv + 1))
+    ? getSkillCooldownForLevel(inspectedSkill, inspectedNextLv)
     : 0;
+  const inspectedRatingNow = inspectedSkill
+    ? computeSkillPowerRating(inspectedSkill.id, inspectedLv)
+    : null;
+  const inspectedRatingNext = inspectedSkill
+    ? computeSkillPowerRating(inspectedSkill.id, inspectedNextLv)
+    : null;
+  const inspectedProfile = inspectedSkill ? getSkillCombatProfile(inspectedSkill.id) : null;
+  const inspectedTierMeta = inspectedSkill ? getSkillTierBadgeMeta(inspectedSkill.tier) : null;
+  const inspectedPrevSkill = inspectedSkill
+    ? getPreviousBranchSkill(SKILLS_CATALOG, inspectedSkill)
+    : null;
+  const inspectedPrevPct =
+    inspectedPrevSkill && inspectedRatingNow
+      ? Math.round(
+          ((inspectedRatingNow.powerPct -
+            computeSkillPowerRating(inspectedPrevSkill.id, 1).powerPct) /
+            Math.max(1, computeSkillPowerRating(inspectedPrevSkill.id, 1).powerPct)) *
+            100
+        )
+      : null;
+  const inspectedNumbers = inspectedSkill
+    ? getSkillInspectorNumbers(inspectedSkill, inspectedLv)
+    : [];
+
   const inspectedCrystalCost = inspectedSkill ? getSkillUpgradeCost(inspectedSkill, inspectedLv) : 0;
   const inspectedAlloyCost = inspectedSkill
     ? getSkillUpgradeAlloyCost(inspectedSkill, inspectedLv)
@@ -106,6 +152,7 @@ export const LabTechTreeView: React.FC<LabTechTreeViewProps> = ({
             const sId = progress.equippedSkills[slotIdx] ?? SKILLS_CATALOG[slotIdx].id;
             const sDef = getSkillById(sId);
             const lv = progress.skillLevels[sId] || 1;
+            const rating = computeSkillPowerRating(sDef.id, lv);
             const isSelected = activeSlotIndex === slotIdx;
             return (
               <button
@@ -126,7 +173,7 @@ export const LabTechTreeView: React.FC<LabTechTreeViewProps> = ({
                     <span className="font-bold" style={{ color: sDef.accent }}>
                       {SLOT_KEYS[slotIdx]}
                     </span>
-                    <span className="text-slate-400">Ур.{lv}</span>
+                    <span className="text-teal-300">{rating.powerPct}%</span>
                   </div>
                   <div className="truncate text-[9.5px] font-medium text-slate-200">{sDef.name}</div>
                 </div>
@@ -136,7 +183,7 @@ export const LabTechTreeView: React.FC<LabTechTreeViewProps> = ({
         </div>
       </div>
 
-      {/* 6 Branch Selector Tabs */}
+      {/* 7 Branch Selector Tabs */}
       <HorizontalScrollStrip className="flex gap-1.5 pb-1 pr-3">
         {SKILL_BRANCHES.map((branch) => {
           const active = selectedBranch === branch.id;
@@ -280,7 +327,17 @@ export const LabTechTreeView: React.FC<LabTechTreeViewProps> = ({
                     {group.skills.map((def) => {
                       const synth = getSkillSynthesisStatus(progress, def);
                       const unlocked = synth.unlocked;
-                      const lv = progress.skillLevels[def.id] || 1;
+                      const lv = unlocked ? progress.skillLevels[def.id] || 1 : 1;
+                      const rating = computeSkillPowerRating(def.id, lv);
+                      const tierMeta = getSkillTierBadgeMeta(def.tier);
+                      const prevSkill = getPreviousBranchSkill(SKILLS_CATALOG, def);
+                      const prevRating = prevSkill
+                        ? computeSkillPowerRating(prevSkill.id, 1).powerPct
+                        : null;
+                      const vsPrevPct =
+                        prevRating && prevRating > 0
+                          ? Math.round(((rating.lv1PowerPct - prevRating) / prevRating) * 100)
+                          : null;
                       const equippedIdx = progress.equippedSkills.indexOf(def.id);
                       const isInspected = inspectedSkillId === def.id;
 
@@ -319,10 +376,25 @@ export const LabTechTreeView: React.FC<LabTechTreeViewProps> = ({
                             locked={!unlocked}
                           />
                           <div className="min-w-0 flex-1">
-                            <div className="truncate text-[11.5px] font-semibold text-slate-100">
-                              {def.name}
+                            <div className="flex items-center gap-1">
+                              <span
+                                className={`shrink-0 rounded border px-1 font-mono-num text-[8.5px] font-bold ${tierMeta.bgClass} ${tierMeta.borderClass} ${tierMeta.textClass}`}
+                              >
+                                {tierMeta.shortLabel}
+                              </span>
+                              <span className="truncate text-[11px] font-semibold text-slate-100">
+                                {def.name}
+                              </span>
                             </div>
-                            <div className="mt-0.5 flex items-center gap-1.5 text-[10px]">
+                            <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 font-mono-num text-[9.5px]">
+                              <span className="font-bold text-teal-300">
+                                Мощь {rating.powerPct}%
+                              </span>
+                              {vsPrevPct !== null && vsPrevPct > 0 && (
+                                <span className="text-emerald-400">+{vsPrevPct}% к пред.</span>
+                              )}
+                            </div>
+                            <div className="mt-0.5 flex items-center gap-1.5 text-[9.5px]">
                               {unlocked ? (
                                 <span className="font-mono-num font-bold" style={{ color: def.accent }}>
                                   Ур.{lv}/{def.maxLevel}
@@ -358,7 +430,7 @@ export const LabTechTreeView: React.FC<LabTechTreeViewProps> = ({
       </div>
 
       {/* Bottom Inspector Drawer for Selected Tech Node */}
-      {inspectedSkill && inspectedSynth && (
+      {inspectedSkill && inspectedSynth && inspectedRatingNow && inspectedRatingNext && inspectedTierMeta && (
         <div
           className="rounded-2xl border bg-[#0C1322] p-3.5 shadow-xl"
           style={{ borderColor: `${inspectedSkill.accent}66` }}
@@ -373,12 +445,40 @@ export const LabTechTreeView: React.FC<LabTechTreeViewProps> = ({
               />
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="font-mono-num text-[10px] font-bold text-slate-400">
-                    Тир {inspectedSkill.tier}
+                  <span
+                    className={`rounded border px-1.5 py-0.5 font-mono-num text-[10px] font-bold ${inspectedTierMeta.bgClass} ${inspectedTierMeta.borderClass} ${inspectedTierMeta.textClass}`}
+                  >
+                    {inspectedTierMeta.label}
                   </span>
                   <h4 className="text-sm font-bold text-slate-100">{inspectedSkill.name}</h4>
                 </div>
-                <div className="text-[11px] font-semibold" style={{ color: inspectedSkill.accent }}>
+                <div className="mt-1 flex flex-wrap items-center gap-1.5 font-mono-num text-[10.5px]">
+                  <span className="rounded border border-teal-500/35 bg-teal-950/50 px-1.5 py-0.5 font-bold text-teal-300">
+                    Мощь: {inspectedRatingNow.powerPct}%
+                    {inspectedSynth.unlocked && !inspectedIsMax && (
+                      <> → {inspectedRatingNext.powerPct}%</>
+                    )}
+                  </span>
+                  {inspectedPrevPct !== null && inspectedPrevPct > 0 && (
+                    <span className="rounded border border-emerald-500/35 bg-emerald-950/40 px-1.5 py-0.5 font-bold text-emerald-300">
+                      +{inspectedPrevPct}% к предыдущему
+                    </span>
+                  )}
+                  {inspectedSlotIdx === -1 && (
+                    <span
+                      className={`rounded border px-1.5 py-0.5 font-bold ${
+                        inspectedRatingNow.powerPct >= weakestEquippedPower
+                          ? 'border-emerald-500/35 bg-emerald-950/40 text-emerald-300'
+                          : 'border-rose-500/35 bg-rose-950/40 text-rose-300'
+                      }`}
+                    >
+                      {inspectedRatingNow.powerPct >= weakestEquippedPower
+                        ? `+${inspectedRatingNow.powerPct - weakestEquippedPower}% к слабому слоту`
+                        : `${inspectedRatingNow.powerPct - weakestEquippedPower}% к слабому слоту`}
+                    </span>
+                  )}
+                </div>
+                <div className="mt-1 text-[11px] font-semibold" style={{ color: inspectedSkill.accent }}>
                   {inspectedSkill.shortHint}
                 </div>
               </div>
@@ -392,31 +492,70 @@ export const LabTechTreeView: React.FC<LabTechTreeViewProps> = ({
             </button>
           </div>
 
-          <p className="mt-2 text-xs leading-relaxed text-slate-300">
-            {inspectedSkill.description}
-          </p>
+          {/* 1. Base Effect */}
+          <div className="mt-2.5 rounded-lg border border-slate-800/80 bg-slate-950/60 p-2.5">
+            <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+              Основной эффект
+            </div>
+            <p className="mt-1 text-xs leading-relaxed text-slate-200">
+              {inspectedSkill.description}
+            </p>
+          </div>
+
+          {/* 2. Tier Bonus (Tier III–VI) */}
+          {inspectedSkill.tier >= 3 && (inspectedSkill.tierBonusLabel || inspectedProfile?.tierBonusSummary) && (
+            <div className="mt-2 rounded-lg border border-emerald-500/30 bg-emerald-950/25 p-2.5">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-300">
+                Бонус {inspectedTierMeta.label}
+              </div>
+              <p className="mt-1 text-xs leading-relaxed text-emerald-200">
+                {inspectedSkill.tierBonusLabel || inspectedProfile?.tierBonusSummary}
+              </p>
+            </div>
+          )}
+
+          {/* 3. Concrete Params at Lv X -> Lv X+1 */}
+          <div className="mt-2 rounded-lg border border-slate-800/90 bg-slate-950/75 p-2.5">
+            <div className="mb-1.5 flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-slate-400">
+              <span>
+                Параметры на Ур.{inspectedLv}
+                {inspectedSynth.unlocked && !inspectedIsMax ? ` → Ур.${inspectedNextLv}` : ''}
+              </span>
+              <span className="font-mono-num text-teal-300">
+                {inspectedSkill.upgradeBonusLabel}
+              </span>
+            </div>
+            <div className="grid grid-cols-2 gap-1.5 text-[11px]">
+              {inspectedNumbers.map((row) => (
+                <div
+                  key={row.label}
+                  className="flex items-center justify-between gap-1 rounded border border-slate-800/80 bg-slate-900/60 px-2 py-1"
+                >
+                  <span className="truncate text-slate-400">{row.label}</span>
+                  <span className="font-mono-num shrink-0 font-bold text-slate-100">
+                    {row.current}
+                    {inspectedSynth.unlocked && row.next && (
+                      <span className="ml-1 text-teal-300">→ {row.next}</span>
+                    )}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
 
           {inspectedSynth.unlocked ? (
             <div className="mt-3 space-y-2.5 border-t border-slate-800/90 pt-2.5">
-              <div className="grid grid-cols-2 gap-2 text-[11px]">
-                <div className="rounded-lg border border-slate-800 bg-slate-950/70 px-2.5 py-1.5">
-                  <div className="text-slate-400">Уровень и КД</div>
-                  <div className="mt-0.5 font-mono-num font-bold text-slate-100">
-                    Ур.{inspectedLv}/{inspectedSkill.maxLevel} · {inspectedCdNow}с
-                    {!inspectedIsMax && (
-                      <span className="ml-1 text-teal-300">→ {inspectedCdNext}с</span>
-                    )}
-                  </div>
-                </div>
-                <div className="rounded-lg border border-slate-800 bg-slate-950/70 px-2.5 py-1.5">
-                  <div className="text-slate-400">Прирост уровня</div>
-                  <div className="mt-0.5 truncate font-semibold text-teal-300">
-                    {inspectedSkill.upgradeBonusLabel}
-                  </div>
-                </div>
+              <div className="flex items-center justify-between text-[11px]">
+                <span className="text-slate-400">Уровень и перезарядка</span>
+                <span className="font-mono-num font-bold text-slate-100">
+                  Ур.{inspectedLv}/{inspectedSkill.maxLevel} · {inspectedCdNow}с
+                  {!inspectedIsMax && (
+                    <span className="ml-1 text-teal-300">→ {inspectedCdNext}с</span>
+                  )}
+                </span>
               </div>
 
-              {/* 7-Level progress segments */}
+              {/* Level progress segments */}
               <div className="flex gap-1">
                 {Array.from({ length: inspectedSkill.maxLevel }).map((_, i) => (
                   <div

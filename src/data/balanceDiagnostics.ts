@@ -2,9 +2,16 @@ import {
   MISSIONS,
   SKILLS_CATALOG,
   WEAPONS,
+  computeSkillPowerRating,
+  getSkillCombatProfile,
   getSkillCooldownForLevel,
+  getSkillDurationForLevel,
+  getSkillMinCooldownFloor,
   getWeaponPowerStats,
+  isDefensiveInvulnSkill,
+  isHardControlSkill,
 } from './campaign';
+import { SKILL_BRANCH_ORDER } from './skillBalance';
 import {
   GRID_STRUCTURES,
   computeGridResourceYields,
@@ -78,35 +85,97 @@ export function runBalanceDiagnostics(): DiagnosticCheckResult[] {
     ],
   };
 
-  // 2. SKILLS COOLDOWNS & UPTIME
+  // 2. SKILLS PROGRESSION (Tier 0–VI), COOLDOWNS & <=40% UPTIME (41 Skills)
   const minEffMult = 0.62; // capped floor in combatEngine
   const skillChecks = SKILLS_CATALOG.map((s) => {
-    const lv1Cd = getSkillCooldownForLevel(s, 1);
+    const ratingLv1 = computeSkillPowerRating(s.id, 1);
+    const ratingLv5 = computeSkillPowerRating(s.id, 5);
+    const profile = getSkillCombatProfile(s.id);
     const lv7Base = getSkillCooldownForLevel(s, s.maxLevel);
-    const lv7MinEff = Math.max(8, Number((lv7Base * minEffMult).toFixed(1)));
-    return { s, lv1Cd, lv7Base, lv7MinEff };
+    const floor = getSkillMinCooldownFloor(s.id);
+    const lv7MinEff = Math.max(floor, Number((lv7Base * minEffMult).toFixed(1)));
+    const maxDur = getSkillDurationForLevel(profile, s.maxLevel);
+    return { s, profile, ratingLv1, ratingLv5, lv7Base, floor, lv7MinEff, maxDur };
   });
-  const minSkillCd = Math.min(...skillChecks.map((c) => c.lv7MinEff));
-  // Check peak defensive/stasis uptime at Lv7 + max CD cards
-  const peakUptimes = [
-    { name: 'Несокрушимость', dur: 5.0, cd: Math.max(8, getSkillCooldownForLevel(SKILLS_CATALOG.find((x) => x.id === 'indestructibility')!, 7) * minEffMult) },
-    { name: 'Протокол Эгида', dur: 6.3, cd: Math.max(8, getSkillCooldownForLevel(SKILLS_CATALOG.find((x) => x.id === 'aegis_protocol')!, 7) * minEffMult) },
-    { name: 'Стазис-шторм', dur: 8.1, cd: Math.max(8, getSkillCooldownForLevel(SKILLS_CATALOG.find((x) => x.id === 'stasis_storm')!, 7) * minEffMult) },
-    { name: 'Отражающий купол', dur: 6.4, cd: Math.max(8, getSkillCooldownForLevel(SKILLS_CATALOG.find((x) => x.id === 'reflective_dome')!, 7) * minEffMult) },
-  ].map((u) => ({ ...u, pct: Math.round((u.dur / u.cd) * 100) }));
-  const maxUptime = Math.max(...peakUptimes.map((u) => u.pct));
+
+  const minOffensiveCd = Math.min(
+    ...skillChecks.filter((c) => !isHardControlSkill(c.s.id)).map((c) => c.lv7MinEff)
+  );
+  const minControlCd = Math.min(
+    ...skillChecks.filter((c) => isHardControlSkill(c.s.id)).map((c) => c.lv7MinEff)
+  );
+  const uptimeTracked = skillChecks.filter(
+    (c) => (isDefensiveInvulnSkill(c.s.id) || isHardControlSkill(c.s.id)) && c.maxDur > 0
+  );
+  const maxUptime = Math.max(...uptimeTracked.map((c) => c.ratingLv1.peakUptimePct));
+
+  let skillRegressions = 0;
+  const branchSummaryMetrics: string[] = [];
+  const tier5Powers: number[] = [];
+
+  for (const branch of SKILL_BRANCH_ORDER) {
+    const ordered = SKILLS_CATALOG.filter((s) => s.branch === branch).sort((a, b) => {
+      if (a.tier !== b.tier) return a.tier - b.tier;
+      const costA = (a.synthesis?.alloyCost ?? 0) + (a.synthesis?.techDataCost ?? 0);
+      const costB = (b.synthesis?.alloyCost ?? 0) + (b.synthesis?.techDataCost ?? 0);
+      return costA - costB;
+    });
+
+    for (let i = 1; i < ordered.length; i++) {
+      const prevR = computeSkillPowerRating(ordered[i - 1].id, 1).powerPct;
+      const curR = computeSkillPowerRating(ordered[i].id, 1).powerPct;
+      if (curR <= prevR) {
+        skillRegressions += 1;
+      }
+    }
+
+    const first = ordered[0];
+    const last = ordered[ordered.length - 1];
+    if (first && last) {
+      const pFirst = computeSkillPowerRating(first.id, 1).powerPct;
+      const pLast = computeSkillPowerRating(last.id, 1).powerPct;
+      if (branch !== 'quantum') tier5Powers.push(pLast);
+      branchSummaryMetrics.push(
+        `Ветка «${branch}» (${ordered.length}): Т${first.tier} ${pFirst}% → Т${last.tier} ${pLast}%`
+      );
+    }
+  }
+
+  const maxTier5Power = tier5Powers.length > 0 ? Math.max(...tier5Powers) : 0;
+  const quantumSkills = SKILLS_CATALOG.filter((s) => s.branch === 'quantum');
+  const minQuantumPower =
+    quantumSkills.length > 0
+      ? Math.min(...quantumSkills.map((s) => computeSkillPowerRating(s.id, 1).powerPct))
+      : 0;
+  const quantumBeatsTier5 = minQuantumPower >= 195 && minQuantumPower > maxTier5Power;
+
+  const skillsOk =
+    skillRegressions === 0 &&
+    quantumBeatsTier5 &&
+    minOffensiveCd >= 8.0 &&
+    minControlCd >= 14.0 &&
+    maxUptime <= 40;
+
+  const topUptimes = [...uptimeTracked]
+    .sort((a, b) => b.ratingLv1.peakUptimePct - a.ratingLv1.peakUptimePct)
+    .slice(0, 4)
+    .map(
+      (c) =>
+        `${c.s.name}: ${c.maxDur.toFixed(1)}с / ${c.lv7MinEff.toFixed(1)}с (${c.ratingLv1.peakUptimePct}%)`
+    );
 
   const skillsResult: DiagnosticCheckResult = {
     id: 'skills',
-    title: `2. КД и аптайм навыков (${SKILLS_CATALOG.length} шт.)`,
-    status: minSkillCd >= 8 && maxUptime <= 55 ? 'ok' : maxUptime <= 70 ? 'warn' : 'fail',
-    summary:
-      minSkillCd >= 8 && maxUptime <= 55
-        ? 'Перма-неуязвимость и вечный стазис устранены; минимальный КД ≥ 8с.'
-        : 'Обнаружен завышенный аптайм защитного или контрольного навыка.',
+    title: `2. Прогрессия мощи, КД и аптайм навыков (${SKILLS_CATALOG.length} шт.)`,
+    status: skillsOk ? 'ok' : skillRegressions === 0 && maxUptime <= 45 ? 'warn' : 'fail',
+    summary: skillsOk
+      ? `Монотонная лесенка Тир 0–VI без регрессий; КД ≥ ${minOffensiveCd.toFixed(1)}с (контроль ≥ ${minControlCd.toFixed(1)}с), макс. аптайм ${maxUptime}% (≤40%).`
+      : `Обнаружены регрессии (${skillRegressions}) или выход за пределы КД/аптайма (макс. аптайм ${maxUptime}%).`,
     metrics: [
-      `Мин. эффективный КД на 7 ур. + картах: ${minSkillCd.toFixed(1)}с (порог ≥ 8.0с)`,
-      ...peakUptimes.map((u) => `${u.name}: ${u.dur}с / ${u.cd.toFixed(1)}с (аптайм ${u.pct}%)`),
+      `Мин. эфф. КД: атака/поддержка ${minOffensiveCd.toFixed(1)}с (≥8.0с) · контроль ${minControlCd.toFixed(1)}с (≥14.0с) · макс. аптайм ${maxUptime}% (≤40%)`,
+      `Тир VI Квантовые (${minQuantumPower}%+) строго выше макс. Тир V (${maxTier5Power}%)`,
+      ...branchSummaryMetrics,
+      ...topUptimes,
     ],
   };
 

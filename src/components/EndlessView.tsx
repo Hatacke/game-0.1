@@ -118,6 +118,7 @@ export const EndlessView: React.FC<EndlessViewProps> = ({
         <div className="mt-3 space-y-2.5">
           <WeaponSelector
             mode="compact"
+            progress={progress}
             selectedWeapon={progress.selectedWeapon}
             unlockedWeapons={progress.unlockedWeapons}
             onSelectWeapon={onSelectWeapon}
