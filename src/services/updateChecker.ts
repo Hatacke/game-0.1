@@ -130,13 +130,16 @@ export async function checkForUpdates(): Promise<UpdateCheckResult> {
     const releaseNotes = typeof data.body === 'string' ? data.body.trim() : '';
 
     const assets = Array.isArray(data.assets) ? data.assets : [];
-    const apkAsset = assets.find(
+    const validApks = assets.filter(
       (a) =>
         typeof a?.name === 'string' &&
         a.name.toLowerCase().endsWith('.apk') &&
         typeof a.browser_download_url === 'string' &&
         a.browser_download_url.length > 0
     );
+    // Никогда не скачиваем *-rustore.apk через встроенный обновлятор GitHub-версии
+    const apkAsset =
+      validApks.find((a) => !a.name!.toLowerCase().includes('rustore')) || validApks[0];
 
     const downloadUrl =
       apkAsset?.browser_download_url ||
