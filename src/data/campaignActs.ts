@@ -404,7 +404,14 @@ export const REGULAR_WAVE_PACING = {
  */
 export function getCampaignBossHpMult(sectorId: number): number {
   const s = Math.max(1, Math.min(TOTAL_CAMPAIGN_SECTORS, sectorId));
-  return Number((1.65 + (s - 1) * 0.01).toFixed(3));
+  const base = 1.65 + (s - 1) * 0.01;
+  if (s > 30) {
+    // Плавно снижаем потолок HP боссов в Актах IV–VI на 10%..15%
+    const t = (s - 31) / 29;
+    const reduction = 0.1 + t * 0.05;
+    return Number((base * (1 - reduction)).toFixed(3));
+  }
+  return Number(base.toFixed(3));
 }
 
 /**

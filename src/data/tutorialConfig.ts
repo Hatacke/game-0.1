@@ -9,8 +9,10 @@ export interface FeatureUnlocks {
   citadelDefenseUnlocked: boolean;
   /** Skill Synthesis Lab, Consumables Craft & Drone Expeditions: unlocks after 1st Boss (Level 4 / Sector 1) */
   labCraftExpeditionsUnlocked: boolean;
-  /** Endless («Рубеж») & Deep Raid («Глубокий Рейд»): unlocks after 2nd Boss (Level 8 / Sector 2) */
+  /** Endless («Рубеж»): unlocks after 2nd Boss (Level 8 / Sector 2) */
   endlessAndDeepRaidUnlocked: boolean;
+  /** Deep Raid («Глубокий Рейд»): unlocks after clearing Act III (Sector 30) */
+  deepRaidUnlocked: boolean;
 }
 
 export const UNLOCK_BADGES = {
@@ -18,13 +20,15 @@ export const UNLOCK_BADGES = {
   citadelDefense: 'Ур. 4',
   labCraftExpeditions: 'Босс 1',
   endlessAndDeepRaid: 'Босс 2',
+  deepRaid: 'Акт 3',
 } as const;
 
 export const UNLOCK_MESSAGES = {
   base: 'База откроется после прохождения 1-го уровня кампании.',
   citadelDefense: 'Оборона Цитадели откроется после прохождения 3-го уровня кампании.',
   labCraftExpeditions: 'Лаборатория навыков, крафт и экспедиции откроются после победы над 1-м Боссом (1-4).',
-  endlessAndDeepRaid: 'Режимы «Рубеж» и «Глубокий Рейд» откроются после победы над 2-м Боссом (2-4).',
+  endlessAndDeepRaid: 'Режим «Рубеж» откроется после победы над 2-м Боссом (2-4).',
+  deepRaid: 'Режим «Глубокий Рейд» откроется после прохождения 3-го Акта (победы над Боссом Сектора 30).',
 } as const;
 
 export function getFeatureUnlocks(progress: PlayerProgress): FeatureUnlocks {
@@ -38,6 +42,7 @@ export function getFeatureUnlocks(progress: PlayerProgress): FeatureUnlocks {
     citadelDefenseUnlocked: clearedLevels >= 3,
     labCraftExpeditionsUnlocked: clearedSectors.includes(1) || clearedLevels >= 4,
     endlessAndDeepRaidUnlocked: clearedSectors.includes(2) || clearedLevels >= 8,
+    deepRaidUnlocked: clearedSectors.includes(30) || clearedLevels >= 120,
   };
 }
 

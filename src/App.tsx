@@ -884,14 +884,13 @@ export default function App() {
     if (activeTab === 'base' && !unlocks.baseUnlocked) {
       setActiveTab('map');
     }
-    if (
-      activeTab === 'map' &&
-      (mapSubMode === 'endless' || mapSubMode === 'deep_raid') &&
-      !unlocks.endlessAndDeepRaidUnlocked
-    ) {
+    if (activeTab === 'map' && mapSubMode === 'endless' && !unlocks.endlessAndDeepRaidUnlocked) {
       setMapSubMode('campaign');
     }
-  }, [activeTab, mapSubMode, unlocks.baseUnlocked, unlocks.endlessAndDeepRaidUnlocked]);
+    if (activeTab === 'map' && mapSubMode === 'deep_raid' && !unlocks.deepRaidUnlocked) {
+      setMapSubMode('campaign');
+    }
+  }, [activeTab, mapSubMode, unlocks.baseUnlocked, unlocks.endlessAndDeepRaidUnlocked, unlocks.deepRaidUnlocked]);
 
   // Live real-time construction completion ticker
   const hasActiveConstructions = useMemo(
@@ -3483,25 +3482,25 @@ export default function App() {
                     type="button"
                     onClick={() => {
                       soundEngine.uiClick();
-                      if (!unlocks.endlessAndDeepRaidUnlocked) {
-                        showLockedNotice(UNLOCK_MESSAGES.endlessAndDeepRaid);
+                      if (!unlocks.deepRaidUnlocked) {
+                        showLockedNotice(UNLOCK_MESSAGES.deepRaid);
                         return;
                       }
                       setMapSubMode('deep_raid');
                     }}
                     className={`flex items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-semibold whitespace-nowrap transition-colors ${
-                      !unlocks.endlessAndDeepRaidUnlocked
+                      !unlocks.deepRaidUnlocked
                         ? 'text-slate-500 opacity-75'
                         : mapSubMode === 'deep_raid'
                           ? 'bg-fuchsia-400/15 text-fuchsia-300'
                           : 'text-slate-400 hover:text-slate-200'
                     }`}
                   >
-                    {!unlocks.endlessAndDeepRaidUnlocked && <Lock className="h-3 w-3 shrink-0" />}
+                    {!unlocks.deepRaidUnlocked && <Lock className="h-3 w-3 shrink-0" />}
                     <span>Рейд</span>
-                    {!unlocks.endlessAndDeepRaidUnlocked ? (
+                    {!unlocks.deepRaidUnlocked ? (
                       <span className="rounded bg-slate-800 px-1 font-mono-num text-[9px] font-semibold text-slate-400">
-                        {UNLOCK_BADGES.endlessAndDeepRaid}
+                        {UNLOCK_BADGES.deepRaid}
                       </span>
                     ) : unclaimedDeepRaidMilestones > 0 ? (
                       <span className="rounded bg-amber-400 px-1 font-mono-num text-[9.5px] font-bold text-slate-950">

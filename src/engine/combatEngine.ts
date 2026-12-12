@@ -54,6 +54,7 @@ import { drawEnemyProjectile, drawEnemySpecialBeam } from '../render/enemyShipsR
 import { drawEnemyModel, getEnemyShardColor } from './enemyRenderer';
 import { drawMiniBossModel } from './miniBossRenderer';
 import { formatMiniBossAbilitiesSummary, getSectorMainBossBaseHp } from '../data/miniBosses';
+import { computePlayerCombatProfile } from '../utils/dailyRiftScaling';
 import {
   BOSS_DEFEAT_FAILSAFE_MS,
   BossDefeatCinematicState,
@@ -4445,13 +4446,35 @@ export class CombatEngine {
       }
     }
 
-    // Deep Raid Depth & Risk Mutator scaling
+    // Deep Raid Adaptive Scaling (calibrated to player profile + Depth 1..10 + Risk Mutators)
     if (this.mission.isDeepRaid) {
       const depth = this.mission.deepRaidDepth || 1;
-      const depthMult = 1 + (depth - 1) * 0.24;
-      hp = Math.round(hp * depthMult);
-      damage = Math.round(damage * (1 + (depth - 1) * 0.14));
+      const depthHpMult = 1 + (depth - 1) * 0.22;
+      const depthDmgMult = 1 + (depth - 1) * 0.12;
+      const profile = computePlayerCombatProfile(this.progress);
       const muts = this.mission.deepRaidMutators || [];
+      const isHeavyType =
+        type === 'juggernaut' ||
+        type === 'carrier' ||
+        type === 'breaker' ||
+        type === 'commander' ||
+        type === 'nexus_guard' ||
+        type === 'brood_queen' ||
+        type === 'rift_colossus' ||
+        type === 'null_paladin' ||
+        type === 'entropy_sentinel' ||
+        type === 'cosmic_juggernaut';
+
+      if (isBoss) {
+        const omegaMult = isOmegaBoss ? 1.22 : 1.0;
+        hp = Math.max(2400, Math.round(profile.effectiveDps * 36 * depthHpMult * omegaMult));
+        damage = Math.max(12, Math.round(profile.rawBastionMaxHp * 0.14 * depthDmgMult));
+      } else {
+        const roleMult = elite ? 1.55 : isHeavyType ? 1.45 : 1.0;
+        const waveRamp = 1 + Math.min(0.32, this.currentWaveIdx * 0.08);
+        hp = Math.max(40, Math.round(profile.effectiveDps * 1.15 * roleMult * waveRamp * depthHpMult));
+        damage = Math.max(6, Math.round(profile.rawBastionMaxHp * (isHeavyType ? 0.11 : 0.08) * depthDmgMult));
+      }
       if (muts.includes('iron_carapace')) hp = Math.round(hp * 1.35);
       if (muts.includes('swift_swarm')) speed *= 1.22;
       if (muts.includes('overclocked_foes')) damage = Math.round(damage * 1.35);
