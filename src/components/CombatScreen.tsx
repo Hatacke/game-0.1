@@ -266,11 +266,13 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
     const handleViewportResize = () => syncCanvasSize();
     window.addEventListener('resize', handleViewportResize);
     window.addEventListener('orientationchange', handleViewportResize);
+    window.visualViewport?.addEventListener('resize', handleViewportResize);
 
     return () => {
       observer?.disconnect();
       window.removeEventListener('resize', handleViewportResize);
       window.removeEventListener('orientationchange', handleViewportResize);
+      window.visualViewport?.removeEventListener('resize', handleViewportResize);
     };
   }, [mission, runKey]);
 
@@ -551,10 +553,10 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
   const bossCinematicFinisher = bossCinematic?.finisherLabel || 'ЛИКВИДАЦИЯ';
 
   return (
-    <div className="relative flex h-[100dvh] max-h-[100dvh] w-full flex-col overflow-hidden bg-[#080D18] pt-[env(safe-area-inset-top)]">
+    <div className="fixed inset-0 z-40 mx-auto flex w-full max-w-[430px] flex-col overflow-hidden bg-[#070B14]">
       {/* ==================== COMPACT TOP HUD ==================== */}
       <header
-        className={`z-20 shrink-0 w-full border-b border-slate-800/90 bg-[#0B1220]/95 px-2.5 py-1.5 transition-opacity duration-500 ${
+        className={`z-20 shrink-0 w-full border-b border-slate-800/90 bg-[#0B1220]/95 px-2.5 pb-1.5 pt-[max(8px,env(safe-area-inset-top))] transition-opacity duration-500 ${
           bossCinematic ? 'pointer-events-none opacity-25' : 'opacity-100'
         }`}
       >
@@ -1606,7 +1608,7 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
 
       {/* ==================== STREAMLINED BOTTOM CONTROL PANEL ==================== */}
       <footer
-        className={`z-20 shrink-0 w-full flex flex-col gap-1.5 border-t border-slate-800/90 bg-[#0B1220]/98 px-2.5 pt-1.5 pb-[max(1rem,env(safe-area-inset-bottom))] transition-opacity duration-500 ${
+        className={`z-20 shrink-0 w-full flex flex-col gap-1.5 border-t border-slate-800/90 bg-[#0B1220]/98 px-2.5 pt-1.5 pb-[max(12px,calc(env(safe-area-inset-bottom,0px)+8px))] transition-opacity duration-500 ${
           bossCinematic ? 'pointer-events-none opacity-25' : 'opacity-100'
         }`}
       >
