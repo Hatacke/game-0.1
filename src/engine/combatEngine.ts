@@ -12409,9 +12409,26 @@ export class CombatEngine {
   }
 
   // ==================== CANVAS RENDERER ====================
+  public resize(cssWidth?: number, cssHeight?: number) {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const hostRect = (this.canvas.parentElement ?? this.canvas).getBoundingClientRect();
+    const width = typeof cssWidth === 'number' && cssWidth > 0 ? cssWidth : hostRect.width;
+    const height = typeof cssHeight === 'number' && cssHeight > 0 ? cssHeight : hostRect.height;
+    if (width <= 0 || height <= 0) return;
+
+    const targetW = Math.max(1, Math.floor(width * dpr));
+    const targetH = Math.max(1, Math.floor(height * dpr));
+    if (this.canvas.width !== targetW || this.canvas.height !== targetH) {
+      this.canvas.width = targetW;
+      this.canvas.height = targetH;
+    }
+    this.render();
+  }
+
   private render() {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const rect = this.canvas.getBoundingClientRect();
+    const rect = (this.canvas.parentElement ?? this.canvas).getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
     const targetW = Math.max(1, Math.floor(rect.width * dpr));
     const targetH = Math.max(1, Math.floor(rect.height * dpr));
     if (this.canvas.width !== targetW || this.canvas.height !== targetH) {

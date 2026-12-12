@@ -3281,7 +3281,7 @@ export default function App() {
   };
 
   return (
-    <div className="relative flex h-[100dvh] w-full items-center justify-center overflow-hidden bg-[#050810]">
+    <div className="relative flex h-[100dvh] max-h-[100dvh] w-full items-center justify-center overflow-hidden bg-[#050810]">
       <div
         className="pointer-events-none fixed inset-0 opacity-45"
         style={{
@@ -3290,7 +3290,7 @@ export default function App() {
         }}
       />
 
-      <main className="relative flex h-[100dvh] w-full max-w-[430px] flex-col overflow-hidden bg-[#0A101D] shadow-[0_0_60px_rgba(0,0,0,0.75)] sm:border-x sm:border-slate-800/80">
+      <main className="relative flex h-[100dvh] max-h-[100dvh] w-full max-w-[430px] flex-col overflow-hidden bg-[#0A101D] shadow-[0_0_60px_rgba(0,0,0,0.75)] sm:border-x sm:border-slate-800/80">
         {activeBaseDefense ? (
           <BaseDefenseView
             key={`bd_${baseDefenseRunKey}`}

@@ -121,6 +121,7 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
   onMarkTutorialFlag,
   onSkipTutorial,
 }) => {
+  const battlefieldContainerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const engineRef = useRef<CombatEngine | null>(null);
 
@@ -222,6 +223,7 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
 
     engineRef.current = engine;
     engine.start();
+    engine.resize();
 
     return () => {
       if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
@@ -229,6 +231,46 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
       if (fourLaneHintTimerRef.current) window.clearTimeout(fourLaneHintTimerRef.current);
       engine.destroy();
       engineRef.current = null;
+    };
+  }, [mission, runKey]);
+
+  // Dynamically resize combat canvas whenever battlefield flex container changes height/width
+  useEffect(() => {
+    const container = battlefieldContainerRef.current;
+    if (!container) return;
+
+    const syncCanvasSize = (width?: number, height?: number) => {
+      const rect = container.getBoundingClientRect();
+      const w = typeof width === 'number' && width > 0 ? width : rect.width;
+      const h = typeof height === 'number' && height > 0 ? height : rect.height;
+      if (w > 0 && h > 0) {
+        engineRef.current?.resize(w, h);
+      }
+    };
+
+    syncCanvasSize();
+
+    let observer: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      observer = new ResizeObserver((entries) => {
+        const entry = entries[0];
+        if (entry) {
+          syncCanvasSize(entry.contentRect.width, entry.contentRect.height);
+        } else {
+          syncCanvasSize();
+        }
+      });
+      observer.observe(container);
+    }
+
+    const handleViewportResize = () => syncCanvasSize();
+    window.addEventListener('resize', handleViewportResize);
+    window.addEventListener('orientationchange', handleViewportResize);
+
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener('resize', handleViewportResize);
+      window.removeEventListener('orientationchange', handleViewportResize);
     };
   }, [mission, runKey]);
 
@@ -509,10 +551,10 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
   const bossCinematicFinisher = bossCinematic?.finisherLabel || 'ЛИКВИДАЦИЯ';
 
   return (
-    <div className="relative flex h-full w-full flex-col bg-[#080D18]">
+    <div className="relative flex h-[100dvh] max-h-[100dvh] w-full flex-col overflow-hidden bg-[#080D18] pt-[env(safe-area-inset-top)]">
       {/* ==================== COMPACT TOP HUD ==================== */}
       <header
-        className={`z-20 shrink-0 border-b border-slate-800/90 bg-[#0B1220]/95 px-3 py-1.5 transition-opacity duration-500 ${
+        className={`z-20 shrink-0 w-full border-b border-slate-800/90 bg-[#0B1220]/95 px-2.5 py-1.5 transition-opacity duration-500 ${
           bossCinematic ? 'pointer-events-none opacity-25' : 'opacity-100'
         }`}
       >
@@ -741,7 +783,7 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
           const tDef = getTacticalModifierDef(dr.tacticalId);
           return (
             <div className="relative mt-1">
-              <div className="flex flex-wrap items-center justify-between gap-1 text-[9.5px]">
+              <div className="flex flex-nowrap items-center justify-between gap-1 overflow-x-auto scrollbar-none text-[9.5px]">
                 <button
                   type="button"
                   onClick={() => {
@@ -749,7 +791,7 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
                     setShowRiftTooltip((prev) => !prev);
                   }}
                   title="Показать описание правил Разлома дня"
-                  className="flex min-w-0 items-center gap-1 rounded border border-amber-400/35 bg-amber-500/10 px-1.5 py-0.5 text-left transition-colors hover:bg-amber-500/20"
+                  className="flex shrink-0 items-center gap-1 rounded border border-amber-400/35 bg-amber-500/10 px-1.5 py-0.5 text-left transition-colors hover:bg-amber-500/20"
                 >
                   <span className="font-semibold text-amber-200 whitespace-nowrap">
                     {pDef.shortName}
@@ -761,7 +803,7 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
                   <Info className="ml-0.5 h-3 w-3 shrink-0 text-slate-400" />
                 </button>
 
-                <div className="flex flex-wrap items-center justify-end gap-1 font-mono-num">
+                <div className="flex shrink-0 flex-nowrap items-center justify-end gap-1 whitespace-nowrap font-mono-num">
                   {dr.commandersTotal > 0 && (
                     <span className="rounded border border-purple-400/45 bg-purple-500/15 px-1.5 py-0.5 font-bold text-purple-200">
                       Командир {Math.min(dr.commandersTotal, dr.commandersDefeated + (dr.nextCommanderTimer > 0 ? 0 : 1))}/{dr.commandersTotal}
@@ -1217,8 +1259,11 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
         ) : null}
       </header>
 
-      {/* ==================== TALL CENTER BATTLEFIELD (~74% height) ==================== */}
-      <div className="relative min-h-0 flex-1 select-none overflow-hidden">
+      {/* ==================== FLEXIBLE CENTER BATTLEFIELD ==================== */}
+      <div
+        ref={battlefieldContainerRef}
+        className="relative flex-1 min-h-0 w-full select-none overflow-hidden"
+      >
         <canvas
           ref={canvasRef}
           onPointerDown={(e) => {
@@ -1276,7 +1321,7 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
               pointerGestureRef.current = null;
             }
           }}
-          className="block h-full w-full touch-none select-none cursor-pointer"
+          className="absolute inset-0 block h-full w-full touch-none select-none cursor-pointer"
         />
 
         {/* Subtle lane markers with active lane highlight */}
@@ -1561,12 +1606,12 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
 
       {/* ==================== STREAMLINED BOTTOM CONTROL PANEL ==================== */}
       <footer
-        className={`z-20 shrink-0 border-t border-slate-800/90 bg-[#0B1220]/98 px-2.5 pb-2.5 pt-1.5 transition-opacity duration-500 ${
+        className={`z-20 shrink-0 w-full flex flex-col gap-1.5 border-t border-slate-800/90 bg-[#0B1220]/98 px-2.5 pt-1.5 pb-[max(1rem,env(safe-area-inset-bottom))] transition-opacity duration-500 ${
           bossCinematic ? 'pointer-events-none opacity-25' : 'opacity-100'
         }`}
       >
         {activeDebuffs.length > 0 && (
-          <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
             {activeDebuffs.map((d) => {
               const pct = Math.max(0, Math.min(100, (d.remaining / Math.max(0.1, d.duration)) * 100));
               const DebuffIcon = (type: HeroDebuffType) => {
@@ -1579,7 +1624,7 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
               return (
                 <div
                   key={d.type}
-                  className="relative flex min-w-0 flex-1 items-center justify-between gap-1.5 overflow-hidden rounded-md border bg-slate-950/95 px-2 py-1"
+                  className="relative flex min-w-0 flex-1 items-center justify-between gap-1.5 overflow-hidden rounded-md border bg-slate-950/95 px-2 py-0.5"
                   style={{ borderColor: `${d.color}88` }}
                 >
                   <div className="flex min-w-0 items-center gap-1">
@@ -1605,21 +1650,12 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
         )}
 
         {/* Overdrive Strip + Companion Support Hero Button */}
-        <div className="mb-1 flex items-center justify-between px-0.5 text-[9.5px]">
-          <span className="truncate text-slate-400">
-            Овердрайв ядра <span className="text-amber-300/85">(×1.6 темп на 100%)</span>
-          </span>
-          <span className="font-mono-num shrink-0 text-amber-300">
-            {overdriveActive
-              ? `${(hud?.overdriveActiveTimer ?? 0).toFixed(1)}с`
-              : `${hud?.overdriveCharge ?? 0}%`}
-          </span>
-        </div>
-        <div className="mb-1.5 flex items-stretch gap-1.5">
+        <div className="flex items-stretch gap-1.5">
           <button
             type="button"
             disabled={!overdriveReady}
             onClick={() => engineRef.current?.activateOverdrive()}
+            title="Овердрайв ядра (×1.6 темп на 100%)"
             className={`relative flex h-8 min-w-0 flex-1 items-center justify-between overflow-hidden rounded-md border px-2 text-[10px] font-semibold transition-all ${
               overdriveReady
                 ? 'border-amber-200 bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-400 text-slate-950 shadow-[0_0_14px_rgba(251,191,36,0.45)] hover:brightness-105 active:scale-[0.99]'
@@ -1645,12 +1681,12 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
               <Sparkles className="h-3 w-3 shrink-0" />
               <span className="truncate">
                 {overdriveReady
-                  ? 'Овердрайв'
+                  ? 'Овердрайв · ×1.6'
                   : overdriveActive
-                    ? 'Овердрайв активен'
+                    ? 'Овердрайв ×1.6'
                     : hud?.supportHero
-                      ? 'Овердрайв'
-                      : 'Накопление заряда'}
+                      ? 'Овердрайв · ×1.6'
+                      : 'Овердрайв ядра (×1.6 темп)'}
               </span>
             </span>
             <span className="relative z-10 ml-1 shrink-0 font-mono-num whitespace-nowrap">
@@ -1789,7 +1825,7 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
                 data-tutorial-target={`combat-skill-${idx}`}
                 disabled={!clickable}
                 onClick={() => handleSkillClick(skillId)}
-                className={`relative flex min-h-[56px] flex-col items-center justify-center overflow-hidden rounded-xl border px-1.5 py-1 text-center transition-all duration-150 ${
+                className={`relative flex min-h-[52px] flex-col items-center justify-center overflow-hidden rounded-xl border px-1.5 py-1 text-center transition-all duration-150 ${
                   isTutorialSkillHighlight
                     ? 'z-30 ring-2 ring-amber-300 shadow-[0_0_22px_rgba(251,191,36,0.75)] bg-amber-950/55 animate-pulse'
                     : blockedByDebuff
@@ -1908,7 +1944,7 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
 
         {/* Quick Tactical Upgrade Bar (in-match gold; 4th Turret Boost in Base Siege) */}
         <div
-          className={`mt-1.5 grid gap-1.5 ${hud?.isBaseSiege ? 'grid-cols-4' : 'grid-cols-3'}`}
+          className={`grid gap-1.5 ${hud?.isBaseSiege ? 'grid-cols-4' : 'grid-cols-3'}`}
         >
           <button
             type="button"

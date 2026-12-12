@@ -295,7 +295,7 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
   };
 
   return (
-    <div className="relative w-full h-full flex flex-col bg-[#050811] select-none overflow-hidden">
+    <div className="relative h-[100dvh] max-h-[100dvh] w-full flex flex-col bg-[#050811] select-none overflow-hidden pt-[env(safe-area-inset-top)]">
       {/* Compact Top Tactical HUD */}
       <div className="px-3 pt-2 pb-1.5 bg-slate-950/95 border-b border-slate-800/80 z-20 shrink-0">
         <div className="flex items-center justify-between gap-2">
@@ -418,7 +418,7 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
           onPointerUp={handlePointerUp}
           onPointerCancel={handlePointerUp}
           onWheel={handleWheel}
-          className={`w-full h-full block touch-none ${
+          className={`absolute inset-0 w-full h-full block touch-none ${
             hud.pendingSkillId || hud.deployingHeroUid
               ? 'cursor-crosshair'
               : 'cursor-grab active:cursor-grabbing'
@@ -549,7 +549,7 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
       </div>
 
       {/* Compact 2-Row Bottom Control Panel (No Repair Button — Maximum Battlefield View) */}
-      <div className="px-2.5 pt-1.5 pb-2 bg-slate-950/96 border-t border-slate-800/90 space-y-1.5 z-20 shrink-0">
+      <div className="px-2.5 pt-1.5 pb-[max(1rem,env(safe-area-inset-bottom))] bg-slate-950/96 border-t border-slate-800/90 space-y-1.5 z-20 shrink-0 w-full">
         {/* ROW 1: HEROES (Hand-Deploy -> Move / Unique Active Skill / Permanent Death) */}
         {hud.heroes.length > 0 ? (
           <HorizontalScrollStrip className="flex items-stretch gap-1.5 pr-1">
