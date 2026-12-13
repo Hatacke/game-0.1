@@ -1,43 +1,31 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  AlertTriangle,
-  ArrowDownToLine,
-  ArrowRight,
-  Crosshair,
   Crown,
   Database,
   FastForward,
-  Flame,
   Gem,
+  Heart,
   LogOut,
-  Maximize2,
-  Minus,
   Pause,
   Play,
-  Plus,
-  Rocket,
   RotateCcw,
   Shield,
   Skull,
-  Snowflake,
   Sparkles,
   Trophy,
   Volume2,
   VolumeX,
+  Wind,
   Wrench,
-  X,
   Zap,
 } from 'lucide-react';
 import { soundEngine } from '../audio/soundEngine';
 import { getSkillById } from '../data/campaign';
-import { HorizontalScrollStrip } from './HorizontalScrollStrip';
 import {
-  BaseDefenseEngine,
-  BaseDefenseHud,
-  BaseDefenseOutcome,
-} from '../game/BaseDefenseEngine';
-import { CombatBoosterId, PlayerProgress, SkillId } from '../types/game';
-import { DefenseHeroPortraitSvg } from './HeroPortraitSvg';
+  BaseDefenseActionEngine,
+  BaseDefenseActionHud,
+} from '../game/BaseDefenseActionEngine';
+import { BaseDefenseOutcome, CombatBoosterId, PlayerProgress, SkillId } from '../types/game';
 import { SkillEmblem } from './SkillSelector';
 
 interface BaseDefenseViewProps {
@@ -50,8 +38,6 @@ interface BaseDefenseViewProps {
   onNextSiege: () => void;
 }
 
-const SLOT_KEYS = ['Q', 'W', 'E'] as const;
-
 export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
   progress,
   activeBoosters = [],
@@ -61,35 +47,25 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
   onExit,
   onNextSiege,
 }) => {
-  const containerRef = useRef<HTMLDivElement | null>(null);
+  const arenaWrapperRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const engineRef = useRef<BaseDefenseEngine | null>(null);
+  const engineRef = useRef<BaseDefenseActionEngine | null>(null);
   const onCompleteRef = useRef(onComplete);
   onCompleteRef.current = onComplete;
 
-  // Pointer drag vs tap tracking
-  const pointerStateRef = useRef<{
-    active: boolean;
-    pointerId: number | null;
-    startX: number;
-    startY: number;
-    lastX: number;
-    lastY: number;
-    dragged: boolean;
-  }>({
+  // Virtual joystick state
+  const joyPadRef = useRef<HTMLDivElement | null>(null);
+  const joyPointerIdRef = useRef<number | null>(null);
+  const [joyKnob, setJoyKnob] = useState<{ x: number; y: number; active: boolean }>({
+    x: 0,
+    y: 0,
     active: false,
-    pointerId: null,
-    startX: 0,
-    startY: 0,
-    lastX: 0,
-    lastY: 0,
-    dragged: false,
   });
 
   const [paused, setPaused] = useState(false);
   const [speedMult, setSpeedMult] = useState<1 | 2>(1);
   const [outcome, setOutcome] = useState<BaseDefenseOutcome | null>(null);
-  const [hud, setHud] = useState<BaseDefenseHud>({
+  const [hud, setHud] = useState<BaseDefenseActionHud>({
     siegeLevel: progress.base?.siegeLevel || 1,
     waveIndex: 1,
     totalWaves: (progress.base?.siegeLevel || 1) % 3 === 0 ? 4 : 3,
@@ -98,35 +74,33 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
     ccMaxHp: 1000,
     structuresAlive: 1,
     structuresTotal: 1,
+    heroHp: 140,
+    heroMaxHp: 140,
+    heroShield: 80,
+    heroMaxShield: 80,
+    heroLives: 3,
+    heroMaxLives: 3,
+    heroRespawnTimer: 0,
+    dashCooldown: 0,
+    dashMaxCooldown: 2.0,
     overdriveCharge: 0,
     overdriveActiveTimer: 0,
-    overdriveAuto: false,
     skills: [],
-    pendingSkillId: null,
-    heroes: [],
-    activeSynergies: [],
-    selectedHeroUid: null,
-    deployingHeroUid: null,
-    waveTelegraphSec: 0,
-    breachDirections: [],
-    breachWarningText: '',
-    focusedEnemy: null,
-    selectedTurret: null,
-    cameraZoom: 1,
     boss: null,
+    bannerText: '',
     elapsedSec: 0,
   });
 
-  // Boot BaseDefenseEngine + responsive ResizeObserver
+  // Boot Action Engine & ResizeObserver
   useEffect(() => {
     const canvas = canvasRef.current;
-    const container = containerRef.current;
-    if (!canvas || !container) return;
+    const wrapper = arenaWrapperRef.current;
+    if (!canvas || !wrapper) return;
 
-    const engine = new BaseDefenseEngine(
+    const engine = new BaseDefenseActionEngine(
       canvas,
       progress,
-      (nextHud) => setHud(nextHud),
+      (snap) => setHud(snap),
       (res) => {
         setOutcome(res);
         onCompleteRef.current(res);
@@ -134,832 +108,522 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
       activeBoosters
     );
     engineRef.current = engine;
-
-    const rect = container.getBoundingClientRect();
-    engine.resize(rect.width, rect.height, true);
+    engine.resize();
     engine.start();
 
-    const ro = new ResizeObserver((entries) => {
-      for (const entry of entries) {
-        const { width, height } = entry.contentRect;
-        if (width > 10 && height > 10) {
-          engine.resize(width, height, false);
-        }
+    const syncSize = () => {
+      const rect = wrapper.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        engine.resize(rect.width, rect.height);
       }
-    });
-    ro.observe(container);
+    };
+
+    const observer =
+      typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => syncSize()) : null;
+    observer?.observe(wrapper);
+    window.addEventListener('resize', syncSize);
+    window.visualViewport?.addEventListener('resize', syncSize);
 
     return () => {
-      ro.disconnect();
+      observer?.disconnect();
+      window.removeEventListener('resize', syncSize);
+      window.visualViewport?.removeEventListener('resize', syncSize);
       engine.destroy();
       engineRef.current = null;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [progress.base?.siegeLevel]);
+  }, []);
 
-  // Keyboard shortcuts (Q/W/E skills, Space overdrive, Escape cancel/pause)
+  // Desktop keyboard support (WASD / Arrows + Space for Dash + 1-3 for Skills)
   useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (outcome) return;
-      const eng = engineRef.current;
-      if (!eng) return;
+    const keys = new Set<string>();
+    const updateDir = () => {
+      let dx = 0;
+      let dy = 0;
+      if (keys.has('KeyA') || keys.has('ArrowLeft')) dx -= 1;
+      if (keys.has('KeyD') || keys.has('ArrowRight')) dx += 1;
+      if (keys.has('KeyW') || keys.has('ArrowUp')) dy -= 1;
+      if (keys.has('KeyS') || keys.has('ArrowDown')) dy += 1;
+      engineRef.current?.setJoystick(dx, dy);
+    };
 
-      const key = e.key.toLowerCase();
-      if (key === 'escape') {
-        if (hud.pendingSkillId) {
-          eng.cancelSkillTargeting();
-        } else if (hud.deployingHeroUid) {
-          eng.cancelHeroDeploy();
-        } else if (hud.selectedHeroUid) {
-          eng.selectHero(null);
-        } else {
-          setPaused((prev) => {
-            const next = !prev;
-            eng.setPaused(next);
-            return next;
-          });
-        }
-      } else if (key === 'q' && hud.skills[0]) {
-        eng.beginSkillTargeting(hud.skills[0].id);
-      } else if (key === 'w' && hud.skills[1]) {
-        eng.beginSkillTargeting(hud.skills[1].id);
-      } else if (key === 'e' && hud.skills[2]) {
-        eng.beginSkillTargeting(hud.skills[2].id);
-      } else if (key === ' ' && hud.overdriveCharge >= 100) {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (
+        ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(
+          e.code
+        )
+      ) {
+        keys.add(e.code);
+        updateDir();
+      } else if (e.code === 'Space' || e.code === 'ShiftLeft') {
         e.preventDefault();
-        eng.activateOverdrive();
+        engineRef.current?.triggerDash();
+      } else if (e.code === 'Digit1' || e.code === 'KeyQ') {
+        const sid = hud.skills[0]?.id;
+        if (sid) engineRef.current?.triggerSkill(sid);
+      } else if (e.code === 'Digit2' || e.code === 'KeyW') {
+        // W is movement, so only Digit2
+        if (e.code === 'Digit2') {
+          const sid = hud.skills[1]?.id;
+          if (sid) engineRef.current?.triggerSkill(sid);
+        }
+      } else if (e.code === 'Digit3' || e.code === 'KeyE') {
+        const sid = hud.skills[2]?.id;
+        if (sid) engineRef.current?.triggerSkill(sid);
       }
     };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [
-    hud.pendingSkillId,
-    hud.deployingHeroUid,
-    hud.selectedHeroUid,
-    hud.skills,
-    hud.overdriveCharge,
-    outcome,
-  ]);
 
-  const togglePause = () => {
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (keys.delete(e.code)) {
+        updateDir();
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+    };
+  }, [hud.skills]);
+
+  const handleTogglePause = () => {
+    soundEngine.uiClick();
     const next = !paused;
     setPaused(next);
     engineRef.current?.setPaused(next);
-    soundEngine.uiClick();
   };
 
-  const toggleSpeed = () => {
+  const handleToggleSpeed = () => {
+    soundEngine.uiClick();
     const next: 1 | 2 = speedMult === 1 ? 2 : 1;
     setSpeedMult(next);
     engineRef.current?.setSpeed(next);
-    soundEngine.uiClick();
   };
 
-  const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (outcome || paused) return;
-    e.currentTarget.setPointerCapture(e.pointerId);
-    pointerStateRef.current = {
-      active: true,
-      pointerId: e.pointerId,
-      startX: e.clientX,
-      startY: e.clientY,
-      lastX: e.clientX,
-      lastY: e.clientY,
-      dragged: false,
-    };
-    if (hud.pendingSkillId || hud.deployingHeroUid) {
-      engineRef.current?.updateAimPointer(e.clientX, e.clientY);
+  // Virtual Joystick pointer handlers
+  const updateJoystickFromClient = (clientX: number, clientY: number) => {
+    const pad = joyPadRef.current;
+    if (!pad) return;
+    const rect = pad.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    const maxR = rect.width * 0.38;
+    const rawDx = clientX - cx;
+    const rawDy = clientY - cy;
+    const dist = Math.hypot(rawDx, rawDy);
+    const clampedDist = Math.min(maxR, dist);
+    const nx = dist > 1 ? rawDx / dist : 0;
+    const ny = dist > 1 ? rawDy / dist : 0;
+    const ratio = maxR > 0 ? clampedDist / maxR : 0;
+    setJoyKnob({ x: nx * clampedDist, y: ny * clampedDist, active: true });
+    engineRef.current?.setJoystick(nx * ratio, ny * ratio);
+  };
+
+  const handleJoyDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // ignore
     }
+    joyPointerIdRef.current = e.pointerId;
+    updateJoystickFromClient(e.clientX, e.clientY);
   };
 
-  const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    const eng = engineRef.current;
-    if (!eng) return;
+  const handleJoyMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (joyPointerIdRef.current !== e.pointerId) return;
+    updateJoystickFromClient(e.clientX, e.clientY);
+  };
 
-    if (hud.pendingSkillId || hud.deployingHeroUid) {
-      eng.updateAimPointer(e.clientX, e.clientY);
+  const handleJoyUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (joyPointerIdRef.current !== e.pointerId) return;
+    try {
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+    } catch {
+      // ignore
     }
-
-    const ps = pointerStateRef.current;
-    if (!ps.active || ps.pointerId !== e.pointerId) return;
-
-    const totalDist = Math.hypot(e.clientX - ps.startX, e.clientY - ps.startY);
-    if (totalDist > 7 && !hud.pendingSkillId) {
-      ps.dragged = true;
-    }
-
-    if (ps.dragged) {
-      const dx = e.clientX - ps.lastX;
-      const dy = e.clientY - ps.lastY;
-      eng.panBy(dx, dy);
-    }
-    ps.lastX = e.clientX;
-    ps.lastY = e.clientY;
+    joyPointerIdRef.current = null;
+    setJoyKnob({ x: 0, y: 0, active: false });
+    engineRef.current?.setJoystick(0, 0);
   };
 
-  const handlePointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    const ps = pointerStateRef.current;
-    if (!ps.active || ps.pointerId !== e.pointerId) return;
-    ps.active = false;
-    ps.pointerId = null;
-
-    if (!ps.dragged) {
-      engineRef.current?.handleTapAtClient(e.clientX, e.clientY);
-    }
-  };
-
-  const handleWheel = (e: React.WheelEvent<HTMLCanvasElement>) => {
-    engineRef.current?.zoomByWheel(e.deltaY);
-  };
-
-  const handleSkillClick = (skillId: SkillId) => {
-    engineRef.current?.beginSkillTargeting(skillId);
-  };
-
+  const heroHpPct = Math.max(0, Math.min(100, (hud.heroHp / Math.max(1, hud.heroMaxHp)) * 100));
+  const heroShPct = Math.max(0, Math.min(100, (hud.heroShield / Math.max(1, hud.heroMaxShield)) * 100));
   const ccPct = Math.max(0, Math.min(100, (hud.ccHp / Math.max(1, hud.ccMaxHp)) * 100));
+  const dashReady = hud.dashCooldown <= 0 && hud.heroRespawnTimer <= 0;
   const overdriveReady = hud.overdriveCharge >= 100 && hud.overdriveActiveTimer <= 0;
-  const overdriveActive = hud.overdriveActiveTimer > 0;
-  const pendingSkillDef = hud.pendingSkillId ? getSkillById(hud.pendingSkillId) : null;
-  const deployingHero = hud.deployingHeroUid
-    ? hud.heroes.find((h) => h.uid === hud.deployingHeroUid && !h.deployed && !h.dead) || null
-    : null;
-  const selectedHero = hud.selectedHeroUid
-    ? hud.heroes.find((h) => h.uid === hud.selectedHeroUid && h.deployed && h.alive) || null
-    : null;
-
-  const renderHeroSkillIcon = (kind: 'titan' | 'valkyrie' | 'nova', active: boolean, accent: string) => {
-    const style = { color: active ? accent : undefined };
-    if (kind === 'titan') return <Shield className="relative z-10 w-3.5 h-3.5" style={style} />;
-    if (kind === 'valkyrie') return <Rocket className="relative z-10 w-3.5 h-3.5" style={style} />;
-    return <Snowflake className="relative z-10 w-3.5 h-3.5" style={style} />;
-  };
 
   return (
-    <div className="relative h-[100dvh] max-h-[100dvh] w-full flex flex-col bg-[#050811] select-none overflow-hidden pt-[env(safe-area-inset-top)]">
-      {/* Compact Top Tactical HUD */}
-      <div className="px-3 pt-2 pb-1.5 bg-slate-950/95 border-b border-slate-800/80 z-20 shrink-0">
+    <div className="fixed inset-0 z-40 mx-auto flex w-full max-w-[430px] flex-col overflow-hidden bg-[#070B14]">
+      {/* ==================== TOP HUD ==================== */}
+      <header className="z-20 shrink-0 w-full border-b border-slate-800/90 bg-[#0B1220]/95 px-2.5 pb-1.5 pt-[max(8px,env(safe-area-inset-top))]">
         <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 min-w-0">
-            <div className="w-6 h-6 rounded-lg bg-rose-500/15 border border-rose-400/35 flex items-center justify-center shrink-0">
-              <Shield className="w-3.5 h-3.5 text-rose-300" />
-            </div>
-            <div className="flex items-center gap-2 min-w-0">
-              <span className="text-xs font-extrabold text-slate-100 whitespace-nowrap">
-                Осада {hud.siegeLevel}
-              </span>
-              <span className="text-[11px] font-bold text-slate-400 font-mono-num whitespace-nowrap">
-                Волна {hud.waveIndex}/{hud.totalWaves}
-              </span>
-              <span className="text-[11px] font-bold text-rose-300 font-mono-num whitespace-nowrap">
-                · Врагов: {hud.enemiesRemaining}
-              </span>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-1.5 shrink-0">
-            <button
-              onClick={toggleSpeed}
-              className={`h-7 px-2 rounded-lg border text-[11px] font-bold font-mono-num flex items-center gap-1 whitespace-nowrap transition-colors ${
-                speedMult === 2
-                  ? 'bg-amber-500/20 border-amber-400/50 text-amber-200'
-                  : 'bg-slate-900 border-slate-800 text-slate-300 hover:text-white'
-              }`}
-            >
-              <FastForward className="w-3 h-3" />
-              {speedMult}×
-            </button>
-            <button
-              onClick={onToggleMute}
-              aria-label="Звук"
-              className="w-7 h-7 rounded-lg bg-slate-900 border border-slate-800 flex items-center justify-center text-slate-300 hover:text-white"
-            >
-              {muted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
-            </button>
-            <button
-              onClick={togglePause}
-              aria-label="Пауза"
-              className="w-7 h-7 rounded-lg bg-slate-900 border border-slate-800 flex items-center justify-center text-slate-300 hover:text-white"
-            >
-              {paused ? <Play className="w-3.5 h-3.5" /> : <Pause className="w-3.5 h-3.5" />}
-            </button>
-          </div>
-        </div>
-
-        {/* Command Center Integrity Bar */}
-        <div className="mt-1.5 flex items-center gap-2">
-          <span className="text-[10px] font-bold text-teal-300 whitespace-nowrap">КЦ</span>
-          {activeBoosters.length > 0 && (
-            <span className="flex shrink-0 items-center gap-0.5 rounded border border-teal-400/40 bg-teal-500/15 px-1 py-px text-[9.5px]">
-              {activeBoosters.includes('ammo') && <span title="+15% урон">🔥</span>}
-              {activeBoosters.includes('armor') && <span title="+25% прочность КЦ">🛡</span>}
-              {activeBoosters.includes('beacon') && <span title="-20% КД">⚡</span>}
-              {activeBoosters.includes('weakpoint') && <span title="+20% урон по Боссам и элите">🎯</span>}
-              {activeBoosters.includes('loot_scanner') && <span title="+35% ресурсов за бой">📦</span>}
-              {activeBoosters.includes('phoenix') && (
-                <span
-                  title="Протокол «Феникс»: авто-спасение КЦ при <25% HP (+35% HP и щит 3с)"
-                  className="rounded bg-emerald-500/25 px-0.5 text-emerald-200"
-                >
-                  🧬🔥
-                </span>
-              )}
-              {activeBoosters.includes('nano_field') && (
-                <span
-                  title="Нано-усиление ловушек: 2-й заряд мин и +30% урона"
-                  className="rounded bg-emerald-500/25 px-0.5 text-emerald-200"
-                >
-                  🧬⚡
-                </span>
-              )}
+          <div className="flex min-w-0 items-center gap-1.5">
+            <span className="rounded border border-teal-400/40 bg-teal-500/15 px-1.5 py-px font-mono-num text-[10px] font-bold text-teal-200 whitespace-nowrap">
+              Осада {hud.siegeLevel}
             </span>
-          )}
-          <div className="flex-1 h-2 rounded-full bg-slate-900 overflow-hidden border border-slate-800">
-            <div
-              className={`h-full transition-all duration-150 ${
-                ccPct < 35
-                  ? 'bg-gradient-to-r from-rose-600 to-rose-400'
-                  : 'bg-gradient-to-r from-teal-500 to-emerald-400'
-              }`}
-              style={{ width: `${ccPct}%` }}
-            />
+            <span className="font-mono-num text-[11px] font-semibold text-slate-200 whitespace-nowrap">
+              Волна {hud.waveIndex}/{hud.totalWaves}
+            </span>
+            <span className="font-mono-num text-[10px] text-rose-300 whitespace-nowrap">
+              · {hud.enemiesRemaining} враг.
+            </span>
           </div>
-          <span className="text-[10px] font-bold text-slate-200 font-mono-num whitespace-nowrap">
-            {hud.ccHp}/{hud.ccMaxHp}
-          </span>
+
+          <div className="flex shrink-0 items-center gap-1">
+            <button
+              type="button"
+              onClick={handleToggleSpeed}
+              className={`flex h-7 items-center gap-0.5 rounded-md border px-1.5 font-mono-num text-[10px] font-bold ${
+                speedMult === 2
+                  ? 'border-amber-400/60 bg-amber-500/20 text-amber-200'
+                  : 'border-slate-700 bg-slate-900 text-slate-300'
+              }`}
+            >
+              <FastForward className="h-3 w-3" />
+              <span>×{speedMult}</span>
+            </button>
+            <button
+              type="button"
+              onClick={onToggleMute}
+              className="flex h-7 w-7 items-center justify-center rounded-md border border-slate-700 bg-slate-900 text-slate-300"
+              aria-label="Звук"
+            >
+              {muted ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
+            </button>
+            <button
+              type="button"
+              onClick={handleTogglePause}
+              className="flex h-7 w-7 items-center justify-center rounded-md border border-slate-700 bg-slate-900 text-slate-300"
+              aria-label="Пауза"
+            >
+              {paused ? <Play className="h-3.5 w-3.5" /> : <Pause className="h-3.5 w-3.5" />}
+            </button>
+            <button
+              type="button"
+              onClick={onExit}
+              className="flex h-7 w-7 items-center justify-center rounded-md border border-rose-500/40 bg-rose-950/50 text-rose-300"
+              aria-label="Выход"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+            </button>
+          </div>
         </div>
 
-        {/* Boss Bar */}
-        {hud.boss && (
-          <div className="mt-1.5 flex items-center gap-2 px-2 py-1 rounded-lg bg-rose-950/60 border border-rose-500/40">
-            <Flame className="w-3.5 h-3.5 text-rose-300 shrink-0" />
-            <span className="text-[10px] font-bold text-rose-200 truncate">{hud.boss.name}</span>
-            <div className="flex-1 h-1.5 rounded-full bg-slate-950 overflow-hidden">
+        {/* Row 2: Hero HP/Shield/Lives vs Command Center HP */}
+        <div className="mt-1.5 grid grid-cols-2 gap-2">
+          {/* Hero Vitality */}
+          <div className="rounded-lg border border-slate-800 bg-slate-950/80 px-2 py-1">
+            <div className="flex items-center justify-between text-[10px]">
+              <span className="font-semibold text-sky-200">Герой</span>
+              <div className="flex items-center gap-0.5">
+                {Array.from({ length: hud.heroMaxLives }).map((_, i) => (
+                  <Heart
+                    key={i}
+                    className={`h-3 w-3 ${
+                      i < hud.heroLives
+                        ? 'fill-rose-500 text-rose-400'
+                        : 'text-slate-700'
+                    }`}
+                  />
+                ))}
+              </div>
+            </div>
+            {hud.heroRespawnTimer > 0 ? (
+              <div className="mt-1 font-mono-num text-[10px] font-bold text-amber-300">
+                Возрождение: {hud.heroRespawnTimer.toFixed(1)}с
+              </div>
+            ) : (
+              <div className="mt-1 space-y-0.5">
+                <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
+                  <div
+                    className="h-full bg-emerald-400 transition-all duration-75"
+                    style={{ width: `${heroHpPct}%` }}
+                  />
+                </div>
+                <div className="h-1 w-full overflow-hidden rounded-full bg-slate-800">
+                  <div
+                    className="h-full bg-sky-400 transition-all duration-75"
+                    style={{ width: `${heroShPct}%` }}
+                  />
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Command Center Vitality */}
+          <div className="rounded-lg border border-slate-800 bg-slate-950/80 px-2 py-1">
+            <div className="flex items-center justify-between text-[10px]">
+              <span className="font-semibold text-teal-200">Штаб</span>
+              <span className="font-mono-num text-[10px] text-slate-300">
+                {hud.ccHp}/{hud.ccMaxHp}
+              </span>
+            </div>
+            <div className="mt-1 h-2 w-full overflow-hidden rounded-full bg-slate-800">
               <div
-                className="h-full bg-gradient-to-r from-rose-500 to-amber-400 transition-all"
-                style={{ width: `${Math.max(0, (hud.boss.hp / hud.boss.maxHp) * 100)}%` }}
+                className={`h-full transition-all duration-100 ${
+                  ccPct > 50 ? 'bg-teal-400' : ccPct > 25 ? 'bg-amber-400' : 'bg-rose-500'
+                }`}
+                style={{ width: `${ccPct}%` }}
               />
             </div>
-            <span className="text-[10px] font-bold text-rose-200 font-mono-num whitespace-nowrap">
-              {hud.boss.hp}
-            </span>
+            <div className="mt-0.5 flex items-center justify-between text-[9px] text-slate-400">
+              <span>Укрытия: {hud.structuresAlive}/{hud.structuresTotal}</span>
+              <span>Автоогонь</span>
+            </div>
+          </div>
+        </div>
+
+        {/* Boss HP bar if active */}
+        {hud.boss && (
+          <div className="mt-1.5 rounded-md border border-rose-500/50 bg-rose-950/40 px-2 py-1">
+            <div className="flex items-center justify-between text-[10px] font-bold text-rose-200">
+              <span className="flex items-center gap-1">
+                <Skull className="h-3 w-3 text-rose-400" />
+                {hud.boss.name}
+              </span>
+              <span className="font-mono-num">
+                {hud.boss.hp}/{hud.boss.maxHp}
+              </span>
+            </div>
+            <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-slate-900">
+              <div
+                className="h-full bg-gradient-to-r from-rose-500 to-fuchsia-400"
+                style={{ width: `${Math.max(0, (hud.boss.hp / Math.max(1, hud.boss.maxHp)) * 100)}%` }}
+              />
+            </div>
           </div>
         )}
-      </div>
+      </header>
 
-      {/* Full-Bleed Responsive Battlefield Canvas */}
+      {/* ==================== ACTION ARENA CANVAS ==================== */}
       <div
-        ref={containerRef}
-        className="flex-1 min-h-0 w-full relative overflow-hidden bg-[#050811]"
+        ref={arenaWrapperRef}
+        className="relative flex-1 min-h-0 w-full overflow-hidden select-none"
       >
         <canvas
           ref={canvasRef}
-          onPointerDown={handlePointerDown}
-          onPointerMove={handlePointerMove}
-          onPointerUp={handlePointerUp}
-          onPointerCancel={handlePointerUp}
-          onWheel={handleWheel}
-          className={`absolute inset-0 w-full h-full block touch-none ${
-            hud.pendingSkillId || hud.deployingHeroUid
-              ? 'cursor-crosshair'
-              : 'cursor-grab active:cursor-grabbing'
-          }`}
+          className="absolute inset-0 block h-full w-full touch-none select-none"
         />
-
-        {/* Floating Camera Controls (+ / - / Fit) */}
-        <div className="absolute top-2.5 right-2.5 z-10 flex flex-col gap-1.5">
-          <button
-            onClick={() => engineRef.current?.zoomIn()}
-            title="Приблизить"
-            className="w-8 h-8 rounded-lg bg-slate-950/85 hover:bg-slate-900 border border-slate-700/80 text-slate-200 flex items-center justify-center backdrop-blur-sm active:scale-95 transition"
-          >
-            <Plus className="w-4 h-4" />
-          </button>
-          <button
-            onClick={() => engineRef.current?.zoomOut()}
-            title="Отдалить"
-            className="w-8 h-8 rounded-lg bg-slate-950/85 hover:bg-slate-900 border border-slate-700/80 text-slate-200 flex items-center justify-center backdrop-blur-sm active:scale-95 transition"
-          >
-            <Minus className="w-4 h-4" />
-          </button>
-          <button
-            onClick={() => engineRef.current?.resetCamera()}
-            title="По размеру базы"
-            className="w-8 h-8 rounded-lg bg-slate-950/85 hover:bg-slate-900 border border-slate-700/80 text-teal-300 flex items-center justify-center backdrop-blur-sm active:scale-95 transition"
-          >
-            <Maximize2 className="w-3.5 h-3.5" />
-          </button>
-        </div>
-
-        {/* Pre-Wave Breach Warning Banner (3s before enemies enter) */}
-        {hud.waveTelegraphSec > 0 && !pendingSkillDef && !deployingHero && (
-          <div className="absolute top-2.5 left-2.5 z-10 pointer-events-none flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-rose-950/90 border border-rose-400/70 shadow-[0_0_16px_rgba(244,63,94,0.38)] backdrop-blur-sm animate-pulse">
-            <AlertTriangle className="w-3.5 h-3.5 text-rose-300 shrink-0" />
-            <div className="text-[11px] font-extrabold text-rose-100 whitespace-nowrap font-mono-num">
-              {hud.breachWarningText || `⚠ Прорыв: ${hud.breachDirections.join(' + ')}`} ·{' '}
-              {hud.waveTelegraphSec.toFixed(1)}с
-            </div>
-          </div>
-        )}
-
-        {/* Slow-Mo Skill Targeting Banner */}
-        {pendingSkillDef && (
-          <div className="absolute top-2.5 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-950/92 border border-cyan-400/65 shadow-lg backdrop-blur-sm max-w-[92%]">
-            <Crosshair className="w-4 h-4 text-cyan-300 shrink-0" />
-            <div className="text-[11px] text-cyan-100 font-semibold truncate">
-              <span className="font-extrabold text-white">{pendingSkillDef.name}</span> · Слоу-мо 0.2× · Тап по цели
-            </div>
-            <button
-              onClick={() => engineRef.current?.cancelSkillTargeting()}
-              className="ml-1 px-2 py-0.5 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-200 text-[10px] font-bold flex items-center gap-1 whitespace-nowrap"
-            >
-              <X className="w-3 h-3" />
-              Отмена
-            </button>
-          </div>
-        )}
-
-        {/* Hero Hand-Deployment Banner */}
-        {!pendingSkillDef && deployingHero && (
-          <div className="absolute top-2.5 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-950/94 border border-teal-400/75 shadow-[0_0_18px_rgba(45,212,191,0.32)] backdrop-blur-sm max-w-[92%]">
-            <ArrowDownToLine className="w-3.5 h-3.5 text-teal-300 shrink-0" />
-            <div className="text-[11px] text-teal-100 font-semibold truncate">
-              <span className="font-extrabold text-white">Высадка: {deployingHero.name}</span> · Тап на свободную точку базы
-            </div>
-            <button
-              onClick={() => engineRef.current?.cancelHeroDeploy()}
-              className="ml-1 px-2 py-0.5 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-200 text-[10px] font-bold flex items-center gap-0.5 whitespace-nowrap"
-            >
-              <X className="w-3 h-3" />
-              Отмена
-            </button>
-          </div>
-        )}
-
-        {/* Selected Deployed Hero Tactical Banner */}
-        {!pendingSkillDef && !deployingHero && selectedHero && (
-          <div className="absolute top-2.5 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-950/92 border border-teal-400/60 shadow-lg backdrop-blur-sm max-w-[92%]">
-            <Crown className="w-3.5 h-3.5 text-teal-300 shrink-0" />
-            <div className="text-[11px] text-teal-100 font-semibold truncate">
-              <span className="font-extrabold text-white">{selectedHero.name}</span> · Тап на точку для отвода за стены или на врага
-            </div>
-            <button
-              onClick={() => engineRef.current?.selectHero(null)}
-              className="ml-1 px-1.5 py-0.5 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-200 text-[10px] font-bold flex items-center gap-0.5 whitespace-nowrap"
-            >
-              <X className="w-3 h-3" />
-            </button>
-          </div>
-        )}
-
-        {/* Contextual Focus Target or Selected Turret Info */}
-        {!pendingSkillDef && (hud.focusedEnemy || hud.selectedTurret) && (
-          <div className="absolute bottom-2 left-2.5 z-10 pointer-events-none">
-            {hud.focusedEnemy ? (
-              <div className="flex items-center gap-2 px-2.5 py-1 rounded-lg bg-rose-950/85 border border-rose-500/50 backdrop-blur-sm">
-                <Crosshair className="w-3.5 h-3.5 text-rose-300 shrink-0" />
-                <span className="text-[11px] font-bold text-rose-100 whitespace-nowrap">
-                  Фокус: {hud.focusedEnemy.name}
-                </span>
-                <span className="text-[10px] font-mono-num text-rose-200 whitespace-nowrap">
-                  {hud.focusedEnemy.hp}/{hud.focusedEnemy.maxHp}
-                </span>
-              </div>
-            ) : hud.selectedTurret ? (
-              <div className="flex items-center gap-2 px-2.5 py-1 rounded-lg bg-slate-950/85 border border-teal-500/50 backdrop-blur-sm">
-                <span className="text-[11px] font-bold text-teal-200 whitespace-nowrap">
-                  {hud.selectedTurret.name} Ур.{hud.selectedTurret.level}
-                </span>
-                <span className="text-[10px] font-mono-num text-slate-300 whitespace-nowrap">
-                  Дальность {hud.selectedTurret.rangeCells} · УВС {hud.selectedTurret.dps}
-                </span>
-              </div>
-            ) : null}
-          </div>
-        )}
-
-        {/* Subtle Floating Active Hero Synergies Pill (keeps bottom panel strictly 2 compact rows) */}
-        {hud.activeSynergies.length > 0 && (
-          <div className="absolute bottom-2 right-2.5 z-10 pointer-events-none flex items-center gap-1.5 px-2 py-1 rounded-lg bg-slate-950/85 border border-cyan-500/35 backdrop-blur-sm max-w-[55%]">
-            <Sparkles className="w-3 h-3 text-cyan-300 shrink-0" />
-            <span className="text-[10px] font-bold text-cyan-200 truncate">
-              {hud.activeSynergies.map((s) => s.name).join(' · ')}
-            </span>
-          </div>
-        )}
       </div>
 
-      {/* Compact 2-Row Bottom Control Panel (No Repair Button — Maximum Battlefield View) */}
-      <div className="px-2.5 pt-1.5 pb-[max(1rem,env(safe-area-inset-bottom))] bg-slate-950/96 border-t border-slate-800/90 space-y-1.5 z-20 shrink-0 w-full">
-        {/* ROW 1: HEROES (Hand-Deploy -> Move / Unique Active Skill / Permanent Death) */}
-        {hud.heroes.length > 0 ? (
-          <HorizontalScrollStrip className="flex items-stretch gap-1.5 pr-1">
-            {hud.heroes.map((hero) => {
-              const hpPct = Math.max(0, Math.min(100, (hero.hp / Math.max(1, hero.maxHp)) * 100));
-              const skillOnCd = hero.skillCooldown > 0.05;
-              const skillActive = hero.skillActiveTimer > 0.05;
-              const cdPct = skillOnCd
-                ? Math.min(100, (hero.skillCooldown / Math.max(1, hero.skillMaxCooldown)) * 100)
-                : 0;
-
-              // State 1: Undeployed hero (tap card -> highlight -> tap map to drop in!)
-              if (!hero.deployed && !hero.dead) {
-                return (
-                  <button
-                    key={hero.uid}
-                    onClick={() => engineRef.current?.selectHero(hero.uid)}
-                    title={`${hero.name} (${hero.roleTitle}) — ${hero.skillName}: ${hero.skillSummary}`}
-                    className={`flex-1 min-w-[116px] h-[46px] px-2 rounded-xl border flex items-center gap-2 text-left transition-all cursor-pointer active:scale-[0.98] ${
-                      hero.deploying
-                        ? 'bg-teal-500/20 border-teal-300 shadow-[0_0_14px_rgba(45,212,191,0.45)]'
-                        : 'bg-slate-900/95 border-slate-700/90 hover:border-teal-400/60'
-                    }`}
-                  >
-                    <div
-                      className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 overflow-hidden border"
-                      style={{
-                        borderColor: hero.deploying ? '#5EEAD4' : `${hero.accent}88`,
-                        backgroundColor: `${hero.accent}1A`,
-                      }}
-                    >
-                      <DefenseHeroPortraitSvg kind={hero.kind} size={30} />
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="text-[11px] font-extrabold text-slate-100 truncate leading-tight">
-                        {hero.name}
-                      </div>
-                      <div
-                        className={`mt-0.5 inline-flex items-center gap-1 text-[10px] font-extrabold leading-none ${
-                          hero.deploying ? 'text-teal-200' : 'text-amber-300'
-                        }`}
-                      >
-                        <ArrowDownToLine className="w-2.5 h-2.5 shrink-0" />
-                        <span>{hero.deploying ? 'Точка на карте' : 'Высадить'}</span>
-                      </div>
-                    </div>
-                  </button>
-                );
-              }
-
-              // State 2: Fallen hero (Reanimating or Выбыл)
-              if (hero.dead || !hero.alive) {
-                const reviving = hero.reviveTimer > 0.05;
-                return (
-                  <div
-                    key={hero.uid}
-                    className={`flex-1 min-w-[116px] h-[46px] px-2 rounded-xl border flex items-center gap-2 ${
-                      reviving
-                        ? 'border-emerald-500/40 bg-emerald-950/35 opacity-85'
-                        : 'border-slate-800 bg-slate-950/90 opacity-60 grayscale'
-                    }`}
-                  >
-                    <div className="w-8 h-8 rounded-lg bg-slate-900 border border-slate-800 flex items-center justify-center shrink-0 overflow-hidden">
-                      <DefenseHeroPortraitSvg kind={hero.kind} size={28} />
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="text-[11px] font-bold text-slate-300 truncate leading-tight">
-                        {hero.name}
-                      </div>
-                      <div
-                        className={`mt-0.5 flex items-center gap-1 text-[10px] font-extrabold leading-none ${
-                          reviving ? 'text-emerald-300 font-mono-num' : 'text-rose-400'
-                        }`}
-                      >
-                        <Skull className="w-2.5 h-2.5 shrink-0" />
-                        <span>
-                          {reviving ? `Реанимация ${Math.ceil(hero.reviveTimer)}с` : 'Выбыл'}
-                        </span>
-                      </div>
-                    </div>
+      {/* ==================== SOUL KNIGHT STYLE CONTROLS FOOTER ==================== */}
+      <footer className="z-20 shrink-0 w-full border-t border-slate-800/90 bg-[#0B1220]/98 px-3 pt-2 pb-[max(12px,calc(env(safe-area-inset-bottom,0px)+8px))]">
+        {/* Row 1: 3 Hero Skills */}
+        <div className="mb-2 grid grid-cols-3 gap-1.5">
+          {hud.skills.map((sk) => {
+            const def = getSkillById(sk.id as SkillId);
+            return (
+              <button
+                key={sk.id}
+                type="button"
+                disabled={!sk.ready || hud.heroRespawnTimer > 0}
+                onClick={() => engineRef.current?.triggerSkill(sk.id)}
+                className={`relative flex items-center justify-center gap-1.5 overflow-hidden rounded-lg border px-2 py-1.5 text-left transition-all ${
+                  sk.ready && hud.heroRespawnTimer <= 0
+                    ? 'border-slate-700 bg-slate-900 text-slate-100 active:scale-[0.97]'
+                    : 'border-slate-800 bg-slate-950/70 text-slate-500 opacity-70'
+                }`}
+                style={sk.ready ? { borderColor: `${sk.accent}80` } : undefined}
+              >
+                <SkillEmblem skill={def} size={18} />
+                <div className="min-w-0 leading-tight">
+                  <div className="truncate text-[10px] font-semibold">{sk.name}</div>
+                  <div className="font-mono-num text-[9px] text-slate-400">
+                    {sk.ready ? 'Готов' : `${sk.cooldown.toFixed(1)}с`}
                   </div>
-                );
-              }
-
-              // State 3: Deployed & Alive (Left = Select/Move, Right = Integrated Unique Active Skill)
-              return (
-                <div
-                  key={hero.uid}
-                  className={`flex-1 min-w-[138px] h-[46px] flex items-stretch rounded-xl border overflow-hidden transition-all ${
-                    hero.selected
-                      ? 'bg-teal-500/15 border-teal-300 shadow-[0_0_12px_rgba(45,212,191,0.38)]'
-                      : 'bg-slate-900/95 border-slate-700/85'
-                  }`}
-                >
-                  {/* Portrait + HP / Select for Movement */}
-                  <button
-                    onClick={() => engineRef.current?.selectHero(hero.uid)}
-                    className="flex-1 min-w-0 px-1.5 py-1 flex items-center gap-1.5 text-left hover:bg-slate-800/55 transition-colors cursor-pointer"
-                  >
-                    <div
-                      className="w-7 h-7 rounded-lg flex items-center justify-center shrink-0 overflow-hidden border"
-                      style={{
-                        borderColor: `${hero.accent}88`,
-                        backgroundColor: `${hero.accent}18`,
-                      }}
-                    >
-                      <DefenseHeroPortraitSvg kind={hero.kind} size={28} />
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="text-[10.5px] font-extrabold text-slate-100 truncate leading-none">
-                        {hero.name}
-                      </div>
-                      <div className="mt-1 h-1.5 w-full rounded-full bg-slate-950 overflow-hidden border border-slate-800">
-                        <div
-                          className={`h-full transition-all duration-150 ${
-                            hpPct < 35 ? 'bg-rose-400' : 'bg-emerald-400'
-                          }`}
-                          style={{ width: `${hpPct}%` }}
-                        />
-                      </div>
-                      <div className="mt-0.5 text-[9px] font-mono-num text-slate-400 leading-none truncate">
-                        {hero.hp}/{hero.maxHp}
-                        {hero.shieldHp > 0 ? ` +${hero.shieldHp}` : ''}
-                      </div>
-                    </div>
-                  </button>
-
-                  {/* Integrated Unique Active Skill Button */}
-                  <button
-                    onClick={() => engineRef.current?.activateHeroSkill(hero.uid)}
-                    disabled={skillOnCd}
-                    title={`${hero.skillName}: ${hero.skillSummary}`}
-                    className={`relative px-2 border-l flex flex-col items-center justify-center min-w-[52px] transition-all ${
-                      skillOnCd
-                        ? 'border-slate-800 bg-slate-950/75 text-slate-500 cursor-not-allowed'
-                        : skillActive
-                          ? 'border-cyan-400/60 bg-cyan-500/20 text-cyan-100'
-                          : 'border-slate-700/80 bg-slate-800/85 hover:bg-slate-700/85 text-slate-100 active:scale-95 cursor-pointer'
-                    }`}
-                  >
-                    {skillOnCd && (
-                      <div
-                        className="absolute inset-x-0 bottom-0 bg-slate-950/80 pointer-events-none"
-                        style={{ height: `${cdPct}%` }}
-                      />
-                    )}
-                    {renderHeroSkillIcon(hero.kind, !skillOnCd, hero.accent)}
-                    <span className="relative z-10 text-[9px] font-extrabold font-mono-num leading-tight mt-0.5 whitespace-nowrap">
-                      {skillActive
-                        ? `${hero.skillActiveTimer.toFixed(1)}с`
-                        : skillOnCd
-                          ? `${Math.ceil(hero.skillCooldown)}с`
-                          : hero.skillShortLabel}
-                    </span>
-                  </button>
                 </div>
-              );
-            })}
-          </HorizontalScrollStrip>
-        ) : (
-          <div className="h-[34px] px-3 rounded-xl bg-slate-900/70 border border-slate-800/80 flex items-center justify-center text-[11px] text-slate-400">
-            Постройте посты Героев на Базе для ручной высадки в Обороне
-          </div>
-        )}
+              </button>
+            );
+          })}
+        </div>
 
-        {/* ROW 2: COMPACT TACTICAL ROW (Overdrive + Auto + 3 Targeted Combat Skills — NO Repair) */}
-        <div className="flex items-stretch gap-1.5 h-[44px]">
-          {/* Citadel Overdrive + Auto */}
-          <div className="flex items-stretch gap-1 flex-[1.35] min-w-0">
+        {/* Row 2: Left Virtual Joystick + Right Dash & Overdrive */}
+        <div className="flex items-center justify-between gap-3">
+          {/* Virtual Joystick */}
+          <div
+            ref={joyPadRef}
+            onPointerDown={handleJoyDown}
+            onPointerMove={handleJoyMove}
+            onPointerUp={handleJoyUp}
+            onPointerCancel={handleJoyUp}
+            className="relative flex h-24 w-24 shrink-0 items-center justify-center rounded-full border-2 border-slate-700/90 bg-slate-900/90 touch-none select-none shadow-inner"
+          >
+            <div className="pointer-events-none absolute inset-3 rounded-full border border-dashed border-slate-700/60" />
+            <div
+              className={`pointer-events-none flex h-10 w-10 items-center justify-center rounded-full border transition-colors ${
+                joyKnob.active
+                  ? 'border-sky-300 bg-sky-500/80 shadow-[0_0_14px_rgba(56,189,248,0.65)]'
+                  : 'border-slate-500 bg-slate-700/85'
+              }`}
+              style={{
+                transform: `translate(${joyKnob.x}px, ${joyKnob.y}px)`,
+              }}
+            >
+              <div className="h-3 w-3 rounded-full bg-white/75" />
+            </div>
+          </div>
+
+          {/* Center Tactical Hint */}
+          <div className="min-w-0 flex-1 text-center text-[10px] leading-snug text-slate-400">
+            <div className="font-semibold text-slate-300">Джойстик: движение</div>
+            <div>Прячься за зданиями от пуль, жми Рывок для уворота</div>
+          </div>
+
+          {/* Right Action Buttons: Dash + Overdrive */}
+          <div className="flex shrink-0 flex-col items-end gap-1.5">
             <button
-              onClick={() => engineRef.current?.activateOverdrive()}
-              disabled={!overdriveReady}
-              title="Форсаж Цитадели: +60% темп огня всех турелей на 6с"
-              className={`relative flex-1 min-w-0 rounded-xl border overflow-hidden transition-all flex items-center justify-between px-2.5 ${
-                overdriveActive
-                  ? 'border-amber-300 bg-amber-500/25 shadow-[0_0_16px_rgba(250,204,21,0.42)]'
-                  : overdriveReady
-                    ? 'border-amber-300 bg-gradient-to-r from-amber-500/30 via-yellow-400/25 to-amber-500/30 shadow-[0_0_16px_rgba(250,204,21,0.45)] hover:brightness-110 active:scale-[0.98] cursor-pointer'
-                    : 'border-slate-800 bg-slate-900/90 cursor-default'
+              type="button"
+              disabled={!dashReady}
+              onClick={() => engineRef.current?.triggerDash()}
+              className={`flex h-14 w-20 flex-col items-center justify-center rounded-2xl border font-bold transition-all active:scale-95 ${
+                dashReady
+                  ? 'border-sky-300/80 bg-gradient-to-br from-sky-500/90 to-cyan-600/90 text-slate-950 shadow-[0_0_16px_rgba(56,189,248,0.45)]'
+                  : 'border-slate-800 bg-slate-950 text-slate-500'
               }`}
             >
-              <div
-                className={`absolute inset-y-0 left-0 transition-all duration-150 ${
-                  overdriveActive
-                    ? 'bg-gradient-to-r from-amber-400/45 to-yellow-300/35'
-                    : overdriveReady
-                      ? 'bg-gradient-to-r from-amber-500/40 to-yellow-400/35'
-                      : 'bg-gradient-to-r from-teal-500/25 to-amber-500/25'
-                }`}
-                style={{
-                  width: overdriveActive
-                    ? `${Math.min(100, (hud.overdriveActiveTimer / 6) * 100)}%`
-                    : `${Math.min(100, hud.overdriveCharge)}%`,
-                }}
-              />
-              <div className="relative z-10 flex items-center gap-1.5 min-w-0">
-                <Zap
-                  className={`w-3.5 h-3.5 shrink-0 ${
-                    overdriveReady || overdriveActive ? 'text-amber-300' : 'text-slate-400'
-                  }`}
-                />
-                <span
-                  className={`text-[11px] font-extrabold truncate ${
-                    overdriveReady || overdriveActive ? 'text-amber-100' : 'text-slate-300'
-                  }`}
-                >
-                  {overdriveActive
-                    ? 'ФОРСАЖ'
-                    : overdriveReady
-                      ? 'ФОРСАЖ!'
-                      : 'Форсаж'}
-                </span>
-              </div>
-              <span
-                className={`relative z-10 text-[11px] font-extrabold font-mono-num ml-1 whitespace-nowrap ${
-                  overdriveReady || overdriveActive ? 'text-amber-200' : 'text-slate-400'
-                }`}
-              >
-                {overdriveActive
+              <Wind className="h-5 w-5" />
+              <span className="font-mono-num text-[10px]">
+                {dashReady ? 'РЫВОК' : `${hud.dashCooldown.toFixed(1)}с`}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              disabled={!overdriveReady}
+              onClick={() => engineRef.current?.triggerOverdrive()}
+              className={`flex h-8 w-20 items-center justify-center gap-1 rounded-lg border font-mono-num text-[10px] font-bold transition-all ${
+                overdriveReady
+                  ? 'border-amber-300 bg-amber-400 text-slate-950 shadow-[0_0_12px_rgba(251,191,36,0.5)]'
+                  : hud.overdriveActiveTimer > 0
+                    ? 'border-amber-400/70 bg-amber-500/25 text-amber-200'
+                    : 'border-slate-800 bg-slate-950 text-slate-400'
+              }`}
+            >
+              <Sparkles className="h-3 w-3" />
+              <span>
+                {hud.overdriveActiveTimer > 0
                   ? `${hud.overdriveActiveTimer.toFixed(1)}с`
                   : `${hud.overdriveCharge}%`}
               </span>
             </button>
-
-            <button
-              onClick={() => engineRef.current?.toggleOverdriveAuto()}
-              title="Автоматически активировать Форсаж на 100%"
-              className={`px-2 rounded-xl border text-[9.5px] font-extrabold uppercase tracking-wide whitespace-nowrap transition-colors ${
-                hud.overdriveAuto
-                  ? 'bg-amber-500/20 border-amber-400/60 text-amber-200'
-                  : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              Авто
-            </button>
-          </div>
-
-          {/* 3 Targeted Combat Skills (Q / W / E) */}
-          <div className="flex items-stretch gap-1 flex-[1.65] min-w-0">
-            {hud.skills.slice(0, 3).map((sk, idx) => {
-              const def = getSkillById(sk.id);
-              const onCd = sk.cooldown > 0.05;
-              const isTargeting = hud.pendingSkillId === sk.id;
-              const cdRatio = onCd ? Math.min(1, sk.cooldown / Math.max(1, sk.maxCooldown)) : 0;
-
-              return (
-                <button
-                  key={sk.id}
-                  onClick={() => handleSkillClick(sk.id)}
-                  disabled={onCd}
-                  title={`${sk.name} (${SLOT_KEYS[idx]})`}
-                  className={`relative flex-1 min-w-0 rounded-xl border overflow-hidden px-1 flex items-center justify-center gap-1 transition-all ${
-                    isTargeting
-                      ? 'bg-cyan-500/22 border-cyan-300 shadow-[0_0_12px_rgba(34,211,238,0.45)]'
-                      : onCd
-                        ? 'bg-slate-900/75 border-slate-800/90 opacity-65 cursor-not-allowed'
-                        : 'bg-slate-900 hover:bg-slate-800/90 border-slate-700 hover:border-teal-400/60 active:scale-95 cursor-pointer'
-                  }`}
-                >
-                  {onCd && (
-                    <div
-                      className="absolute inset-x-0 bottom-0 bg-slate-950/80 pointer-events-none"
-                      style={{ height: `${cdRatio * 100}%` }}
-                    />
-                  )}
-
-                  <span className="absolute top-0.5 left-1 text-[8px] font-extrabold text-slate-500 font-mono-num">
-                    {SLOT_KEYS[idx]}
-                  </span>
-
-                  <div className="relative z-10 shrink-0">
-                    <SkillEmblem skill={def} size={22} level={sk.level} locked={onCd} />
-                  </div>
-
-                  <span className="relative z-10 text-[9.5px] font-bold text-slate-200 truncate leading-tight">
-                    {onCd ? `${sk.cooldown.toFixed(1)}с` : sk.shortHint || sk.name}
-                  </span>
-                </button>
-              );
-            })}
           </div>
         </div>
-      </div>
+      </footer>
 
-      {/* Pause Overlay */}
+      {/* ==================== PAUSE OVERLAY ==================== */}
       {paused && !outcome && (
-        <div className="absolute inset-0 z-30 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-xs rounded-2xl bg-slate-900 border border-slate-800 p-4 space-y-3 text-center">
-            <h3 className="text-base font-extrabold text-white">Оборона на паузе</h3>
-            <p className="text-xs text-slate-400 leading-relaxed">
-              Высаживайте Героев вручную в нужные точки. Если Герой под огнём — отведите его за стены или здания, чтобы сбросить агр. Павший Герой выбывает до конца Осады.
-            </p>
-            <div className="flex flex-col gap-2">
+        <div className="absolute inset-0 z-30 flex items-center justify-center bg-slate-950/75 backdrop-blur-xs">
+          <div className="w-[260px] rounded-2xl border border-slate-700 bg-slate-900 p-4 text-center shadow-2xl">
+            <div className="font-display text-sm font-bold text-slate-100">ПАУЗА</div>
+            <div className="mt-3 flex flex-col gap-2">
               <button
-                onClick={togglePause}
-                className="w-full py-2.5 rounded-xl bg-teal-500 hover:bg-teal-400 text-slate-950 text-xs font-extrabold whitespace-nowrap"
+                type="button"
+                onClick={handleTogglePause}
+                className="flex items-center justify-center gap-1.5 rounded-xl bg-teal-500 py-2 text-xs font-bold text-slate-950"
               >
+                <Play className="h-4 w-4" />
                 Продолжить бой
               </button>
               <button
+                type="button"
                 onClick={onExit}
-                className="w-full py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold flex items-center justify-center gap-1.5 whitespace-nowrap"
+                className="flex items-center justify-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800 py-2 text-xs font-semibold text-slate-200"
               >
-                <LogOut className="w-3.5 h-3.5" />
-                Отступить на базу
+                <LogOut className="h-4 w-4" />
+                Вернуться на Базу
               </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* Outcome Modal */}
+      {/* ==================== OUTCOME MODAL ==================== */}
       {outcome && (
-        <div className="absolute inset-0 z-40 bg-slate-950/88 backdrop-blur-md flex items-center justify-center p-4">
-          <div className="w-full max-w-sm rounded-2xl bg-slate-900 border border-slate-800 p-5 space-y-4">
-            <div className="text-center space-y-1">
-              <div
-                className={`w-12 h-12 mx-auto rounded-2xl flex items-center justify-center border ${
-                  outcome.victory
-                    ? 'bg-emerald-500/20 border-emerald-400/40 text-emerald-300'
-                    : 'bg-rose-500/20 border-rose-400/40 text-rose-300'
-                }`}
-              >
-                <Trophy className="w-6 h-6" />
-              </div>
-              <h2 className="text-lg font-extrabold text-white">
-                {outcome.victory
-                  ? `Осада ${outcome.siegeLevel} отбита!`
-                  : `Цитадель пала (Осада ${outcome.siegeLevel})`}
-              </h2>
-              <p className="text-xs text-slate-400">
-                Прочность КЦ: <span className="text-teal-300 font-bold">{outcome.ccHpPercent}%</span> ·
-                Уцелело строений:{' '}
-                <span className="text-slate-200 font-bold">
-                  {outcome.structuresIntact}/{outcome.structuresTotal}
-                </span>
-              </p>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2">
-              <div className="rounded-xl bg-slate-950/80 border border-slate-800 px-3 py-2 flex items-center justify-between">
-                <span className="text-[11px] text-slate-400 flex items-center gap-1">
-                  <Wrench className="w-3.5 h-3.5 text-slate-300" /> Сплав
-                </span>
-                <span className="text-xs font-extrabold text-slate-100 font-mono-num">
-                  +{outcome.alloyEarned}
-                </span>
-              </div>
-              <div className="rounded-xl bg-slate-950/80 border border-slate-800 px-3 py-2 flex items-center justify-between">
-                <span className="text-[11px] text-slate-400 flex items-center gap-1">
-                  <Database className="w-3.5 h-3.5 text-sky-400" /> Техно-данные
-                </span>
-                <span className="text-xs font-extrabold text-sky-300 font-mono-num">
-                  +{outcome.techDataEarned}
-                </span>
-              </div>
-              <div className="rounded-xl bg-slate-950/80 border border-slate-800 px-3 py-2 flex items-center justify-between">
-                <span className="text-[11px] text-slate-400 flex items-center gap-1">
-                  <Sparkles className="w-3.5 h-3.5 text-emerald-400" /> Наниты
-                </span>
-                <span className="text-xs font-extrabold text-emerald-300 font-mono-num">
-                  +{outcome.nanitesEarned}
-                </span>
-              </div>
-              <div className="rounded-xl bg-slate-950/80 border border-slate-800 px-3 py-2 flex items-center justify-between">
-                <span className="text-[11px] text-slate-400 flex items-center gap-1">
-                  <Gem className="w-3.5 h-3.5 text-cyan-400" /> Кристаллы
-                </span>
-                <span className="text-xs font-extrabold text-cyan-300 font-mono-num">
-                  +{outcome.crystalsEarned}
-                </span>
-              </div>
-            </div>
-
-            {outcome.swarmCoresEarned > 0 && (
-              <div className="rounded-xl bg-fuchsia-500/15 border border-fuchsia-400/40 px-3 py-2 flex items-center justify-between">
-                <span className="text-xs font-bold text-fuchsia-200 flex items-center gap-1.5">
-                  <Flame className="w-4 h-4 text-fuchsia-300" />
-                  Ядро Роя за победу над Боссом
-                </span>
-                <span className="text-sm font-extrabold text-fuchsia-200 font-mono-num">
-                  +{outcome.swarmCoresEarned}
-                </span>
-              </div>
-            )}
-
-            <div className="flex gap-2">
-              <button
-                onClick={onExit}
-                className="flex-1 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold whitespace-nowrap"
-              >
-                К базе
-              </button>
+        <div className="absolute inset-0 z-40 flex items-center justify-center bg-slate-950/85 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-[330px] rounded-2xl border border-slate-700 bg-[#0B1220] p-4 text-center shadow-2xl">
+            <div className="mx-auto mb-2 flex h-12 w-12 items-center justify-center rounded-full border border-slate-700 bg-slate-900">
               {outcome.victory ? (
-                <button
-                  onClick={onNextSiege}
-                  className="flex-1 py-2.5 rounded-xl bg-gradient-to-r from-teal-500 to-emerald-500 text-slate-950 text-xs font-extrabold flex items-center justify-center gap-1 whitespace-nowrap"
-                >
-                  Осада {outcome.siegeLevel + 1}
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </button>
+                <Trophy className="h-6 w-6 text-amber-300" />
               ) : (
-                <button
-                  onClick={onNextSiege}
-                  className="flex-1 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-extrabold flex items-center justify-center gap-1 whitespace-nowrap"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  Повторить
-                </button>
+                <Shield className="h-6 w-6 text-rose-400" />
               )}
+            </div>
+            <h2
+              className={`font-display text-base font-extrabold ${
+                outcome.victory ? 'text-teal-300' : 'text-rose-400'
+              }`}
+            >
+              {outcome.victory ? `ОСАДА ${outcome.siegeLevel} ОТБИТА!` : 'ОБОРОНА ПРОРВАНА'}
+            </h2>
+            <p className="mt-1 text-xs text-slate-400">
+              Уничтожено врагов: <strong className="text-slate-200">{outcome.enemiesDefeated}</strong> ·
+              Штаб: <strong className="text-slate-200">{outcome.ccHpPercent}%</strong>
+            </p>
+
+            {/* Rewards */}
+            <div className="mt-3 grid grid-cols-2 gap-1.5 text-left text-xs">
+              <div className="flex items-center justify-between rounded-lg border border-slate-800 bg-slate-900/80 px-2.5 py-1.5">
+                <span className="flex items-center gap-1 text-slate-300">
+                  <Wrench className="h-3.5 w-3.5 text-amber-300" /> Сплав
+                </span>
+                <span className="font-mono-num font-bold text-amber-200">+{outcome.alloyEarned}</span>
+              </div>
+              <div className="flex items-center justify-between rounded-lg border border-slate-800 bg-slate-900/80 px-2.5 py-1.5">
+                <span className="flex items-center gap-1 text-slate-300">
+                  <Database className="h-3.5 w-3.5 text-sky-300" /> Техно
+                </span>
+                <span className="font-mono-num font-bold text-sky-200">+{outcome.techDataEarned}</span>
+              </div>
+              <div className="flex items-center justify-between rounded-lg border border-slate-800 bg-slate-900/80 px-2.5 py-1.5">
+                <span className="flex items-center gap-1 text-slate-300">
+                  <Zap className="h-3.5 w-3.5 text-emerald-300" /> Наниты
+                </span>
+                <span className="font-mono-num font-bold text-emerald-200">+{outcome.nanitesEarned}</span>
+              </div>
+              <div className="flex items-center justify-between rounded-lg border border-slate-800 bg-slate-900/80 px-2.5 py-1.5">
+                <span className="flex items-center gap-1 text-slate-300">
+                  <Gem className="h-3.5 w-3.5 text-cyan-300" /> Крист.
+                </span>
+                <span className="font-mono-num font-bold text-cyan-200">+{outcome.crystalsEarned}</span>
+              </div>
+              {outcome.swarmCoresEarned > 0 && (
+                <div className="col-span-2 flex items-center justify-between rounded-lg border border-fuchsia-500/40 bg-fuchsia-950/30 px-2.5 py-1.5">
+                  <span className="flex items-center gap-1 text-fuchsia-200">
+                    <Crown className="h-3.5 w-3.5 text-fuchsia-300" /> Ядра Роя
+                  </span>
+                  <span className="font-mono-num font-bold text-fuchsia-200">
+                    +{outcome.swarmCoresEarned}
+                  </span>
+                </div>
+              )}
+            </div>
+
+            <div className="mt-4 flex gap-2">
+              <button
+                type="button"
+                onClick={onExit}
+                className="flex-1 rounded-xl border border-slate-700 bg-slate-800 py-2.5 text-xs font-semibold text-slate-200"
+              >
+                На Базу
+              </button>
+              <button
+                type="button"
+                onClick={onNextSiege}
+                className="flex flex-1 items-center justify-center gap-1 rounded-xl bg-gradient-to-r from-teal-400 to-cyan-400 py-2.5 text-xs font-bold text-slate-950"
+              >
+                {outcome.victory ? (
+                  <>
+                    <span>Осада {outcome.siegeLevel + 1}</span>
+                  </>
+                ) : (
+                  <>
+                    <RotateCcw className="h-3.5 w-3.5" />
+                    <span>Повторить</span>
+                  </>
+                )}
+              </button>
             </div>
           </div>
         </div>
