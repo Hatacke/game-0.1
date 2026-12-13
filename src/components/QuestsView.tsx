@@ -30,6 +30,7 @@ import {
 } from '../data/achievements100';
 import {
   DAILY_ALL_CLEAR_BONUS,
+  DAILY_ALL_CLEAR_DIAMONDS,
   DAILY_QUEST_POOL,
   getDailyQuestsSummary,
 } from '../data/dailyQuests';
@@ -601,9 +602,11 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
           <div className="rounded-xl border border-slate-800 bg-slate-900/65 p-3.5">
             <div className="flex items-center justify-between gap-2">
               <div>
-                <div className="text-xs font-semibold text-amber-300">Бонус за 3 из 3 задач</div>
+                <div className="text-xs font-semibold text-amber-300">
+                  Ежедневные контракты (обновление в 00:00)
+                </div>
                 <div className="mt-0.5 text-[11px] text-slate-400">
-                  Выполнено {dailySummary.completedCount}/3 · Награда +{DAILY_ALL_CLEAR_BONUS} крист.
+                  Выполнено {dailySummary.completedCount}/3 · Сундук +{DAILY_ALL_CLEAR_BONUS} крист. и +{DAILY_ALL_CLEAR_DIAMONDS} 💎
                 </div>
               </div>
               {progress.dailyQuests.bonusClaimed ? (
@@ -618,11 +621,11 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
                   onClick={onClaimDailyBonus}
                   className={`rounded-lg px-3 py-1.5 font-mono-num text-xs font-bold whitespace-nowrap ${
                     dailySummary.bonusReady
-                      ? 'bg-amber-400 text-slate-950 active:scale-95'
+                      ? 'bg-gradient-to-r from-amber-400 to-cyan-300 text-slate-950 active:scale-95'
                       : 'bg-slate-800 text-slate-500 cursor-not-allowed'
                   }`}
                 >
-                  +{DAILY_ALL_CLEAR_BONUS} крист.
+                  +{DAILY_ALL_CLEAR_DIAMONDS} 💎 · +{DAILY_ALL_CLEAR_BONUS}
                 </button>
               )}
             </div>

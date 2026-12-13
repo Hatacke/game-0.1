@@ -13,6 +13,12 @@ import {
   ACT4_SECTORS,
   ACT4_WEAPONS,
 } from './act4Campaign50';
+import {
+  ACT7TO10_ENEMY_ARCHIVE,
+  ACT7TO10_MISSIONS,
+  ACT7TO10_SECTORS,
+  ACT7TO10_WEAPONS,
+} from './act7to10Campaign200';
 import { EXPANSION_ENEMY_ARCHIVE, EXPANSION_FIELD_OBJECT_ARCHIVE } from './enemiesExpansion';
 import { DIAMOND_WEAPONS } from './diamondContent';
 import { applyDiamondWeaponUpgrades, isDiamondWeaponId, getDiamondWeaponLevel } from './diamondWeaponUpgrades';
@@ -269,6 +275,7 @@ export const SECTORS: SectorConfig[] = [
   ...ACT2_SECTORS,
   ...ACT3_SECTORS,
   ...ACT4_SECTORS,
+  ...ACT7TO10_SECTORS,
 ];
 
 const RAW_MISSIONS: MissionConfig[] = [
@@ -2725,6 +2732,7 @@ export const MISSIONS: MissionConfig[] = [
   ...ACT2_MISSIONS,
   ...ACT3_MISSIONS,
   ...ACT4_MISSIONS,
+  ...ACT7TO10_MISSIONS,
 ].map((mission, idx) => {
   const isPreBoss =
     mission.objectiveType !== 'defeat_boss' &&
@@ -3206,6 +3214,7 @@ export const WEAPONS: WeaponDef[] = [
   ...EXPANSION_WEAPONS,
   ...EXOTIC_WEAPONS,
   ...ACT4_WEAPONS,
+  ...ACT7TO10_WEAPONS,
   ...DIAMOND_WEAPONS,
 ];
 
@@ -3501,6 +3510,7 @@ export const ENEMY_ARCHIVE: EnemyArchiveEntry[] = [
   ...ACT2_ENEMY_ARCHIVE,
   ...ACT3_ENEMY_ARCHIVE,
   ...ACT4_ENEMY_ARCHIVE,
+  ...ACT7TO10_ENEMY_ARCHIVE,
 ];
 
 export const EPILOGUE_STORY = EXPANSION_EPILOGUE_STORY;

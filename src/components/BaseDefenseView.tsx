@@ -76,8 +76,8 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
     structuresTotal: 1,
     heroHp: 140,
     heroMaxHp: 140,
-    heroShield: 80,
-    heroMaxShield: 80,
+    heroShield: 60,
+    heroMaxShield: 60,
     heroLives: 3,
     heroMaxLives: 3,
     heroRespawnTimer: 0,
@@ -200,14 +200,14 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
     engineRef.current?.setSpeed(next);
   };
 
-  // Virtual Joystick pointer handlers
+  // Virtual Joystick pointer handlers (strict pointerId isolation for true 2-finger multitouch)
   const updateJoystickFromClient = (clientX: number, clientY: number) => {
     const pad = joyPadRef.current;
     if (!pad) return;
     const rect = pad.getBoundingClientRect();
     const cx = rect.left + rect.width / 2;
     const cy = rect.top + rect.height / 2;
-    const maxR = rect.width * 0.38;
+    const maxR = rect.width * 0.4;
     const rawDx = clientX - cx;
     const rawDy = clientY - cy;
     const dist = Math.hypot(rawDx, rawDy);
@@ -220,6 +220,8 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
   };
 
   const handleJoyDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (joyPointerIdRef.current !== null && joyPointerIdRef.current !== e.pointerId) return;
+    e.stopPropagation();
     try {
       e.currentTarget.setPointerCapture(e.pointerId);
     } catch {
@@ -231,11 +233,13 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
 
   const handleJoyMove = (e: React.PointerEvent<HTMLDivElement>) => {
     if (joyPointerIdRef.current !== e.pointerId) return;
+    e.stopPropagation();
     updateJoystickFromClient(e.clientX, e.clientY);
   };
 
   const handleJoyUp = (e: React.PointerEvent<HTMLDivElement>) => {
     if (joyPointerIdRef.current !== e.pointerId) return;
+    e.stopPropagation();
     try {
       if (e.currentTarget.hasPointerCapture(e.pointerId)) {
         e.currentTarget.releasePointerCapture(e.pointerId);
@@ -409,19 +413,23 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
       </div>
 
       {/* ==================== SOUL KNIGHT STYLE CONTROLS FOOTER ==================== */}
-      <footer className="z-20 shrink-0 w-full border-t border-slate-800/90 bg-[#0B1220]/98 px-3 pt-2 pb-[max(12px,calc(env(safe-area-inset-bottom,0px)+8px))]">
-        {/* Row 1: 3 Hero Skills */}
-        <div className="mb-2 grid grid-cols-3 gap-1.5">
+      <footer className="z-20 shrink-0 w-full touch-none select-none border-t border-slate-800/90 bg-[#0B1220]/98 px-3 pt-2 pb-[max(34px,calc(env(safe-area-inset-bottom,0px)+28px))]">
+        {/* Row 1: 3 Hero Skills (multitouch-safe onPointerDown) */}
+        <div className="mb-2.5 grid grid-cols-3 gap-1.5">
           {hud.skills.map((sk) => {
             const def = getSkillById(sk.id as SkillId);
+            const canCast = sk.ready && hud.heroRespawnTimer <= 0;
             return (
               <button
                 key={sk.id}
                 type="button"
-                disabled={!sk.ready || hud.heroRespawnTimer > 0}
-                onClick={() => engineRef.current?.triggerSkill(sk.id)}
-                className={`relative flex items-center justify-center gap-1.5 overflow-hidden rounded-lg border px-2 py-1.5 text-left transition-all ${
-                  sk.ready && hud.heroRespawnTimer <= 0
+                disabled={!canCast}
+                onPointerDown={(e) => {
+                  e.stopPropagation();
+                  if (canCast) engineRef.current?.triggerSkill(sk.id);
+                }}
+                className={`relative flex touch-none select-none items-center justify-center gap-1.5 overflow-hidden rounded-lg border px-2 py-1.5 text-left transition-all ${
+                  canCast
                     ? 'border-slate-700 bg-slate-900 text-slate-100 active:scale-[0.97]'
                     : 'border-slate-800 bg-slate-950/70 text-slate-500 opacity-70'
                 }`}
@@ -439,52 +447,55 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
           })}
         </div>
 
-        {/* Row 2: Left Virtual Joystick + Right Dash & Overdrive */}
-        <div className="flex items-center justify-between gap-3">
-          {/* Virtual Joystick */}
+        {/* Row 2: Large Left Virtual Joystick (+33%) + Right Dash & Overdrive */}
+        <div className="flex items-center justify-between gap-2.5">
+          {/* Enlarged Virtual Joystick (128x128 outer, 56x56 knob) */}
           <div
             ref={joyPadRef}
             onPointerDown={handleJoyDown}
             onPointerMove={handleJoyMove}
             onPointerUp={handleJoyUp}
             onPointerCancel={handleJoyUp}
-            className="relative flex h-24 w-24 shrink-0 items-center justify-center rounded-full border-2 border-slate-700/90 bg-slate-900/90 touch-none select-none shadow-inner"
+            className="relative flex h-32 w-32 shrink-0 items-center justify-center rounded-full border-2 border-slate-600/90 bg-slate-900/90 touch-none select-none shadow-inner"
           >
-            <div className="pointer-events-none absolute inset-3 rounded-full border border-dashed border-slate-700/60" />
+            <div className="pointer-events-none absolute inset-3.5 rounded-full border border-dashed border-slate-700/70" />
             <div
-              className={`pointer-events-none flex h-10 w-10 items-center justify-center rounded-full border transition-colors ${
+              className={`pointer-events-none flex h-14 w-14 items-center justify-center rounded-full border-2 transition-colors ${
                 joyKnob.active
-                  ? 'border-sky-300 bg-sky-500/80 shadow-[0_0_14px_rgba(56,189,248,0.65)]'
-                  : 'border-slate-500 bg-slate-700/85'
+                  ? 'border-sky-200 bg-sky-500/85 shadow-[0_0_18px_rgba(56,189,248,0.7)]'
+                  : 'border-slate-400 bg-slate-700/90'
               }`}
               style={{
                 transform: `translate(${joyKnob.x}px, ${joyKnob.y}px)`,
               }}
             >
-              <div className="h-3 w-3 rounded-full bg-white/75" />
+              <div className="h-4 w-4 rounded-full bg-white/80" />
             </div>
           </div>
 
           {/* Center Tactical Hint */}
           <div className="min-w-0 flex-1 text-center text-[10px] leading-snug text-slate-400">
             <div className="font-semibold text-slate-300">Джойстик: движение</div>
-            <div>Прячься за зданиями от пуль, жми Рывок для уворота</div>
+            <div>Прячься за зданиями, жми Рывок и навыки вторым пальцем</div>
           </div>
 
-          {/* Right Action Buttons: Dash + Overdrive */}
-          <div className="flex shrink-0 flex-col items-end gap-1.5">
+          {/* Right Action Buttons: Dash + Overdrive (multitouch-safe onPointerDown) */}
+          <div className="flex shrink-0 flex-col items-end gap-2">
             <button
               type="button"
               disabled={!dashReady}
-              onClick={() => engineRef.current?.triggerDash()}
-              className={`flex h-14 w-20 flex-col items-center justify-center rounded-2xl border font-bold transition-all active:scale-95 ${
+              onPointerDown={(e) => {
+                e.stopPropagation();
+                if (dashReady) engineRef.current?.triggerDash();
+              }}
+              className={`flex h-16 w-24 touch-none select-none flex-col items-center justify-center rounded-2xl border font-bold transition-all active:scale-95 ${
                 dashReady
-                  ? 'border-sky-300/80 bg-gradient-to-br from-sky-500/90 to-cyan-600/90 text-slate-950 shadow-[0_0_16px_rgba(56,189,248,0.45)]'
+                  ? 'border-sky-300/85 bg-gradient-to-br from-sky-500/95 to-cyan-600/95 text-slate-950 shadow-[0_0_18px_rgba(56,189,248,0.5)]'
                   : 'border-slate-800 bg-slate-950 text-slate-500'
               }`}
             >
               <Wind className="h-5 w-5" />
-              <span className="font-mono-num text-[10px]">
+              <span className="font-mono-num text-[11px]">
                 {dashReady ? 'РЫВОК' : `${hud.dashCooldown.toFixed(1)}с`}
               </span>
             </button>
@@ -492,16 +503,19 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
             <button
               type="button"
               disabled={!overdriveReady}
-              onClick={() => engineRef.current?.triggerOverdrive()}
-              className={`flex h-8 w-20 items-center justify-center gap-1 rounded-lg border font-mono-num text-[10px] font-bold transition-all ${
+              onPointerDown={(e) => {
+                e.stopPropagation();
+                if (overdriveReady) engineRef.current?.triggerOverdrive();
+              }}
+              className={`flex h-9 w-24 touch-none select-none items-center justify-center gap-1 rounded-xl border font-mono-num text-[10.5px] font-bold transition-all ${
                 overdriveReady
-                  ? 'border-amber-300 bg-amber-400 text-slate-950 shadow-[0_0_12px_rgba(251,191,36,0.5)]'
+                  ? 'border-amber-300 bg-amber-400 text-slate-950 shadow-[0_0_14px_rgba(251,191,36,0.55)]'
                   : hud.overdriveActiveTimer > 0
                     ? 'border-amber-400/70 bg-amber-500/25 text-amber-200'
                     : 'border-slate-800 bg-slate-950 text-slate-400'
               }`}
             >
-              <Sparkles className="h-3 w-3" />
+              <Sparkles className="h-3.5 w-3.5" />
               <span>
                 {hud.overdriveActiveTimer > 0
                   ? `${hud.overdriveActiveTimer.toFixed(1)}с`

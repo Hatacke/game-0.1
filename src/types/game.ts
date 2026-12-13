@@ -48,7 +48,7 @@ export type SectorId =
   | 46
   | 47
   | 48
-  // Act IV–VI endgame sectors (XLIX–LX)
+  // Act IV–VI endgame sectors (49–60)
   | 49
   | 50
   | 51
@@ -60,7 +60,12 @@ export type SectorId =
   | 57
   | 58
   | 59
-  | 60;
+  | 60
+  // Acts 7–10 endgame sectors (61–100)
+  | 61 | 62 | 63 | 64 | 65 | 66 | 67 | 68 | 69 | 70
+  | 71 | 72 | 73 | 74 | 75 | 76 | 77 | 78 | 79 | 80
+  | 81 | 82 | 83 | 84 | 85 | 86 | 87 | 88 | 89 | 90
+  | 91 | 92 | 93 | 94 | 95 | 96 | 97 | 98 | 99 | 100;
 
 export type EnemyType =
   | 'scout'
@@ -168,7 +173,61 @@ export type EnemyType =
   | 'boss_supernova_avatar'
   | 'boss_eternal_horizon'
   | 'boss_astral_colossus'
-  | 'boss_rift_overlord';
+  | 'boss_rift_overlord'
+  // 8 new regular enemies (Acts 7–10)
+  | 'grav_drifter'
+  | 'corrosive_bomber'
+  | 'chrono_stalker'
+  | 'aegis_frigate'
+  | 'prism_interceptor'
+  | 'siege_breacher'
+  | 'ew_saboteur'
+  | 'reactor_kamikaze'
+  // 40 new endgame bosses (Acts 7–10, Sectors 61–100)
+  // Act 7: Осколки Горизонта (61–70)
+  | 'boss_grav_horizon'
+  | 'boss_debris_matriarch'
+  | 'boss_orbital_shatter'
+  | 'boss_vector_colossus'
+  | 'boss_tidal_dreadnought'
+  | 'boss_rift_bastion'
+  | 'boss_apogee_warden'
+  | 'boss_pulsar_cruiser'
+  | 'boss_zero_g_archon'
+  | 'boss_horizon_sovereign'
+  // Act 8: Кузница Роя (71–80)
+  | 'boss_forge_warden'
+  | 'boss_acid_behemoth'
+  | 'boss_slag_carrier'
+  | 'boss_furnace_hydra'
+  | 'boss_anvil_juggernaut'
+  | 'boss_smelter_queen'
+  | 'boss_molten_seraph'
+  | 'boss_iron_leviathan'
+  | 'boss_corrosive_overlord'
+  | 'boss_swarm_foundry'
+  // Act 9: Хроно-Сингулярность (81–90)
+  | 'boss_chrono_sentinel'
+  | 'boss_paradox_weaver'
+  | 'boss_epoch_reaper'
+  | 'boss_tachyon_monarch'
+  | 'boss_dilation_titan'
+  | 'boss_echo_empress'
+  | 'boss_temporal_hydra'
+  | 'boss_hourglass_colossus'
+  | 'boss_entropy_chronos'
+  | 'boss_singularity_prime'
+  // Act 10: Предел Вечности (91–100)
+  | 'boss_eternal_vanguard'
+  | 'boss_void_harbinger'
+  | 'boss_starfall_sovereign'
+  | 'boss_astral_arbiter'
+  | 'boss_nebula_emperor'
+  | 'boss_omega_citadel'
+  | 'boss_eclipse_seraphim'
+  | 'boss_cosmic_architect'
+  | 'boss_primal_absolute'
+  | 'boss_eternity_apex';
 
 export type SkillBranch =
   | 'assault'
@@ -543,7 +602,18 @@ export type WeaponId =
   | 'tesla_storm_mk4'
   | 'eclipse_prism'
   | 'cryo_reaper'
-  | 'quantum_devastator';
+  | 'quantum_devastator'
+  // 10 new trophy weapons (Acts 7–10)
+  | 'grav_impulsor'
+  | 'resonance_carbine'
+  | 'acid_sprayer'
+  | 'plasma_trident'
+  | 'inferno_rail'
+  | 'chrono_rifle'
+  | 'phase_shotgun'
+  | 'void_annihilator'
+  | 'omega_star_gatling'
+  | 'eternity_blade';
 
 export interface WeaponDef {
   id: WeaponId;
@@ -833,7 +903,14 @@ export type MiniBossArchetype =
   | 'mirror_warden'
   | 'tech_saboteur'
   | 'brood_catapult'
-  | 'assault_sniper';
+  | 'assault_sniper'
+  // 6 new archetypes (Acts 7–10)
+  | 'grav_centurion'
+  | 'cryo_phantom'
+  | 'plasma_inquisitor'
+  | 'chrono_weaver'
+  | 'brood_incubator'
+  | 'obsidian_reaper';
 
 export type MiniBossAbilityId =
   | 'evade_dash'
@@ -905,7 +982,10 @@ export type DailyRiftPrimaryId =
   | 'energy_storm'
   | 'overheat_mode'
   | 'sniper_range'
-  | 'adrenaline_sprint';
+  | 'adrenaline_sprint'
+  // New unique diamond challenges
+  | 'bastion_corrosion'
+  | 'elite_hunt';
 
 export type DailyRiftTacticalId =
   | 'infected_lane'
@@ -914,7 +994,12 @@ export type DailyRiftTacticalId =
   | 'phantom_vanguard'
   | 'vampiric_swarm'
   | 'arsenal_jam'
-  | 'gravity_shift_rift';
+  | 'gravity_shift_rift'
+  // New unique tactical debuffs
+  | 'chrono_glitch'
+  | 'stunning_storm'
+  | 'shield_lockdown'
+  | 'mirror_swarm';
 
 export type DailyRiftDifficultyTier = 'hard' | 'extreme';
 
@@ -930,7 +1015,7 @@ export interface DailyRiftScalingProfile {
   rawBastionMaxHp: number;
   squadPower: number;
   maxUnlockedSector: number;
-  actIndex: 1 | 2 | 3 | 4 | 5 | 6;
+  actIndex: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
   modifierDifficultyFactor: number;
   baseMobHp: number;
   baseEliteHp: number;
@@ -1118,6 +1203,12 @@ export interface PlayerStats {
   // 2.0 expanded counters for 100 achievements
   totalEliteDefeated: number;
   enemiesByType: Partial<Record<EnemyType, number>>;
+  // 7–10 Acts & Fatality / Daily Contract counters (optional for full backward compatibility)
+  seenFatalities?: BossDefeatAnimType[];
+  act7to10EnemiesDefeated?: number;
+  dailyContractsCompleted?: number;
+  miniBossesDefeated?: number;
+  fourLaneDodges?: number;
   fieldObjectsByKind: Partial<Record<FieldObjectKind, number>>;
   bossModulesDestroyed: number;
   siegesWon: number;
@@ -1384,7 +1475,13 @@ export type BossDefeatAnimType =
   | 'plasma_bisection'
   | 'singularity_implosion'
   | 'emp_execution'
-  | 'solar_meltdown';
+  | 'solar_meltdown'
+  // 5 new fatalities (Acts 7–10, total 14)
+  | 'chrono_fracture'
+  | 'antimatter_collapse'
+  | 'orbital_barrage'
+  | 'acid_dissolve'
+  | 'quantum_vaporize';
 
 export interface BossDefeatCinematicHud {
   active: boolean;
@@ -1458,6 +1555,8 @@ export interface MissionOutcome {
   dailyRiftDateKey?: string;
   dailyRiftFirstClearToday?: boolean;
   dailyRiftStreakAfter?: number;
+  fatalitySeen?: BossDefeatAnimType;
+  miniBossDefeated?: boolean;
 }
 
 export interface EndlessRunRecord {

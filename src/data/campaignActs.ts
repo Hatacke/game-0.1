@@ -1,6 +1,6 @@
 import { MissionConfig, PlayerProgress, SectorId } from '../types/game';
 
-export type CampaignActId = 1 | 2 | 3 | 4 | 5 | 6;
+export type CampaignActId = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
 
 export interface ActEpilogueStory {
   title: string;
@@ -12,7 +12,7 @@ export interface ActEpilogueStory {
 
 export interface CampaignActDef {
   id: CampaignActId;
-  roman: 'I' | 'II' | 'III' | 'IV' | 'V' | 'VI';
+  roman: 'I' | 'II' | 'III' | 'IV' | 'V' | 'VI' | '7' | '8' | '9' | '10';
   shortLabel: string;
   title: string;
   sectorStart: SectorId;
@@ -203,13 +203,129 @@ export const CAMPAIGN_ACTS: CampaignActDef[] = [
         'Артефакты Вечности и легендарное оружие всех шести актов теперь на страже Цитадели. Оборонительная сеть человечества обрела абсолютную несокрушимость.',
         'Искра фиксирует чистый звёздный горизонт. Кампания «Рубеж: Хроники Разлома» пройдена с честью — впереди лишь испытания Глубокого Рейда и Бесконечного Рубежа, Командир!',
       ],
-      footer: 'Акт VI «Звёздная Бездна» завершён · Все 60 секторов и 60 боссов покорены',
+      footer: 'Акт VI «Звёздная Бездна» завершён · Открыт Акт 7 «Осколки Горизонта»',
+      buttonLabel: 'Войти в Осколки Горизонта',
+    },
+  },
+  {
+    id: 7,
+    roman: '7',
+    shortLabel: 'Акт 7',
+    title: 'Осколки Горизонта',
+    sectorStart: 61,
+    sectorEnd: 70,
+    romanRange: '61–70',
+    accentColor: '#38BDF8',
+    accentBgClass: 'bg-cyan-500/15',
+    accentTextClass: 'text-cyan-300',
+    accentBorderClass: 'border-cyan-500/40',
+    bossStartNumber: 61,
+    bossCount: 10,
+    missionsPerSector: 5,
+    missionsPerAct: 50,
+    unlockSectorRequired: 60,
+    unlockRequirementLabel: 'Пройдите Босса Сектора 60 (Акт 6)',
+    epilogue: {
+      title: 'Акт 7 завершён: Горизонт Стабилизирован',
+      subtitle: 'Хроники Разлома · Секторы 61–70 очищены',
+      paragraphs: [
+        'Владыка Горизонта повержен среди дрейфующих обломков орбитальных станций! Гравитационные аномалии седьмого рубежа подавлены.',
+        'Сканеры фиксируют гигантский тепловой след впереди — индустриальную «Кузницу Роя», где строятся бронированные флотилии. Открыт Акт 8!',
+      ],
+      footer: 'Акт 7 «Осколки Горизонта» завершён · Открыт Акт 8 «Кузница Роя»',
+      buttonLabel: 'Штурмовать Кузницу Роя',
+    },
+  },
+  {
+    id: 8,
+    roman: '8',
+    shortLabel: 'Акт 8',
+    title: 'Кузница Роя',
+    sectorStart: 71,
+    sectorEnd: 80,
+    romanRange: '71–80',
+    accentColor: '#F97316',
+    accentBgClass: 'bg-orange-500/15',
+    accentTextClass: 'text-orange-300',
+    accentBorderClass: 'border-orange-500/40',
+    bossStartNumber: 71,
+    bossCount: 10,
+    missionsPerSector: 5,
+    missionsPerAct: 50,
+    unlockSectorRequired: 70,
+    unlockRequirementLabel: 'Пройдите Босса Сектора 70 (Акт 7)',
+    epilogue: {
+      title: 'Акт 8 завершён: Верфи Роя Сокрушены',
+      subtitle: 'Хроники Разлома · Секторы 71–80 освобождены',
+      paragraphs: [
+        'Главная Кузница Роя на 80-м секторе остановлена! Кислотные реакторы и конвейеры тяжёлых дредноутов больше не угрожают Цитадели.',
+        'За разрушенными доками открылся временной разрыв — «Хроно-Сингулярность», где время течёт рывками. Открыт Акт 9!',
+      ],
+      footer: 'Акт 8 «Кузница Роя» завершён · Открыт Акт 9 «Хроно-Сингулярность»',
+      buttonLabel: 'Войти в Хроно-Сингулярность',
+    },
+  },
+  {
+    id: 9,
+    roman: '9',
+    shortLabel: 'Акт 9',
+    title: 'Хроно-Сингулярность',
+    sectorStart: 81,
+    sectorEnd: 90,
+    romanRange: '81–90',
+    accentColor: '#C084FC',
+    accentBgClass: 'bg-purple-500/15',
+    accentTextClass: 'text-purple-300',
+    accentBorderClass: 'border-purple-500/40',
+    bossStartNumber: 81,
+    bossCount: 10,
+    missionsPerSector: 5,
+    missionsPerAct: 50,
+    unlockSectorRequired: 80,
+    unlockRequirementLabel: 'Пройдите Босса Сектора 80 (Акт 8)',
+    epilogue: {
+      title: 'Акт 9 завершён: Временной Разрыв Запечатан',
+      subtitle: 'Хроники Разлома · Секторы 81–90 покорены',
+      paragraphs: [
+        'Сингулярность Прайм уничтожена! Временные петли и фазовые эхо девятого акта рассеялись под натиском «Бастиона».',
+        'Впереди последний рубеж всей кампании — Акт 10 «Предел Вечности» (секторы 91–100) и финальный трофей «Клинок Вечности».',
+      ],
+      footer: 'Акт 9 «Хроно-Сингулярность» завершён · Открыт Акт 10 «Предел Вечности»',
+      buttonLabel: 'Шагнуть к Пределу Вечности',
+    },
+  },
+  {
+    id: 10,
+    roman: '10',
+    shortLabel: 'Акт 10',
+    title: 'Предел Вечности',
+    sectorStart: 91,
+    sectorEnd: 100,
+    romanRange: '91–100',
+    accentColor: '#FDE047',
+    accentBgClass: 'bg-amber-500/15',
+    accentTextClass: 'text-amber-200',
+    accentBorderClass: 'border-amber-400/50',
+    bossStartNumber: 91,
+    bossCount: 10,
+    missionsPerSector: 5,
+    missionsPerAct: 50,
+    unlockSectorRequired: 90,
+    unlockRequirementLabel: 'Пройдите Босса Сектора 90 (Акт 9)',
+    epilogue: {
+      title: 'Абсолютный Финал: Предел Вечности Покорён!',
+      subtitle: 'Все 10 Актов и 100 Секторов Хроник Разлома завершены',
+      paragraphs: [
+        'Апекс Вечности пал на сотом секторе! Все сто рубежей, десять актов и сто легендарных флагманов Машинного Роя полностью повержены.',
+        'Трофейный «Клинок Вечности» и слава величайшего защитника Цитадели навеки вписаны в Хроники Разлома!',
+      ],
+      footer: 'Акт 10 «Предел Вечности» завершён · Все 100 секторов покорены',
       buttonLabel: 'Завершить Хроники Разлома',
     },
   },
 ];
 
-export const TOTAL_CAMPAIGN_SECTORS = 60;
+export const TOTAL_CAMPAIGN_SECTORS = 100;
 export const SECTORS_PER_ACT = 10;
 
 export function getMissionsPerSector(sectorId: number): 4 | 5 {
@@ -323,10 +439,16 @@ export function getCampaignEnemyHpScale(
   numberInSector = 1
 ): number {
   const s = Math.max(1, Math.min(TOTAL_CAMPAIGN_SECTORS, sectorId));
-  const maxStep = getMissionsPerSector(s) - 1; // 3 for Acts I-III, 4 for Acts IV-VI
+  const maxStep = getMissionsPerSector(s) - 1; // 3 for Acts I-III, 4 for Acts IV-X
   const step = Math.max(0, Math.min(maxStep, numberInSector - 1)) / maxStep; // 0..1
-  const u = s - 1 + step * 0.8; // 0 .. 59.8
-  return Number((1 + 0.36 * u + 0.0085 * u * u).toFixed(3));
+  const u = s - 1 + step * 0.8;
+  if (u <= 59.8) {
+    return Number((1 + 0.36 * u + 0.0085 * u * u).toFixed(3));
+  }
+  // Smooth endgame ramp for Acts 7–10 (sectors 61–100) without impossible wall
+  const base60 = 1 + 0.36 * 59.8 + 0.0085 * 59.8 * 59.8; // ~52.92
+  const extra = u - 59.8; // 0..40
+  return Number((base60 + extra * 1.15 + extra * extra * 0.004).toFixed(3));
 }
 
 /**
@@ -404,7 +526,12 @@ export const REGULAR_WAVE_PACING = {
  */
 export function getCampaignBossHpMult(sectorId: number): number {
   const s = Math.max(1, Math.min(TOTAL_CAMPAIGN_SECTORS, sectorId));
-  const base = 1.65 + (s - 1) * 0.01;
+  const base = 1.65 + (Math.min(60, s) - 1) * 0.01;
+  if (s > 60) {
+    // Smooth continuation after sector 60 (1.904 -> 2.18 across sectors 61..100)
+    const base60 = base * 0.85;
+    return Number((base60 + (s - 60) * 0.007).toFixed(3));
+  }
   if (s > 30) {
     // Плавно снижаем потолок HP боссов в Актах IV–VI на 10%..15%
     const t = (s - 31) / 29;

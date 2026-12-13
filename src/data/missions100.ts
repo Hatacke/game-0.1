@@ -27,6 +27,7 @@ export interface Mission100Reward {
   plasma?: number;
   nanites?: number;
   swarmCores?: number;
+  diamonds?: number;
 }
 
 export interface Mission100Def {
@@ -1175,6 +1176,203 @@ export const MISSIONS_100: Mission100Def[] = [
     rewards: { crystals: 230, alloy: 240, techData: 95, plasma: 70, nanites: 55, swarmCores: 1 },
     getCurrent: (p, e) => getBestRunCrystals(p, e),
   },
+
+  // =========================================================================
+  // 6. КАМПАНИЯ АКТОВ 7–10 (+20 новых миссий, итого 150)
+  // =========================================================================
+  ...[
+    { id: 'm150_c01', title: 'Прорыв в Осколки Горизонта', desc: 'Пройдите Сектор 61 (Акт 7).', target: 61, rew: { crystals: 160, swarmCores: 1, diamonds: 5 } },
+    { id: 'm150_c02', title: 'Середина Акта 7', desc: 'Победите Приливного Дредноута в Секторе 65.', target: 65, rew: { crystals: 190, swarmCores: 1, diamonds: 8 } },
+    { id: 'm150_c03', title: 'Покоритель Акта 7', desc: 'Пройдите Акт 7 «Осколки Горизонта» (Сектор 70).', target: 70, rew: { crystals: 280, swarmCores: 2, diamonds: 20 } },
+    { id: 'm150_c04', title: 'Штурм Кузницы Роя', desc: 'Пройдите Сектор 71 (Акт 8).', target: 71, rew: { crystals: 190, swarmCores: 1, diamonds: 6 } },
+    { id: 'm150_c05', title: 'Наковальня пробита', desc: 'Победите Титана Наковальни в Секторе 75.', target: 75, rew: { crystals: 220, swarmCores: 2, diamonds: 10 } },
+    { id: 'm150_c06', title: 'Покоритель Акта 8', desc: 'Пройдите Акт 8 «Кузница Роя» (Сектор 80).', target: 80, rew: { crystals: 320, swarmCores: 3, diamonds: 25 } },
+    { id: 'm150_c07', title: 'Порог Хроно-Сингулярности', desc: 'Пройдите Сектор 81 (Акт 9).', target: 81, rew: { crystals: 220, swarmCores: 2, diamonds: 8 } },
+    { id: 'm150_c08', title: 'Властелин Замедления', desc: 'Победите Титана Замедления в Секторе 85.', target: 85, rew: { crystals: 260, swarmCores: 2, diamonds: 12 } },
+    { id: 'm150_c09', title: 'Покоритель Акта 9', desc: 'Пройдите Акт 9 «Хроно-Сингулярность» (Сектор 90).', target: 90, rew: { crystals: 380, swarmCores: 3, diamonds: 30 } },
+    { id: 'm150_c10', title: 'Авангард Вечности', desc: 'Пройдите Сектор 91 (Акт 10).', target: 91, rew: { crystals: 260, swarmCores: 2, diamonds: 10 } },
+    { id: 'm150_c11', title: 'Сквозь Звездопад', desc: 'Победите Владыку Звездопада в Секторе 93.', target: 93, rew: { crystals: 290, swarmCores: 2, diamonds: 12 } },
+    { id: 'm150_c12', title: 'Штурм Цитадели Омега', desc: 'Победите Цитадель Омега в Секторе 96.', target: 96, rew: { crystals: 340, swarmCores: 3, diamonds: 15 } },
+    { id: 'm150_c13', title: 'Преддверие Апекса', desc: 'Пройдите Сектор 99 (Акт 10).', target: 99, rew: { crystals: 380, swarmCores: 3, diamonds: 20 } },
+    { id: 'm150_c14', title: 'Легенда Предела Вечности', desc: 'Победите Апекса Вечности и завершите Сектор 100!', target: 100, rew: { crystals: 600, swarmCores: 6, diamonds: 50 } },
+  ].map((x): Mission100Def => ({
+    id: x.id,
+    category: 'campaign',
+    title: x.title,
+    description: x.desc,
+    target: x.target,
+    icon: x.target % 10 === 0 ? 'crown' : 'trophy',
+    rewards: x.rew,
+    getCurrent: (p) => (p.clearedSectors || []).reduce((m, s) => Math.max(m, s), 0),
+  })),
+  ...[
+    { id: 'm150_c15', title: 'Трофейный Арсенал 7–10 (2)', desc: 'Откройте 2 новые пушки за победу над Боссами Актов 7–10.', target: 2, diamonds: 8 },
+    { id: 'm150_c16', title: 'Трофейный Арсенал 7–10 (5)', desc: 'Откройте 5 новых пушек за победу над Боссами Актов 7–10.', target: 5, diamonds: 15 },
+    { id: 'm150_c17', title: 'Полная коллекция 7–10 (10)', desc: 'Соберите все 10 трофейных пушек Актов 7–10.', target: 10, diamonds: 35 },
+  ].map((x): Mission100Def => ({
+    id: x.id,
+    category: 'campaign',
+    title: x.title,
+    description: x.desc,
+    target: x.target,
+    icon: 'sparkles',
+    rewards: { crystals: 180 + x.target * 25, swarmCores: Math.ceil(x.target / 3), diamonds: x.diamonds },
+    getCurrent: (p) => {
+      const endgameIds: WeaponId[] = [
+        'grav_impulsor', 'resonance_carbine', 'acid_sprayer', 'plasma_trident', 'inferno_rail',
+        'chrono_rifle', 'phase_shotgun', 'void_annihilator', 'omega_star_gatling', 'eternity_blade',
+      ];
+      return endgameIds.filter((id) => (p.unlockedWeapons || []).includes(id)).length;
+    },
+  })),
+  ...[
+    { id: 'm150_c18', title: 'Гроза 70 Боссов', desc: 'Пройдите 70 уникальных секторов кампании.', target: 70, diamonds: 10 },
+    { id: 'm150_c19', title: 'Гроза 85 Боссов', desc: 'Пройдите 85 уникальных секторов кампании.', target: 85, diamonds: 15 },
+    { id: 'm150_c20', title: 'Повелитель 100 Секторов', desc: 'Зачистите все 100 секторов кампании.', target: 100, diamonds: 30 },
+  ].map((x): Mission100Def => ({
+    id: x.id,
+    category: 'campaign',
+    title: x.title,
+    description: x.desc,
+    target: x.target,
+    icon: 'star',
+    rewards: { crystals: 240, swarmCores: 2, diamonds: x.diamonds },
+    getCurrent: (p) => (p.clearedSectors || []).length,
+  })),
+
+  // =========================================================================
+  // 7. МАСТЕРСТВО, ФАТАЛИТИ И НОВЫЕ ВРАГИ (+15 миссий)
+  // =========================================================================
+  ...[
+    { id: 'm150_m01', title: 'Коллекционер Фаталити (5)', desc: 'Увидьте 5 разных анимаций фаталити Боссов.', target: 5, diamonds: 6 },
+    { id: 'm150_m02', title: 'Мастер Фаталити (10)', desc: 'Увидьте 10 разных анимаций фаталити Боссов.', target: 10, diamonds: 14 },
+    { id: 'm150_m03', title: 'Все 14 Фаталити!', desc: 'Увидьте все 14 уникальных анимаций фаталити Боссов.', target: 14, diamonds: 25 },
+  ].map((x): Mission100Def => ({
+    id: x.id,
+    category: 'campaign',
+    title: x.title,
+    description: x.desc,
+    target: x.target,
+    icon: 'flame',
+    rewards: { crystals: 150 + x.target * 15, swarmCores: 2, diamonds: x.diamonds },
+    getCurrent: (p) => (p.stats.seenFatalities || []).length,
+  })),
+  ...[
+    { id: 'm150_m04', title: 'Охотник на Новую Угрозу (50)', desc: 'Уничтожьте 50 новых кораблей-врагов Актов 7–10.', target: 50, diamonds: 5 },
+    { id: 'm150_m05', title: 'Истребитель Флотилии (250)', desc: 'Уничтожьте 250 новых кораблей-врагов Актов 7–10.', target: 250, diamonds: 10 },
+    { id: 'm150_m06', title: 'Бич Горизонта (1 000)', desc: 'Уничтожьте 1 000 новых кораблей-врагов Актов 7–10.', target: 1000, diamonds: 18 },
+    { id: 'm150_m07', title: 'Гроза Эндгейма (3 000)', desc: 'Уничтожьте 3 000 новых кораблей-врагов Актов 7–10.', target: 3000, diamonds: 25 },
+  ].map((x): Mission100Def => ({
+    id: x.id,
+    category: 'campaign',
+    title: x.title,
+    description: x.desc,
+    target: x.target,
+    icon: 'crosshair',
+    rewards: { crystals: 140, alloy: 160, swarmCores: 1, diamonds: x.diamonds },
+    getCurrent: (p) => p.stats.act7to10EnemiesDefeated || 0,
+  })),
+  ...[
+    { id: 'm150_m08', title: 'Охотник на Командиров (5)', desc: 'Уничтожьте 5 подвижных Мини-боссов.', target: 5, diamonds: 5 },
+    { id: 'm150_m09', title: 'Гроза Командиров (20)', desc: 'Уничтожьте 20 подвижных Мини-боссов.', target: 20, diamonds: 12 },
+    { id: 'm150_m10', title: 'Палач Мини-боссов (50)', desc: 'Уничтожьте 50 подвижных Мини-боссов.', target: 50, diamonds: 22 },
+  ].map((x): Mission100Def => ({
+    id: x.id,
+    category: 'campaign',
+    title: x.title,
+    description: x.desc,
+    target: x.target,
+    icon: 'skull',
+    rewards: { crystals: 180, techData: 90, swarmCores: 2, diamonds: x.diamonds },
+    getCurrent: (p) => p.stats.miniBossesDefeated || 0,
+  })),
+  ...[
+    { id: 'm150_m11', title: 'Мастер 4 линий (50 побед)', desc: 'Победите в 50 боях с безупречной обороной или 3 звёздами.', target: 50, diamonds: 10 },
+    { id: 'm150_m12', title: 'Железный Периметр (150)', desc: 'Победите в 150 миссиях на 3 звезды.', target: 150, diamonds: 18 },
+    { id: 'm150_m13', title: 'Совершенство 250 звёзд', desc: 'Наберите 250 звёзд в кампании.', target: 250, diamonds: 12 },
+    { id: 'm150_m14', title: 'Совершенство 500 звёзд', desc: 'Наберите 500 звёзд в кампании.', target: 500, diamonds: 20 },
+    { id: 'm150_m15', title: 'Абсолют 900 звёзд', desc: 'Наберите 900 звёзд в кампании (Акты 1–10).', target: 900, diamonds: 35 },
+  ].map((x): Mission100Def => ({
+    id: x.id,
+    category: 'campaign',
+    title: x.title,
+    description: x.desc,
+    target: x.target,
+    icon: 'award',
+    rewards: { crystals: 220, swarmCores: 2, diamonds: x.diamonds },
+    getCurrent: (p) =>
+      x.id === 'm150_m11' || x.id === 'm150_m12'
+        ? Object.values(p.missionStars || {}).filter((s) => s >= 3).length
+        : Object.values(p.missionStars || {}).reduce((acc, s) => acc + s, 0),
+  })),
+
+  // =========================================================================
+  // 8. РАЗЛОМ ДНЯ, АЛМАЗНЫЕ КОНТРАКТЫ И ЭНДГЕЙМ (+15 миссий)
+  // =========================================================================
+  ...[
+    { id: 'm150_d01', title: 'Первый Разлом дня', desc: 'Пройдите свой первый ежедневный «Разлом дня».', target: 1, diamonds: 5 },
+    { id: 'm150_d02', title: 'Ветеран Разлома (5)', desc: 'Пройдите 5 ежедневных «Разломов дня».', target: 5, diamonds: 10 },
+    { id: 'm150_d03', title: 'Покоритель Разлома (15)', desc: 'Пройдите 15 ежедневных «Разломов дня».', target: 15, diamonds: 20 },
+    { id: 'm150_d04', title: 'Хранитель Разлома (30)', desc: 'Пройдите 30 ежедневных «Разломов дня».', target: 30, diamonds: 35 },
+  ].map((x): Mission100Def => ({
+    id: x.id,
+    category: 'endless',
+    title: x.title,
+    description: x.desc,
+    target: x.target,
+    icon: 'zap',
+    rewards: { crystals: 160 + x.target * 8, swarmCores: Math.min(4, Math.ceil(x.target / 5)), diamonds: x.diamonds },
+    getCurrent: (p) => p.dailyRift?.totalCompleted || 0,
+  })),
+  ...[
+    { id: 'm150_d05', title: 'Серия Разлома: 3 дня', desc: 'Выдержите серию из 3 дней подряд в «Разломе дня».', target: 3, diamonds: 8 },
+    { id: 'm150_d06', title: 'Серия Разлома: 7 дней', desc: 'Выдержите серию из 7 дней подряд в «Разломе дня».', target: 7, diamonds: 18 },
+    { id: 'm150_d07', title: 'Серия Разлома: 14 дней', desc: 'Выдержите серию из 14 дней подряд в «Разломе дня».', target: 14, diamonds: 35 },
+  ].map((x): Mission100Def => ({
+    id: x.id,
+    category: 'endless',
+    title: x.title,
+    description: x.desc,
+    target: x.target,
+    icon: 'flame',
+    rewards: { crystals: 200, swarmCores: 2, diamonds: x.diamonds },
+    getCurrent: (p) => p.dailyRift?.streak || 0,
+  })),
+  ...[
+    { id: 'm150_d08', title: 'Ежедневные контракты (3)', desc: 'Соберите 3 полных сундука Ежедневных контрактов (3/3).', target: 3, diamonds: 8 },
+    { id: 'm150_d09', title: 'Ежедневные контракты (10)', desc: 'Соберите 10 полных сундуков Ежедневных контрактов (3/3).', target: 10, diamonds: 18 },
+    { id: 'm150_d10', title: 'Ежедневные контракты (30)', desc: 'Соберите 30 полных сундуков Ежедневных контрактов (3/3).', target: 30, diamonds: 35 },
+  ].map((x): Mission100Def => ({
+    id: x.id,
+    category: 'base',
+    title: x.title,
+    description: x.desc,
+    target: x.target,
+    icon: 'gem',
+    rewards: { crystals: 150, alloy: 150, swarmCores: 1, diamonds: x.diamonds },
+    getCurrent: (p) => p.stats.dailyContractsCompleted || 0,
+  })),
+  ...[
+    { id: 'm150_d11', title: 'Алмазный запас (100 💎)', desc: 'Накопите 100 Алмазов на балансе.', target: 100, diamonds: 10 },
+    { id: 'm150_d12', title: 'Алмазная казна (300 💎)', desc: 'Накопите 300 Алмазов на балансе.', target: 300, diamonds: 20 },
+    { id: 'm150_d13', title: 'Сборщик Ядер Роя (25)', desc: 'Соберите 25 Ядер Роя на складе.', target: 25, diamonds: 10 },
+    { id: 'm150_d14', title: 'Ветеран Осад (15)', desc: 'Отбейте 15 Осад Цитадели в экшн-режиме Обороны базы.', target: 15, diamonds: 15 },
+    { id: 'm150_d15', title: 'Герой Цитадели (30 Осад)', desc: 'Отбейте 30 Осад Цитадели в экшн-режиме Обороны базы.', target: 30, diamonds: 30 },
+  ].map((x): Mission100Def => ({
+    id: x.id,
+    category: x.id.endsWith('14') || x.id.endsWith('15') ? 'defense' : 'base',
+    title: x.title,
+    description: x.desc,
+    target: x.target,
+    icon: 'crown',
+    rewards: { crystals: 220, swarmCores: 2, diamonds: x.diamonds },
+    getCurrent: (p) =>
+      x.id === 'm150_d11' || x.id === 'm150_d12'
+        ? p.diamonds || 0
+        : x.id === 'm150_d13'
+          ? p.swarmCores || 0
+          : p.stats.siegesWon || 0,
+  })),
 ];
 
 export interface Mission100Status {

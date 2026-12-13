@@ -28,7 +28,7 @@ const DEFAULT_STATE: AdaptiveMusicState = {
 };
 
 // Minor root MIDI notes across all 60 sectors (Acts I–VI)
-const SECTOR_ROOT_MIDI: Record<SectorId, number> = {
+const SECTOR_ROOT_MIDI: Partial<Record<SectorId, number>> = {
   1: 38, 2: 36, 3: 40, 4: 37, 5: 41, 6: 39, 7: 43, 8: 35, 9: 42, 10: 38,
   11: 44, 12: 34, 13: 45, 14: 36, 15: 38, 16: 35, 17: 41, 18: 33, 19: 39, 20: 36,
   21: 42, 22: 40, 23: 34, 24: 37, 25: 43, 26: 41, 27: 35, 28: 38, 29: 44, 30: 36,

@@ -1459,6 +1459,60 @@ function drawEquippedGuardianWeapon(
       flashStyle = 'gravity';
       break;
     }
+
+    case 'grav_impulsor':
+    case 'resonance_carbine':
+    case 'acid_sprayer':
+    case 'plasma_trident':
+    case 'inferno_rail':
+    case 'chrono_rifle':
+    case 'phase_shotgun':
+    case 'void_annihilator':
+    case 'omega_star_gatling':
+    case 'eternity_blade': {
+      const col =
+        weaponId === 'grav_impulsor'
+          ? '#38BDF8'
+          : weaponId === 'resonance_carbine'
+            ? '#22D3EE'
+            : weaponId === 'acid_sprayer'
+              ? '#4ADE80'
+              : weaponId === 'plasma_trident'
+                ? '#F97316'
+                : weaponId === 'inferno_rail'
+                  ? '#FB7185'
+                  : weaponId === 'chrono_rifle'
+                    ? '#C084FC'
+                    : weaponId === 'phase_shotgun'
+                      ? '#E879F9'
+                      : weaponId === 'void_annihilator'
+                        ? '#A855F7'
+                        : weaponId === 'omega_star_gatling'
+                          ? '#FBBF24'
+                          : '#FDE047';
+      ctx.fillStyle = '#0F172A';
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 1.25;
+      drawRoundedRect(ctx, -4.6, -16, 9.2, 20, 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#1E293B';
+      ctx.fillRect(-4.0, -35, 2.2, 20);
+      ctx.fillRect(1.8, -35, 2.2, 20);
+      ctx.fillStyle = col;
+      ctx.fillRect(-1.4, -36, 2.8, 22);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(-0.5, -36, 1.0, 20);
+      muzzleY = -37;
+      flashColor = col;
+      flashStyle =
+        weaponId === 'eternity_blade' || weaponId === 'inferno_rail'
+          ? 'beam'
+          : weaponId === 'grav_impulsor' || weaponId === 'void_annihilator'
+            ? 'gravity'
+            : 'arc';
+      break;
+    }
   }
 
   // Weapon-specific muzzle flash

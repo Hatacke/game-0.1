@@ -125,6 +125,32 @@ export const DAILY_RIFT_PRIMARY_MODIFIERS: readonly DailyRiftModifierDef<DailyRi
     bonusText: 'Каждое убийство даёт +3% к скорострельности на 2 сек (макс. +35%).',
     summary: 'Элитные волны и враги +15% скорости; убийство даёт +3% темпа на 2 сек (до +35%).',
   },
+  {
+    id: 'bastion_corrosion',
+    role: 'primary',
+    tone: 'challenge',
+    name: 'Коррозия Бастиона',
+    shortName: 'Коррозия -1%/4с',
+    icon: 'flame',
+    accent: '#4ADE80',
+    difficultyWeight: 2,
+    challengeText: 'Прочность Бастиона медленно тает (-1% каждые 4 сек).',
+    bonusText: 'Каждое 5-е убийство врага восстанавливает +2% прочности Бастиона.',
+    summary: 'Бастион теряет -1% ОЗ каждые 4 сек; каждые 5 убийств лечат +2% ОЗ.',
+  },
+  {
+    id: 'elite_hunt',
+    role: 'primary',
+    tone: 'challenge',
+    name: 'Охота на Элиту',
+    shortName: 'Элита · +3 💎',
+    icon: 'crown',
+    accent: '#FDE047',
+    difficultyWeight: 3,
+    challengeText: 'Меньше обычных врагов, но каждая волна состоит из усиленных элитных кораблей новых Актов.',
+    bonusText: 'Награда Алмазами за прохождение этого Разлома повышена на +3 💎.',
+    summary: 'Элитные корабли новых Актов в каждой волне; бонус +3 💎 к награде.',
+  },
 ];
 
 export const DAILY_RIFT_TACTICAL_MODIFIERS: readonly DailyRiftModifierDef<DailyRiftTacticalId>[] = [
@@ -223,6 +249,58 @@ export const DAILY_RIFT_TACTICAL_MODIFIERS: readonly DailyRiftModifierDef<DailyR
     bonusText: 'Радиус действия всех AoE-навыков Героя увеличен на +10%.',
     summary: 'Каждые 6 сек враги сдвигаются на 1 линию; радиус AoE-навыков Героя +10%.',
   },
+  {
+    id: 'chrono_glitch',
+    role: 'tactical',
+    tone: 'anomaly',
+    name: 'Хроно-сбой',
+    shortName: 'Темп -30% · Крит ×2',
+    icon: 'clock',
+    accent: '#C084FC',
+    difficultyWeight: 2,
+    challengeText: 'Каждые 10 сек темп стрельбы Героя на 3 сек падает на -30%.',
+    bonusText: 'В это 3-секундное окно критический урон Героя удваивается (×2.0).',
+    summary: 'Раз в 10 сек на 3 сек: темп -30%, крит-урон ×2.0.',
+  },
+  {
+    id: 'stunning_storm',
+    role: 'tactical',
+    tone: 'anomaly',
+    name: 'Оглушающий шторм',
+    shortName: 'ЭМИ-молния',
+    icon: 'zap',
+    accent: '#38BDF8',
+    difficultyWeight: 2,
+    challengeText: 'Раз в 12 сек на 1 случайную линию бьёт ЭМИ-молния (1.3 сек предупреждения): попадание накладывает «Сбой наведения» на 2.5 сек.',
+    bonusText: 'Успешное уклонение от молнии даёт +12% заряда Овердрайва.',
+    summary: 'Каждые 12 сек ЭМИ-молния по линии; уклонение даёт +12% Овердрайва.',
+  },
+  {
+    id: 'shield_lockdown',
+    role: 'tactical',
+    tone: 'challenge',
+    name: 'Блокировка щитов',
+    shortName: 'Барьер ×2 КД',
+    icon: 'shield',
+    accent: '#FB923C',
+    difficultyWeight: 2,
+    challengeText: 'Кнопка «Барьер» перезаряжается вдвое дольше (или стоит дороже).',
+    bonusText: 'Применение любого активного навыка восстанавливает +5% микро-щита.',
+    summary: 'Ослабленный «Барьер», зато каждый активный навык даёт +5% щита.',
+  },
+  {
+    id: 'mirror_swarm',
+    role: 'tactical',
+    tone: 'challenge',
+    name: 'Зеркальный рой',
+    shortName: 'Зеркало элиты',
+    icon: 'sparkles',
+    accent: '#FACC15',
+    difficultyWeight: 2,
+    challengeText: 'Элитные враги раз в 6 сек на 1.5 сек включают золотое поле (-50% входящего урона).',
+    tipText: 'Переключайтесь на соседнюю линию, пока элитный корабль светится золотом.',
+    summary: 'Элита раз в 6 сек на 1.5 сек получает -50% урона от выстрелов.',
+  },
 ];
 
 export const DEFAULT_DAILY_RIFT_PROGRESS: DailyRiftProgress = {
@@ -318,7 +396,10 @@ export function isDailyRiftCombinationAllowed(
   if (primaryId === 'sniper_range' && has('swarm_shields') && has('vampiric_swarm')) return false;
 
   // 4. Hyper-Accel cannot pair with modifiers that cut Hero fire rate or add extra speed pressure
-  if (primaryId === 'hyper_accel' && has('infected_lane')) return false;
+  if (primaryId === 'hyper_accel' && (has('infected_lane') || has('chrono_glitch'))) return false;
+
+  // 5. Glass Cannon (1 HP) cannot pair with unavoidable chip/storm pressure
+  if (primaryId === 'glass_cannon' && has('stunning_storm')) return false;
 
   return true;
 }
@@ -401,6 +482,12 @@ export function generateCommanderHuntMiniBosses(
     'tech_saboteur',
     'brood_catapult',
     'assault_sniper',
+    'grav_centurion',
+    'cryo_phantom',
+    'plasma_inquisitor',
+    'chrono_weaver',
+    'brood_incubator',
+    'obsidian_reaper',
   ];
 
   // Deterministic Fisher-Yates shuffle to guarantee 3 distinct archetypes
@@ -488,17 +575,21 @@ export function resolveDailyRiftStreakStatus(
  * and consecutive-day streak (+10%/day Crystals & Swarm Cores up to +50%, +1 Diamond per 3 streak days max +3).
  */
 export function computeDailyRiftRewards(
-  actIndex: 1 | 2 | 3 | 4 | 5 | 6,
+  actIndex: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10,
   difficultyTier: DailyRiftDifficultyTier,
-  effectiveStreak: number
+  effectiveStreak: number,
+  primaryId?: DailyRiftPrimaryId
 ): DailyRiftRewardPreview {
-  const idx = Math.max(0, Math.min(5, actIndex - 1));
-  const baseDiamondsByAct = [2, 3, 4, 5, 6, 8];
-  const baseCrystalsByAct = [100, 180, 270, 370, 475, 580];
-  const baseCoresByAct = [3, 6, 9, 13, 16, 20];
+  const idx = Math.max(0, Math.min(9, actIndex - 1));
+  const baseDiamondsByAct = [2, 3, 4, 5, 6, 8, 9, 10, 11, 12];
+  const baseCrystalsByAct = [100, 180, 270, 370, 475, 580, 690, 810, 940, 1100];
+  const baseCoresByAct = [3, 6, 9, 13, 16, 20, 24, 28, 32, 38];
 
   const extremeMult = difficultyTier === 'extreme' ? 1.15 : 1.0;
-  const baseDiamonds = Math.min(8, Math.max(2, Math.round(baseDiamondsByAct[idx] * extremeMult)));
+  const eliteHuntDiamondBonus = primaryId === 'elite_hunt' ? 3 : 0;
+  const baseDiamonds =
+    Math.min(14, Math.max(2, Math.round(baseDiamondsByAct[idx] * extremeMult))) +
+    eliteHuntDiamondBonus;
   const baseCrystals = Math.round(baseCrystalsByAct[idx] * extremeMult);
   const baseSwarmCores = Math.round(baseCoresByAct[idx] * extremeMult);
 

@@ -141,6 +141,11 @@ export const ALL_BOSS_DEFEAT_ANIMS: readonly BossDefeatAnimType[] = [
   'singularity_implosion',
   'emp_execution',
   'solar_meltdown',
+  'chrono_fracture',
+  'antimatter_collapse',
+  'orbital_barrage',
+  'acid_dissolve',
+  'quantum_vaporize',
 ];
 
 /**
@@ -260,6 +265,20 @@ export function resolveBossDefeatAnimType(
   const sectorOverride = SECTOR_OVERRIDES[sectorId];
   if (sectorOverride) return sectorOverride;
 
+  // Acts 7–10 (Sectors 61–100): showcase the 5 new fatalities + thematic variety with 0 consecutive repeats
+  if (sectorId >= 61) {
+    const endgameOrder: BossDefeatAnimType[] = [
+      'orbital_barrage',
+      'antimatter_collapse',
+      'quantum_vaporize',
+      'acid_dissolve',
+      'chrono_fracture',
+      'singularity_implosion',
+      'plasma_bisection',
+    ];
+    return endgameOrder[(sectorId - 61) % endgameOrder.length];
+  }
+
   // Exact boss type mapping
   const mapped = BOSS_ANIM_MAP[bossType];
   if (mapped) return mapped;
@@ -319,6 +338,16 @@ export function getBossDefeatAnimAccent(animType: BossDefeatAnimType): string {
       return '#67E8F9';
     case 'solar_meltdown':
       return '#F97316';
+    case 'chrono_fracture':
+      return '#E2E8F0';
+    case 'antimatter_collapse':
+      return '#F8FAFC';
+    case 'orbital_barrage':
+      return '#38BDF8';
+    case 'acid_dissolve':
+      return '#4ADE80';
+    case 'quantum_vaporize':
+      return '#C084FC';
   }
 }
 
@@ -342,6 +371,16 @@ export function getBossDefeatFinisherLabel(animType: BossDefeatAnimType): string
       return 'ЭМИ-ПЕРЕГРУЗКА';
     case 'solar_meltdown':
       return 'СОЛНЕЧНОЕ РАСПЛАВЛЕНИЕ';
+    case 'chrono_fracture':
+      return 'ХРОНО-РАСПАД';
+    case 'antimatter_collapse':
+      return 'АНТИМАТЕРИАЛЬНЫЙ КОЛЛАПС';
+    case 'orbital_barrage':
+      return 'ОРБИТАЛЬНЫЙ КОВРОВЫЙ УДАР';
+    case 'acid_dissolve':
+      return 'КИСЛОТНОЕ РАСТВОРЕНИЕ';
+    case 'quantum_vaporize':
+      return 'КВАНТОВОЕ ИСПАРЕНИЕ';
   }
 }
 

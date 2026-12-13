@@ -118,6 +118,37 @@ export const MINI_BOSS_ARCHETYPES: Record<MiniBossArchetype, MiniBossArchetypeMe
     label: 'Штурмовик-Снайпер',
     accentColor: '#38BDF8',
   },
+  // 6 new endgame Mini-Boss archetypes (Acts 7–10 & Daily Rift)
+  grav_centurion: {
+    id: 'grav_centurion',
+    label: 'Грави-Центурион',
+    accentColor: '#38BDF8',
+  },
+  cryo_phantom: {
+    id: 'cryo_phantom',
+    label: 'Крио-Фантом',
+    accentColor: '#67E8F9',
+  },
+  plasma_inquisitor: {
+    id: 'plasma_inquisitor',
+    label: 'Инквизитор Плазмы',
+    accentColor: '#F97316',
+  },
+  chrono_weaver: {
+    id: 'chrono_weaver',
+    label: 'Хроно-Ткач',
+    accentColor: '#C084FC',
+  },
+  brood_incubator: {
+    id: 'brood_incubator',
+    label: 'Матка-Инкубатор',
+    accentColor: '#4ADE80',
+  },
+  obsidian_reaper: {
+    id: 'obsidian_reaper',
+    label: 'Обсидиановый Жнец',
+    accentColor: '#F43F5E',
+  },
 };
 
 const ARCHETYPE_ROTATION: MiniBossArchetype[] = [
@@ -127,6 +158,15 @@ const ARCHETYPE_ROTATION: MiniBossArchetype[] = [
   'tech_saboteur',
   'brood_catapult',
   'assault_sniper',
+];
+
+const ENDGAME_ARCHETYPE_ROTATION: MiniBossArchetype[] = [
+  'grav_centurion',
+  'cryo_phantom',
+  'plasma_inquisitor',
+  'chrono_weaver',
+  'brood_incubator',
+  'obsidian_reaper',
 ];
 
 /**
@@ -141,6 +181,12 @@ const ACT1_ABILITY_SETS: Record<MiniBossArchetype, MiniBossAbilityId[]> = {
   tech_saboteur: ['agile_roam', 'skill_jam'],
   brood_catapult: ['throw_minions', 'melee_strike'],
   assault_sniper: ['evade_dash', 'ranged_burst'],
+  grav_centurion: ['agile_roam', 'ranged_burst'],
+  cryo_phantom: ['evade_dash', 'agile_roam'],
+  plasma_inquisitor: ['ranged_burst', 'melee_strike'],
+  chrono_weaver: ['evade_dash', 'invuln_shell'],
+  brood_incubator: ['throw_minions', 'invuln_shell'],
+  obsidian_reaper: ['evade_dash', 'skill_jam'],
 };
 
 const LATE_ACT_ABILITY_VARIANTS: Record<MiniBossArchetype, MiniBossAbilityId[][]> = {
@@ -173,6 +219,30 @@ const LATE_ACT_ABILITY_VARIANTS: Record<MiniBossArchetype, MiniBossAbilityId[][]
     ['evade_dash', 'ranged_burst', 'skill_jam'],
     ['agile_roam', 'ranged_burst', 'damage_reflect'],
     ['evade_dash', 'ranged_burst', 'stealth_cloak'],
+  ],
+  grav_centurion: [
+    ['agile_roam', 'ranged_burst', 'invuln_shell'],
+    ['evade_dash', 'ranged_burst', 'melee_strike'],
+  ],
+  cryo_phantom: [
+    ['evade_dash', 'agile_roam', 'stealth_cloak'],
+    ['evade_dash', 'ranged_burst', 'skill_jam'],
+  ],
+  plasma_inquisitor: [
+    ['ranged_burst', 'damage_reflect', 'agile_roam'],
+    ['ranged_burst', 'evade_dash', 'melee_strike'],
+  ],
+  chrono_weaver: [
+    ['evade_dash', 'invuln_shell', 'ranged_burst'],
+    ['agile_roam', 'ally_siphon', 'skill_jam'],
+  ],
+  brood_incubator: [
+    ['throw_minions', 'invuln_shell', 'ranged_burst'],
+    ['throw_minions', 'ally_siphon', 'melee_strike'],
+  ],
+  obsidian_reaper: [
+    ['evade_dash', 'skill_jam', 'melee_strike'],
+    ['evade_dash', 'stealth_cloak', 'ranged_burst'],
   ],
 };
 
@@ -280,7 +350,11 @@ export function getSectorMainBossBaseHp(sectorId: number): number {
   if (sectorId <= 40) {
     return Math.round(68000 + (sectorId - 30) * 9700);
   }
-  return Math.round(165000 + (sectorId - 40) * 14000);
+  if (sectorId <= 60) {
+    return Math.round(165000 + (sectorId - 40) * 14000);
+  }
+  // Smooth endgame continuation for Acts 7–10 (sectors 61–100)
+  return Math.round(445000 + (sectorId - 60) * 16500);
 }
 
 /**
@@ -300,8 +374,9 @@ function sanitizeAbilities(abilities: MiniBossAbilityId[]): MiniBossAbilityId[] 
 }
 
 export function getMiniBossForSector(sectorId: SectorId): MiniBossConfig {
-  const archIdx = (sectorId - 1) % ARCHETYPE_ROTATION.length;
-  const archetype = ARCHETYPE_ROTATION[archIdx];
+  const pool = sectorId >= 61 ? ENDGAME_ARCHETYPE_ROTATION : ARCHETYPE_ROTATION;
+  const archIdx = (sectorId - 1) % pool.length;
+  const archetype = pool[archIdx];
   const archMeta = MINI_BOSS_ARCHETYPES[archetype];
   const isAct1 = sectorId <= 10;
 
@@ -311,7 +386,7 @@ export function getMiniBossForSector(sectorId: SectorId): MiniBossConfig {
     abilities = [...ACT1_ABILITY_SETS[archetype]];
   } else {
     const variants = LATE_ACT_ABILITY_VARIANTS[archetype];
-    const variantIdx = Math.floor((sectorId - 1) / ARCHETYPE_ROTATION.length) % variants.length;
+    const variantIdx = Math.floor((sectorId - 1) / pool.length) % variants.length;
     abilities = [...variants[variantIdx]];
   }
 

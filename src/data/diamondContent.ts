@@ -20,7 +20,12 @@ export function getBossDiamondReward(sectorId: number): number {
   if (s <= 30) return ACT3_BOSS_DIAMONDS[s - 21];
   if (s <= 40) return ACT4_BOSS_DIAMONDS[s - 31];
   if (s <= 50) return 60 + Math.floor(((s - 41) / 9) * 8);
-  return 68 + Math.min(7, Math.floor(((s - 51) / 9) * 7));
+  if (s <= 60) return 68 + Math.min(7, Math.floor(((s - 51) / 9) * 7));
+  // Acts 7–10 diamond rewards: Act 7: 50–60, Act 8: 60–70, Act 9: 70–80, Act 10: 80–100
+  if (s <= 70) return 50 + Math.round(((s - 61) / 9) * 10);
+  if (s <= 80) return 60 + Math.round(((s - 71) / 9) * 10);
+  if (s <= 90) return 70 + Math.round(((s - 81) / 9) * 10);
+  return 80 + Math.min(20, Math.round(((s - 91) / 9) * 20));
 }
 
 export function getBossDiamondKey(sectorId: number): string {

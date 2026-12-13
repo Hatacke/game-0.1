@@ -69,6 +69,16 @@ const COMPACT_WEAPON_LABELS: Record<WeaponId, string> = {
   eclipse_prism: 'Призма II',
   cryo_reaper: 'Крио-Жнец',
   quantum_devastator: 'Опустош.',
+  grav_impulsor: 'Импульсар',
+  resonance_carbine: 'Резонанс',
+  acid_sprayer: 'Распылит.',
+  plasma_trident: 'Тридент',
+  inferno_rail: 'Инферно',
+  chrono_rifle: 'Хроно',
+  phase_shotgun: 'Фаз-дроб.',
+  void_annihilator: 'Пустота II',
+  omega_star_gatling: 'Омега-Гат.',
+  eternity_blade: 'Клинок Веч.',
 };
 
 /**

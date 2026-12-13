@@ -29,6 +29,7 @@ export interface DailyQuestDef {
 }
 
 export const DAILY_ALL_CLEAR_BONUS = 15;
+export const DAILY_ALL_CLEAR_DIAMONDS = 5;
 
 export const DAILY_QUEST_POOL: DailyQuestDef[] = [
   {

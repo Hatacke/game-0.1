@@ -838,6 +838,129 @@ export const WeaponArtwork: React.FC<WeaponArtworkProps> = ({
             <line x1="138" y1="43" x2="212" y2="43" stroke="#FFFFFF" strokeWidth="1.5" />
           </g>
         );
+
+      // ==================== 10 НОВЫХ ТРОФЕЙНЫХ ПУШЕК АКТОВ 7–10 ====================
+      case 'grav_impulsor':
+        return (
+          <g>
+            <path d="M12 38 L46 35 L48 54 L20 60 L12 54 Z" fill="#0B1D33" stroke="#38BDF8" strokeWidth="1.1" />
+            <rect x="46" y="33" width="88" height="22" rx="3" fill={`url(#gunBody_${uid})`} stroke="#38BDF8" strokeWidth="1.2" />
+            <circle cx="92" cy="44" r="7.5" fill="#082F49" stroke="#7DD3FC" strokeWidth="1.3" />
+            <circle cx="92" cy="44" r="3.5" fill="#38BDF8" />
+            <path d="M134 34 L194 31 L202 39 L202 49 L194 57 L134 54 Z" fill="#0F172A" stroke="#38BDF8" strokeWidth="1.1" />
+            <ellipse cx="170" cy="44" rx="18" ry="6" fill="none" stroke="#7DD3FC" strokeWidth="1.3" />
+            <circle cx="206" cy="44" r="4" fill="#E0F2FE" />
+          </g>
+        );
+
+      case 'resonance_carbine':
+        return (
+          <g>
+            <path d="M14 40 L45 37 L47 52 L22 57 L14 53 Z" fill="#082430" stroke="#22D3EE" strokeWidth="1.1" />
+            <rect x="45" y="35" width="86" height="17" rx="2.5" fill={`url(#gunBody_${uid})`} stroke="#22D3EE" strokeWidth="1.1" />
+            <rect x="66" y="25" width="34" height="9" rx="1.5" fill="#0F172A" stroke="#67E8F9" strokeWidth="1" />
+            <rect x="131" y="39" width="74" height="8" rx="2" fill="#164E63" stroke="#22D3EE" strokeWidth="1.1" />
+            {[146, 164, 182].map((rx) => (
+              <path key={rx} d={`M${rx} 33 Q${rx + 6} 43 ${rx} 53`} fill="none" stroke="#67E8F9" strokeWidth="1.5" />
+            ))}
+          </g>
+        );
+
+      case 'acid_sprayer':
+        return (
+          <g>
+            <path d="M12 39 L44 36 L46 54 L20 60 L12 54 Z" fill="#0B2416" stroke="#4ADE80" strokeWidth="1.1" />
+            <rect x="44" y="33" width="84" height="22" rx="3" fill={`url(#gunBody_${uid})`} stroke="#4ADE80" strokeWidth="1.2" />
+            <rect x="68" y="55" width="34" height="15" rx="4" fill="#14532D" stroke="#4ADE80" strokeWidth="1.2" />
+            <rect x="74" y="59" width="22" height="7" rx="2" fill="#86EFAC" />
+            <path d="M128 36 L192 34 L206 40 L206 48 L192 54 L128 52 Z" fill="#0F172A" stroke="#4ADE80" strokeWidth="1.1" />
+            <rect x="134" y="42" width="64" height="4" fill="#4ADE80" />
+          </g>
+        );
+
+      case 'plasma_trident':
+        return (
+          <g>
+            <path d="M12 38 L44 35 L46 53 L19 60 L12 54 Z" fill="#2A1208" stroke="#F97316" strokeWidth="1.1" />
+            <rect x="44" y="33" width="86" height="21" rx="2.5" fill={`url(#gunBody_${uid})`} stroke="#F97316" strokeWidth="1.2" />
+            <path d="M130 31 L204 28 L198 34 L130 36 Z" fill="#F97316" />
+            <path d="M130 41 L214 43.5 L130 46 Z" fill="#FEF08A" />
+            <path d="M130 51 L198 53 L204 59 L130 56 Z" fill="#F97316" />
+          </g>
+        );
+
+      case 'inferno_rail':
+        return (
+          <g>
+            <path d="M10 38 L44 35 L46 54 L18 61 L10 55 Z" fill="#290C14" stroke="#FB7185" strokeWidth="1.1" />
+            <rect x="44" y="33" width="86" height="22" rx="2.5" fill={`url(#gunBody_${uid})`} stroke="#FB7185" strokeWidth="1.2" />
+            <rect x="130" y="33" width="80" height="5" fill="#1E293B" stroke="#FB7185" strokeWidth="1" />
+            <rect x="130" y="49" width="80" height="5" fill="#1E293B" stroke="#FB7185" strokeWidth="1" />
+            <rect x="130" y="40" width="82" height="7" fill="#F97316" />
+            <line x1="132" y1="43.5" x2="212" y2="43.5" stroke="#FEF08A" strokeWidth="2" />
+          </g>
+        );
+
+      case 'chrono_rifle':
+        return (
+          <g>
+            <path d="M12 40 L44 37 L46 52 L22 57 L12 53 Z" fill="#1E0B36" stroke="#C084FC" strokeWidth="1.1" />
+            <rect x="44" y="35" width="88" height="17" rx="2.5" fill={`url(#gunBody_${uid})`} stroke="#C084FC" strokeWidth="1.1" />
+            <circle cx="88" cy="43.5" r="6" fill="#0F172A" stroke="#E9D5FF" strokeWidth="1.2" />
+            <line x1="88" y1="43.5" x2="88" y2="39" stroke="#E9D5FF" strokeWidth="1.2" />
+            <line x1="88" y1="43.5" x2="92" y2="45" stroke="#C084FC" strokeWidth="1.2" />
+            <rect x="132" y="39" width="76" height="7" rx="1.5" fill="#1E1B4B" stroke="#C084FC" strokeWidth="1.1" />
+            <line x1="136" y1="42.5" x2="208" y2="42.5" stroke="#E9D5FF" strokeWidth="1.4" />
+          </g>
+        );
+
+      case 'phase_shotgun':
+        return (
+          <g>
+            <path d="M12 40 L46 36 L48 55 L20 62 L12 56 Z" fill="#260A2E" stroke="#E879F9" strokeWidth="1.1" />
+            <rect x="46" y="34" width="86" height="22" rx="3" fill={`url(#gunBody_${uid})`} stroke="#E879F9" strokeWidth="1.2" />
+            <rect x="132" y="34" width="66" height="9" rx="2" fill="#1E293B" stroke="#E879F9" strokeWidth="1.1" />
+            <rect x="132" y="45" width="60" height="9" rx="2" fill="#1E293B" stroke="#F0ABFC" strokeWidth="1.1" />
+            <polygon points="198,35 212,38.5 198,42" fill="#F5D0FE" />
+          </g>
+        );
+
+      case 'void_annihilator':
+        return (
+          <g>
+            <path d="M10 38 L44 34 L46 54 L18 62 L10 56 Z" fill="#140726" stroke="#A855F7" strokeWidth="1.2" />
+            <rect x="44" y="32" width="90" height="23" rx="3" fill={`url(#gunBody_${uid})`} stroke="#A855F7" strokeWidth="1.2" />
+            <circle cx="92" cy="43.5" r="7.5" fill="#090414" stroke="#A855F7" strokeWidth="1.4" />
+            <circle cx="92" cy="43.5" r="3.5" fill="#E879F9" />
+            <path d="M134 32 L198 30 L206 38 L206 49 L198 57 L134 55 Z" fill="#1E1B4B" stroke="#A855F7" strokeWidth="1.2" />
+            <circle cx="206" cy="43.5" r="5" fill="#A855F7" stroke="#FFFFFF" strokeWidth="1" />
+          </g>
+        );
+
+      case 'omega_star_gatling':
+        return (
+          <g>
+            <path d="M10 39 L44 36 L46 55 L18 62 L10 56 Z" fill="#241908" stroke="#FBBF24" strokeWidth="1.2" />
+            <rect x="44" y="32" width="84" height="24" rx="3" fill={`url(#gunBody_${uid})`} stroke="#FBBF24" strokeWidth="1.2" />
+            <rect x="76" y="56" width="38" height="16" rx="3" fill="#1E293B" stroke="#FBBF24" strokeWidth="1.1" />
+            {[34, 40, 46, 52].map((ry) => (
+              <rect key={ry} x="128" y={ry} width="78" height="3.2" rx="1" fill="#FDE047" stroke="#78350F" strokeWidth="0.6" />
+            ))}
+            <rect x="164" y="32" width="6" height="24" rx="1" fill="#0F172A" stroke="#FBBF24" strokeWidth="1" />
+            <rect x="192" y="32" width="6" height="24" rx="1" fill="#0F172A" stroke="#FBBF24" strokeWidth="1" />
+          </g>
+        );
+
+      case 'eternity_blade':
+        return (
+          <g>
+            <path d="M10 37 L46 33 L48 53 L18 61 L10 55 Z" fill="#1B1606" stroke="#FDE047" strokeWidth="1.3" />
+            <rect x="46" y="32" width="86" height="22" rx="3" fill={`url(#gunBody_${uid})`} stroke="#FDE047" strokeWidth="1.3" />
+            <polygon points="88,36 96,43 88,50 80,43" fill="#FDE047" stroke="#FFFFFF" strokeWidth="1" />
+            <path d="M132 32 L202 26 L216 43 L202 60 L132 54 Z" fill="#1E293B" stroke="#FDE047" strokeWidth="1.3" />
+            <path d="M136 39 L208 43 L136 47 Z" fill="#FFFFFF" />
+          </g>
+        );
     }
   };
 

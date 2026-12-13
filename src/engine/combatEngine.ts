@@ -4428,13 +4428,51 @@ export class CombatEngine {
       radius = 58;
       damage = Math.round(275 * (isEndless ? Math.min(2.4, waveDmgScale) : 1));
       goldValue = 2100;
+    } else if (
+      type === 'grav_drifter' ||
+      type === 'corrosive_bomber' ||
+      type === 'chrono_stalker' ||
+      type === 'aegis_frigate' ||
+      type === 'prism_interceptor' ||
+      type === 'siege_breacher' ||
+      type === 'ew_saboteur' ||
+      type === 'reactor_kamikaze'
+    ) {
+      const baseHpMap: Record<string, number> = {
+        grav_drifter: 145,
+        corrosive_bomber: 215,
+        chrono_stalker: 155,
+        aegis_frigate: 235,
+        prism_interceptor: 165,
+        siege_breacher: 360,
+        ew_saboteur: 150,
+        reactor_kamikaze: 130,
+      };
+      const baseSpdMap: Record<string, number> = {
+        grav_drifter: 64,
+        corrosive_bomber: 38,
+        chrono_stalker: 70,
+        aegis_frigate: 36,
+        prism_interceptor: 56,
+        siege_breacher: 28,
+        ew_saboteur: 58,
+        reactor_kamikaze: 68,
+      };
+      hp = Math.round((baseHpMap[type] || 180) * hpSectorScale * waveHpScale * eliteMult);
+      speed = ((baseSpdMap[type] || 48) + speedSectorOffset * 1.8) * speedBaseBoost * waveSpeedScale;
+      radius = type === 'siege_breacher' ? 24 : type === 'corrosive_bomber' || type === 'aegis_frigate' ? 20 : 17;
+      damage = Math.round((type === 'siege_breacher' ? 38 : type === 'reactor_kamikaze' ? 42 : 24) * dmgScale * waveDmgScale);
+      goldValue = elite ? 32 : 24;
+      specialCooldown = type === 'chrono_stalker' ? 4.0 : 3.2;
     } else if (isBoss) {
-      bossName = 'Флагман Разлома';
-      hp = Math.round(16000 * bossHpScale);
-      speed = 40 * speedBaseBoost;
-      radius = 52;
-      damage = Math.round(160 * (isEndless ? Math.min(2.4, waveDmgScale) : 1));
-      goldValue = 900;
+      const archive = getEnemyArchiveEntry(type);
+      bossName = archive?.name || `Флагман Сектора ${sectorId}`;
+      const baseBossHp = sectorId >= 61 ? getSectorMainBossBaseHp(sectorId) : 16000;
+      hp = Math.round(baseBossHp * bossHpScale);
+      speed = 42 * speedBaseBoost;
+      radius = 54;
+      damage = Math.round((160 + Math.max(0, sectorId - 60) * 3) * (isEndless ? Math.min(2.4, waveDmgScale) : 1));
+      goldValue = 900 + Math.max(0, sectorId - 60) * 35;
     }
 
     const isOmegaBoss = isBoss && Boolean(this.mission.bossIsOmega);
@@ -11951,6 +11989,8 @@ export class CombatEngine {
         dailyRiftDateKey: dailyRiftData?.dateKey,
         dailyRiftFirstClearToday,
         dailyRiftStreakAfter: dailyRiftData?.rewards.effectiveStreak,
+        fatalitySeen: (this.bossDefeatCinematic as { animType?: import('../types/game').BossDefeatAnimType } | null)?.animType,
+        miniBossDefeated: victory && Boolean(this.mission.miniBoss || this.mission.objectiveType === 'defeat_miniboss'),
       });
     } catch (err) {
       console.error('[CombatEngine] onMissionComplete callback error:', err);

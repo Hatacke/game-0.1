@@ -151,6 +151,7 @@ import {
 import {
   applyOutcomeToDailyQuests,
   DAILY_ALL_CLEAR_BONUS,
+  DAILY_ALL_CLEAR_DIAMONDS,
   getDailyQuestDef,
   getDailyQuestsSummary,
   syncDailyQuests,
@@ -356,6 +357,23 @@ function accumulateOutcomeStats(
     endlessBestRunCrystals: isEndless
       ? Math.max(prevStats.endlessBestRunCrystals || 0, outcome.crystalsEarned || 0)
       : prevStats.endlessBestRunCrystals || 0,
+    seenFatalities: outcome.fatalitySeen
+      ? Array.from(new Set([...(prevStats.seenFatalities || []), outcome.fatalitySeen]))
+      : prevStats.seenFatalities || [],
+    miniBossesDefeated:
+      (prevStats.miniBossesDefeated || 0) + (outcome.miniBossDefeated ? 1 : 0),
+    act7to10EnemiesDefeated:
+      (prevStats.act7to10EnemiesDefeated || 0) +
+      (
+        (outcome.enemiesKilledByType.grav_drifter || 0) +
+        (outcome.enemiesKilledByType.corrosive_bomber || 0) +
+        (outcome.enemiesKilledByType.chrono_stalker || 0) +
+        (outcome.enemiesKilledByType.aegis_frigate || 0) +
+        (outcome.enemiesKilledByType.prism_interceptor || 0) +
+        (outcome.enemiesKilledByType.siege_breacher || 0) +
+        (outcome.enemiesKilledByType.ew_saboteur || 0) +
+        (outcome.enemiesKilledByType.reactor_kamikaze || 0)
+      ),
   };
 }
 
@@ -3042,9 +3060,14 @@ export default function App() {
       return {
         ...prev,
         crystals: prev.crystals + DAILY_ALL_CLEAR_BONUS,
+        diamonds: (prev.diamonds || 0) + DAILY_ALL_CLEAR_DIAMONDS,
         dailyQuests: {
           ...synced,
           bonusClaimed: true,
+        },
+        stats: {
+          ...prev.stats,
+          dailyContractsCompleted: (prev.stats.dailyContractsCompleted || 0) + 1,
         },
       };
     });
@@ -3067,6 +3090,7 @@ export default function App() {
         plasma: (prev.plasma || 0) + (r.plasma || 0),
         nanites: (prev.nanites || 0) + (r.nanites || 0),
         swarmCores: (prev.swarmCores || 0) + (r.swarmCores || 0),
+        diamonds: (prev.diamonds || 0) + (r.diamonds || 0),
         claimedMissions100: [...claimed, id],
         stats: {
           ...prev.stats,
@@ -3088,6 +3112,7 @@ export default function App() {
       let plasma = 0;
       let nanites = 0;
       let swarmCores = 0;
+      let diamonds = 0;
       const newlyClaimed: string[] = [];
       for (const def of MISSIONS_100) {
         if (!claimed.includes(def.id) && def.getCurrent(prev, endlessProgress) >= def.target) {
@@ -3097,6 +3122,7 @@ export default function App() {
           plasma += def.rewards.plasma || 0;
           nanites += def.rewards.nanites || 0;
           swarmCores += def.rewards.swarmCores || 0;
+          diamonds += def.rewards.diamonds || 0;
           newlyClaimed.push(def.id);
         }
       }
@@ -3110,6 +3136,7 @@ export default function App() {
         plasma: (prev.plasma || 0) + plasma,
         nanites: (prev.nanites || 0) + nanites,
         swarmCores: (prev.swarmCores || 0) + swarmCores,
+        diamonds: (prev.diamonds || 0) + diamonds,
         claimedMissions100: [...claimed, ...newlyClaimed],
         stats: {
           ...prev.stats,

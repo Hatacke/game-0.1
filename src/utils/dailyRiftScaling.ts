@@ -31,7 +31,7 @@ export interface PlayerCombatProfile {
   rawBastionMaxHp: number;
   squadPower: number;
   maxUnlockedSector: number;
-  actIndex: 1 | 2 | 3 | 4 | 5 | 6;
+  actIndex: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
 }
 
 /**
@@ -146,7 +146,7 @@ export function computePlayerCombatProfile(progress: PlayerProgress): PlayerComb
     (maxS, s) => Math.max(maxS, s),
     0
   );
-  const maxUnlockedSector = Math.max(1, Math.min(60, Math.max(unlockedMissionSector, highestClearedSector)));
+  const maxUnlockedSector = Math.max(1, Math.min(100, Math.max(unlockedMissionSector, highestClearedSector)));
   const actIndex = getActForSector(maxUnlockedSector).id;
 
   // Clean squad power index for Briefing calibration readout
@@ -207,7 +207,7 @@ export function computeDailyRiftScaling(
   };
 }
 
-function getEnemyPoolForAct(actIndex: 1 | 2 | 3 | 4 | 5 | 6): {
+function getEnemyPoolForAct(actIndex: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10): {
   light: EnemyType[];
   medium: EnemyType[];
   heavy: EnemyType[];
@@ -229,6 +229,14 @@ function getEnemyPoolForAct(actIndex: 1 | 2 | 3 | 4 | 5 | 6): {
       ranged: ['sniper', 'mortar'],
     };
   }
+  if (actIndex >= 7) {
+    return {
+      light: ['grav_drifter', 'chrono_stalker', 'ew_saboteur', 'reactor_kamikaze'],
+      medium: ['aegis_frigate', 'prism_interceptor', 'corrosive_bomber'],
+      heavy: ['siege_breacher', 'cosmic_juggernaut', 'rift_colossus'],
+      ranged: ['prism_interceptor', 'corrosive_bomber', 'sniper'],
+    };
+  }
   return {
     light: ['scout', 'phase_jumper', 'stealth', 'warper'],
     medium: ['shieldbearer', 'sapper', 'splitter', 'berserker', 'chrono', 'rammer'],
@@ -244,7 +252,7 @@ function buildDailyRiftWaves(
   dateKey: string,
   primaryId: DailyRiftPrimaryId,
   tacticalId: DailyRiftTacticalId,
-  actIndex: 1 | 2 | 3 | 4 | 5 | 6
+  actIndex: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10
 ): WaveConfig[] {
   // Commander Hunt disables regular waves: 1 dedicated encounter wave with 3 sequential Mini-Bosses
   if (primaryId === 'commander_hunt') {
@@ -411,7 +419,8 @@ export function buildDailyRiftMissionConfig(
   const rewards = computeDailyRiftRewards(
     scaling.actIndex,
     selection.difficultyTier,
-    streakStatus.streakOnWinToday
+    streakStatus.streakOnWinToday,
+    selection.primary.id
   );
 
   const isCommanderHunt = selection.primary.id === 'commander_hunt';

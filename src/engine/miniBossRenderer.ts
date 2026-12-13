@@ -319,6 +319,128 @@ export function drawMiniBossModel(
     ctx.beginPath();
     ctx.arc(0, 0, 7, 0, Math.PI * 2);
     ctx.fill();
+  } else if (archetype === 'grav_centurion') {
+    // Грави-Центурион: массивный дисковый корпус с двумя орбитальными грави-кольцами
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.5)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 26, 10, time * 1.4, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = hitFlash ? '#FFFFFF' : '#082032';
+    ctx.strokeStyle = primary;
+    ctx.lineWidth = 2.3;
+    ctx.beginPath();
+    ctx.arc(0, 0, 17, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#38BDF8';
+    ctx.beginPath();
+    ctx.arc(0, 0, 7 + Math.sin(time * 8) * 1.5, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (archetype === 'cryo_phantom') {
+    // Крио-Фантом: острый ледяной ромб с крио-крыльями
+    ctx.fillStyle = hitFlash ? '#FFFFFF' : '#092433';
+    ctx.strokeStyle = '#67E8F9';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.moveTo(0, -24);
+    ctx.lineTo(22, -4);
+    ctx.lineTo(10, 20);
+    ctx.lineTo(0, 26);
+    ctx.lineTo(-10, 20);
+    ctx.lineTo(-22, -4);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#CFFAFE';
+    ctx.beginPath();
+    ctx.moveTo(0, -11);
+    ctx.lineTo(7, 2);
+    ctx.lineTo(0, 13);
+    ctx.lineTo(-7, 2);
+    ctx.closePath();
+    ctx.fill();
+  } else if (archetype === 'plasma_inquisitor') {
+    // Инквизитор Плазмы: двойной плазменный излучатель
+    ctx.fillStyle = hitFlash ? '#FFFFFF' : '#2B1107';
+    ctx.strokeStyle = '#F97316';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.moveTo(-20, -16);
+    ctx.lineTo(20, -16);
+    ctx.lineTo(15, 16);
+    ctx.lineTo(0, 24);
+    ctx.lineTo(-15, 16);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#FDBA74';
+    ctx.fillRect(-14, 10, 5, 14);
+    ctx.fillRect(9, 10, 5, 14);
+    ctx.fillStyle = '#FEF08A';
+    ctx.beginPath();
+    ctx.arc(0, -2, 6.5, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (archetype === 'chrono_weaver') {
+    // Хроно-Ткач: силуэт песочных часов с вращающимся циферблатом
+    ctx.fillStyle = hitFlash ? '#FFFFFF' : '#1E0B36';
+    ctx.strokeStyle = '#C084FC';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.moveTo(-18, -20);
+    ctx.lineTo(18, -20);
+    ctx.lineTo(5, 0);
+    ctx.lineTo(18, 20);
+    ctx.lineTo(-18, 20);
+    ctx.lineTo(-5, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.strokeStyle = '#E9D5FF';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(0, 0, 10, 0, Math.PI * 2);
+    ctx.moveTo(0, 0);
+    ctx.lineTo(Math.cos(time * 4) * 8, Math.sin(time * 4) * 8);
+    ctx.stroke();
+  } else if (archetype === 'brood_incubator') {
+    // Матка-Инкубатор: широкий бронированный щит спереди и светящиеся камеры дронов
+    ctx.fillStyle = hitFlash ? '#FFFFFF' : '#0B2618';
+    ctx.strokeStyle = '#4ADE80';
+    ctx.lineWidth = 2.3;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 23, 18, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.strokeStyle = '#86EFAC';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(0, 6, 22, Math.PI * 0.15, Math.PI * 0.85);
+    ctx.stroke();
+    ctx.fillStyle = '#A3E635';
+    ctx.beginPath();
+    ctx.arc(-8, -2, 4, 0, Math.PI * 2);
+    ctx.arc(8, -2, 4, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (archetype === 'obsidian_reaper') {
+    // Обсидиановый Жнец: тёмные скошенные серпы и алый визор
+    ctx.fillStyle = hitFlash ? '#FFFFFF' : '#140914';
+    ctx.strokeStyle = '#F43F5E';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.moveTo(0, -25);
+    ctx.lineTo(24, 6);
+    ctx.lineTo(14, 24);
+    ctx.lineTo(6, 12);
+    ctx.lineTo(0, 22);
+    ctx.lineTo(-6, 12);
+    ctx.lineTo(-14, 24);
+    ctx.lineTo(-24, 6);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#FB7185';
+    ctx.fillRect(-9, -6, 18, 4);
   } else {
     // assault_sniper: Armored exo-unit with long rail barrel & side thrusters
     // Side thruster flames
