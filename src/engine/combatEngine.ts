@@ -12717,36 +12717,23 @@ export class CombatEngine {
       ctx.restore();
     }
 
-    // Daily Rift «Гравитационный сдвиг» 1.0s directional arrow telegraph across arena (NO shadowBlur)
+    // Daily Rift «Гравитационный сдвиг»: subtle lane-border pulse only (no big arrows or center box obscuring enemies)
     if (
       this.mission.dailyRift?.tacticalId === 'gravity_shift_rift' &&
       this.dailyRiftGravWarnTimer > 0
     ) {
-      const pulse = 0.55 + 0.45 * Math.sin(this.elapsedTime * 20);
-      const dir = this.dailyRiftGravDir;
+      const pulse = 0.5 + 0.5 * Math.sin(this.elapsedTime * 18);
       ctx.save();
-      ctx.strokeStyle = `rgba(192, 132, 252, ${(0.45 + pulse * 0.45).toFixed(3)})`;
-      ctx.fillStyle = `rgba(216, 180, 254, ${(0.35 + pulse * 0.4).toFixed(3)})`;
-      ctx.lineWidth = 2.2;
-      for (const ay of [190, 320, 450]) {
-        for (let k = 0; k < 3; k++) {
-          const ax = 82 + k * 98 + dir * Math.sin(this.elapsedTime * 12) * 5;
-          ctx.beginPath();
-          ctx.moveTo(ax - dir * 12, ay - 9);
-          ctx.lineTo(ax + dir * 10, ay);
-          ctx.lineTo(ax - dir * 12, ay + 9);
-          ctx.stroke();
-        }
+      ctx.strokeStyle = `rgba(192, 132, 252, ${(0.12 + pulse * 0.14).toFixed(3)})`;
+      ctx.lineWidth = 1.5;
+      const laneW = WORLD_W / this.laneCount;
+      for (let i = 1; i < this.laneCount; i++) {
+        const lx = i * laneW;
+        ctx.beginPath();
+        ctx.moveTo(lx, 24);
+        ctx.lineTo(lx, HERO_Y - 18);
+        ctx.stroke();
       }
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
-      ctx.fillRect(WORLD_W / 2 - 74, 128, 148, 22);
-      ctx.strokeStyle = '#C084FC';
-      ctx.lineWidth = 1.4;
-      ctx.strokeRect(WORLD_W / 2 - 74, 128, 148, 22);
-      ctx.font = '800 10px "JetBrains Mono", monospace';
-      ctx.textAlign = 'center';
-      ctx.fillStyle = '#E9D5FF';
-      ctx.fillText(dir > 0 ? 'ГРАВИ-СДВИГ ➔' : '⬅ ГРАВИ-СДВИГ', WORLD_W / 2, 143);
       ctx.restore();
     }
 
