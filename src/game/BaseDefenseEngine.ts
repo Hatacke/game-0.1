@@ -21,7 +21,6 @@ import {
 import {
   BaseDefenseOutcome,
   BaseGridItem,
-  CombatBoosterId,
   GridStructureId,
   PlayerProgress,
   SkillId,
@@ -582,18 +581,14 @@ export class BaseDefenseEngine {
   private bossDefeated = false;
   private wallsDamagedToZero = false;
   private shakeTimer = 0;
-  private activeBoosters: CombatBoosterId[] = [];
   private masteryBonuses: BuildingMasteryBonuses;
   private perimeterRepairTimer = 0;
-  private phoenixUsed = false;
-  private ccPhoenixShieldTimer = 0;
 
   constructor(
     canvas: HTMLCanvasElement,
     progress: PlayerProgress,
     onHud: (hud: BaseDefenseHud) => void,
-    onFinish: (outcome: BaseDefenseOutcome) => void,
-    activeBoosters: CombatBoosterId[] = []
+    onFinish: (outcome: BaseDefenseOutcome) => void
   ) {
     this.canvas = canvas;
     const ctx = canvas.getContext('2d');
@@ -602,7 +597,6 @@ export class BaseDefenseEngine {
     this.progress = progress;
     this.onHud = onHud;
     this.onFinish = onFinish;
-    this.activeBoosters = activeBoosters;
     this.masteryBonuses = computeBuildingMasteryBonuses(progress.buildingMasteryBuffs);
 
     this.siegeLevel = Math.max(1, progress.base?.siegeLevel || 1);
@@ -629,9 +623,8 @@ export class BaseDefenseEngine {
     const attackLv = progress.metaUpgrades?.attack || 0;
     const weaponForgeLv = progress.base.buildings.weapon_forge || 0;
     const garrisonBonuses = getGarrisonBonuses(progress.garrison);
-    const ammoBoosterMult = this.activeBoosters.includes('ammo') ? 1.15 : 1.0;
     this.heroDamage = Math.round(
-      28 * (1 + attackLv * 0.14 + weaponForgeLv * 0.08) * garrisonBonuses.defenseDamageMult * ammoBoosterMult
+      28 * (1 + attackLv * 0.14 + weaponForgeLv * 0.08) * garrisonBonuses.defenseDamageMult
     );
 
     // Initial sizing fallback before ResizeObserver fires
@@ -650,7 +643,6 @@ export class BaseDefenseEngine {
     this.skills = equipped.map((id) => {
       const def = getSkillById(id);
       const level = Math.max(1, this.progress.skillLevels?.[id] || 1);
-      const beaconCdMult = this.activeBoosters.includes('beacon') ? 0.8 : 1.0;
       const protocolCdMult = getTechProtocolBonuses(this.progress.techProtocols).skillCooldownMult;
       const masteryCdMult = this.masteryBonuses.baseDefenseSkillCdMult;
       const maxCd = Math.max(
@@ -658,7 +650,6 @@ export class BaseDefenseEngine {
         Number(
           (
             getSkillCooldownForLevel(def, level) *
-            beaconCdMult *
             protocolCdMult *
             masteryCdMult
           ).toFixed(1)
@@ -716,14 +707,10 @@ export class BaseDefenseEngine {
         ps.defId === 'tesla_coil' ||
         ps.defId === 'inferno_emitter' ||
         ps.defId === 'rail_tower';
-      const ccArmorBoosterMult =
-        ps.defId === 'command_center' && this.activeBoosters.includes('armor') ? 1.25 : 1.0;
-      const ammoBoosterMult = this.activeBoosters.includes('ammo') ? 1.15 : 1.0;
       let hp = Math.round(
         (def.hpBase + (ps.level - 1) * def.hpPerLevel) *
           hpUpgradeBonus *
           garrisonBonuses.fortificationHpMult *
-          ccArmorBoosterMult *
           m.baseAllStructuresHpMult *
           (1 + (tMastery?.hpBonus || 0))
       );
@@ -732,7 +719,6 @@ export class BaseDefenseEngine {
             def.attackDamage *
               levelScale *
               garrisonBonuses.defenseDamageMult *
-              ammoBoosterMult *
               m.baseAllTurretDamageMult *
               (isEnergyTurret ? m.baseEnergyTurretDamageMult : 1.0) *
               (1 + (tMastery?.damageBonus || 0))
@@ -834,7 +820,7 @@ export class BaseDefenseEngine {
         isWall: ps.defId === 'energy_wall',
         isTrap: ps.defId === 'emp_mine' || ps.defId === 'cryo_trap',
         trapTriggered: false,
-        trapCharges: this.activeBoosters.includes('nano_field') ? 2 : 1,
+        trapCharges: 1,
         trapRearmTimer: 0,
         isDefense,
         damage,
@@ -2379,9 +2365,6 @@ export class BaseDefenseEngine {
     if (this.overdriveActiveTimer > 0) {
       this.overdriveActiveTimer = Math.max(0, this.overdriveActiveTimer - dt);
     }
-    if (this.ccPhoenixShieldTimer > 0) {
-      this.ccPhoenixShieldTimer = Math.max(0, this.ccPhoenixShieldTimer - dt);
-    }
     // Нано-протокол «Самовосстановление периметра» + мастерство Нано-инкубатора: пассивный ремонт стен и турелей каждые 5с
     const basePerimeterRepairPct =
       getTechProtocolBonuses(this.progress.techProtocols).perimeterRepairPctPer5s +
@@ -2640,13 +2623,11 @@ export class BaseDefenseEngine {
           const trapProtocolMult = getTechProtocolBonuses(
             this.progress.techProtocols
           ).consumableAndTrapMult;
-          const nanoFieldMult = this.activeBoosters.includes('nano_field') ? 1.3 : 1.0;
           const radius = st.defId === 'emp_mine' ? 62 : 70;
           const baseTrapDmg = st.defId === 'emp_mine' ? 75 + st.level * 30 : 34 + st.level * 14;
           const trapDmg = Math.round(
             baseTrapDmg *
               trapProtocolMult *
-              nanoFieldMult *
               this.masteryBonuses.baseConsumablePowerMult
           );
           for (const e of [...this.enemies]) {
@@ -4173,12 +4154,6 @@ export class BaseDefenseEngine {
     if (idx === -1) return;
 
     let amount = enemy.vulnTimer > 0 ? rawAmount * 1.3 : rawAmount;
-    if (
-      this.activeBoosters.includes('weakpoint') &&
-      (enemy.isBoss || enemy.kind === 'juggernaut')
-    ) {
-      amount *= 1.2;
-    }
     let showNum = showDamageNumber;
     if (!silentDot) {
       const techBonuses = getTechProtocolBonuses(this.progress.techProtocols);
@@ -4233,10 +4208,6 @@ export class BaseDefenseEngine {
   }
 
   private damageStructure(st: RuntimeStructure, amount: number, attacker: RuntimeEnemy) {
-    if (st.defId === 'command_center' && this.ccPhoenixShieldTimer > 0) {
-      this.spawnSparks(st.cx, st.cy, '#34D399', 5, 50);
-      return;
-    }
     st.hitFlash = 0.12;
     let rem = amount;
     if (st.defId === 'command_center') {
@@ -4278,41 +4249,6 @@ export class BaseDefenseEngine {
       timer: 0,
       duration: 0.14,
     });
-
-    // Бустер «Протокол «Феникс»» для Штаба: 1 раз за бой при HP < 25% -> +35% HP и щит 3с
-    if (
-      st.defId === 'command_center' &&
-      !this.phoenixUsed &&
-      this.activeBoosters.includes('phoenix') &&
-      st.hp < st.maxHp * 0.25
-    ) {
-      this.phoenixUsed = true;
-      const restore = Math.round(st.maxHp * 0.35);
-      st.hp = Math.min(st.maxHp, Math.max(1, st.hp) + restore);
-      this.ccPhoenixShieldTimer = 3.0;
-      this.shakeTimer = 0.22;
-      this.effects.push({
-        kind: 'ring',
-        x: st.cx,
-        y: st.cy,
-        radius: 68,
-        color: '#10B981',
-        timer: 0,
-        duration: 0.65,
-      });
-      this.spawnSparks(st.cx, st.cy, '#34D399', 22, 110);
-      this.notes.push({
-        x: st.cx,
-        y: st.cy - 26,
-        text: `ПРОТОКОЛ «ФЕНИКС»! +${restore} ОЗ`,
-        color: '#34D399',
-        size: 12,
-        timer: 0,
-        duration: 1.8,
-      });
-      soundEngine.skillCoreOvercharge();
-      return;
-    }
 
     if (st.hp <= 0) {
       st.hp = 0;
@@ -4356,25 +4292,20 @@ export class BaseDefenseEngine {
 
     const lv = this.siegeLevel;
     const rewardRatio = victory ? 1 : 0.25;
-    const lootMult = this.activeBoosters.includes('loot_scanner') ? 1.35 : 1.0;
     const m = this.masteryBonuses;
     const alloyEarned = Math.round(
-      (34 + lv * 13) * rewardRatio * lootMult * m.campaignMissionAlloyMult
+      (34 + lv * 13) * rewardRatio * m.campaignMissionAlloyMult
     );
     const techDataEarned = Math.round(
       (18 + lv * 8) * techMult * rewardRatio * m.baseDefenseTechDataMult
     );
     const nanitesEarned = Math.round(
-      (12 + lv * 5) * rewardRatio * lootMult * m.campaignMissionNanitesMult
+      (12 + lv * 5) * rewardRatio * m.campaignMissionNanitesMult
     );
     const crystalsEarned = Math.round(
       (22 + Math.min(75, lv * 5)) * rewardRatio * m.campaignMissionCrystalsMult
     );
-    const baseCores = victory && lv % 3 === 0 ? (lv >= 9 ? 2 : 1) : 0;
-    const swarmCoresEarned =
-      baseCores > 0 && lootMult > 1
-        ? Math.max(baseCores + 1, Math.round(baseCores * lootMult))
-        : baseCores;
+    const swarmCoresEarned = victory && lv % 3 === 0 ? (lv >= 9 ? 2 : 1) : 0;
 
     if (victory) soundEngine.victory();
     else soundEngine.defeat();

@@ -295,8 +295,8 @@ export const SupportHeroSelector: React.FC<{
   return (
     <div className="rounded-xl border border-slate-800 bg-slate-900/65 p-2.5">
       <div className="mb-1.5 flex items-center justify-between text-[11px]">
-        <span className="font-semibold text-slate-200">Поддержка напарника в бою</span>
-        <span className="font-mono-num text-[10px] text-amber-300">7с · 1/1 за бой</span>
+        <span className="font-semibold text-slate-200">Поддержка напарника</span>
+        <span className="font-mono-num text-[10px] text-amber-300">7с · 1/бой</span>
       </div>
       <div className="grid grid-cols-3 gap-1.5">
         {builtPosts.map((post) => {
@@ -305,6 +305,7 @@ export const SupportHeroSelector: React.FC<{
             <button
               key={post.kind}
               type="button"
+              title={`${post.heroInfo.heroName} (Ур. ${post.item.level}): ${SUPPORT_SHORT_EFFECT[post.kind]}`}
               onClick={() => onSelectSupportHero?.(post.kind)}
               className={`flex items-center gap-1.5 rounded-lg border px-2 py-1.5 text-left transition-all ${
                 isSelected
@@ -313,7 +314,7 @@ export const SupportHeroSelector: React.FC<{
               }`}
               style={isSelected ? { borderColor: `${post.def.accent}AA` } : undefined}
             >
-              <DefenseHeroPortraitSvg kind={post.kind} size={26} />
+              <DefenseHeroPortraitSvg kind={post.kind} size={24} />
               <div className="min-w-0 flex-1 leading-tight">
                 <div
                   className="truncate text-[10.5px] font-bold"
@@ -321,8 +322,8 @@ export const SupportHeroSelector: React.FC<{
                 >
                   {post.heroInfo.heroName}
                 </div>
-                <div className="truncate font-mono-num text-[9px] text-slate-400">
-                  Ур.{post.item.level} · {SUPPORT_SHORT_EFFECT[post.kind]}
+                <div className="font-mono-num text-[9.5px] text-slate-400">
+                  Ур. {post.item.level}
                 </div>
               </div>
             </button>

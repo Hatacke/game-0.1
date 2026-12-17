@@ -1,8 +1,8 @@
 import type { BossDefeatCinematicState } from '../engine/bossDefeatCinematic';
-import { drawEnemyModel } from '../engine/enemyRenderer';
+import { drawBossFlagship } from './bossRenderer';
 
 /**
- * Pure Canvas 2D renderer for all 9 unique Boss Fatality Animations.
+ * Pure Canvas 2D renderer for all 14 unique Boss Fatality Animations.
  * Performance rules:
  * - STRICTLY ZERO `ctx.shadowBlur` anywhere in this module (layered translucent fills/strokes only).
  * - Decoupled from live `enemies` array: reads exclusively from the Boss Snapshot inside `state`.
@@ -13,21 +13,16 @@ function drawBossSnapshotSilhouette(
   state: BossDefeatCinematicState,
   hitFlash: boolean
 ) {
-  drawEnemyModel(ctx, {
+  drawBossFlagship(ctx, {
     type: state.bossType,
     time: state.elapsed,
-    hitFlash,
-    slowed: state.animType === 'cryo_shatter',
-    elite: false,
+    hpRatio: 0.14,
     bossPhase: state.bossPhase,
     omega: state.omega,
-    reflectActive: false,
-    danger: 1,
-    sniperAimProgress: 0,
-    sniperLaserLen: 0,
-    shieldFlash: 0,
-    phaseGlitch: state.animType === 'rift_collapse' ? 1 : 0,
-    carrierCharge: 0,
+    hitFlash,
+    slowed: state.animType === 'cryo_shatter',
+    coreOpenAmount: 1,
+    coreOverchargeActive: state.animType === 'reactor_collapse' || state.animType === 'solar_meltdown',
     sectorPrimary: state.primaryColor || state.sectorPrimary,
   });
 }

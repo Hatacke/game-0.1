@@ -20,7 +20,6 @@ import {
 } from '../render/enemyShipsRenderer';
 import {
   BaseDefenseOutcome,
-  CombatBoosterId,
   EnemyType,
   GridStructureId,
   PlayerProgress,
@@ -203,7 +202,6 @@ export class BaseDefenseActionEngine {
   private canvas: HTMLCanvasElement;
   private ctx: CanvasRenderingContext2D;
   private progress: PlayerProgress;
-  private activeBoosters: CombatBoosterId[];
   private onHudUpdate: (hud: BaseDefenseActionHud) => void;
   private onFinish: (outcome: BaseDefenseOutcome) => void;
 
@@ -295,15 +293,13 @@ export class BaseDefenseActionEngine {
     canvas: HTMLCanvasElement,
     progress: PlayerProgress,
     onHudUpdate: (hud: BaseDefenseActionHud) => void,
-    onFinish: (outcome: BaseDefenseOutcome) => void,
-    activeBoosters: CombatBoosterId[] = []
+    onFinish: (outcome: BaseDefenseOutcome) => void
   ) {
     this.canvas = canvas;
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('Canvas 2D context unavailable');
     this.ctx = ctx;
     this.progress = progress;
-    this.activeBoosters = activeBoosters;
     this.onHudUpdate = onHudUpdate;
     this.onFinish = onFinish;
 
@@ -316,19 +312,17 @@ export class BaseDefenseActionEngine {
       progress.diamondWeaponLevels
     );
     const profile = computePlayerCombatProfile(progress);
-    const ammoMult = activeBoosters.includes('ammo') ? 1.15 : 1.0;
-    const armorMult = activeBoosters.includes('armor') ? 1.25 : 1.0;
 
-    this.heroEffectiveDps = Math.max(55, profile.effectiveDps * ammoMult);
+    this.heroEffectiveDps = Math.max(55, profile.effectiveDps);
     this.heroFireRate = Math.max(1.2, Math.min(8.5, 2.8 * this.weapon.fireRateMult));
     this.heroShotDamage = Math.max(14, (this.heroEffectiveDps / this.heroFireRate) * 0.92);
     this.heroCritChance = Math.min(0.65, 0.1 + (this.weapon.baseCritBonus || 0));
     this.heroCritMult = Math.max(1.6, this.weapon.critDamageMult || 2.0);
 
     // Hero HP & tuned shield (-25% max shield vs previous 80 -> 60)
-    this.heroMaxHp = Math.round(140 * armorMult);
+    this.heroMaxHp = 140;
     this.heroHp = this.heroMaxHp;
-    this.heroMaxShield = Math.round(60 * armorMult);
+    this.heroMaxShield = 60;
     this.heroShield = this.heroMaxShield;
 
     // Support turrets + mini-heroes strictly ~25% of hero DPS
@@ -352,9 +346,8 @@ export class BaseDefenseActionEngine {
     this.buildings = [];
     this.miniHeroes = [];
 
-    const armorMult = this.activeBoosters.includes('armor') ? 1.25 : 1.0;
     const ccLv = Math.max(1, this.progress.base?.buildings?.command_center || 1);
-    const ccMaxHp = Math.round((900 + ccLv * 150) * armorMult);
+    const ccMaxHp = 900 + ccLv * 150;
 
     // 1. Massive 2.5D Command Center strictly at the bottom center
     this.buildings.push({
@@ -517,7 +510,7 @@ export class BaseDefenseActionEngine {
       const item = selectedForField[i];
       const slot = slots[i];
       const baseHp = item.isTurret ? 280 : 380;
-      const maxHp = Math.round((baseHp + item.level * 50) * armorMult);
+      const maxHp = Math.round(baseHp + item.level * 50);
       this.buildings.push({
         uid: item.uid,
         defId: item.defId,
@@ -1608,8 +1601,7 @@ export class BaseDefenseActionEngine {
     const structuresTotal = this.buildings.length;
 
     const baseRew = getBaseSiegeRewards(this.siegeLevel, 1);
-    const lootMult = this.activeBoosters.includes('loot_scanner') ? 1.35 : 1.0;
-    const rewardScale = victory ? lootMult : 0.22;
+    const rewardScale = victory ? 1.0 : 0.22;
     const baseNanites = 12 + this.siegeLevel * 5;
     if (victory) soundEngine.victory();
     else soundEngine.defeat();

@@ -194,6 +194,7 @@ export const SkillSelector: React.FC<SkillSelectorProps> = ({
   mode = 'full',
 }) => {
   const [activeSlotIndex, setActiveSlotIndex] = useState<0 | 1 | 2>(0);
+  const [pickerOpen, setPickerOpen] = useState(false);
   const [branchFilter, setBranchFilter] = useState<SkillBranch | 'all'>('all');
   const [sortMode, setSortMode] = useState<'branch' | 'power'>('branch');
   const [lockedPreviewId, setLockedPreviewId] = useState<SkillId | null>(null);
@@ -234,24 +235,39 @@ export const SkillSelector: React.FC<SkillSelectorProps> = ({
 
     return (
       <div className="rounded-xl border border-slate-800 bg-slate-900/65 p-2.5">
-        <div className="mb-2 flex items-center justify-between gap-2 text-[11px]">
-          <span className="font-semibold text-slate-300">
-            Активные навыки ({unlockedList.length}/{SKILLS_CATALOG.length})
+        <div className="mb-1.5 flex items-center justify-between gap-2 text-[11px]">
+          <span className="font-semibold text-slate-200">
+            Активные навыки
+            {pickerOpen && (
+              <span className="ml-1.5 font-mono-num text-[10px] font-normal text-slate-400">
+                ({unlockedList.length}/{SKILLS_CATALOG.length}) · Слот {SLOT_KEYS[activeSlotIndex]}
+              </span>
+            )}
           </span>
-          <span className="truncate font-mono-num text-[10px] text-slate-400">
-            Слот {SLOT_KEYS[activeSlotIndex]}
-          </span>
+          <button
+            type="button"
+            onClick={() => {
+              soundEngine.uiClick();
+              setPickerOpen((v) => !v);
+            }}
+            className={`rounded-md border px-2 py-0.5 text-[10px] font-semibold transition-colors ${
+              pickerOpen
+                ? 'border-teal-400/50 bg-teal-500/15 text-teal-200'
+                : 'border-slate-700 bg-slate-800/80 text-slate-300 hover:border-slate-500 hover:text-slate-100'
+            }`}
+          >
+            {pickerOpen ? 'Готово' : 'Изменить'}
+          </button>
         </div>
 
-        {/* 3 Active Slots Row */}
-        <div className="mb-2 grid grid-cols-3 gap-1.5">
+        {/* 3 Active Slots Row (Q / W / E) */}
+        <div className="grid grid-cols-3 gap-1.5">
           {[0, 1, 2].map((slotIdx) => {
             const sId = equipped[slotIdx] ?? SKILLS_CATALOG[slotIdx].id;
             const def = getSkillById(sId);
             const lv = progress.skillLevels[sId] || 1;
             const rating = computeSkillPowerRating(def.id, lv);
-            const tierMeta = getSkillTierBadgeMeta(def.tier);
-            const isSlotSelected = activeSlotIndex === slotIdx;
+            const isSlotSelected = pickerOpen && activeSlotIndex === slotIdx;
             return (
               <button
                 key={slotIdx}
@@ -260,8 +276,9 @@ export const SkillSelector: React.FC<SkillSelectorProps> = ({
                   soundEngine.uiClick();
                   setLockedPreviewId(null);
                   setActiveSlotIndex(slotIdx as 0 | 1 | 2);
+                  setPickerOpen(true);
                 }}
-                className={`flex items-center gap-1.5 rounded-lg border px-2 py-1.5 text-left transition-all ${
+                className={`flex items-center gap-1.5 rounded-lg border px-1.5 py-1.5 text-left transition-all ${
                   isSlotSelected
                     ? 'bg-slate-800/95'
                     : 'border-slate-800 bg-slate-950/80 hover:border-slate-600'
@@ -277,83 +294,89 @@ export const SkillSelector: React.FC<SkillSelectorProps> = ({
               >
                 <SkillEmblem skill={def} size={22} />
                 <div className="min-w-0 flex-1">
-                  <div className="flex items-center justify-between gap-1 font-mono-num text-[9px]">
+                  <div className="flex items-center justify-between gap-1 font-mono-num text-[9px] leading-tight">
                     <span className="font-bold" style={{ color: def.accent }}>
-                      {SLOT_KEYS[slotIdx]} · {tierMeta.shortLabel}
+                      {SLOT_KEYS[slotIdx]}
                     </span>
                     <span className="text-teal-300">{rating.powerPct}%</span>
                   </div>
-                  <div className="truncate text-[9.5px] font-medium text-slate-200">{def.name}</div>
+                  <div className="truncate text-[9.5px] font-medium leading-tight text-slate-200">
+                    {def.name}
+                  </div>
                 </div>
               </button>
             );
           })}
         </div>
 
-        {/* Unlocked Skills Grid (compact scrollable, sorted by Power %) */}
-        <div className="grid max-h-[154px] grid-cols-3 gap-1.5 overflow-y-auto custom-scroll pr-0.5">
-          {sortedCompact.map((def) => {
-            const slotIdx = equipped.indexOf(def.id);
-            const isEquipped = slotIdx !== -1;
-            const lv = progress.skillLevels[def.id] || 1;
-            const rating = computeSkillPowerRating(def.id, lv);
-            const tierMeta = getSkillTierBadgeMeta(def.tier);
-            const deltaWeakest = rating.powerPct - weakestEquippedPower;
-            return (
-              <button
-                key={def.id}
-                type="button"
-                onClick={() => {
-                  soundEngine.uiClick();
-                  setLockedPreviewId(null);
-                  onEquipSkill(def.id, activeSlotIndex);
-                }}
-                className={`relative flex flex-col items-center justify-center rounded-lg border p-1.5 transition-all ${
-                  isEquipped
-                    ? 'bg-slate-800/90'
-                    : 'border-slate-800 bg-slate-950/75 hover:border-slate-600 active:scale-95'
-                }`}
-                style={isEquipped ? { borderColor: def.accent } : undefined}
-              >
-                <span
-                  className={`absolute left-1 top-1 rounded border px-1 font-mono-num text-[7.5px] font-bold ${tierMeta.bgClass} ${tierMeta.borderClass} ${tierMeta.textClass}`}
-                >
-                  {tierMeta.shortLabel}
-                </span>
-                <SkillEmblem skill={def} size={22} />
-                <span className="mt-1 w-full truncate text-center text-[9px] font-medium text-slate-200">
-                  {def.name}
-                </span>
-                <div className="flex items-center gap-1 font-mono-num text-[8.5px]">
-                  <span className="text-slate-300">Ур.{lv}</span>
-                  <span className="text-teal-300">{rating.powerPct}%</span>
-                  {!isEquipped && deltaWeakest !== 0 && (
-                    <span className={deltaWeakest > 0 ? 'text-emerald-400' : 'text-rose-400'}>
-                      {deltaWeakest > 0 ? `+${deltaWeakest}%` : `${deltaWeakest}%`}
-                    </span>
-                  )}
-                </div>
-                {isEquipped && (
-                  <span
-                    className="absolute right-1 top-1 flex h-3.5 min-w-[14px] items-center justify-center rounded bg-slate-950/90 px-0.5 font-mono-num text-[8px] font-bold"
-                    style={{ color: def.accent }}
+        {/* Collapsible Unlocked Skills Drawer */}
+        {pickerOpen && (
+          <div className="mt-2 border-t border-slate-800/80 pt-2">
+            <div className="grid max-h-[154px] grid-cols-3 gap-1.5 overflow-y-auto custom-scroll pr-0.5">
+              {sortedCompact.map((def) => {
+                const slotIdx = equipped.indexOf(def.id);
+                const isEquipped = slotIdx !== -1;
+                const lv = progress.skillLevels[def.id] || 1;
+                const rating = computeSkillPowerRating(def.id, lv);
+                const tierMeta = getSkillTierBadgeMeta(def.tier);
+                const deltaWeakest = rating.powerPct - weakestEquippedPower;
+                return (
+                  <button
+                    key={def.id}
+                    type="button"
+                    onClick={() => {
+                      soundEngine.uiClick();
+                      setLockedPreviewId(null);
+                      onEquipSkill(def.id, activeSlotIndex);
+                    }}
+                    className={`relative flex flex-col items-center justify-center rounded-lg border p-1.5 transition-all ${
+                      isEquipped
+                        ? 'bg-slate-800/90'
+                        : 'border-slate-800 bg-slate-950/75 hover:border-slate-600 active:scale-95'
+                    }`}
+                    style={isEquipped ? { borderColor: def.accent } : undefined}
                   >
-                    {SLOT_KEYS[slotIdx]}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </div>
+                    <span
+                      className={`absolute left-1 top-1 rounded border px-1 font-mono-num text-[7.5px] font-bold ${tierMeta.bgClass} ${tierMeta.borderClass} ${tierMeta.textClass}`}
+                    >
+                      {tierMeta.shortLabel}
+                    </span>
+                    <SkillEmblem skill={def} size={22} />
+                    <span className="mt-1 w-full truncate text-center text-[9px] font-medium text-slate-200">
+                      {def.name}
+                    </span>
+                    <div className="flex items-center gap-1 font-mono-num text-[8.5px]">
+                      <span className="text-slate-300">Ур.{lv}</span>
+                      <span className="text-teal-300">{rating.powerPct}%</span>
+                      {!isEquipped && deltaWeakest !== 0 && (
+                        <span className={deltaWeakest > 0 ? 'text-emerald-400' : 'text-rose-400'}>
+                          {deltaWeakest > 0 ? `+${deltaWeakest}%` : `${deltaWeakest}%`}
+                        </span>
+                      )}
+                    </div>
+                    {isEquipped && (
+                      <span
+                        className="absolute right-1 top-1 flex h-3.5 min-w-[14px] items-center justify-center rounded bg-slate-950/90 px-0.5 font-mono-num text-[8px] font-bold"
+                        style={{ color: def.accent }}
+                      >
+                        {SLOT_KEYS[slotIdx]}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
 
-        <div className="mt-2 text-[10px] leading-snug text-slate-400">
-          <span>
-            <strong style={{ color: previewSkill.accent }}>
-              {previewSkill.name} ({previewTierMeta.shortLabel} · Мощь {previewPower.powerPct}%):
-            </strong>{' '}
-            {previewSkill.description}
-          </span>
-        </div>
+            <div className="mt-2 text-[10px] leading-snug text-slate-400">
+              <span>
+                <strong style={{ color: previewSkill.accent }}>
+                  {previewSkill.name} ({previewTierMeta.shortLabel} · Мощь {previewPower.powerPct}%):
+                </strong>{' '}
+                {previewSkill.description}
+              </span>
+            </div>
+          </div>
+        )}
       </div>
     );
   }

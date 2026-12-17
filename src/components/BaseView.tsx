@@ -42,7 +42,6 @@ import {
   getResourceStorageCaps,
 } from '../data/baseGridConfig';
 import {
-  CombatBoosterId,
   ConsumableId,
   ExpeditionId,
   GarrisonBranch,
@@ -72,7 +71,6 @@ import {
   computeBuildingMasteryBonuses,
 } from '../data/buildingMasteryBuffs';
 import { BaseGridView } from './BaseGridView';
-import { CombatBoostersPanel } from './CombatBoostersPanel';
 import { LabTechTreeView } from './LabTechTreeView';
 
 interface BaseViewProps {
@@ -107,7 +105,7 @@ interface BaseViewProps {
   onConvertSurplus?: (recipeId: SurplusRecipeId, times: 1 | 5) => void;
   onUpgradeTechProtocol?: (protocolId: TechProtocolId) => void;
   onUpgradeGarrison?: (branch: GarrisonBranch) => void;
-  onStartBaseSiege: (boosters?: CombatBoosterId[]) => void;
+  onStartBaseSiege: () => void;
   onSubTabChange?: (tab: 'grid' | 'lab' | 'ops' | 'siege') => void;
   onLockedNotice?: (message: string) => void;
 }
@@ -150,7 +148,6 @@ export const BaseView: React.FC<BaseViewProps> = ({
 }) => {
   const [subTab, setSubTab] = useState<'grid' | 'lab' | 'ops' | 'siege'>('grid');
   const [labSection, setLabSection] = useState<'convert' | 'protocols' | 'garrison' | 'skills'>('convert');
-  const [siegeBoosters, setSiegeBoosters] = useState<CombatBoosterId[]>([]);
   const [activeHintId, setActiveHintId] = useState<BaseHeaderResourceId | 'builders' | null>(null);
   const [masteryModalOpen, setMasteryModalOpen] = useState(false);
   const [now, setNow] = useState<number>(() => Date.now());
@@ -1932,22 +1929,12 @@ export const BaseView: React.FC<BaseViewProps> = ({
                 </div>
               </div>
 
-              <div className="mt-3">
-                <CombatBoostersPanel
-                  progress={progress}
-                  selected={siegeBoosters}
-                  onChange={setSiegeBoosters}
-                />
-              </div>
-
               <button
                 type="button"
                 data-tutorial-target="base-start-siege"
                 onClick={() => {
                   soundEngine.uiClick();
-                  const chosen = [...siegeBoosters];
-                  setSiegeBoosters([]);
-                  onStartBaseSiege(chosen);
+                  onStartBaseSiege();
                 }}
                 className="mt-3.5 flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-rose-500 via-rose-500 to-orange-500 px-4 text-sm font-bold text-white whitespace-nowrap shadow-[0_6px_22px_rgba(244,63,94,0.4)] transition-transform hover:brightness-105 active:scale-[0.97]"
               >

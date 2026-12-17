@@ -1,0 +1,503 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ArrowLeft,
+  CheckCircle2,
+  Clock,
+  Crosshair,
+  Database,
+  Flame,
+  Gem,
+  Heart,
+  Hexagon,
+  Pause,
+  Play,
+  RotateCcw,
+  Sparkles,
+  Trophy,
+  Volume2,
+  VolumeX,
+  Wrench,
+  Zap,
+} from 'lucide-react';
+import { soundEngine } from '../audio/soundEngine';
+import {
+  getReflexLevelConfig,
+  ReflexLevelReward,
+} from '../config/reflexMode';
+import {
+  ReflexEngine,
+  ReflexHudSnapshot,
+  ReflexRunOutcome,
+} from '../engine/reflexEngine';
+
+interface ReflexCombatScreenProps {
+  level: number;
+  muted: boolean;
+  onToggleMute: () => void;
+  onVictory: (level: number, outcome: ReflexRunOutcome) => {
+    isFirstClear: boolean;
+    grantedReward: ReflexLevelReward;
+    diamondsGranted: number;
+  };
+  onLaunchLevel: (nextLevel: number) => void;
+  onExitToMap: () => void;
+}
+
+export const ReflexCombatScreen: React.FC<ReflexCombatScreenProps> = ({
+  level,
+  muted,
+  onToggleMute,
+  onVictory,
+  onLaunchLevel,
+  onExitToMap,
+}) => {
+  const config = useMemo(() => getReflexLevelConfig(level), [level]);
+  const arenaRef = useRef<HTMLDivElement | null>(null);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const engineRef = useRef<ReflexEngine | null>(null);
+  const onVictoryRef = useRef(onVictory);
+  onVictoryRef.current = onVictory;
+
+  const [runNonce, setRunNonce] = useState(0);
+  const [hud, setHud] = useState<ReflexHudSnapshot>(() => ({
+    level: config.level,
+    laneCount: config.laneCount,
+    kills: 0,
+    targetKills: config.targetKills,
+    lives: 3,
+    maxLives: 3,
+    combo: 1,
+    maxCombo: 1,
+    score: 0,
+    accuracy: 100,
+    overheatRatio: 0,
+    chronoRemaining: 0,
+    elapsedTime: 0,
+    status: 'playing',
+  }));
+  const [outcome, setOutcome] = useState<ReflexRunOutcome | null>(null);
+  const [victoryReward, setVictoryReward] = useState<{
+    isFirstClear: boolean;
+    grantedReward: ReflexLevelReward;
+    diamondsGranted: number;
+  } | null>(null);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    const container = arenaRef.current;
+    if (!canvas || !container) return;
+
+    setOutcome(null);
+    setVictoryReward(null);
+
+    const engine = new ReflexEngine(canvas, config, {
+      onHudUpdate: (snapshot) => setHud(snapshot),
+      onFinish: (result) => {
+        setOutcome(result);
+        if (result.victory) {
+          const rewardRes = onVictoryRef.current(config.level, result);
+          setVictoryReward(rewardRes);
+        }
+      },
+    });
+    engineRef.current = engine;
+    engine.resize(container.clientWidth, container.clientHeight);
+    engine.start();
+
+    const ro = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        const { width, height } = entry.contentRect;
+        if (width > 0 && height > 0) {
+          engine.resize(width, height);
+        }
+      }
+    });
+    ro.observe(container);
+
+    return () => {
+      ro.disconnect();
+      engine.destroy();
+      engineRef.current = null;
+    };
+  }, [config, runNonce]);
+
+  // Keyboard support for desktop testing (1-8, A/D, Arrows, Escape)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const engine = engineRef.current;
+      if (!engine) return;
+      if (e.key === 'Escape') {
+        if (hud.status === 'playing') engine.setPaused(true);
+        else if (hud.status === 'paused') engine.setPaused(false);
+        return;
+      }
+      if (hud.status !== 'playing') return;
+      if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A' || e.key === 'ф' || e.key === 'Ф') {
+        e.preventDefault();
+        engine.moveLaneBy(-1);
+      } else if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D' || e.key === 'в' || e.key === 'В') {
+        e.preventDefault();
+        engine.moveLaneBy(1);
+      } else if (e.key >= '1' && e.key <= '8') {
+        const idx = Number(e.key) - 1;
+        if (idx < config.laneCount) {
+          e.preventDefault();
+          engine.tapLane(idx);
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [config.laneCount, hud.status]);
+
+  const progressPct = Math.min(100, Math.round((hud.kills / Math.max(1, hud.targetKills)) * 100));
+
+  const handleRestart = () => {
+    soundEngine.uiClick();
+    setRunNonce((n) => n + 1);
+  };
+
+  return (
+    <div className="relative flex h-[100dvh] max-h-[100dvh] w-full flex-col overflow-hidden bg-[#060c1a] text-slate-100 select-none">
+      {/* 1. Compact Top HUD */}
+      <header className="shrink-0 border-b border-slate-800/90 bg-[#0b1326]/95 px-3 pt-2 pb-1.5">
+        <div className="flex items-center justify-between gap-2">
+          {/* Left: Level + Kills */}
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="inline-flex items-center gap-1 rounded-lg border border-cyan-400/35 bg-cyan-500/15 px-2 py-0.5 text-[11px] font-bold text-cyan-200">
+              <Zap className="h-3 w-3 text-cyan-300" />
+              Исп. {hud.level}
+            </span>
+            <div className="font-mono-num text-xs font-bold text-white">
+              {hud.kills}
+              <span className="text-slate-400">/{hud.targetKills}</span>
+            </div>
+            <span className="hidden rounded bg-slate-800 px-1.5 py-0.5 font-mono-num text-[10px] font-semibold text-slate-300 sm:inline">
+              {hud.laneCount}л
+            </span>
+          </div>
+
+          {/* Center: Combo / Chrono / Overheat */}
+          <div className="flex items-center gap-1.5">
+            {hud.overheatRatio > 0 ? (
+              <span className="rounded-md border border-rose-400/50 bg-rose-500/20 px-2 py-0.5 text-[10px] font-extrabold tracking-wide text-rose-200 uppercase">
+                Перегрев
+              </span>
+            ) : hud.chronoRemaining > 0 ? (
+              <span className="inline-flex items-center gap-1 rounded-md border border-sky-400/50 bg-sky-500/20 px-2 py-0.5 font-mono-num text-[10px] font-bold text-sky-200">
+                <Clock className="h-3 w-3" />
+                {hud.chronoRemaining.toFixed(1)}с
+              </span>
+            ) : (
+              <span className="rounded-md border border-slate-700/80 bg-slate-900/90 px-2 py-0.5 font-mono-num text-[11px] font-bold text-amber-300">
+                x{hud.combo}
+              </span>
+            )}
+          </div>
+
+          {/* Right: 3 Hearts + Mute + Pause */}
+          <div className="flex shrink-0 items-center gap-1.5">
+            <div
+              className="flex items-center gap-0.5 rounded-lg border border-slate-800 bg-slate-950/80 px-1.5 py-1"
+              aria-label={`Жизни: ${hud.lives} из ${hud.maxLives}`}
+            >
+              {Array.from({ length: hud.maxLives }).map((_, idx) => {
+                const alive = idx < hud.lives;
+                return (
+                  <Heart
+                    key={idx}
+                    className={`h-3.5 w-3.5 transition-transform ${
+                      alive
+                        ? 'fill-rose-500 text-rose-400 scale-100'
+                        : 'text-slate-700 scale-90'
+                    }`}
+                  />
+                );
+              })}
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                soundEngine.uiClick();
+                onToggleMute();
+              }}
+              aria-label={muted ? 'Включить звук' : 'Выключить звук'}
+              className="flex h-7 w-7 items-center justify-center rounded-lg border border-slate-800 bg-slate-900 text-slate-300 hover:border-slate-700"
+            >
+              {muted ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                soundEngine.uiClick();
+                if (hud.status === 'playing') engineRef.current?.setPaused(true);
+                else if (hud.status === 'paused') engineRef.current?.setPaused(false);
+              }}
+              aria-label="Пауза"
+              className="flex h-7 w-7 items-center justify-center rounded-lg border border-slate-800 bg-slate-900 text-slate-300 hover:border-slate-700"
+            >
+              <Pause className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </div>
+
+        {/* Target Kills Progress Bar */}
+        <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-900">
+          <div
+            className="h-full rounded-full bg-gradient-to-r from-cyan-400 to-teal-300 transition-all duration-150"
+            style={{ width: `${progressPct}%` }}
+          />
+        </div>
+      </header>
+
+      {/* 2. Flexible Canvas Arena */}
+      <div
+        ref={arenaRef}
+        className="relative min-h-0 flex-1 overflow-hidden touch-none"
+        onPointerDown={(e) => {
+          e.preventDefault();
+          engineRef.current?.handlePointerDown(e.clientX);
+        }}
+      >
+        <canvas ref={canvasRef} className="block h-full w-full" />
+      </div>
+
+      {/* 3. Ultra-Compact Safe Bottom Footer */}
+      <footer
+        className="shrink-0 border-t border-slate-800/80 bg-[#091020]/95 px-3 py-1.5 text-center text-[10px] text-slate-400"
+        style={{ paddingBottom: 'max(0.375rem, env(safe-area-inset-bottom))' }}
+      >
+        <div className="flex items-center justify-between gap-2">
+          <span className="truncate font-semibold text-cyan-300/90">
+            Импульсная винтовка Полигона
+          </span>
+          <span className="shrink-0 font-mono-num text-slate-400">
+            {hud.laneCount} линий · Точн. {hud.accuracy}%
+          </span>
+        </div>
+      </footer>
+
+      {/* Pause Modal */}
+      {hud.status === 'paused' && !outcome && (
+        <div className="absolute inset-0 z-30 flex items-center justify-center bg-slate-950/80 px-4 backdrop-blur-sm">
+          <div className="w-full max-w-xs rounded-2xl border border-slate-700/80 bg-[#0d1629] p-5 text-center shadow-2xl">
+            <h3 className="font-display text-lg font-bold text-white">Пауза</h3>
+            <p className="mt-1 text-xs text-slate-400">
+              Испытание {config.level} · {config.laneCount} линий
+            </p>
+            <div className="mt-4 flex flex-col gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  soundEngine.uiClick();
+                  engineRef.current?.setPaused(false);
+                }}
+                className="flex w-full items-center justify-center gap-2 rounded-xl bg-cyan-400 py-2.5 text-sm font-bold text-slate-950"
+              >
+                <Play className="h-4 w-4 fill-slate-950" />
+                Продолжить
+              </button>
+              <button
+                type="button"
+                onClick={handleRestart}
+                className="flex w-full items-center justify-center gap-2 rounded-xl border border-slate-700 bg-slate-900 py-2.5 text-sm font-semibold text-slate-200"
+              >
+                <RotateCcw className="h-4 w-4" />
+                Начать заново
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  soundEngine.uiClick();
+                  onExitToMap();
+                }}
+                className="flex w-full items-center justify-center gap-2 rounded-xl border border-slate-800 bg-slate-950 py-2.5 text-sm font-semibold text-slate-400"
+              >
+                <ArrowLeft className="h-4 w-4" />
+                На карту
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Victory / Defeat Results Overlay */}
+      {outcome && (
+        <div className="absolute inset-0 z-40 flex items-center justify-center bg-slate-950/85 px-4 backdrop-blur-sm">
+          <div
+            className={`w-full max-w-sm rounded-2xl border p-5 shadow-2xl ${
+              outcome.victory
+                ? 'border-cyan-400/45 bg-gradient-to-b from-[#0f2138] to-[#0a1324]'
+                : 'border-rose-500/40 bg-gradient-to-b from-[#23101d] to-[#0d111f]'
+            }`}
+          >
+            <div className="text-center">
+              <div
+                className={`mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border ${
+                  outcome.victory
+                    ? 'border-cyan-400/50 bg-cyan-500/20 text-cyan-300'
+                    : 'border-rose-500/50 bg-rose-500/20 text-rose-300'
+                }`}
+              >
+                {outcome.victory ? (
+                  <Trophy className="h-6 w-6" />
+                ) : (
+                  <Crosshair className="h-6 w-6" />
+                )}
+              </div>
+              <h3 className="font-display mt-2.5 text-xl font-extrabold text-white">
+                {outcome.victory ? `Испытание ${outcome.level} пройдено!` : 'Испытание провалено'}
+              </h3>
+              <p className="mt-0.5 text-xs text-slate-400">
+                {outcome.victory
+                  ? `${config.laneCount} линий · Время: ${outcome.elapsedTime.toFixed(1)}с`
+                  : `Уничтожено ${outcome.kills} из ${outcome.targetKills} целей`}
+              </p>
+            </div>
+
+            {/* Key Stats */}
+            <div className="mt-4 grid grid-cols-3 gap-2 text-center">
+              <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-2">
+                <div className="text-[10px] text-slate-400">Точность</div>
+                <div className="font-mono-num mt-0.5 text-base font-bold text-cyan-300">
+                  {outcome.accuracy}%
+                </div>
+              </div>
+              <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-2">
+                <div className="text-[10px] text-slate-400">Макс. комбо</div>
+                <div className="font-mono-num mt-0.5 text-base font-bold text-amber-300">
+                  x{outcome.maxCombo}
+                </div>
+              </div>
+              <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-2">
+                <div className="text-[10px] text-slate-400">Жизни</div>
+                <div className="font-mono-num mt-0.5 text-base font-bold text-rose-300">
+                  {outcome.livesRemaining}/{outcome.maxLives} ♥
+                </div>
+              </div>
+            </div>
+
+            {/* Victory Rewards Block */}
+            {outcome.victory && victoryReward && (
+              <div className="mt-3.5 rounded-xl border border-slate-800 bg-slate-950/75 p-3">
+                {victoryReward.isFirstClear || victoryReward.diamondsGranted > 0 ? (
+                  <>
+                    <div className="mb-2 text-center text-[10px] font-bold tracking-wide text-teal-300 uppercase">
+                      Полученные награды
+                    </div>
+                    {victoryReward.diamondsGranted > 0 && (
+                      <div className="mb-2 flex items-center justify-center gap-2 rounded-xl border border-sky-300/60 bg-sky-500/20 py-2 font-mono-num text-base font-extrabold text-white">
+                        <span>💎</span>
+                        <span>+{victoryReward.diamondsGranted} Алмазов (Юбилей!)</span>
+                      </div>
+                    )}
+                    <div className="flex flex-wrap justify-center gap-1.5 text-[11px] font-semibold">
+                      {victoryReward.grantedReward.alloy > 0 && (
+                        <span className="inline-flex items-center gap-1 rounded-lg border border-amber-400/30 bg-amber-500/10 px-2 py-1 font-mono-num text-amber-300">
+                          <Wrench className="h-3 w-3" />+{victoryReward.grantedReward.alloy}
+                        </span>
+                      )}
+                      {victoryReward.grantedReward.crystals > 0 && (
+                        <span className="inline-flex items-center gap-1 rounded-lg border border-cyan-400/30 bg-cyan-500/10 px-2 py-1 font-mono-num text-cyan-300">
+                          <Gem className="h-3 w-3" />+{victoryReward.grantedReward.crystals}
+                        </span>
+                      )}
+                      {victoryReward.grantedReward.plasma > 0 && (
+                        <span className="inline-flex items-center gap-1 rounded-lg border border-fuchsia-400/30 bg-fuchsia-500/10 px-2 py-1 font-mono-num text-fuchsia-300">
+                          <Flame className="h-3 w-3" />+{victoryReward.grantedReward.plasma}
+                        </span>
+                      )}
+                      {victoryReward.grantedReward.nanites > 0 && (
+                        <span className="inline-flex items-center gap-1 rounded-lg border border-emerald-400/30 bg-emerald-500/10 px-2 py-1 font-mono-num text-emerald-300">
+                          <Sparkles className="h-3 w-3" />+{victoryReward.grantedReward.nanites}
+                        </span>
+                      )}
+                      {victoryReward.grantedReward.techData > 0 && (
+                        <span className="inline-flex items-center gap-1 rounded-lg border border-violet-400/30 bg-violet-500/10 px-2 py-1 font-mono-num text-violet-300">
+                          <Database className="h-3 w-3" />+{victoryReward.grantedReward.techData}
+                        </span>
+                      )}
+                      {victoryReward.grantedReward.swarmCores > 0 && (
+                        <span className="inline-flex items-center gap-1 rounded-lg border border-rose-400/35 bg-rose-500/15 px-2 py-1 font-mono-num text-rose-200">
+                          <Hexagon className="h-3 w-3" />+{victoryReward.grantedReward.swarmCores} Ядер
+                        </span>
+                      )}
+                    </div>
+                  </>
+                ) : (
+                  <div className="flex items-center justify-center gap-1.5 py-1 text-xs font-semibold text-emerald-300">
+                    <CheckCircle2 className="h-4 w-4" />
+                    <span>Пройдено ✓ · Тренировочный забег</span>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Defeat hint */}
+            {!outcome.victory && (
+              <div className="mt-3 rounded-xl border border-rose-500/20 bg-rose-950/25 px-3 py-2 text-center text-[11px] text-rose-200/90">
+                {outcome.decoysHit > 0
+                  ? 'Осторожнее с зелёно-жёлтыми ложными целями ✕ — пропускай их!'
+                  : outcome.emptyTaps >= 3
+                    ? 'Старайся не тапать по пустым полосам — перегрев сбивает ритм.'
+                    : 'Реагируй быстрее и используй Хроно-дронов для замедления!'}
+              </div>
+            )}
+
+            {/* Action Buttons */}
+            <div className="mt-4 flex flex-col gap-2">
+              {outcome.victory ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundEngine.uiClick();
+                    onLaunchLevel(outcome.level + 1);
+                  }}
+                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-cyan-400 to-teal-400 py-3 text-sm font-extrabold text-slate-950 shadow-[0_6px_18px_rgba(34,211,238,0.28)]"
+                >
+                  <Play className="h-4 w-4 fill-slate-950" />
+                  <span>Испытание {outcome.level + 1}</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleRestart}
+                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-rose-500 to-amber-500 py-3 text-sm font-extrabold text-white"
+                >
+                  <RotateCcw className="h-4 w-4" />
+                  <span>Повторить Испытание {outcome.level}</span>
+                </button>
+              )}
+
+              <div className="grid grid-cols-2 gap-2">
+                {outcome.victory && (
+                  <button
+                    type="button"
+                    onClick={handleRestart}
+                    className="flex items-center justify-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 py-2.5 text-xs font-semibold text-slate-200"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" />
+                    Повторить
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundEngine.uiClick();
+                    onExitToMap();
+                  }}
+                  className={`flex items-center justify-center gap-1.5 rounded-xl border border-slate-800 bg-slate-950 py-2.5 text-xs font-semibold text-slate-300 ${
+                    outcome.victory ? '' : 'col-span-2'
+                  }`}
+                >
+                  <ArrowLeft className="h-3.5 w-3.5" />
+                  На карту
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

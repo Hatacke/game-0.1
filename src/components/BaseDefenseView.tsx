@@ -25,12 +25,11 @@ import {
   BaseDefenseActionEngine,
   BaseDefenseActionHud,
 } from '../game/BaseDefenseActionEngine';
-import { BaseDefenseOutcome, CombatBoosterId, PlayerProgress, SkillId } from '../types/game';
+import { BaseDefenseOutcome, PlayerProgress, SkillId } from '../types/game';
 import { SkillEmblem } from './SkillSelector';
 
 interface BaseDefenseViewProps {
   progress: PlayerProgress;
-  activeBoosters?: CombatBoosterId[];
   muted: boolean;
   onToggleMute: () => void;
   onComplete: (outcome: BaseDefenseOutcome) => void;
@@ -40,7 +39,6 @@ interface BaseDefenseViewProps {
 
 export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
   progress,
-  activeBoosters = [],
   muted,
   onToggleMute,
   onComplete,
@@ -104,8 +102,7 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
       (res) => {
         setOutcome(res);
         onCompleteRef.current(res);
-      },
-      activeBoosters
+      }
     );
     engineRef.current = engine;
     engine.resize();

@@ -20,7 +20,6 @@ import { soundEngine } from '../audio/soundEngine';
 import { SECTORS } from '../data/campaign';
 import { getActForSector, getLocalSectorRoman } from '../data/campaignActs';
 import {
-  CombatBoosterId,
   DeepRaidMutatorDef,
   DeepRaidMutatorId,
   EnemyType,
@@ -32,7 +31,6 @@ import {
   WaveConfig,
   WeaponId,
 } from '../types/game';
-import { CombatBoostersPanel } from './CombatBoostersPanel';
 import { SupportHeroSelector } from './HeroPortraitSvg';
 import { SkillSelector } from './SkillSelector';
 import { WeaponSelector } from './WeaponSelector';
@@ -293,8 +291,7 @@ interface DeepRaidViewProps {
   onSelectSupportHero?: (kind: SupportHeroKind | null) => void;
   onStartDeepRaid: (
     depth: number,
-    mutators: DeepRaidMutatorId[],
-    boosters?: CombatBoosterId[]
+    mutators: DeepRaidMutatorId[]
   ) => void;
   onClaimRatingMilestone: (rating: number) => void;
 }
@@ -312,7 +309,6 @@ export const DeepRaidView: React.FC<DeepRaidViewProps> = ({
     Math.max(1, Math.min(10, (progress.deepRaid?.bestDepth || 0) + 1))
   );
   const [selectedMutators, setSelectedMutators] = useState<DeepRaidMutatorId[]>([]);
-  const [selectedBoosters, setSelectedBoosters] = useState<CombatBoosterId[]>([]);
   const [section, setSection] = useState<'deploy' | 'leaderboard' | 'milestones'>('deploy');
 
   useEffect(() => {
@@ -565,20 +561,13 @@ export const DeepRaidView: React.FC<DeepRaidViewProps> = ({
                 )}
               </div>
             </div>
-            <CombatBoostersPanel
-              progress={progress}
-              selected={selectedBoosters}
-              onChange={setSelectedBoosters}
-            />
             <button
               type="button"
               onClick={() => {
                 soundEngine.uiClick();
-                const chosen = [...selectedBoosters];
-                setSelectedBoosters([]);
-                onStartDeepRaid(depth, selectedMutators, chosen);
+                onStartDeepRaid(depth, selectedMutators);
               }}
-              className="mt-2.5 flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-teal-400 py-2.5 text-sm font-bold text-slate-950 transition-transform hover:bg-teal-300 active:scale-[0.98]"
+              className="flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-teal-400 py-2.5 text-sm font-bold text-slate-950 transition-transform hover:bg-teal-300 active:scale-[0.98]"
             >
               <Play className="h-4 w-4 fill-slate-950" />
               <span>Начать Глубокий Рейд · Угроза {depth}</span>

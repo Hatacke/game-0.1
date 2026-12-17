@@ -10,14 +10,12 @@ import {
 import { soundEngine } from '../audio/soundEngine';
 import { ENDLESS_MILESTONES } from '../data/endlessGenerator';
 import {
-  CombatBoosterId,
   EndlessProgress,
   PlayerProgress,
   SkillId,
   SupportHeroKind,
   WeaponId,
 } from '../types/game';
-import { CombatBoostersPanel } from './CombatBoostersPanel';
 import { SupportHeroSelector } from './HeroPortraitSvg';
 import { SkillSelector } from './SkillSelector';
 import { WeaponSelector } from './WeaponSelector';
@@ -28,7 +26,7 @@ interface EndlessViewProps {
   onSelectWeapon: (weaponId: WeaponId) => void;
   onEquipSkill: (skillId: SkillId, targetSlotIndex?: number) => void;
   onSelectSupportHero?: (kind: SupportHeroKind | null) => void;
-  onStartEndless: (boosters?: CombatBoosterId[]) => void;
+  onStartEndless: () => void;
   onClaimMilestone: (wave: number) => void;
   onResetEndless: () => void;
 }
@@ -59,7 +57,6 @@ export const EndlessView: React.FC<EndlessViewProps> = ({
   onResetEndless,
 }) => {
   const [confirmReset, setConfirmReset] = useState(false);
-  const [selectedBoosters, setSelectedBoosters] = useState<CombatBoosterId[]>([]);
 
   return (
     <div className="custom-scroll flex-1 overflow-y-auto px-4 pb-6 pt-4">
@@ -132,19 +129,13 @@ export const EndlessView: React.FC<EndlessViewProps> = ({
             progress={progress}
             onSelectSupportHero={onSelectSupportHero}
           />
-          <CombatBoostersPanel
-            progress={progress}
-            selected={selectedBoosters}
-            onChange={setSelectedBoosters}
-          />
         </div>
 
         <button
           type="button"
           onClick={() => {
             soundEngine.uiClick();
-            onStartEndless(selectedBoosters);
-            setSelectedBoosters([]);
+            onStartEndless();
           }}
           className="mt-4 flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-teal-400 px-4 py-3 text-sm font-semibold text-slate-950 whitespace-nowrap transition-transform active:scale-[0.98]"
         >

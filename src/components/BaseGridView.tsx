@@ -52,6 +52,7 @@ import {
   getCollectorBonusesForItem,
   getCollectorHourlyProduction,
   getCollectorStorageCapacity,
+  getCommandCenterBaseStorage,
   getGridBuildCost,
   getGridEnergyStats,
   getGridStructureById,
@@ -63,6 +64,7 @@ import {
   getMaxCountForHQ,
   getResourceStorageCaps,
   getSpeedupCrystalCost,
+  getStorageBuildingCapacity,
   getStructureMaxCount,
   getStructureUnlockHint,
   getUnlockCcLevel,
@@ -288,6 +290,7 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
   const [resetModalOpen, setResetModalOpen] = useState(false);
   const [expandModalOpen, setExpandModalOpen] = useState(false);
   const [forgeBlueprintsOpen, setForgeBlueprintsOpen] = useState(false);
+  const [masteryAccordionOpen, setMasteryAccordionOpen] = useState(false);
   const [buildTab, setBuildTab] = useState<BuildCatalogTabId>('resources');
   const [placingDefId, setPlacingDefId] = useState<GridStructureId | null>(null);
   const [ghostPlace, setGhostPlace] = useState<{
@@ -301,6 +304,7 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
 
   useEffect(() => {
     setForgeBlueprintsOpen(false);
+    setMasteryAccordionOpen(false);
   }, [selectedUid]);
 
   const [seenTabCc, setSeenTabCc] = useState<Record<BuildCatalogTabId, number>>(() => {
@@ -1519,35 +1523,41 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
         fullWidth: true,
       });
     } else if (def.id === 'alloy_storage') {
-      const mult = item.specId === 'b' ? 1.4 : 1.0;
-      const curBonus = Math.round((650 + (lv - 1) * 380) * mult);
-      const nextBonus = Math.round((650 + lv * 380) * mult);
+      const curBonus = getStorageBuildingCapacity('alloy_storage', lv, item.specId);
+      const nextBonus = getStorageBuildingCapacity('alloy_storage', lv + 1, item.specId);
       rows.push({
         label: 'Склад Сплава',
-        current: `+${curBonus}`,
-        delta: !isMax ? `+${nextBonus - curBonus}` : undefined,
+        current: `+${curBonus.toLocaleString('ru-RU')}`,
+        delta: !isMax ? `+${(nextBonus - curBonus).toLocaleString('ru-RU')}` : undefined,
       });
-      rows.push({ label: 'Занято', current: `${progress.alloy}/${storageCaps.alloy}` });
+      rows.push({
+        label: 'Занято',
+        current: `${progress.alloy.toLocaleString('ru-RU')}/${storageCaps.alloy.toLocaleString('ru-RU')}`,
+      });
     } else if (def.id === 'plasma_storage') {
-      const mult = item.specId === 'b' ? 1.4 : 1.0;
-      const curBonus = Math.round((200 + (lv - 1) * 125) * mult);
-      const nextBonus = Math.round((200 + lv * 125) * mult);
+      const curBonus = getStorageBuildingCapacity('plasma_storage', lv, item.specId);
+      const nextBonus = getStorageBuildingCapacity('plasma_storage', lv + 1, item.specId);
       rows.push({
         label: 'Склад Плазмы',
-        current: `+${curBonus}`,
-        delta: !isMax ? `+${nextBonus - curBonus}` : undefined,
+        current: `+${curBonus.toLocaleString('ru-RU')}`,
+        delta: !isMax ? `+${(nextBonus - curBonus).toLocaleString('ru-RU')}` : undefined,
       });
-      rows.push({ label: 'Занято', current: `${progress.plasma || 0}/${storageCaps.plasma}` });
+      rows.push({
+        label: 'Занято',
+        current: `${(progress.plasma || 0).toLocaleString('ru-RU')}/${storageCaps.plasma.toLocaleString('ru-RU')}`,
+      });
     } else if (def.id === 'nanite_bunker') {
-      const mult = item.specId === 'b' ? 1.4 : 1.0;
-      const curBonus = Math.round((240 + (lv - 1) * 145) * mult);
-      const nextBonus = Math.round((240 + lv * 145) * mult);
+      const curBonus = getStorageBuildingCapacity('nanite_bunker', lv, item.specId);
+      const nextBonus = getStorageBuildingCapacity('nanite_bunker', lv + 1, item.specId);
       rows.push({
         label: 'Склад Нанитов',
-        current: `+${curBonus}`,
-        delta: !isMax ? `+${nextBonus - curBonus}` : undefined,
+        current: `+${curBonus.toLocaleString('ru-RU')}`,
+        delta: !isMax ? `+${(nextBonus - curBonus).toLocaleString('ru-RU')}` : undefined,
       });
-      rows.push({ label: 'Занято', current: `${progress.nanites || 0}/${storageCaps.nanites}` });
+      rows.push({
+        label: 'Занято',
+        current: `${(progress.nanites || 0).toLocaleString('ru-RU')}/${storageCaps.nanites.toLocaleString('ru-RU')}`,
+      });
     } else if (def.id === 'energy_reactor') {
       const curMw = lv * 25 + (item.specId === 'a' ? 20 : 0);
       rows.push({ label: 'Выработка', current: `+${curMw} МВт`, delta: !isMax ? `+25 МВт` : undefined });
@@ -1584,8 +1594,18 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
       rows.push({ label: 'Урон героя', current: `${curDmg}`, delta: !isMax ? `+${nextDmg - curDmg}` : undefined });
       rows.push({ label: 'Навык', current: `${hi.skillCooldown}с КД` });
     } else if (def.id === 'command_center') {
+      const curBaseCap = getCommandCenterBaseStorage(lv);
+      const nextBaseCap = getCommandCenterBaseStorage(lv + 1);
       rows.push({ label: 'Бонус ОЗ', current: `+${lv * 5}%`, delta: !isMax ? `+5%` : undefined });
       rows.push({ label: 'Выработка', current: `+${lv * 10} МВт`, delta: !isMax ? `+10 МВт` : undefined });
+      rows.push({
+        label: 'Базовый склад',
+        current: `${curBaseCap.alloy.toLocaleString('ru-RU')} Спл · ${curBaseCap.plasma.toLocaleString('ru-RU')} Пл · ${curBaseCap.nanites.toLocaleString('ru-RU')} Нан`,
+        delta: !isMax
+          ? `+${(nextBaseCap.alloy - curBaseCap.alloy).toLocaleString('ru-RU')} Спл`
+          : undefined,
+        fullWidth: true,
+      });
     } else if (def.id === 'weapon_forge') {
       rows.push({ label: 'Крит-шанс', current: `+${lv * 2}%`, delta: !isMax ? `+2%` : undefined });
       rows.push({
@@ -1691,109 +1711,241 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
     return (
       <div className="pointer-events-none absolute inset-x-0 bottom-0 z-30 flex justify-center px-2 pb-2">
         <div
-          className="pointer-events-auto max-h-[62dvh] w-full overflow-y-auto custom-scroll rounded-2xl border bg-slate-900/92 px-3.5 pb-3.5 pt-2 shadow-[0_-14px_40px_rgba(2,6,23,0.92)] backdrop-blur-md"
-          style={{ borderColor: underConstruction ? 'rgba(250, 204, 21, 0.55)' : `${selectedDef.accent}66` }}
+          className="pointer-events-auto flex max-h-[66dvh] w-full flex-col overflow-hidden rounded-2xl border bg-slate-900/95 shadow-[0_-14px_40px_rgba(2,6,23,0.92)] backdrop-blur-md"
+          style={{
+            borderColor: underConstruction
+              ? 'rgba(250, 204, 21, 0.55)'
+              : `${selectedDef.accent}66`,
+          }}
         >
-          {/* Drag Handle */}
-          <div className="mb-2 flex justify-center">
-            <div className="h-1 w-10 rounded-full bg-white/20" />
-          </div>
-          {/* Compact Header: 2.5D Preview + Name + Level + 1-line Role */}
-          <div className="flex items-start justify-between gap-2.5">
-            <div className="flex min-w-0 items-center gap-2.5">
-              {selectedDef.isHeroPost && selectedDef.heroInfo ? (
-                <DefenseHeroCanvasPreview kind={selectedDef.heroInfo.heroKind} size={50} />
-              ) : (
-                <StructureThumb
-                  defId={selectedDef.id}
-                  size={50}
-                  level={Math.max(1, selectedItem.level)}
-                />
-              )}
-              <div className="min-w-0">
-                <div className="flex items-center gap-1.5">
-                  <h3 className="font-display truncate text-sm font-bold text-slate-100">
-                    {selectedDef.name}
-                  </h3>
-                  {underConstruction ? (
-                    <span className="shrink-0 rounded bg-amber-400/20 px-1.5 py-0.5 font-mono-num text-[10px] font-bold text-amber-300 ring-1 ring-amber-400/40">
-                      {selectedItem.level <= 0
-                        ? 'Стройка Ур. 1'
-                        : `Ур. ${selectedItem.level} → ${constructionTargetLv}`}
+          {/* Compact Sticky Header: Icon + Name + Level + Category/Size + Close */}
+          <div className="sticky top-0 z-10 shrink-0 border-b border-white/10 bg-slate-900/95 px-3 pb-2 pt-1.5">
+            <div className="mb-1.5 flex justify-center">
+              <div className="h-1 w-8 rounded-full bg-white/20" />
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex min-w-0 items-center gap-2">
+                {selectedDef.isHeroPost && selectedDef.heroInfo ? (
+                  <DefenseHeroCanvasPreview kind={selectedDef.heroInfo.heroKind} size={36} />
+                ) : (
+                  <StructureThumb
+                    defId={selectedDef.id}
+                    size={36}
+                    level={Math.max(1, selectedItem.level)}
+                  />
+                )}
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5">
+                    <h3 className="font-display truncate text-[13.5px] font-bold leading-tight text-slate-100">
+                      {selectedDef.name}
+                    </h3>
+                    {underConstruction ? (
+                      <span className="shrink-0 rounded bg-amber-400/20 px-1.5 py-0.5 font-mono-num text-[10px] font-bold text-amber-300 ring-1 ring-amber-400/40 whitespace-nowrap">
+                        {selectedItem.level <= 0
+                          ? 'Стройка'
+                          : `Ур. ${selectedItem.level}→${constructionTargetLv}`}
+                      </span>
+                    ) : (
+                      <span className="shrink-0 font-mono-num text-[11px] font-bold text-cyan-300 whitespace-nowrap">
+                        Ур. {selectedItem.level}/{selectedDef.maxLevel}
+                      </span>
+                    )}
+                    <span className="shrink-0 rounded border border-white/10 bg-slate-950/75 px-1 py-px font-mono-num text-[9.5px] text-slate-400 whitespace-nowrap">
+                      {selectedDef.size}×{selectedDef.size}
                     </span>
-                  ) : (
-                    <span className="shrink-0 rounded bg-slate-800 px-1.5 py-0.5 font-mono-num text-[10px] font-bold text-cyan-300">
-                      Ур. {selectedItem.level}/{selectedDef.maxLevel}
-                    </span>
-                  )}
-                </div>
-                <p className="mt-0.5 truncate text-[11px] text-slate-300">
-                  {selectedDef.role}
-                </p>
-                <div className="mt-0.5 flex items-center gap-1.5 text-[10px] text-slate-400">
-                  <span style={{ color: selectedDef.accent }}>
-                    {CATEGORY_NAMES[selectedDef.category]}
-                  </span>
-                  <span>·</span>
-                  <span className="font-mono-num">
-                    {selectedDef.size}×{selectedDef.size}
-                  </span>
+                  </div>
                 </div>
               </div>
-            </div>
 
-            <button
-              type="button"
-              onClick={() => {
-                soundEngine.uiClick();
-                setSelectedUid(null);
-              }}
-              aria-label="Закрыть панель здания"
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-slate-950/80 text-slate-400 hover:text-slate-100"
-            >
-              <X className="h-4 w-4" />
-            </button>
+              <button
+                type="button"
+                onClick={() => {
+                  soundEngine.uiClick();
+                  setSelectedUid(null);
+                }}
+                aria-label="Закрыть панель здания"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-slate-950/80 text-slate-400 transition-colors hover:text-slate-100"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
           </div>
 
-          {/* Stats Grid with Green (+Delta) Upgrade Increments */}
-          <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 border-y border-white/10 py-2 font-mono-num text-[11px]">
-            {statRows.map((row) => (
-              <div
-                key={row.label}
-                className={`flex items-center justify-between gap-1 ${row.fullWidth ? 'col-span-2' : ''}`}
-              >
-                <span className="truncate text-slate-400">{row.label}:</span>
-                <span className="shrink-0 font-semibold text-slate-100">
-                  {row.current}
-                  {row.delta && (
-                    <span className="ml-1 text-emerald-400">({row.delta})</span>
-                  )}
-                  {row.subtext && (
-                    <span className="ml-1 text-[10px] font-normal text-slate-400">
-                      {row.subtext}
-                    </span>
-                  )}
+          {/* Scrollable Compact Middle Body */}
+          <div className="min-h-0 flex-1 space-y-2 overflow-y-auto custom-scroll px-3 py-2">
+            {/* Compact 2-Column Stats Grid */}
+            <div className="grid grid-cols-2 gap-x-3 gap-y-1 font-mono-num text-[11px] tabular-nums">
+              {statRows.map((row) => (
+                <div
+                  key={row.label}
+                  className={`flex items-center justify-between gap-1 ${row.fullWidth ? 'col-span-2' : ''}`}
+                >
+                  <span className="truncate text-slate-400">{row.label}</span>
+                  <span className="shrink-0 font-semibold text-slate-100">
+                    {row.current}
+                    {row.delta && (
+                      <span className="ml-1 text-emerald-400">({row.delta})</span>
+                    )}
+                    {row.subtext && (
+                      <span className="ml-1 text-[10px] font-normal text-slate-400">
+                        {row.subtext}
+                      </span>
+                    )}
+                  </span>
+                </div>
+              ))}
+            </div>
+
+            {/* Active Specialization (single compact line) */}
+            {activeSpec && (
+              <div className="flex items-center gap-1.5 rounded-lg border border-rose-400/30 bg-rose-950/25 px-2 py-1 text-[10.5px]">
+                <Flame className="h-3 w-3 shrink-0 text-rose-300" />
+                <span className="truncate text-slate-200">
+                  <strong className="text-rose-200">Спец.: {activeSpec.name}</strong> —{' '}
+                  {activeSpec.effectSummary}
                 </span>
               </div>
-            ))}
-          </div>
+            )}
 
-          {activeSpec && (
-            <div className="mt-1.5 text-[10.5px] text-slate-300">
-              <span className="font-semibold text-rose-300">Спец.: {activeSpec.name}</span> —{' '}
-              {activeSpec.effectSummary}
-            </div>
-          )}
+            {/* Collector Internal Storage Bar & Quick Collect */}
+            {!underConstruction &&
+              isCollectorBuildingId(selectedDef.id) &&
+              selectedItem.level >= 1 &&
+              (() => {
+                const st = collectorStates[selectedItem.uid];
+                if (!st) return null;
+                const pct = Math.min(100, Math.round(st.fillRatio * 100));
+                const resTheme =
+                  st.resourceKind === 'alloy'
+                    ? {
+                        border: 'border-amber-400/35 bg-amber-950/25',
+                        text: 'text-amber-300',
+                        bar: 'from-amber-500 to-amber-300',
+                        btn: 'from-amber-400 to-yellow-300 text-slate-950',
+                        unit: 'Сплава',
+                      }
+                    : st.resourceKind === 'plasma'
+                      ? {
+                          border: 'border-purple-400/35 bg-purple-950/25',
+                          text: 'text-purple-300',
+                          bar: 'from-purple-500 to-fuchsia-300',
+                          btn: 'from-purple-400 to-fuchsia-300 text-slate-950',
+                          unit: 'Плазмы',
+                        }
+                      : {
+                          border: 'border-emerald-400/35 bg-emerald-950/25',
+                          text: 'text-emerald-300',
+                          bar: 'from-emerald-500 to-teal-300',
+                          btn: 'from-emerald-400 to-teal-300 text-slate-950',
+                          unit: 'Нанитов',
+                        };
 
-          {/* Hero Companion Selector */}
-          {selectedDef.isHeroPost && selectedDef.heroInfo && (
-            <div className="mt-2 space-y-1.5 rounded-xl border border-white/10 bg-slate-950/75 p-2">
-              <div className="flex items-center justify-between gap-2">
+                return (
+                  <div
+                    className={`rounded-lg border px-2.5 py-1.5 text-[10.5px] ${
+                      st.isFull
+                        ? 'border-amber-400/65 bg-amber-950/40'
+                        : resTheme.border
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-slate-200">
+                        {st.isFull ? 'Запас заполнен' : 'Запас в здании'}
+                      </span>
+                      <span
+                        className={`font-mono-num font-bold ${
+                          st.isFull ? 'text-amber-300' : resTheme.text
+                        }`}
+                      >
+                        {st.pending.toLocaleString('ru-RU')} / {st.capacity.toLocaleString('ru-RU')} ({pct}%)
+                      </span>
+                    </div>
+                    <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-slate-950/90">
+                      <div
+                        className={`h-full rounded-full bg-gradient-to-r transition-all duration-300 ${
+                          st.isFull
+                            ? 'from-amber-400 via-yellow-300 to-amber-500'
+                            : resTheme.bar
+                        }`}
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
+                    <div className="mt-1 flex items-center justify-between gap-2 text-[9.5px] text-slate-400">
+                      <span>
+                        {st.isFull
+                          ? 'Добыча на паузе'
+                          : `До лимита: ~${formatCollectorTimeToFull(st.secondsToFull)}`}
+                      </span>
+                      <span className="font-mono-num">
+                        Автономность: {formatAutonomyHours(st.autonomyHours)}
+                      </span>
+                    </div>
+                    {st.pending >= 1 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          soundEngine.upgradePick();
+                          onCollectResource(st.resourceKind, selectedItem.uid);
+                        }}
+                        className={`mt-1.5 w-full rounded-lg bg-gradient-to-r py-1.5 font-mono-num text-[11px] font-bold transition-transform active:scale-95 ${
+                          st.isFull
+                            ? 'from-amber-400 via-yellow-300 to-amber-400 text-slate-950'
+                            : resTheme.btn
+                        }`}
+                      >
+                        Собрать (+{st.pending.toLocaleString('ru-RU')} {resTheme.unit})
+                      </button>
+                    )}
+                  </div>
+                );
+              })()}
+
+            {/* Diamond Mine Yield Bar & Quick Collect */}
+            {!underConstruction && isDiamondMine && selectedItem.level >= 1 && (
+              <div className="rounded-lg border border-sky-400/40 bg-sky-950/35 px-2.5 py-1.5 text-[10.5px]">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-sky-200">
+                    💎 {getDiamondMineLevelDef(selectedItem.level).dailyRate}/день · до 100 дн.
+                  </span>
+                  <span className="font-mono-num font-bold text-cyan-200">
+                    {diamondYield.pending.toLocaleString('ru-RU')} /{' '}
+                    {diamondYield.cap.toLocaleString('ru-RU')} 💎
+                  </span>
+                </div>
+                <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-slate-900/90">
+                  <div
+                    className="h-full rounded-full bg-gradient-to-r from-sky-400 to-cyan-300 transition-all duration-300"
+                    style={{
+                      width: `${Math.min(
+                        100,
+                        diamondYield.cap > 0 ? (diamondYield.pending / diamondYield.cap) * 100 : 0
+                      )}%`,
+                    }}
+                  />
+                </div>
+                {diamondYield.pending >= 1 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      soundEngine.upgradePick();
+                      onCollectResource('diamonds');
+                    }}
+                    className="mt-1.5 w-full rounded-lg bg-gradient-to-r from-sky-400 to-cyan-300 py-1.5 text-[11px] font-bold text-slate-950 active:scale-95"
+                  >
+                    Собрать +{diamondYield.pending.toLocaleString('ru-RU')} 💎
+                  </button>
+                )}
+              </div>
+            )}
+
+            {/* Hero Companion Selector (compact 1-line) */}
+            {selectedDef.isHeroPost && selectedDef.heroInfo && (
+              <div className="flex items-center justify-between gap-2 rounded-lg border border-white/10 bg-slate-950/75 px-2.5 py-1.5">
                 <div className="min-w-0">
-                  <div className="text-[11px] font-bold" style={{ color: selectedDef.accent }}>
+                  <div className="truncate text-[11px] font-bold" style={{ color: selectedDef.accent }}>
                     {selectedDef.heroInfo.heroName} · Напарник
                   </div>
-                  <div className="truncate text-[10px] text-slate-400">
+                  <div className="truncate text-[9.5px] text-slate-400">
                     {selectedDef.heroInfo.campaignSupportSummary}
                   </div>
                 </div>
@@ -1816,904 +1968,667 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                   </button>
                 )}
               </div>
-            </div>
-          )}
+            )}
 
-          {/* Contextual Actions */}
-          {selectedDef.isTurret && (
-            <div className="mt-2 flex items-center justify-between gap-2 rounded-lg border border-white/10 bg-slate-950/70 px-2.5 py-1.5">
-              <span className="text-[11px] text-slate-400">Приоритет цели:</span>
-              <button
-                type="button"
-                onClick={() => {
-                  soundEngine.uiClick();
-                  onCycleTurretPriority(selectedItem.uid);
-                }}
-                className="flex items-center gap-1 rounded-md border border-cyan-500/40 bg-cyan-500/12 px-2.5 py-1 text-[11px] font-semibold text-cyan-200 active:scale-95"
-              >
-                <Crosshair className="h-3 w-3" />
-                <span>{PRIORITY_LABELS[priorityMode]}</span>
-              </button>
-            </div>
-          )}
-
-          {selectedDef.id === 'plasma_synthesizer' && (
-            <div className="mt-2 flex items-center justify-between gap-2 rounded-lg border border-purple-500/30 bg-purple-500/10 px-2.5 py-1.5">
-              <div className="text-[11px] text-purple-200">
-                Переработка:{' '}
-                <span className="font-mono-num font-bold">{ALLOY_TO_PLASMA_COST} Спл.</span> →{' '}
-                <span className="font-mono-num font-bold">
-                  +{selectedItem.specId === 'b' ? Math.round(ALLOY_TO_PLASMA_YIELD * 1.5) : ALLOY_TO_PLASMA_YIELD} Плазмы
-                </span>
+            {/* Contextual Compact Controls */}
+            {selectedDef.isTurret && (
+              <div className="flex items-center justify-between gap-2 rounded-lg border border-white/10 bg-slate-950/70 px-2.5 py-1">
+                <span className="text-[10.5px] text-slate-400">Приоритет цели</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundEngine.uiClick();
+                    onCycleTurretPriority(selectedItem.uid);
+                  }}
+                  className="flex items-center gap-1 rounded-md border border-cyan-500/40 bg-cyan-500/12 px-2 py-0.5 text-[10.5px] font-semibold text-cyan-200 active:scale-95"
+                >
+                  <Crosshair className="h-3 w-3" />
+                  <span>{PRIORITY_LABELS[priorityMode]}</span>
+                </button>
               </div>
-              <button
-                type="button"
-                disabled={progress.alloy < ALLOY_TO_PLASMA_COST}
-                onClick={() => {
-                  soundEngine.upgradePick();
-                  onConvertAlloyToPlasma();
-                }}
-                className={`flex shrink-0 items-center gap-1 rounded-md px-2.5 py-1 text-[11px] font-bold whitespace-nowrap ${
-                  progress.alloy >= ALLOY_TO_PLASMA_COST
-                    ? 'bg-purple-400 text-slate-950 active:scale-95'
-                    : 'bg-slate-800 text-slate-500 cursor-not-allowed'
-                }`}
-              >
-                <ArrowRightLeft className="h-3 w-3" />
-                <span>Создать</span>
-              </button>
-            </div>
-          )}
+            )}
 
-          {(selectedDef.id === 'synthesis_lab' ||
-            selectedDef.id === 'expedition_hangar' ||
-            selectedDef.id === 'consumables_workshop') && (
-            <button
-              type="button"
-              onClick={() => {
-                soundEngine.uiClick();
-                if (selectedDef.id === 'synthesis_lab') onOpenLabTab();
-                else onOpenWorkshopTab();
-              }}
-              className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-xl border border-cyan-500/35 bg-cyan-500/12 py-2 text-xs font-semibold text-cyan-200 hover:bg-cyan-500/20"
-            >
-              <Sparkles className="h-3.5 w-3.5" />
-              <span>
-                {selectedDef.id === 'synthesis_lab'
-                  ? 'Навыки — Древо синтеза'
-                  : selectedDef.id === 'expedition_hangar'
-                    ? 'Дроны — Экспедиции'
-                    : 'Цех расходников'}
-              </span>
-            </button>
-          )}
+            {selectedDef.id === 'plasma_synthesizer' && (
+              <div className="flex items-center justify-between gap-2 rounded-lg border border-purple-500/30 bg-purple-500/10 px-2.5 py-1">
+                <div className="text-[10.5px] text-purple-200">
+                  <span className="font-mono-num font-bold">{ALLOY_TO_PLASMA_COST} Спл.</span> →{' '}
+                  <span className="font-mono-num font-bold">
+                    +{selectedItem.specId === 'b' ? Math.round(ALLOY_TO_PLASMA_YIELD * 1.5) : ALLOY_TO_PLASMA_YIELD} Пл.
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  disabled={progress.alloy < ALLOY_TO_PLASMA_COST}
+                  onClick={() => {
+                    soundEngine.upgradePick();
+                    onConvertAlloyToPlasma();
+                  }}
+                  className={`flex shrink-0 items-center gap-1 rounded-md px-2 py-0.5 text-[10.5px] font-bold whitespace-nowrap ${
+                    progress.alloy >= ALLOY_TO_PLASMA_COST
+                      ? 'bg-purple-400 text-slate-950 active:scale-95'
+                      : 'bg-slate-800 text-slate-500 cursor-not-allowed'
+                  }`}
+                >
+                  <ArrowRightLeft className="h-3 w-3" />
+                  <span>Создать</span>
+                </button>
+              </div>
+            )}
 
-          {/* Weapon Forge: Contextual Blueprint Toggle + Compact Expandable Drawer */}
-          {selectedDef.id === 'weapon_forge' && (
-            <div className="mt-2">
+            {(selectedDef.id === 'synthesis_lab' ||
+              selectedDef.id === 'expedition_hangar' ||
+              selectedDef.id === 'consumables_workshop') && (
               <button
                 type="button"
                 onClick={() => {
                   soundEngine.uiClick();
-                  setForgeBlueprintsOpen((v) => !v);
+                  if (selectedDef.id === 'synthesis_lab') onOpenLabTab();
+                  else onOpenWorkshopTab();
                 }}
-                className="flex w-full items-center justify-between gap-2 rounded-xl border border-orange-500/40 bg-orange-500/12 px-3 py-2 text-xs font-semibold text-orange-200 hover:bg-orange-500/20"
+                className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-cyan-500/35 bg-cyan-500/12 py-1.5 text-[11px] font-semibold text-cyan-200 hover:bg-cyan-500/20"
               >
-                <span className="flex items-center gap-1.5">
-                  <Flame className="h-3.5 w-3.5 text-orange-400" />
-                  <span>Чертежи оружия ({Math.min(10, selectedItem.level)}/10)</span>
+                <Sparkles className="h-3.5 w-3.5" />
+                <span>
+                  {selectedDef.id === 'synthesis_lab'
+                    ? 'Навыки — Древо синтеза'
+                    : selectedDef.id === 'expedition_hangar'
+                      ? 'Дроны — Экспедиции'
+                      : 'Цех расходников'}
                 </span>
-                {forgeBlueprintsOpen ? (
-                  <ChevronUp className="h-4 w-4 text-orange-300" />
-                ) : (
-                  <ChevronDown className="h-4 w-4 text-orange-300" />
-                )}
               </button>
+            )}
 
-              {forgeBlueprintsOpen && (
-                <div className="mt-1.5 max-h-[156px] space-y-1.5 overflow-y-auto custom-scroll rounded-xl border border-orange-500/25 bg-slate-950/85 p-2">
-                  {getForgeWeapons().map((w) => {
-                    const reqLv = w.forgeUnlockLevel || 1;
-                    const isUnlocked =
-                      selectedItem.level >= reqLv || progress.unlockedWeapons.includes(w.id);
-                    const isNextGoal = !isUnlocked && reqLv === selectedItem.level + 1;
-                    const pStats = getWeaponPowerStats(w);
-                    return (
-                      <div
-                        key={w.id}
-                        className={`flex items-center gap-2 rounded-lg border px-2 py-1 ${
-                          isNextGoal
-                            ? 'border-orange-400/75 bg-orange-500/14'
-                            : isUnlocked
-                              ? 'border-emerald-500/30 bg-emerald-950/20'
-                              : 'border-slate-800/80 bg-slate-900/50 opacity-70'
-                        }`}
-                      >
-                        <span
-                          className={`w-9 shrink-0 rounded px-1 py-0.5 text-center font-mono-num text-[9.5px] font-bold ${
-                            isUnlocked
-                              ? 'bg-emerald-500/20 text-emerald-300'
-                              : isNextGoal
-                                ? 'bg-orange-400 text-slate-950'
-                                : 'bg-slate-800 text-slate-400'
+            {/* Weapon Forge: Collapsible Blueprints */}
+            {selectedDef.id === 'weapon_forge' && (
+              <div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundEngine.uiClick();
+                    setForgeBlueprintsOpen((v) => !v);
+                  }}
+                  className="flex w-full items-center justify-between gap-2 rounded-lg border border-orange-500/40 bg-orange-500/12 px-2.5 py-1.5 text-[11px] font-semibold text-orange-200 hover:bg-orange-500/20"
+                >
+                  <span className="flex items-center gap-1.5">
+                    <Flame className="h-3.5 w-3.5 text-orange-400" />
+                    <span>Чертежи оружия ({Math.min(10, selectedItem.level)}/10)</span>
+                  </span>
+                  {forgeBlueprintsOpen ? (
+                    <ChevronUp className="h-3.5 w-3.5 text-orange-300" />
+                  ) : (
+                    <ChevronDown className="h-3.5 w-3.5 text-orange-300" />
+                  )}
+                </button>
+
+                {forgeBlueprintsOpen && (
+                  <div className="mt-1 max-h-[140px] space-y-1 overflow-y-auto custom-scroll rounded-lg border border-orange-500/25 bg-slate-950/85 p-1.5">
+                    {getForgeWeapons().map((w) => {
+                      const reqLv = w.forgeUnlockLevel || 1;
+                      const isUnlocked =
+                        selectedItem.level >= reqLv || progress.unlockedWeapons.includes(w.id);
+                      const isNextGoal = !isUnlocked && reqLv === selectedItem.level + 1;
+                      const pStats = getWeaponPowerStats(w);
+                      return (
+                        <div
+                          key={w.id}
+                          className={`flex items-center gap-2 rounded-md border px-2 py-1 ${
+                            isNextGoal
+                              ? 'border-orange-400/75 bg-orange-500/14'
+                              : isUnlocked
+                                ? 'border-emerald-500/30 bg-emerald-950/20'
+                                : 'border-slate-800/80 bg-slate-900/50 opacity-70'
                           }`}
                         >
-                          Ур.{reqLv}
-                        </span>
-                        <div className="h-[22px] w-[52px] shrink-0 overflow-hidden rounded border border-slate-800 bg-[#060B16] px-0.5">
-                          <WeaponArtwork
-                            weaponId={w.id}
-                            accentColor={w.projectileColor}
-                            showBackdrop={false}
-                            className="h-full w-full"
-                          />
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <div className="truncate text-[11px] font-semibold text-slate-100">
-                            {w.name}
+                          <span
+                            className={`w-8 shrink-0 rounded px-1 py-0.5 text-center font-mono-num text-[9px] font-bold ${
+                              isUnlocked
+                                ? 'bg-emerald-500/20 text-emerald-300'
+                                : isNextGoal
+                                  ? 'bg-orange-400 text-slate-950'
+                                  : 'bg-slate-800 text-slate-400'
+                            }`}
+                          >
+                            Ур.{reqLv}
+                          </span>
+                          <div className="h-[20px] w-[46px] shrink-0 overflow-hidden rounded border border-slate-800 bg-[#060B16] px-0.5">
+                            <WeaponArtwork
+                              weaponId={w.id}
+                              accentColor={w.projectileColor}
+                              showBackdrop={false}
+                              className="h-full w-full"
+                            />
                           </div>
-                          <div className="font-mono-num text-[9.5px] text-teal-300">
-                            Мощь {pStats.powerPct}%
+                          <div className="min-w-0 flex-1">
+                            <div className="truncate text-[10.5px] font-semibold text-slate-100">
+                              {w.name}
+                            </div>
+                            <div className="font-mono-num text-[9px] text-teal-300">
+                              Мощь {pStats.powerPct}%
+                            </div>
                           </div>
+                          {isUnlocked ? (
+                            <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
+                          ) : (
+                            <Lock className="h-3.5 w-3.5 shrink-0 text-slate-600" />
+                          )}
                         </div>
-                        {isUnlocked ? (
-                          <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
-                        ) : (
-                          <Lock className="h-3.5 w-3.5 shrink-0 text-slate-600" />
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* Compact HQ Unlock Preview */}
-          {hqPreview &&
-            (hqPreview.unlockedExpansion ||
-              hqPreview.newlyUnlocked.length > 0 ||
-              hqPreview.limitIncreases.length > 0) && (
-              <div className="mt-2 rounded-xl border border-teal-500/30 bg-slate-950/80 px-2.5 py-2 text-[10.5px]">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-bold text-teal-300">
-                    На Ур. {hqPreview.nextHqLevel}:
-                  </span>
-                  {hqPreview.unlockedExpansion && (
-                    <span className="font-mono-num font-semibold text-emerald-300">
-                      Сектор {hqPreview.unlockedExpansion.label}
-                    </span>
-                  )}
-                </div>
-                {hqPreview.newlyUnlocked.length > 0 && (
-                  <div className="mt-1 flex flex-wrap gap-1.5 text-emerald-200">
-                    {hqPreview.newlyUnlocked.map((uDef) => (
-                      <span key={uDef.id} className="rounded bg-emerald-500/15 px-1.5 py-0.5 font-medium">
-                        + {uDef.name}
-                      </span>
-                    ))}
-                  </div>
-                )}
-                {hqPreview.limitIncreases.length > 0 && (
-                  <div className="mt-1 flex flex-wrap gap-x-2.5 gap-y-0.5 text-slate-300">
-                    {hqPreview.limitIncreases.map((inc) => (
-                      <span key={inc.def.id}>
-                        {inc.def.shortName}{' '}
-                        <span className="font-mono-num font-bold text-emerald-400">+{inc.delta}</span>
-                      </span>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
               </div>
             )}
 
-          {/* Command Center shortcut to Base Mastery Bonuses Summary */}
-          {selectedDef.id === 'command_center' && onOpenMasterySummary && (
-            <button
-              type="button"
-              onClick={() => {
-                soundEngine.uiClick();
-                onOpenMasterySummary();
-              }}
-              className="mt-2 flex w-full items-center justify-between gap-2 rounded-xl border border-amber-400/40 bg-gradient-to-r from-amber-500/12 via-violet-500/12 to-cyan-500/12 px-3 py-2 text-xs font-semibold text-amber-100 hover:border-amber-300/70 active:scale-[0.99]"
-            >
-              <span className="flex items-center gap-1.5">
-                <Sparkles className="h-3.5 w-3.5 text-amber-300" />
-                <span>Бонусы базы и кампании</span>
-              </span>
-              <span className="rounded-md bg-slate-950/75 px-1.5 py-0.5 font-mono-num text-[10.5px] font-bold text-amber-300">
-                {masterySummaryCount}/{BUILDING_MASTERY_CATALOG.length * 2}
-              </span>
-            </button>
-          )}
-
-          {/* Permanent Dual Passive Mastery Modules (Lv. 10 & Lv. 15 for Swarm Cores) */}
-          {(() => {
-            const masteryDef = getBuildingMasteryDef(selectedDef.id);
-            if (!masteryDef) return null;
-            const maxTypeLevel = getMaxLevelOfBuildingType(gridItems, selectedDef.id);
-            const mState = getBuildingMasteryState(progress.buildingMasteryBuffs, selectedDef.id);
-            const cores = progress.swarmCores || 0;
-
-            const tiers: Array<{
-              key: MasteryTier;
-              reqLv: 10 | 15;
-              label: string;
-              unlocked: boolean;
-              def: typeof masteryDef.lv10;
-            }> = [
-              {
-                key: 'lv10',
-                reqLv: 10,
-                label: 'Ур. 10 • Мастерство',
-                unlocked: mState.lv10,
-                def: masteryDef.lv10,
-              },
-              {
-                key: 'lv15',
-                reqLv: 15,
-                label: 'Ур. 15 • Омега-модуль',
-                unlocked: mState.lv15,
-                def: masteryDef.lv15,
-              },
-            ];
-
-            return (
-              <div className="mt-2.5 rounded-xl border border-violet-400/30 bg-slate-950/80 p-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="flex items-center gap-1.5 text-[11px] font-bold text-violet-200">
-                    <Sparkles className="h-3.5 w-3.5 text-violet-300" />
-                    <span>Модули Мастерства</span>
-                  </span>
-                  <span className="font-mono-num text-[10px] text-slate-400">
-                    1 покупка на тип здания
-                  </span>
+            {/* Compact HQ Unlock Preview */}
+            {hqPreview &&
+              (hqPreview.unlockedExpansion ||
+                hqPreview.newlyUnlocked.length > 0 ||
+                hqPreview.limitIncreases.length > 0) && (
+                <div className="rounded-lg border border-teal-500/30 bg-slate-950/80 px-2.5 py-1.5 text-[10px]">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-bold text-teal-300">На Ур. {hqPreview.nextHqLevel}:</span>
+                    {hqPreview.unlockedExpansion && (
+                      <span className="font-mono-num font-semibold text-emerald-300">
+                        Сектор {hqPreview.unlockedExpansion.label}
+                      </span>
+                    )}
+                  </div>
+                  {hqPreview.newlyUnlocked.length > 0 && (
+                    <div className="mt-0.5 flex flex-wrap gap-1 text-emerald-200">
+                      {hqPreview.newlyUnlocked.map((uDef) => (
+                        <span key={uDef.id} className="rounded bg-emerald-500/15 px-1.5 py-px font-medium">
+                          + {uDef.name}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                  {hqPreview.limitIncreases.length > 0 && (
+                    <div className="mt-0.5 flex flex-wrap gap-x-2 gap-y-0.5 text-slate-300">
+                      {hqPreview.limitIncreases.map((inc) => (
+                        <span key={inc.def.id}>
+                          {inc.def.shortName}{' '}
+                          <span className="font-mono-num font-bold text-emerald-400">+{inc.delta}</span>
+                        </span>
+                      ))}
+                    </div>
+                  )}
                 </div>
-
-                <div className="mt-2 space-y-2">
-                  {tiers.map((t) => {
-                    const levelMet = maxTypeLevel >= t.reqLv;
-                    const canAfford = cores >= t.def.cost;
-                    const isOmega = t.key === 'lv15';
-
-                    return (
-                      <div
-                        key={t.key}
-                        className={`rounded-lg border px-2.5 py-2 ${
-                          t.unlocked
-                            ? isOmega
-                              ? 'border-amber-400/55 bg-amber-500/10'
-                              : 'border-violet-400/50 bg-violet-500/10'
-                            : levelMet
-                              ? 'border-white/15 bg-slate-900/90'
-                              : 'border-slate-800/80 bg-slate-900/50 opacity-85'
-                        }`}
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <div className="min-w-0">
-                            <div
-                              className={`text-[10px] font-bold uppercase tracking-wide ${
-                                isOmega ? 'text-amber-300' : 'text-violet-300'
-                              }`}
-                            >
-                              {t.label}
-                            </div>
-                            <div className="truncate text-[11.5px] font-bold text-slate-100">
-                              {t.def.title}
-                            </div>
-                          </div>
-
-                          {t.unlocked ? (
-                            <span
-                              className={`inline-flex shrink-0 items-center gap-1 rounded-md border px-2 py-0.5 text-[10px] font-bold ${
-                                isOmega
-                                  ? 'border-amber-400/50 bg-amber-400/15 text-amber-200'
-                                  : 'border-cyan-400/50 bg-violet-500/20 text-cyan-200'
-                              }`}
-                            >
-                              <CheckCircle2 className="h-3 w-3" />
-                              <span>Активировано</span>
-                            </span>
-                          ) : !levelMet ? (
-                            <span className="inline-flex shrink-0 items-center gap-1 rounded-md border border-slate-700/80 bg-slate-950/70 px-2 py-0.5 text-[10px] font-semibold text-slate-400">
-                              <Lock className="h-2.5 w-2.5" />
-                              <span>Откроется на Ур. {t.reqLv}</span>
-                            </span>
-                          ) : null}
-                        </div>
-
-                        <div className="mt-1.5 space-y-0.5 text-[10.5px] leading-snug">
-                          <div className="text-slate-200">
-                            <span className="font-semibold text-cyan-300">🏰 База:</span>{' '}
-                            {t.def.baseSummary}
-                          </div>
-                          <div className="text-slate-200">
-                            <span className="font-semibold text-amber-300">⚔ Кампания:</span>{' '}
-                            {t.def.campaignSummary}
-                          </div>
-                        </div>
-
-                        {!t.unlocked && levelMet && onUnlockBuildingMastery && (
-                          <button
-                            type="button"
-                            disabled={!canAfford}
-                            onClick={() => onUnlockBuildingMastery(selectedDef.id, t.key)}
-                            className={`mt-2 flex w-full items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[11px] font-bold transition-all ${
-                              canAfford
-                                ? isOmega
-                                  ? 'bg-gradient-to-r from-amber-400 to-yellow-300 text-slate-950 shadow-md shadow-amber-950/50 active:scale-[0.98]'
-                                  : 'bg-gradient-to-r from-violet-400 to-cyan-300 text-slate-950 shadow-md shadow-violet-950/50 active:scale-[0.98]'
-                                : 'border border-rose-500/35 bg-slate-950/80 text-slate-400 cursor-not-allowed'
-                            }`}
-                          >
-                            <Flame
-                              className={`h-3.5 w-3.5 ${
-                                canAfford ? 'text-slate-950' : 'text-rose-400'
-                              }`}
-                            />
-                            <span>Активировать •</span>
-                            <span
-                              className={`font-mono-num font-extrabold ${
-                                canAfford ? 'text-slate-950' : 'text-rose-400'
-                              }`}
-                            >
-                              {t.def.cost} Ядер Роя
-                            </span>
-                          </button>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            );
-          })()}
-
-          {/* Construction In-Progress Panel (Speedup / Free Finish & Cancel with 80% Refund) */}
-          {underConstruction ? (
-            <div className="mt-2.5 rounded-xl border border-amber-400/35 bg-slate-950/90 p-2.5">
-              <div className="flex items-center justify-between gap-2 text-xs">
-                <span className="flex items-center gap-1.5 font-bold text-amber-300">
-                  <Clock className="h-3.5 w-3.5 shrink-0" />
-                  <span>
-                    {selectedItem.level <= 0
-                      ? 'Идёт строительство (Ур. 1)'
-                      : `Улучшение до Ур. ${constructionTargetLv}`}
-                  </span>
-                </span>
-                <span className="font-mono-num font-extrabold text-slate-100">
-                  {formatDuration(constructionRemSec)}
-                </span>
-              </div>
-
-              <div className="mt-2 h-2.5 w-full overflow-hidden rounded-full bg-slate-800/95 ring-1 ring-white/10">
-                <div
-                  className={`h-full rounded-full transition-all duration-300 ${
-                    isFreeSpeedup
-                      ? 'bg-gradient-to-r from-emerald-500 to-emerald-300'
-                      : 'bg-gradient-to-r from-cyan-400 via-sky-400 to-amber-400'
-                  }`}
-                  style={{ width: `${constructionProgressPct}%` }}
-                />
-              </div>
-
-              {selectedItem.level >= 1 && (
-                <p className="mt-1.5 text-[10px] text-slate-400">
-                  Здание продолжает работать на текущем Ур. {selectedItem.level} до завершения стройки.
-                </p>
               )}
 
-              <div className="mt-2.5 grid grid-cols-5 gap-2">
-                <button
-                  type="button"
-                  disabled={!canAffordSpeedup}
-                  onClick={() => onSpeedupStructure(selectedItem.uid)}
-                  className={`col-span-3 flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-extrabold transition-all ${
-                    isFreeSpeedup
-                      ? 'bg-emerald-400 text-slate-950 shadow-lg shadow-emerald-950/60 active:scale-95'
-                      : canAffordSpeedup
-                        ? 'bg-cyan-400 text-slate-950 shadow-lg shadow-cyan-950/60 active:scale-95'
-                        : 'bg-slate-800 text-slate-500 cursor-not-allowed'
-                  }`}
-                >
-                  <FastForward className="h-4 w-4 shrink-0" />
-                  {isFreeSpeedup ? (
-                    <span>Бесплатно!</span>
-                  ) : (
-                    <>
-                      <span>Ускорить</span>
-                      <span className="inline-flex items-center gap-0.5 rounded bg-slate-950/20 px-1.5 py-0.5 font-mono-num text-[11px]">
-                        <span>💎</span>
-                        {speedupCost}
-                      </span>
-                    </>
-                  )}
-                </button>
+            {/* Command Center shortcut to Base Mastery Bonuses Summary */}
+            {selectedDef.id === 'command_center' && onOpenMasterySummary && (
+              <button
+                type="button"
+                onClick={() => {
+                  soundEngine.uiClick();
+                  onOpenMasterySummary();
+                }}
+                className="flex w-full items-center justify-between gap-2 rounded-lg border border-amber-400/35 bg-amber-500/10 px-2.5 py-1.5 text-[11px] font-semibold text-amber-100 hover:border-amber-300/60"
+              >
+                <span className="flex items-center gap-1.5">
+                  <Sparkles className="h-3.5 w-3.5 text-amber-300" />
+                  <span>Бонусы базы и кампании</span>
+                </span>
+                <span className="font-mono-num text-[10.5px] font-bold text-amber-300">
+                  {masterySummaryCount}/{BUILDING_MASTERY_CATALOG.length * 2}
+                </span>
+              </button>
+            )}
 
-                <button
-                  type="button"
-                  onClick={() => {
-                    const isNew = selectedItem.level <= 0;
-                    onCancelStructure(selectedItem.uid);
-                    if (isNew) setSelectedUid(null);
-                  }}
-                  className="col-span-2 flex min-h-[42px] flex-col items-center justify-center rounded-xl border border-rose-500/40 bg-rose-950/35 px-2 py-1 text-rose-200 transition-all hover:bg-rose-950/55 active:scale-95"
-                >
-                  <span className="text-[11px] font-bold leading-tight">Отменить</span>
-                  {cancelRefund && (
-                    <span className="font-mono-num text-[9px] text-rose-300/90 leading-tight">
-                      возврат 80%
-                    </span>
-                  )}
-                </button>
-              </div>
+            {/* Collapsible Mastery Modules Accordion (Lv. 10 & Lv. 15) */}
+            {(() => {
+              const masteryDef = getBuildingMasteryDef(selectedDef.id);
+              if (!masteryDef) return null;
+              const maxTypeLevel = getMaxLevelOfBuildingType(gridItems, selectedDef.id);
+              const mState = getBuildingMasteryState(progress.buildingMasteryBuffs, selectedDef.id);
+              const cores = progress.swarmCores || 0;
+              const unlockedCount = (mState.lv10 ? 1 : 0) + (mState.lv15 ? 1 : 0);
 
-              {/* Частичный разгон дронов-строителей за Плазму (-15 мин, макс. 2 раза) */}
-              {onPlasmaBoostStructure && !isFreeSpeedup && (() => {
-                const usedBoosts = selectedItem.plasmaBoostsUsed || 0;
-                const boostLimitReached = usedBoosts >= PLASMA_DRONE_BOOST_MAX_USES;
-                const canAffordBoost =
-                  !boostLimitReached && (progress.plasma || 0) >= PLASMA_DRONE_BOOST_COST;
-                return (
+              const tiers: Array<{
+                key: MasteryTier;
+                reqLv: 10 | 15;
+                unlocked: boolean;
+                def: typeof masteryDef.lv10;
+              }> = [
+                { key: 'lv10', reqLv: 10, unlocked: mState.lv10, def: masteryDef.lv10 },
+                { key: 'lv15', reqLv: 15, unlocked: mState.lv15, def: masteryDef.lv15 },
+              ];
+
+              const hasBuyableNow = tiers.some(
+                (t) => !t.unlocked && maxTypeLevel >= t.reqLv && cores >= t.def.cost
+              );
+
+              return (
+                <div className="rounded-lg border border-violet-400/30 bg-slate-950/75">
                   <button
                     type="button"
-                    disabled={!canAffordBoost}
                     onClick={() => {
-                      soundEngine.skillCoreOvercharge();
-                      onPlasmaBoostStructure(selectedItem.uid);
+                      soundEngine.uiClick();
+                      setMasteryAccordionOpen((v) => !v);
                     }}
-                    className={`mt-2 flex w-full items-center justify-between rounded-xl border px-3 py-2 text-[11px] font-bold transition-all ${
-                      boostLimitReached
-                        ? 'border-slate-800 bg-slate-900/60 text-slate-500 cursor-not-allowed'
-                        : canAffordBoost
-                          ? 'border-fuchsia-400/50 bg-fuchsia-950/35 text-fuchsia-200 hover:border-fuchsia-300 active:scale-[0.99]'
-                          : 'border-slate-800 bg-slate-900/70 text-slate-500 cursor-not-allowed'
-                    }`}
+                    className="flex w-full items-center justify-between gap-2 px-2.5 py-1.5 text-left"
                   >
-                    <span className="flex items-center gap-1.5">
-                      <Zap className="h-3.5 w-3.5 shrink-0 text-fuchsia-300" />
-                      <span>
-                        {boostLimitReached ? 'Лимит разгона' : 'Разгон дронов (-15 мин)'}
-                      </span>
+                    <span className="flex min-w-0 items-center gap-1.5 text-[11px] font-bold text-violet-200">
+                      <span className="text-violet-300" aria-hidden="true">✦</span>
+                      <span className="truncate">Модули Мастерства: {unlockedCount}/2</span>
                     </span>
-                    <span className="flex items-center gap-1.5 font-mono-num">
-                      {!boostLimitReached && (
-                        <span
-                          className={
-                            (progress.plasma || 0) >= PLASMA_DRONE_BOOST_COST
-                              ? 'text-sky-300'
-                              : 'text-rose-400'
-                          }
-                        >
-                          ⚡ {PLASMA_DRONE_BOOST_COST}
+                    <span className="flex shrink-0 items-center gap-1.5">
+                      {hasBuyableNow && (
+                        <span className="rounded bg-amber-400 px-1.5 py-px text-[9.5px] font-extrabold text-slate-950 whitespace-nowrap">
+                          Доступно!
                         </span>
                       )}
-                      <span className="rounded bg-slate-950/70 px-1.5 py-0.5 text-[10px] text-slate-300">
-                        {usedBoosts}/{PLASMA_DRONE_BOOST_MAX_USES}
-                      </span>
+                      {masteryAccordionOpen ? (
+                        <ChevronUp className="h-3.5 w-3.5 text-violet-300" />
+                      ) : (
+                        <ChevronDown className="h-3.5 w-3.5 text-violet-300" />
+                      )}
                     </span>
                   </button>
-                );
-              })()}
 
-              {cancelRefund &&
-                (cancelRefund.alloy > 0 ||
-                  cancelRefund.crystals > 0 ||
-                  cancelRefund.plasma > 0 ||
-                  cancelRefund.nanites > 0 ||
-                  cancelRefund.techData > 0 ||
-                  cancelRefund.swarmCores > 0) && (
-                  <div className="mt-1.5 flex flex-wrap items-center justify-end gap-x-2 gap-y-0.5 font-mono-num text-[10px] text-slate-400">
-                    <span>При отмене вернётся:</span>
-                    {cancelRefund.alloy > 0 && (
-                      <span className="text-amber-300">
-                        +{cancelRefund.alloy.toLocaleString('ru-RU')} Спл.
-                      </span>
-                    )}
-                    {cancelRefund.crystals > 0 && (
-                      <span className="text-cyan-300">
-                        +{cancelRefund.crystals.toLocaleString('ru-RU')} Кр.
-                      </span>
-                    )}
-                    {cancelRefund.plasma > 0 && (
-                      <span className="text-sky-300">
-                        +{cancelRefund.plasma.toLocaleString('ru-RU')} Пл.
-                      </span>
-                    )}
-                    {cancelRefund.nanites > 0 && (
-                      <span className="text-emerald-300">
-                        +{cancelRefund.nanites.toLocaleString('ru-RU')} Нан.
-                      </span>
-                    )}
-                    {cancelRefund.techData > 0 && (
-                      <span className="text-violet-300">
-                        +{cancelRefund.techData.toLocaleString('ru-RU')} Тех.
-                      </span>
-                    )}
-                    {cancelRefund.swarmCores > 0 && (
-                      <span className="text-rose-300">
-                        +{cancelRefund.swarmCores.toLocaleString('ru-RU')} Ядер
-                      </span>
-                    )}
-                  </div>
-                )}
-            </div>
-          ) : (
-            <>
-              {isCollectorBuildingId(selectedDef.id) &&
-                selectedItem.level >= 1 &&
-                (() => {
-                  const st = collectorStates[selectedItem.uid];
-                  if (!st) return null;
-                  const pct = Math.min(100, Math.round(st.fillRatio * 100));
-                  const resTheme =
-                    st.resourceKind === 'alloy'
-                      ? {
-                          border: 'border-amber-400/35 bg-amber-950/25',
-                          text: 'text-amber-300',
-                          bar: 'from-amber-500 to-amber-300',
-                          btn: 'from-amber-400 to-yellow-300 text-slate-950',
-                          unit: 'Сплава',
-                        }
-                      : st.resourceKind === 'plasma'
-                        ? {
-                            border: 'border-purple-400/35 bg-purple-950/25',
-                            text: 'text-purple-300',
-                            bar: 'from-purple-500 to-fuchsia-300',
-                            btn: 'from-purple-400 to-fuchsia-300 text-slate-950',
-                            unit: 'Плазмы',
-                          }
-                        : {
-                            border: 'border-emerald-400/35 bg-emerald-950/25',
-                            text: 'text-emerald-300',
-                            bar: 'from-emerald-500 to-teal-300',
-                            btn: 'from-emerald-400 to-teal-300 text-slate-950',
-                            unit: 'Нанитов',
-                          };
+                  {masteryAccordionOpen && (
+                    <div className="space-y-1.5 border-t border-violet-400/20 px-2 py-1.5">
+                      {tiers.map((t) => {
+                        const levelMet = maxTypeLevel >= t.reqLv;
+                        const canAfford = cores >= t.def.cost;
+                        const isOmega = t.key === 'lv15';
 
-                  return (
-                    <div
-                      className={`mt-2 rounded-lg border px-2.5 py-2 text-[11px] ${
-                        st.isFull
-                          ? 'border-amber-400/65 bg-amber-950/40 shadow-[0_0_14px_rgba(245,158,11,0.18)]'
-                          : resTheme.border
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-semibold text-slate-200">Запас в здании</span>
-                        <span
-                          className={`font-mono-num font-bold ${
-                            st.isFull ? 'text-amber-300' : resTheme.text
-                          }`}
-                        >
-                          {st.pending.toLocaleString('ru-RU')} /{' '}
-                          {st.capacity.toLocaleString('ru-RU')}{' '}
-                          <span className="text-[10px] opacity-85">({pct}%)</span>
-                        </span>
-                      </div>
+                        return (
+                          <div
+                            key={t.key}
+                            className={`rounded-md border px-2 py-1.5 ${
+                              t.unlocked
+                                ? isOmega
+                                  ? 'border-amber-400/50 bg-amber-500/10'
+                                  : 'border-violet-400/45 bg-violet-500/10'
+                                : levelMet
+                                  ? 'border-white/15 bg-slate-900/90'
+                                  : 'border-slate-800/80 bg-slate-900/45 opacity-80'
+                            }`}
+                          >
+                            {/* Line 1: Level + Title + Inline Status / Buy CTA */}
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="min-w-0 truncate text-[10.5px]">
+                                <span
+                                  className={`font-mono-num font-bold ${
+                                    isOmega ? 'text-amber-300' : 'text-violet-300'
+                                  }`}
+                                >
+                                  Ур.{t.reqLv}
+                                </span>
+                                <span className="mx-1 text-slate-600">·</span>
+                                <span className="font-bold text-slate-100">{t.def.title}</span>
+                              </div>
 
-                      <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-slate-950/90 ring-1 ring-white/10">
-                        <div
-                          className={`h-full rounded-full bg-gradient-to-r transition-all duration-300 ${
-                            st.isFull
-                              ? 'from-amber-400 via-yellow-300 to-amber-500'
-                              : resTheme.bar
-                          }`}
-                          style={{ width: `${pct}%` }}
-                        />
-                      </div>
+                              {t.unlocked ? (
+                                <span
+                                  className={`inline-flex shrink-0 items-center gap-0.5 text-[9.5px] font-bold whitespace-nowrap ${
+                                    isOmega ? 'text-amber-300' : 'text-cyan-300'
+                                  }`}
+                                >
+                                  <CheckCircle2 className="h-3 w-3" />
+                                  <span>Активно</span>
+                                </span>
+                              ) : !levelMet ? (
+                                <span className="inline-flex shrink-0 items-center gap-0.5 font-mono-num text-[9.5px] text-slate-400 whitespace-nowrap">
+                                  <Lock className="h-2.5 w-2.5" />
+                                  <span>Ур.{t.reqLv}</span>
+                                </span>
+                              ) : onUnlockBuildingMastery ? (
+                                <button
+                                  type="button"
+                                  disabled={!canAfford}
+                                  onClick={() => onUnlockBuildingMastery(selectedDef.id, t.key)}
+                                  className={`inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-0.5 font-mono-num text-[10px] font-extrabold whitespace-nowrap transition-all ${
+                                    canAfford
+                                      ? isOmega
+                                        ? 'bg-amber-400 text-slate-950 active:scale-95'
+                                        : 'bg-violet-400 text-slate-950 active:scale-95'
+                                      : 'border border-rose-500/35 bg-slate-950 text-rose-400 cursor-not-allowed'
+                                  }`}
+                                >
+                                  <Flame className="h-2.5 w-2.5" />
+                                  <span>{t.def.cost} Ядер</span>
+                                </button>
+                              ) : null}
+                            </div>
 
-                      <div className="mt-1.5 flex items-center justify-between gap-2 text-[10px]">
-                        {st.isFull ? (
-                          <span className="font-bold text-amber-300">
-                            Заполнено (добыча на паузе)
-                          </span>
-                        ) : (
-                          <span className="text-slate-300">
-                            До заполнения:{' '}
-                            <span className="font-mono-num font-semibold text-slate-100">
-                              ~{formatCollectorTimeToFull(st.secondsToFull)}
-                            </span>
-                          </span>
-                        )}
-                        <span className="shrink-0 font-mono-num text-slate-400">
-                          Автономность: {formatAutonomyHours(st.autonomyHours)}
-                        </span>
-                      </div>
-
-                      {st.pending >= 1 && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            soundEngine.upgradePick();
-                            onCollectResource(st.resourceKind, selectedItem.uid);
-                          }}
-                          className={`mt-2 w-full rounded-lg bg-gradient-to-r py-1.5 font-mono-num text-xs font-bold shadow-sm transition-transform active:scale-95 ${
-                            st.isFull
-                              ? 'from-amber-400 via-yellow-300 to-amber-400 text-slate-950'
-                              : resTheme.btn
-                          }`}
-                        >
-                          Собрать (+{st.pending.toLocaleString('ru-RU')} {resTheme.unit})
-                        </button>
-                      )}
+                            {/* Line 2: Compact Base + Campaign effect */}
+                            <div className="mt-1 text-[10px] leading-snug text-slate-300">
+                              <span className="text-cyan-300">База:</span> {t.def.baseSummary}
+                              <span className="mx-1 text-slate-600">·</span>
+                              <span className="text-amber-300">Бой:</span> {t.def.campaignSummary}
+                            </div>
+                          </div>
+                        );
+                      })}
                     </div>
-                  );
-                })()}
-
-              {isDiamondMine && selectedItem.level >= 1 && (
-                <div className="mt-2 rounded-lg border border-sky-400/40 bg-sky-950/35 px-2.5 py-2 text-[11px]">
-                  <div className="flex items-center justify-between text-sky-200">
-                    <span>Добыча шахты:</span>
-                    <span className="font-mono-num font-bold text-sky-300">
-                      💎 {getDiamondMineLevelDef(selectedItem.level).dailyRate} / день
-                    </span>
-                  </div>
-                  <div className="mt-1 flex items-center justify-between text-slate-200">
-                    <span>Накоплено:</span>
-                    <span className="font-mono-num font-bold text-cyan-200">
-                      {diamondYield.pending.toLocaleString('ru-RU')} /{' '}
-                      {diamondYield.cap.toLocaleString('ru-RU')} 💎
-                    </span>
-                  </div>
-                  <div className="mt-1 flex items-center justify-between text-[10px] text-sky-300/85">
-                    <span>Вместимость:</span>
-                    <span className="font-semibold text-sky-200">до 100 дней</span>
-                  </div>
-                  <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-900/90">
-                    <div
-                      className="h-full rounded-full bg-gradient-to-r from-sky-400 to-cyan-300 transition-all duration-300"
-                      style={{
-                        width: `${Math.min(
-                          100,
-                          diamondYield.cap > 0 ? (diamondYield.pending / diamondYield.cap) * 100 : 0
-                        )}%`,
-                      }}
-                    />
-                  </div>
-                  {diamondYield.pending >= 1 && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        soundEngine.upgradePick();
-                        onCollectResource('diamonds');
-                      }}
-                      className="mt-2 w-full rounded-lg bg-gradient-to-r from-sky-400 to-cyan-300 py-1.5 text-xs font-bold text-slate-950 active:scale-95"
-                    >
-                      Собрать +{diamondYield.pending.toLocaleString('ru-RU')} 💎 Алмазов
-                    </button>
                   )}
                 </div>
-              )}
+              );
+            })()}
+          </div>
 
-              {/* Upgrade Cost & Duration Line (Compact flex-wrap for 1-4+ resources, red for missing) */}
-              {!isMax && (
-                <div className="mt-2 space-y-1.5 text-[11px]">
-                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1 font-mono-num font-semibold">
+          {/* Pinned Bottom Action Footer */}
+          <div className="shrink-0 border-t border-white/10 bg-slate-950/85 px-3 py-2">
+            {underConstruction ? (
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2 text-[11px]">
+                  <span className="flex items-center gap-1 font-bold text-amber-300">
+                    <Clock className="h-3.5 w-3.5 shrink-0" />
+                    <span>
+                      {selectedItem.level <= 0
+                        ? 'Строительство (Ур. 1)'
+                        : `Улучшение до Ур. ${constructionTargetLv}`}
+                    </span>
+                  </span>
+                  <span className="font-mono-num font-extrabold text-slate-100">
+                    {formatDuration(constructionRemSec)}
+                  </span>
+                </div>
+
+                <div className="h-2 w-full overflow-hidden rounded-full bg-slate-800/95">
+                  <div
+                    className={`h-full rounded-full transition-all duration-300 ${
+                      isFreeSpeedup
+                        ? 'bg-gradient-to-r from-emerald-500 to-emerald-300'
+                        : 'bg-gradient-to-r from-cyan-400 via-sky-400 to-amber-400'
+                    }`}
+                    style={{ width: `${constructionProgressPct}%` }}
+                  />
+                </div>
+
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={!canAffordSpeedup}
+                    onClick={() => onSpeedupStructure(selectedItem.uid)}
+                    className={`flex min-h-[38px] flex-1 items-center justify-center gap-1.5 rounded-xl px-2.5 text-xs font-extrabold transition-all ${
+                      isFreeSpeedup
+                        ? 'bg-emerald-400 text-slate-950 active:scale-95'
+                        : canAffordSpeedup
+                          ? 'bg-cyan-400 text-slate-950 active:scale-95'
+                          : 'bg-slate-800 text-slate-500 cursor-not-allowed'
+                    }`}
+                  >
+                    <FastForward className="h-3.5 w-3.5 shrink-0" />
+                    {isFreeSpeedup ? (
+                      <span>Бесплатно!</span>
+                    ) : (
+                      <>
+                        <span>Ускорить</span>
+                        <span className="font-mono-num text-[11px]">💎 {speedupCost}</span>
+                      </>
+                    )}
+                  </button>
+
+                  {onPlasmaBoostStructure &&
+                    !isFreeSpeedup &&
+                    (() => {
+                      const usedBoosts = selectedItem.plasmaBoostsUsed || 0;
+                      const boostLimitReached = usedBoosts >= PLASMA_DRONE_BOOST_MAX_USES;
+                      const canAffordBoost =
+                        !boostLimitReached && (progress.plasma || 0) >= PLASMA_DRONE_BOOST_COST;
+                      return (
+                        <button
+                          type="button"
+                          disabled={!canAffordBoost}
+                          title="Разгон дронов (-15 мин)"
+                          onClick={() => {
+                            soundEngine.skillCoreOvercharge();
+                            onPlasmaBoostStructure(selectedItem.uid);
+                          }}
+                          className={`flex min-h-[38px] shrink-0 items-center gap-1 rounded-xl border px-2 font-mono-num text-[10.5px] font-bold transition-all ${
+                            canAffordBoost
+                              ? 'border-fuchsia-400/50 bg-fuchsia-950/40 text-fuchsia-200 active:scale-95'
+                              : 'border-slate-800 bg-slate-900/70 text-slate-500 cursor-not-allowed'
+                          }`}
+                        >
+                          <Zap className="h-3.5 w-3.5 text-fuchsia-300" />
+                          <span>-15м</span>
+                        </button>
+                      );
+                    })()}
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const isNew = selectedItem.level <= 0;
+                      onCancelStructure(selectedItem.uid);
+                      if (isNew) setSelectedUid(null);
+                    }}
+                    title={cancelRefund ? 'Отменить (возврат 80%)' : 'Отменить'}
+                    className="flex min-h-[38px] shrink-0 flex-col items-center justify-center rounded-xl border border-rose-500/40 bg-rose-950/35 px-2.5 text-rose-200 transition-all hover:bg-rose-950/55 active:scale-95"
+                  >
+                    <span className="text-[10.5px] font-bold leading-tight">Отмена</span>
+                    {cancelRefund && (
+                      <span className="font-mono-num text-[8.5px] text-rose-300/90 leading-tight">
+                        80%
+                      </span>
+                    )}
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-1.5">
+                {/* Compact 1-row Upgrade Cost Chips */}
+                {!isMax && (
+                  <div className="flex flex-wrap items-center gap-1 font-mono-num text-[10px] font-semibold">
                     {isDiamondMine && diamondUpgradeCost !== null ? (() => {
                       const nextDef = getDiamondMineLevelDef(Math.max(1, selectedItem.level) + 1);
                       return (
                         <span
-                          className={
+                          className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 ${
                             (progress.diamonds || 0) >= diamondUpgradeCost
-                              ? 'text-sky-300'
-                              : 'text-rose-400'
-                          }
+                              ? 'border-sky-400/35 bg-sky-500/12 text-sky-200'
+                              : 'border-rose-500/45 bg-rose-950/45 text-rose-400'
+                          }`}
                         >
-                          💎 Алмазы {diamondUpgradeCost} (→ {nextDef.dailyRate}/день · макс.{' '}
-                          {(nextDef.dailyRate * 100).toLocaleString('ru-RU')} 💎)
+                          💎 {diamondUpgradeCost} (→ {nextDef.dailyRate}/день)
                         </span>
                       );
                     })() : (
                       <>
                         {upCost.alloy > 0 && (
                           <span
-                            className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10.5px] leading-tight whitespace-nowrap ${
+                            className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 leading-tight whitespace-nowrap ${
                               progress.alloy >= upCost.alloy
                                 ? 'border-amber-500/25 bg-amber-500/10 text-amber-300'
                                 : 'border-rose-500/45 bg-rose-950/45 text-rose-400'
                             }`}
                           >
-                            <Wrench className="h-3 w-3 shrink-0" />
-                            <span>Сплав {upCost.alloy.toLocaleString('ru-RU')}</span>
+                            <Wrench className="h-2.5 w-2.5 shrink-0" />
+                            <span>{upCost.alloy.toLocaleString('ru-RU')}</span>
                           </span>
                         )}
                         {upCost.crystals > 0 && (
                           <span
-                            className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10.5px] leading-tight whitespace-nowrap ${
+                            className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 leading-tight whitespace-nowrap ${
                               progress.crystals >= upCost.crystals
                                 ? 'border-cyan-500/25 bg-cyan-500/10 text-cyan-300'
                                 : 'border-rose-500/45 bg-rose-950/45 text-rose-400'
                             }`}
                           >
-                            <Gem className="h-3 w-3 shrink-0" />
-                            <span>Крист. {upCost.crystals.toLocaleString('ru-RU')}</span>
+                            <Gem className="h-2.5 w-2.5 shrink-0" />
+                            <span>{upCost.crystals.toLocaleString('ru-RU')}</span>
                           </span>
                         )}
                         {upCost.plasma > 0 && (
                           <span
-                            className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10.5px] leading-tight whitespace-nowrap ${
+                            className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 leading-tight whitespace-nowrap ${
                               (progress.plasma || 0) >= upCost.plasma
                                 ? 'border-sky-500/25 bg-sky-500/10 text-sky-300'
                                 : 'border-rose-500/45 bg-rose-950/45 text-rose-400'
                             }`}
                           >
-                            <Zap className="h-3 w-3 shrink-0" />
-                            <span>Плазма {upCost.plasma.toLocaleString('ru-RU')}</span>
+                            <Zap className="h-2.5 w-2.5 shrink-0" />
+                            <span>{upCost.plasma.toLocaleString('ru-RU')}</span>
                           </span>
                         )}
                         {upCost.nanites > 0 && (
                           <span
-                            className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10.5px] leading-tight whitespace-nowrap ${
+                            className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 leading-tight whitespace-nowrap ${
                               (progress.nanites || 0) >= upCost.nanites
                                 ? 'border-emerald-500/25 bg-emerald-500/10 text-emerald-300'
                                 : 'border-rose-500/45 bg-rose-950/45 text-rose-400'
                             }`}
                           >
-                            <Sparkles className="h-3 w-3 shrink-0" />
-                            <span>Наниты {upCost.nanites.toLocaleString('ru-RU')}</span>
+                            <Sparkles className="h-2.5 w-2.5 shrink-0" />
+                            <span>{upCost.nanites.toLocaleString('ru-RU')}</span>
                           </span>
                         )}
                         {upCost.techData > 0 && (
                           <span
-                            className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10.5px] leading-tight whitespace-nowrap ${
+                            className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 leading-tight whitespace-nowrap ${
                               progress.techData >= upCost.techData
                                 ? 'border-violet-500/25 bg-violet-500/10 text-violet-300'
                                 : 'border-rose-500/45 bg-rose-950/45 text-rose-400'
                             }`}
                           >
-                            <Cpu className="h-3 w-3 shrink-0" />
-                            <span>Технод. {upCost.techData.toLocaleString('ru-RU')}</span>
+                            <Cpu className="h-2.5 w-2.5 shrink-0" />
+                            <span>{upCost.techData.toLocaleString('ru-RU')}</span>
                           </span>
                         )}
                         {upCost.swarmCores > 0 && (
                           <span
-                            className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10.5px] leading-tight whitespace-nowrap ${
+                            className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 leading-tight whitespace-nowrap ${
                               (progress.swarmCores || 0) >= upCost.swarmCores
                                 ? 'border-rose-400/35 bg-rose-500/12 text-rose-200'
                                 : 'border-rose-500/50 bg-rose-950/50 text-rose-400'
                             }`}
                           >
-                            <Flame className="h-3 w-3 shrink-0 text-rose-400" />
-                            <span>Ядра {upCost.swarmCores.toLocaleString('ru-RU')}</span>
+                            <Flame className="h-2.5 w-2.5 shrink-0 text-rose-400" />
+                            <span>{upCost.swarmCores.toLocaleString('ru-RU')}</span>
                           </span>
                         )}
                       </>
                     )}
-                    <span className="inline-flex items-center gap-1 rounded-md border border-white/10 bg-slate-950/60 px-1.5 py-0.5 text-[10.5px] leading-tight whitespace-nowrap text-slate-300">
-                      <Clock className="h-3 w-3 shrink-0 text-cyan-300" />
-                      <span className={upgradeTimeSec === 0 ? 'text-emerald-300' : 'text-slate-200'}>
-                        {formatBuildTimeLabel(upgradeTimeSec)}
+                    {(needsCc || needsEnergy || needsBuilder) && (
+                      <span className="ml-auto text-[10px] font-semibold text-rose-400 whitespace-nowrap">
+                        {needsCc
+                          ? `Штаб Ур.${selectedItem.level + 1}`
+                          : needsEnergy
+                            ? `+${selectedDef.energyPerLevel} МВт`
+                            : `0/${maxBuilders} строит.`}
                       </span>
-                    </span>
+                    )}
                   </div>
-                  {(needsCc || needsEnergy || needsBuilder) && (
-                    <span className="text-[10.5px] font-semibold text-rose-400">
-                      {needsCc
-                        ? `Нужен Штаб Ур.${selectedItem.level + 1}`
-                        : needsEnergy
-                          ? `Нужно +${selectedDef.energyPerLevel} МВт`
-                          : `Все строители заняты (0/${maxBuilders})`}
-                    </span>
-                  )}
-                </div>
-              )}
-
-              {/* Bottom Sheet Action Buttons */}
-              <div className="mt-2 grid grid-cols-4 gap-1.5">
-                <button
-                  type="button"
-                  disabled={!canUpgrade}
-                  onClick={() => {
-                    soundEngine.upgradePick();
-                    onUpgradeStructure(selectedItem.uid);
-                  }}
-                  className={`col-span-2 flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl px-2.5 py-2 text-xs font-bold transition-all ${
-                    isMax
-                      ? 'bg-slate-800/70 text-slate-500 cursor-default'
-                      : canUpgrade
-                        ? 'bg-emerald-400 text-slate-950 shadow-lg shadow-emerald-950/50 active:scale-95'
-                        : 'bg-slate-800 text-slate-400 cursor-not-allowed'
-                  }`}
-                >
-                  <ArrowUpCircle className="h-4 w-4 shrink-0" />
-                  <span className="truncate">
-                    {isMax
-                      ? 'Макс. ур.'
-                      : needsBuilder
-                        ? 'Нет строителей'
-                        : upgradeTimeSec > 0
-                          ? `Улучшить · ${formatDuration(upgradeTimeSec)}`
-                          : 'Улучшить'}
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    soundEngine.uiClick();
-                    setMode('move');
-                  }}
-                  className="flex flex-col items-center justify-center gap-0.5 rounded-xl border border-white/10 bg-slate-950/85 py-1.5 text-[10px] font-semibold text-slate-200 hover:border-sky-400/50 active:scale-95"
-                >
-                  <Move className="h-3.5 w-3.5 text-sky-300" />
-                  <span>Переместить</span>
-                </button>
-
-                {selectedItem.level >= 5 && !selectedItem.specId && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      soundEngine.uiClick();
-                      setSpecModalUid(selectedItem.uid);
-                    }}
-                    className="flex flex-col items-center justify-center gap-0.5 rounded-xl border border-rose-500/60 bg-rose-500/15 py-1.5 text-[10px] font-semibold text-rose-200 active:scale-95"
-                  >
-                    <Flame className="h-3.5 w-3.5" />
-                    <span>Спец. 5+</span>
-                  </button>
                 )}
-              </div>
 
-              {/* Массовый мгновенный апгрейд всех стен этого уровня (без строителей) */}
-              {selectedDef.isWall && !isMax && onUpgradeAllWallsOfLevel && (() => {
-                const sameLevelWalls = gridItems.filter(
-                  (i) => i.defId === selectedItem.defId && i.level === selectedItem.level
-                );
-                if (sameLevelWalls.length <= 1) return null;
-                const totalAlloy = upCost.alloy * sameLevelWalls.length;
-                const totalCrystals = upCost.crystals * sameLevelWalls.length;
-                const totalPlasma = upCost.plasma * sameLevelWalls.length;
-                const canAffordAll =
-                  !needsCc &&
-                  progress.alloy >= totalAlloy &&
-                  progress.crystals >= totalCrystals &&
-                  (progress.plasma || 0) >= totalPlasma;
-                return (
+                {/* Compact Single-Row Actions: Upgrade + Move + optional Spec + Trash icon */}
+                <div className="flex items-center gap-1.5">
                   <button
                     type="button"
-                    disabled={!canAffordAll}
+                    disabled={!canUpgrade}
                     onClick={() => {
-                      soundEngine.victory();
-                      onUpgradeAllWallsOfLevel(selectedItem.level);
+                      soundEngine.upgradePick();
+                      onUpgradeStructure(selectedItem.uid);
                     }}
-                    className={`mt-2 flex w-full items-center justify-between gap-2 rounded-xl border px-3 py-2 text-[11px] font-bold transition-all ${
-                      canAffordAll
-                        ? 'border-cyan-400/50 bg-cyan-950/35 text-cyan-200 hover:border-cyan-300 active:scale-[0.99]'
-                        : 'border-slate-800 bg-slate-900/70 text-slate-500 cursor-not-allowed'
+                    className={`flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-xl px-2.5 text-xs font-bold whitespace-nowrap transition-all ${
+                      isMax
+                        ? 'bg-slate-800/70 text-slate-500 cursor-default'
+                        : canUpgrade
+                          ? 'bg-emerald-400 text-slate-950 shadow-md shadow-emerald-950/50 active:scale-[0.98]'
+                          : 'bg-slate-800 text-slate-400 cursor-not-allowed'
                     }`}
                   >
+                    <ArrowUpCircle className="h-4 w-4 shrink-0" />
                     <span className="truncate">
-                      Улучшить все стены Ур.{selectedItem.level} ({sameLevelWalls.length} шт.)
-                    </span>
-                    <span className="shrink-0 font-mono-num text-[10.5px]">
-                      {totalAlloy > 0 && <span className="mr-1.5 text-amber-300">⚙{totalAlloy}</span>}
-                      {totalPlasma > 0 && <span className="mr-1.5 text-purple-300">⚡{totalPlasma}</span>}
-                      {totalCrystals > 0 && <span className="text-cyan-300">Кр.{totalCrystals}</span>}
+                      {isMax
+                        ? 'Макс. ур.'
+                        : needsBuilder
+                          ? 'Нет строителей'
+                          : upgradeTimeSec > 0
+                            ? `Улучшить (${formatDuration(upgradeTimeSec)})`
+                            : 'Улучшить'}
                     </span>
                   </button>
-                );
-              })()}
 
-              {canDemolish && (
-                <div className="mt-1.5 flex items-center justify-between text-[10px] text-slate-500">
-                  <span>Удерживайте здание на карте для быстрого переноса</span>
                   <button
                     type="button"
                     onClick={() => {
                       soundEngine.uiClick();
-                      onRemoveStructure(selectedItem.uid);
-                      setSelectedUid(null);
+                      setMode('move');
                     }}
-                    className="flex items-center gap-1 font-semibold text-rose-400 hover:text-rose-300"
+                    className="flex min-h-[40px] shrink-0 items-center justify-center gap-1 rounded-xl border border-white/12 bg-slate-900 px-2.5 text-[11px] font-semibold text-slate-200 whitespace-nowrap hover:border-sky-400/50 active:scale-95"
                   >
-                    <Trash2 className="h-3 w-3" />
-                    <span>Снести</span>
+                    <Move className="h-3.5 w-3.5 text-sky-300" />
+                    <span>Переместить</span>
                   </button>
+
+                  {selectedItem.level >= 5 && !selectedItem.specId && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        soundEngine.uiClick();
+                        setSpecModalUid(selectedItem.uid);
+                      }}
+                      className="flex min-h-[40px] shrink-0 items-center justify-center gap-1 rounded-xl border border-rose-500/60 bg-rose-500/15 px-2 text-[11px] font-semibold text-rose-200 whitespace-nowrap active:scale-95"
+                    >
+                      <Flame className="h-3.5 w-3.5" />
+                      <span>Спец.</span>
+                    </button>
+                  )}
+
+                  {canDemolish && (
+                    <button
+                      type="button"
+                      aria-label="Снести здание"
+                      title="Снести здание"
+                      onClick={() => {
+                        soundEngine.uiClick();
+                        onRemoveStructure(selectedItem.uid);
+                        setSelectedUid(null);
+                      }}
+                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-rose-500/35 bg-rose-950/35 text-rose-400 transition-colors hover:border-rose-400/60 hover:text-rose-300 active:scale-95"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  )}
                 </div>
-              )}
-            </>
-          )}
+
+                {/* Mass instant upgrade for walls of same level */}
+                {selectedDef.isWall && !isMax && onUpgradeAllWallsOfLevel && (() => {
+                  const sameLevelWalls = gridItems.filter(
+                    (i) => i.defId === selectedItem.defId && i.level === selectedItem.level
+                  );
+                  if (sameLevelWalls.length <= 1) return null;
+                  const totalAlloy = upCost.alloy * sameLevelWalls.length;
+                  const totalCrystals = upCost.crystals * sameLevelWalls.length;
+                  const totalPlasma = upCost.plasma * sameLevelWalls.length;
+                  const canAffordAll =
+                    !needsCc &&
+                    progress.alloy >= totalAlloy &&
+                    progress.crystals >= totalCrystals &&
+                    (progress.plasma || 0) >= totalPlasma;
+                  return (
+                    <button
+                      type="button"
+                      disabled={!canAffordAll}
+                      onClick={() => {
+                        soundEngine.victory();
+                        onUpgradeAllWallsOfLevel(selectedItem.level);
+                      }}
+                      className={`flex w-full items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-[10.5px] font-bold transition-all ${
+                        canAffordAll
+                          ? 'border-cyan-400/50 bg-cyan-950/35 text-cyan-200 hover:border-cyan-300 active:scale-[0.99]'
+                          : 'border-slate-800 bg-slate-900/70 text-slate-500 cursor-not-allowed'
+                      }`}
+                    >
+                      <span className="truncate">
+                        Все стены Ур.{selectedItem.level} ({sameLevelWalls.length} шт.)
+                      </span>
+                      <span className="shrink-0 font-mono-num text-[10px]">
+                        {totalAlloy > 0 && <span className="mr-1.5 text-amber-300">⚙{totalAlloy}</span>}
+                        {totalPlasma > 0 && <span className="mr-1.5 text-purple-300">⚡{totalPlasma}</span>}
+                        {totalCrystals > 0 && <span className="text-cyan-300">Кр.{totalCrystals}</span>}
+                      </span>
+                    </button>
+                  );
+                })()}
+              </div>
+            )}
+          </div>
         </div>
       </div>
     );

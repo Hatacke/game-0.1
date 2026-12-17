@@ -39,7 +39,7 @@ export const BUILDINGS: BuildingDef[] = [
     role: 'Пассивная добыча Сплава',
     description:
       'Непрерывно переплавляет обломки Роя в Сплав (включая время офлайн). Уровень повышает скорость добычи и ёмкость склада.',
-    bonusPerLevelLabel: '+8 Сплава/ч · +25 склад',
+    bonusPerLevelLabel: '+5 Сплава/ч · запас 4–24ч',
     accent: '#F59E0B',
     maxLevel: 15,
     baseAlloyCost: 18,
@@ -243,12 +243,12 @@ export function getLabTierUnlocked(labLevel: number): 1 | 2 | 3 | 4 | 5 {
 
 export function getAlloyProductionPerHour(factoryLevel: number): number {
   if (factoryLevel <= 0) return 0;
-  return 14 + factoryLevel * 8;
+  return Math.max(1, Math.round((14 + factoryLevel * 8) * 0.6));
 }
 
 export function getAlloyStorageCap(factoryLevel: number): number {
-  if (factoryLevel <= 0) return 30;
-  return 80 + factoryLevel * 48;
+  if (factoryLevel <= 0) return 75;
+  return Math.round((80 + factoryLevel * 48) * 2.5);
 }
 
 export function computePendingAlloy(base: BaseState, now = Date.now()): {

@@ -172,6 +172,43 @@ export interface ResourceStorageCaps {
   nanites: number;
 }
 
+export type StorageBuildingId = 'alloy_storage' | 'plasma_storage' | 'nanite_bunker';
+
+/**
+ * Базовая вместимость склада Командного Центра (Штаба) на уровне 1..15.
+ * Увеличена в ~1.8–2.8 раза под эндгейм-цены Штаба, Кузницы и алмазного оружия.
+ */
+export function getCommandCenterBaseStorage(ccLevel: number): ResourceStorageCaps {
+  const cc = Math.max(1, Math.min(15, Math.floor(ccLevel || 1)));
+  return {
+    alloy: 2000 + cc * 550 + (cc > 5 ? (cc - 5) * 450 : 0),
+    plasma: 800 + cc * 250,
+    nanites: 800 + cc * 250,
+  };
+}
+
+/**
+ * Вместимость одного профильного склада (Склад Сплавов, Хранилище Плазмы, Бункер Нанитов)
+ * на уровне 1..15 с учётом специализации «Б» (+40%).
+ */
+export function getStorageBuildingCapacity(
+  defId: StorageBuildingId,
+  level: number,
+  specId?: 'a' | 'b'
+): number {
+  const lv = Math.max(1, Math.min(15, Math.floor(level || 1)));
+  const mult = specId === 'b' ? 1.4 : 1.0;
+
+  if (defId === 'alloy_storage') {
+    const baseCap = lv <= 5 ? 1250 + (lv - 1) * 750 : 4250 + (lv - 5) * 1250;
+    return Math.round(baseCap * mult);
+  }
+  if (defId === 'plasma_storage') {
+    return Math.round((500 + (lv - 1) * 350) * mult);
+  }
+  return Math.round((550 + (lv - 1) * 325) * mult);
+}
+
 export function getResourceStorageCaps(
   base: BaseState | undefined,
   masteryBuffs?: BuildingMasteryBuffsMap
@@ -179,21 +216,19 @@ export function getResourceStorageCaps(
   const items = base?.gridItems || [];
   const ccLv = items.find((i) => i.defId === 'command_center')?.level || base?.buildings?.command_center || 1;
 
-  let alloy = 1200 + ccLv * 260;
-  let plasma = 320 + ccLv * 90;
-  let nanites = 360 + ccLv * 110;
+  const baseCaps = getCommandCenterBaseStorage(ccLv);
+  let alloy = baseCaps.alloy;
+  let plasma = baseCaps.plasma;
+  let nanites = baseCaps.nanites;
 
   for (const item of items) {
     if (item.level <= 0) continue;
     if (item.defId === 'alloy_storage') {
-      const mult = item.specId === 'b' ? 1.4 : 1.0;
-      alloy += Math.round((650 + (item.level - 1) * 380) * mult);
+      alloy += getStorageBuildingCapacity('alloy_storage', item.level, item.specId);
     } else if (item.defId === 'plasma_storage') {
-      const mult = item.specId === 'b' ? 1.4 : 1.0;
-      plasma += Math.round((200 + (item.level - 1) * 125) * mult);
+      plasma += getStorageBuildingCapacity('plasma_storage', item.level, item.specId);
     } else if (item.defId === 'nanite_bunker') {
-      const mult = item.specId === 'b' ? 1.4 : 1.0;
-      nanites += Math.round((240 + (item.level - 1) * 145) * mult);
+      nanites += getStorageBuildingCapacity('nanite_bunker', item.level, item.specId);
     }
   }
 
@@ -217,10 +252,11 @@ export function getTheoreticalMaxStorageCapsForHq(hqLevel: number): ResourceStor
   const alloyCount = getMaxCountForHQ('alloy_storage', hq);
   const plasmaCount = getMaxCountForHQ('plasma_storage', hq);
   const naniteCount = getMaxCountForHQ('nanite_bunker', hq);
+  const baseCaps = getCommandCenterBaseStorage(hq);
 
-  const alloy = 1200 + hq * 260 + alloyCount * (650 + (hq - 1) * 380);
-  const plasma = 320 + hq * 90 + plasmaCount * (200 + (hq - 1) * 125);
-  const nanites = 360 + hq * 110 + naniteCount * (240 + (hq - 1) * 145);
+  const alloy = baseCaps.alloy + alloyCount * getStorageBuildingCapacity('alloy_storage', hq);
+  const plasma = baseCaps.plasma + plasmaCount * getStorageBuildingCapacity('plasma_storage', hq);
+  const nanites = baseCaps.nanites + naniteCount * getStorageBuildingCapacity('nanite_bunker', hq);
 
   return { alloy, plasma, nanites };
 }

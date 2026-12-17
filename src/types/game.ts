@@ -970,7 +970,6 @@ export interface MissionConfig {
   deepRaidRewardMult?: number;
   deepRaidSectorName?: string;
   laneCount?: 3 | 4;
-  activeBoosters?: CombatBoosterId[];
   isDailyRift?: boolean;
   dailyRift?: DailyRiftMissionData;
 }
@@ -1075,15 +1074,6 @@ export interface DailyRiftHudState {
   glassCannon: boolean;
   jamDamageBoostActive: boolean;
 }
-
-export type CombatBoosterId =
-  | 'ammo'
-  | 'armor'
-  | 'beacon'
-  | 'weakpoint'
-  | 'loot_scanner'
-  | 'phoenix'
-  | 'nano_field';
 
 export type GarrisonBranch = 'firepower' | 'armor' | 'tactical_ai' | 'nano_armor';
 
@@ -1336,6 +1326,20 @@ export interface PlayerProgress {
   dailyRift?: DailyRiftProgress;
   buildingMasteryBuffs?: BuildingMasteryBuffsMap;
   diamondWeaponLevels?: Record<string, number>;
+  loginStreak: LoginStreakState;
+  reflexMode: ReflexModeState;
+}
+
+export interface ReflexModeState {
+  highestCompletedLevel: number;
+  claimedDiamondMilestones: number[];
+}
+
+export interface LoginStreakState {
+  currentStreak: number;
+  maxStreak: number;
+  lastClaimDate: string | null;
+  claimedMilestones: number[];
 }
 
 export interface BuildingMasteryEntry {

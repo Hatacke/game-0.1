@@ -27,10 +27,13 @@ import {
   HqLimitDeltaItem,
   HqUpgradePreview,
   ResourceStorageCaps,
+  StorageBuildingId,
   getCatalogTabForCategory,
+  getCommandCenterBaseStorage,
   getHqUpgradePreview,
   getMaxCountForHQ,
   getResourceStorageCaps,
+  getStorageBuildingCapacity,
   getStructureMaxCount,
   getStructureUnlockHint,
   getTheoreticalMaxStorageCapsForHq,
@@ -44,9 +47,11 @@ export {
   EXPANSION_STAGES,
   GRID_SIZE,
   getCatalogTabForCategory,
+  getCommandCenterBaseStorage,
   getHqUpgradePreview,
   getMaxCountForHQ,
   getResourceStorageCaps,
+  getStorageBuildingCapacity,
   getStructureMaxCount,
   getStructureUnlockHint,
   getTheoreticalMaxStorageCapsForHq,
@@ -61,6 +66,7 @@ export type {
   HqLimitDeltaItem,
   HqUpgradePreview,
   ResourceStorageCaps,
+  StorageBuildingId,
 };
 
 export const ALLOY_TO_PLASMA_COST = 35;
@@ -231,7 +237,7 @@ export const GRID_STRUCTURES: GridStructureDef[] = [
     role: 'Пассивная добыча Сплава',
     description:
       'Переплавляет обломки Роя в Сплав в реальном времени (включая офлайн). Лимит растёт со Штабом до 5 заводов.',
-    bonusPerLevelLabel: '+8 Сплава/ч · запас 4–24ч',
+    bonusPerLevelLabel: '+5 Сплава/ч · запас 4–24ч',
     accent: '#F59E0B',
     size: 2,
     maxLevel: 15,
@@ -309,7 +315,7 @@ export const GRID_STRUCTURES: GridStructureDef[] = [
     role: 'Добыча Квантовой плазмы',
     description:
       'Пассивно генерирует Квантовую плазму и позволяет вручную перерабатывать излишки Сплава в Плазму. До 4 шт.',
-    bonusPerLevelLabel: '+3 Плазмы/ч · запас 4–24ч',
+    bonusPerLevelLabel: '+2 Плазмы/ч · запас 4–24ч',
     accent: '#0EA5E9',
     size: 2,
     maxLevel: 15,
@@ -347,7 +353,7 @@ export const GRID_STRUCTURES: GridStructureDef[] = [
     role: 'Добыча Нанитов и регенерация',
     description:
       'Выращивает Наниты (офлайн) и во время Обороны Базы периодически чинит постройки и стены Цитадели. До 3 шт.',
-    bonusPerLevelLabel: '+4 Нанитов/ч · запас 4–24ч',
+    bonusPerLevelLabel: '+2.6 Нанитов/ч · запас 4–24ч',
     accent: '#10B981',
     size: 2,
     maxLevel: 15,
@@ -419,8 +425,8 @@ export const GRID_STRUCTURES: GridStructureDef[] = [
     shortName: 'Склад Спл.',
     role: 'Расширение хранилища и буфера Сплава',
     description:
-      'Бронированный грузовой терминал: увеличивает макс. запас Сплава (+650/+380 за ур.) и офлайн-буфер заводов.',
-    bonusPerLevelLabel: '+650 склад · +80 офлайн-буфер/ур.',
+      'Бронированный грузовой терминал: значительно расширяет лимит хранения Сплава (+1 250 / до +1 250 за ур.).',
+    bonusPerLevelLabel: '+1 250 склад · +750–1 250/ур.',
     accent: '#FBBF24',
     size: 2,
     maxLevel: 15,
@@ -457,8 +463,8 @@ export const GRID_STRUCTURES: GridStructureDef[] = [
     shortName: 'Бак Плазмы',
     role: 'Магнитные резервуары Квантовой плазмы',
     description:
-      'Крио-цистерны с магнитным полем: расширяют лимит Квантовой плазмы (+200/+125 за ур.) и офлайн-буфер синтезаторов.',
-    bonusPerLevelLabel: '+200 склад · +30 офлайн-буфер/ур.',
+      'Крио-цистерны с магнитным полем: значительно расширяют лимит Квантовой плазмы (+500 / +350 за ур.).',
+    bonusPerLevelLabel: '+500 склад · +350/ур.',
     accent: '#38BDF8',
     size: 2,
     maxLevel: 15,
@@ -495,8 +501,8 @@ export const GRID_STRUCTURES: GridStructureDef[] = [
     shortName: 'Бункер Нан.',
     role: 'Герметичное хранилище Нанитов',
     description:
-      'Стерильный крио-бункер: повышает максимальный запас Нанитов (+240/+145 за ур.) и офлайн-буфер инкубаторов.',
-    bonusPerLevelLabel: '+240 склад · +40 офлайн-буфер/ур.',
+      'Стерильный крио-бункер: значительно повышает максимальный запас Нанитов (+550 / +325 за ур.).',
+    bonusPerLevelLabel: '+550 склад · +325/ур.',
     accent: '#34D399',
     size: 2,
     maxLevel: 15,
@@ -2035,14 +2041,26 @@ export function getCollectorHourlyProduction(
 
   if (buildingId === 'alloy_factory') {
     const specYield = bonuses?.specId === 'a' ? 1.4 : 1.0;
-    return Math.max(1, Math.round((14 + lv * 8) * specYield * ccMult * storageYieldMult * masteryYieldMult));
+    // -40% (x0.60) от базовой скорости пассивного фарма: Ур.1 = 13/ч -> Ур.15 = 80/ч
+    return Math.max(
+      1,
+      Math.round((14 + lv * 8) * 0.6 * specYield * ccMult * storageYieldMult * masteryYieldMult)
+    );
   }
   if (buildingId === 'plasma_synthesizer') {
     const specYield = bonuses?.specId === 'a' ? 1.45 : 1.0;
-    return Math.max(1, Math.round((4 + lv * 3) * specYield * ccMult * storageYieldMult * masteryYieldMult));
+    // -40% (x0.60) от базовой скорости пассивного фарма: Ур.1 = 4/ч -> Ур.15 = 29/ч
+    return Math.max(
+      1,
+      Math.round((4 + lv * 3) * 0.6 * specYield * ccMult * storageYieldMult * masteryYieldMult)
+    );
   }
   const specYield = bonuses?.specId === 'a' ? 1.45 : 1.0;
-  return Math.max(1, Math.round((6 + lv * 4) * specYield * ccMult * storageYieldMult * masteryYieldMult));
+  // -35% (x0.65) от базовой скорости пассивного фарма: Ур.1 = 7/ч -> Ур.15 = 43/ч
+  return Math.max(
+    1,
+    Math.round((6 + lv * 4) * 0.65 * specYield * ccMult * storageYieldMult * masteryYieldMult)
+  );
 }
 
 function roundCollectorCap(raw: number, buildingId: CollectorBuildingId): number {

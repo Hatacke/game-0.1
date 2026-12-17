@@ -19,6 +19,7 @@ import {
   Wrench,
   X,
   XCircle,
+  Zap,
 } from 'lucide-react';
 import {
   DiagnosticCheckResult,
@@ -45,12 +46,27 @@ import {
   getLocalDateKey,
   resolveDailyRiftStreakStatus,
 } from './config/dailyRift';
+import {
+  LoginStreakDailyGift,
+  claimDailyLoginGift,
+  claimLoginStreakMilestone,
+  getLoginStreakStatus,
+} from './config/loginStreak';
 import { DiamondShopModal } from './components/DiamondShopModal';
 import { EndlessView } from './components/EndlessView';
 import { HeroUpgrades } from './components/HeroUpgrades';
+import { LoginStreakModal } from './components/LoginStreakModal';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton';
 import { QuestsView } from './components/QuestsView';
+import { ReflexCombatScreen } from './components/ReflexCombatScreen';
+import { ReflexPolygonView } from './components/ReflexPolygonView';
 import { TutorialOverlay } from './components/TutorialOverlay';
+import {
+  applyReflexLevelVictory,
+  getReflexLevelConfig,
+  sanitizeReflexMode,
+} from './config/reflexMode';
+import { ReflexRunOutcome } from './engine/reflexEngine';
 import { UpdateCheckerPanel } from './components/UpdateCheckerPanel';
 import { WeaponUnlockModal } from './components/WeaponUnlockModal';
 import {
@@ -84,7 +100,6 @@ import {
   PLASMA_DRONE_BOOST_REDUCE_SEC,
   SURPLUS_RECIPES,
   SurplusRecipeId,
-  getCombatBoostersTotalCost,
   getGarrisonUpgradeCost,
   getTechProtocolBonuses,
   getTechProtocolDef,
@@ -199,7 +214,6 @@ import {
   AchievementId,
   BaseDefenseOutcome,
   BaseGridItem,
-  CombatBoosterId,
   ConsumableId,
   DailyQuestId,
   DeepRaidMutatorId,
@@ -383,15 +397,17 @@ export default function App() {
     loadEndlessProgress()
   );
   const [activeTab, setActiveTab] = useState<MenuTab>('map');
-  const [mapSubMode, setMapSubMode] = useState<'campaign' | 'endless' | 'deep_raid'>('campaign');
+  const [mapSubMode, setMapSubMode] = useState<'campaign' | 'endless' | 'reflex' | 'deep_raid'>('campaign');
+  const [activeReflexLevel, setActiveReflexLevel] = useState<number | null>(null);
   const [briefingMission, setBriefingMission] = useState<MissionConfig | null>(null);
   const [showDailyRiftBriefing, setShowDailyRiftBriefing] = useState(false);
   const [activeMission, setActiveMission] = useState<MissionConfig | null>(null);
   const [activeBaseDefense, setActiveBaseDefense] = useState(false);
-  const [activeSiegeBoosters, setActiveSiegeBoosters] = useState<CombatBoosterId[]>([]);
   const [baseDefenseRunKey, setBaseDefenseRunKey] = useState(0);
   const [showSettings, setShowSettings] = useState(false);
   const [showDiamondShop, setShowDiamondShop] = useState(false);
+  const [showLoginStreakModal, setShowLoginStreakModal] = useState(false);
+  const autoOpenedStreakDateRef = useRef<string | null>(null);
   const [retroDiamondsPopup, setRetroDiamondsPopup] = useState<number>(() =>
     consumePendingRetroDiamondsReward()
   );
@@ -2338,39 +2354,6 @@ export default function App() {
     });
   };
 
-  const deductCombatBoosters = (boosters?: CombatBoosterId[]): CombatBoosterId[] => {
-    const uniq = Array.from(new Set(boosters || []));
-    if (uniq.length === 0) return [];
-    const cost = getCombatBoostersTotalCost(uniq);
-    if (
-      progress.alloy < cost.alloy ||
-      (progress.plasma || 0) < cost.plasma ||
-      progress.techData < cost.techData ||
-      (progress.nanites || 0) < cost.nanites
-    ) {
-      showLockedNotice('Недостаточно ресурсов для выбранных бустеров');
-      return [];
-    }
-    setProgress((prev) => {
-      if (
-        prev.alloy < cost.alloy ||
-        (prev.plasma || 0) < cost.plasma ||
-        prev.techData < cost.techData ||
-        (prev.nanites || 0) < cost.nanites
-      ) {
-        return prev;
-      }
-      return {
-        ...prev,
-        alloy: prev.alloy - cost.alloy,
-        plasma: (prev.plasma || 0) - cost.plasma,
-        techData: prev.techData - cost.techData,
-        nanites: (prev.nanites || 0) - cost.nanites,
-      };
-    });
-    return uniq;
-  };
-
   const handleUpgradeAllWallsOfLevel = (wallLevel: number) => {
     setProgress((prev) => {
       const ccItem = prev.base.gridItems.find((i) => i.defId === 'command_center');
@@ -2582,15 +2565,13 @@ export default function App() {
     });
   };
 
-  const handleStartBaseSiege = (boosters?: CombatBoosterId[]) => {
+  const handleStartBaseSiege = () => {
     if (!unlocks.citadelDefenseUnlocked) {
       showLockedNotice(UNLOCK_MESSAGES.citadelDefense);
       return;
     }
-    const paidBoosters = deductCombatBoosters(boosters);
     soundEngine.uiClick();
     handleMarkTutorialFlag('citadelDefenseSeen');
-    setActiveSiegeBoosters(paidBoosters);
     setBaseDefenseRunKey((k) => k + 1);
     setActiveBaseDefense(true);
   };
@@ -2891,24 +2872,15 @@ export default function App() {
     }
   };
 
-  const handleStartEndless = (boosters?: CombatBoosterId[]) => {
-    const paidBoosters = deductCombatBoosters(boosters);
-    setActiveMission({
-      ...createEndlessMissionConfig(),
-      activeBoosters: paidBoosters,
-    });
+  const handleStartEndless = () => {
+    setActiveMission(createEndlessMissionConfig());
   };
 
   const handleStartDeepRaid = (
     depth: number,
-    mutators: DeepRaidMutatorId[],
-    boosters?: CombatBoosterId[]
+    mutators: DeepRaidMutatorId[]
   ) => {
-    const paidBoosters = deductCombatBoosters(boosters);
-    setActiveMission({
-      ...createDeepRaidMissionConfig(depth, mutators),
-      activeBoosters: paidBoosters,
-    });
+    setActiveMission(createDeepRaidMissionConfig(depth, mutators));
   };
 
   const handleClaimDeepRaidMilestone = (rating: number) => {
@@ -3173,13 +3145,135 @@ export default function App() {
     return yields.alloy.pending + yields.plasma.pending + yields.nanites.pending > 0;
   }, [progress.base, progress.buildingMasteryBuffs, activeTab, baseSubTab]);
 
+  const loginStreakStatus = useMemo(
+    () => getLoginStreakStatus(progress.loginStreak),
+    [progress.loginStreak]
+  );
+
+  // Auto-open Login Streak modal on main Map/Base screens if today's gift is not claimed yet
+  useEffect(() => {
+    if (
+      activeMission ||
+      activeBaseDefense ||
+      activeReflexLevel !== null ||
+      (activeTab !== 'map' && activeTab !== 'base') ||
+      briefingMission ||
+      showDailyRiftBriefing ||
+      showSettings ||
+      showDiamondShop ||
+      showDiagnostics ||
+      retroDiamondsPopup > 0 ||
+      weaponUnlockPopup ||
+      cloudConflict ||
+      showLoginStreakModal
+    ) {
+      return;
+    }
+    if (loginStreakStatus.claimedToday) return;
+    if (autoOpenedStreakDateRef.current === loginStreakStatus.todayKey) return;
+
+    const timer = window.setTimeout(() => {
+      autoOpenedStreakDateRef.current = loginStreakStatus.todayKey;
+      setShowLoginStreakModal(true);
+    }, 450);
+
+    return () => window.clearTimeout(timer);
+  }, [
+    activeMission,
+    activeBaseDefense,
+    activeReflexLevel,
+    activeTab,
+    briefingMission,
+    showDailyRiftBriefing,
+    showSettings,
+    showDiamondShop,
+    showDiagnostics,
+    retroDiamondsPopup,
+    weaponUnlockPopup,
+    cloudConflict,
+    showLoginStreakModal,
+    loginStreakStatus.claimedToday,
+    loginStreakStatus.todayKey,
+  ]);
+
+  const handleClaimDailyLoginGift = useCallback((): LoginStreakDailyGift | null => {
+    const res = claimDailyLoginGift(progressRef.current, new Date());
+    if (!res.changed || !res.gift) return null;
+    progressRef.current = res.nextProgress;
+    saveProgress(res.nextProgress);
+    setProgress(res.nextProgress);
+    hasUnsavedCloudChangesRef.current = true;
+    if (
+      isFirebaseConfigured &&
+      cloudUserRef.current &&
+      initialCloudCheckDoneRef.current &&
+      !cloudConflictRef.current
+    ) {
+      void performCloudUpload(cloudUserRef.current.uid, { force: true });
+    }
+    return res.gift;
+  }, [performCloudUpload]);
+
+  const handleClaimLoginStreakMilestone = useCallback(
+    (milestoneDays: number): number => {
+      const res = claimLoginStreakMilestone(progressRef.current, milestoneDays);
+      if (!res.changed || !res.milestone) return 0;
+      progressRef.current = res.nextProgress;
+      saveProgress(res.nextProgress);
+      setProgress(res.nextProgress);
+      hasUnsavedCloudChangesRef.current = true;
+      if (
+        isFirebaseConfigured &&
+        cloudUserRef.current &&
+        initialCloudCheckDoneRef.current &&
+        !cloudConflictRef.current
+      ) {
+        void performCloudUpload(cloudUserRef.current.uid, { force: true });
+      }
+      return res.milestone.diamonds;
+    },
+    [performCloudUpload]
+  );
+
+  const reflexNextPreview = useMemo(() => {
+    const state = sanitizeReflexMode(progress.reflexMode);
+    const nextLevel = state.highestCompletedLevel + 1;
+    return getReflexLevelConfig(nextLevel);
+  }, [progress.reflexMode]);
+
+  const handleReflexVictory = useCallback(
+    (level: number, _outcome: ReflexRunOutcome) => {
+      const res = applyReflexLevelVictory(progressRef.current, level);
+      progressRef.current = res.nextProgress;
+      saveProgress(res.nextProgress);
+      setProgress(res.nextProgress);
+      hasUnsavedCloudChangesRef.current = true;
+      if (
+        isFirebaseConfigured &&
+        cloudUserRef.current &&
+        initialCloudCheckDoneRef.current &&
+        !cloudConflictRef.current
+      ) {
+        void performCloudUpload(cloudUserRef.current.uid, { force: true });
+      }
+      return {
+        isFirstClear: res.isFirstClear,
+        grantedReward: res.grantedReward,
+        diamondsGranted: res.diamondsGranted,
+      };
+    },
+    [performCloudUpload]
+  );
+
   const activeMenuTutorialHint = useMemo(() => {
     if (
       activeMission ||
       activeBaseDefense ||
+      activeReflexLevel !== null ||
       briefingMission ||
       showSettings ||
       showDiagnostics ||
+      showLoginStreakModal ||
       weaponUnlockPopup
     ) {
       return null;
@@ -3194,9 +3288,11 @@ export default function App() {
   }, [
     activeMission,
     activeBaseDefense,
+    activeReflexLevel,
     briefingMission,
     showSettings,
     showDiagnostics,
+    showLoginStreakModal,
     weaponUnlockPopup,
     progress,
     activeTab,
@@ -3317,20 +3413,33 @@ export default function App() {
       />
 
       <main className="relative flex h-full w-full max-w-[430px] flex-col overflow-hidden bg-[#0A101D] shadow-[0_0_60px_rgba(0,0,0,0.75)] sm:border-x sm:border-slate-800/80">
-        {activeBaseDefense ? (
+        {activeReflexLevel !== null ? (
+          <ReflexCombatScreen
+            key={`reflex_${activeReflexLevel}`}
+            level={activeReflexLevel}
+            muted={progress.muted}
+            onToggleMute={handleToggleMute}
+            onVictory={handleReflexVictory}
+            onLaunchLevel={(nextLv) => {
+              setActiveReflexLevel(nextLv);
+            }}
+            onExitToMap={() => {
+              setActiveReflexLevel(null);
+              setActiveTab('map');
+              setMapSubMode('reflex');
+            }}
+          />
+        ) : activeBaseDefense ? (
           <BaseDefenseView
             key={`bd_${baseDefenseRunKey}`}
             progress={progress}
-            activeBoosters={activeSiegeBoosters}
             muted={progress.muted}
             onToggleMute={handleToggleMute}
             onComplete={handleBaseDefenseComplete}
             onExit={() => {
-              setActiveSiegeBoosters([]);
               setActiveBaseDefense(false);
             }}
             onNextSiege={() => {
-              setActiveSiegeBoosters([]);
               setBaseDefenseRunKey((k) => k + 1);
             }}
           />
@@ -3392,17 +3501,17 @@ export default function App() {
                 </h1>
               </div>
 
-              <div className="flex shrink-0 items-center gap-2">
-                <div className="flex items-center gap-2 font-mono-num text-[11px] font-semibold">
-                  <span className="flex items-center gap-1 text-amber-300" title="Сплав">
+              <div className="flex shrink-0 items-center gap-1.5">
+                <div className="flex items-center gap-1.5 font-mono-num text-[11px] font-semibold">
+                  <span className="flex items-center gap-0.5 text-amber-300" title="Сплав">
                     <Wrench className="h-3 w-3" />
                     {progress.alloy}
                   </span>
-                  <span className="flex items-center gap-1 text-violet-300" title="Техноданные">
+                  <span className="flex items-center gap-0.5 text-violet-300" title="Техноданные">
                     <Database className="h-3 w-3" />
                     {progress.techData}
                   </span>
-                  <span className="flex items-center gap-1 text-cyan-300" title="Кристаллы">
+                  <span className="flex items-center gap-0.5 text-cyan-300" title="Кристаллы">
                     <Gem className="h-3 w-3 text-cyan-400" />
                     {progress.crystals}
                   </span>
@@ -3413,10 +3522,37 @@ export default function App() {
                       setShowDiamondShop(true);
                     }}
                     title="Алмазы · Открыть Алмазный магазин"
-                    className="flex items-center gap-1 rounded-md border border-sky-400/45 bg-gradient-to-r from-sky-500/20 to-violet-500/20 px-1.5 py-0.5 text-sky-200 transition-transform hover:border-sky-300 active:scale-95"
+                    className="flex items-center gap-0.5 rounded-md border border-sky-400/45 bg-gradient-to-r from-sky-500/20 to-violet-500/20 px-1.5 py-0.5 text-sky-200 whitespace-nowrap transition-transform hover:border-sky-300 active:scale-95"
                   >
                     <span className="text-[11px] leading-none">💎</span>
                     <span>{progress.diamonds || 0}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      soundEngine.uiClick();
+                      setShowLoginStreakModal(true);
+                    }}
+                    aria-label="Серия входов"
+                    title={
+                      loginStreakStatus.hasAnyUnclaimed
+                        ? 'Серия входов · Доступна награда!'
+                        : `Серия входов: ${loginStreakStatus.effectiveDisplayStreak} дн.`
+                    }
+                    className={`relative flex items-center gap-0.5 rounded-md border px-1.5 py-0.5 whitespace-nowrap transition-transform active:scale-95 ${
+                      loginStreakStatus.hasAnyUnclaimed
+                        ? 'border-amber-400/65 bg-amber-500/20 text-amber-200 hover:border-amber-300'
+                        : 'border-slate-700/90 bg-slate-900/90 text-amber-300 hover:border-slate-600'
+                    }`}
+                  >
+                    <span className="text-[11px] leading-none">🔥</span>
+                    <span className="tabular-nums">{loginStreakStatus.effectiveDisplayStreak}</span>
+                    {loginStreakStatus.hasAnyUnclaimed && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full border border-slate-950 bg-rose-500 shadow-[0_0_6px_rgba(244,63,94,0.85)]"
+                      />
+                    )}
                   </button>
                 </div>
                 <PWAInstallButton variant="icon" />
@@ -3457,23 +3593,26 @@ export default function App() {
               </div>
             </header>
 
-            {/* Map Tab: Campaign / Endless / Deep Raid Switcher */}
+            {/* Map Tab: Campaign / Endless / Reflex Polygon / Deep Raid Switcher */}
             {activeTab === 'map' && (
-              <div className="shrink-0 border-b border-slate-800/80 bg-[#0D1526]/95 px-3 py-2">
-                <div className="grid grid-cols-3 gap-1 rounded-xl border border-slate-800 bg-slate-950/80 p-1">
+              <div className="shrink-0 border-b border-slate-800/80 bg-[#0D1526]/95 px-2.5 py-2">
+                <div className="grid grid-cols-4 gap-1 rounded-xl border border-slate-800 bg-slate-950/80 p-1">
                   <button
                     type="button"
                     onClick={() => {
                       soundEngine.uiClick();
                       setMapSubMode('campaign');
                     }}
-                    className={`rounded-lg py-1.5 text-[11px] font-semibold whitespace-nowrap transition-colors ${
+                    className={`flex flex-col items-center justify-center rounded-lg px-1 py-1.5 text-[10.5px] leading-tight font-semibold whitespace-nowrap transition-colors ${
                       mapSubMode === 'campaign'
                         ? 'bg-teal-400/15 text-teal-300'
                         : 'text-slate-400 hover:text-slate-200'
                     }`}
                   >
-                    Кампания ({SECTORS.length})
+                    <span>Кампания</span>
+                    <span className="mt-0.5 font-mono-num text-[9px] text-slate-400">
+                      {SECTORS.length} сект.
+                    </span>
                   </button>
                   <button
                     type="button"
@@ -3485,7 +3624,7 @@ export default function App() {
                       }
                       setMapSubMode('endless');
                     }}
-                    className={`flex items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-semibold whitespace-nowrap transition-colors ${
+                    className={`flex flex-col items-center justify-center rounded-lg px-1 py-1.5 text-[10.5px] leading-tight font-semibold whitespace-nowrap transition-colors ${
                       !unlocks.endlessAndDeepRaidUnlocked
                         ? 'text-slate-500 opacity-75'
                         : mapSubMode === 'endless'
@@ -3493,17 +3632,53 @@ export default function App() {
                           : 'text-slate-400 hover:text-slate-200'
                     }`}
                   >
-                    {!unlocks.endlessAndDeepRaidUnlocked && <Lock className="h-3 w-3 shrink-0" />}
-                    <span>Рубеж</span>
+                    <span className="flex items-center gap-0.5">
+                      {!unlocks.endlessAndDeepRaidUnlocked && <Lock className="h-2.5 w-2.5 shrink-0" />}
+                      <span>Рубеж</span>
+                    </span>
                     {!unlocks.endlessAndDeepRaidUnlocked ? (
-                      <span className="rounded bg-slate-800 px-1 font-mono-num text-[9px] font-semibold text-slate-400">
+                      <span className="mt-0.5 rounded bg-slate-800 px-1 font-mono-num text-[8.5px] font-semibold text-slate-400">
                         {UNLOCK_BADGES.endlessAndDeepRaid}
                       </span>
                     ) : unclaimedEndlessMilestones > 0 ? (
-                      <span className="rounded bg-amber-400 px-1 font-mono-num text-[9.5px] font-bold text-slate-950">
-                        {unclaimedEndlessMilestones}
+                      <span className="mt-0.5 rounded bg-amber-400 px-1 font-mono-num text-[8.5px] font-bold text-slate-950">
+                        +{unclaimedEndlessMilestones}
                       </span>
-                    ) : null}
+                    ) : (
+                      <span className="mt-0.5 font-mono-num text-[9px] text-slate-400">
+                        Волны
+                      </span>
+                    )}
+                  </button>
+                  {/* Strictly between Рубеж and Рейд: ⚡ Полигон Реакции */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      soundEngine.uiClick();
+                      setMapSubMode('reflex');
+                    }}
+                    className={`flex flex-col items-center justify-center rounded-lg border px-1 py-1.5 text-[10.5px] leading-tight font-semibold whitespace-nowrap transition-colors ${
+                      mapSubMode === 'reflex'
+                        ? 'border-cyan-400/45 bg-cyan-400/15 text-cyan-200'
+                        : reflexNextPreview.isDiamondMilestone
+                          ? 'border-sky-400/35 bg-sky-500/10 text-sky-200 hover:bg-sky-500/15'
+                          : 'border-transparent text-slate-300 hover:text-cyan-200'
+                    }`}
+                    title={`Полигон Реакции · Испытание ${reflexNextPreview.level} (${reflexNextPreview.laneCount} линий)`}
+                  >
+                    <span className="flex items-center gap-0.5">
+                      <Zap className="h-2.5 w-2.5 shrink-0 text-cyan-300" />
+                      <span>Полигон</span>
+                    </span>
+                    {reflexNextPreview.isDiamondMilestone ? (
+                      <span className="mt-0.5 rounded bg-sky-400/25 px-1 font-mono-num text-[8.5px] font-extrabold text-sky-200">
+                        💎+{reflexNextPreview.reward.diamonds}
+                      </span>
+                    ) : (
+                      <span className="mt-0.5 font-mono-num text-[8.5px] text-cyan-300/90">
+                        Исп.{reflexNextPreview.level} · {reflexNextPreview.laneCount}л
+                      </span>
+                    )}
                   </button>
                   <button
                     type="button"
@@ -3515,7 +3690,7 @@ export default function App() {
                       }
                       setMapSubMode('deep_raid');
                     }}
-                    className={`flex items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-semibold whitespace-nowrap transition-colors ${
+                    className={`flex flex-col items-center justify-center rounded-lg px-1 py-1.5 text-[10.5px] leading-tight font-semibold whitespace-nowrap transition-colors ${
                       !unlocks.deepRaidUnlocked
                         ? 'text-slate-500 opacity-75'
                         : mapSubMode === 'deep_raid'
@@ -3523,17 +3698,23 @@ export default function App() {
                           : 'text-slate-400 hover:text-slate-200'
                     }`}
                   >
-                    {!unlocks.deepRaidUnlocked && <Lock className="h-3 w-3 shrink-0" />}
-                    <span>Рейд</span>
+                    <span className="flex items-center gap-0.5">
+                      {!unlocks.deepRaidUnlocked && <Lock className="h-2.5 w-2.5 shrink-0" />}
+                      <span>Рейд</span>
+                    </span>
                     {!unlocks.deepRaidUnlocked ? (
-                      <span className="rounded bg-slate-800 px-1 font-mono-num text-[9px] font-semibold text-slate-400">
+                      <span className="mt-0.5 rounded bg-slate-800 px-1 font-mono-num text-[8.5px] font-semibold text-slate-400">
                         {UNLOCK_BADGES.deepRaid}
                       </span>
                     ) : unclaimedDeepRaidMilestones > 0 ? (
-                      <span className="rounded bg-amber-400 px-1 font-mono-num text-[9.5px] font-bold text-slate-950">
-                        {unclaimedDeepRaidMilestones}
+                      <span className="mt-0.5 rounded bg-amber-400 px-1 font-mono-num text-[8.5px] font-bold text-slate-950">
+                        +{unclaimedDeepRaidMilestones}
                       </span>
-                    ) : null}
+                    ) : (
+                      <span className="mt-0.5 font-mono-num text-[9px] text-slate-400">
+                        Боссы
+                      </span>
+                    )}
                   </button>
                 </div>
               </div>
@@ -3569,6 +3750,14 @@ export default function App() {
                 onStartEndless={handleStartEndless}
                 onClaimMilestone={handleClaimEndlessMilestone}
                 onResetEndless={handleResetEndlessProgress}
+              />
+            )}
+            {activeTab === 'map' && mapSubMode === 'reflex' && (
+              <ReflexPolygonView
+                progress={progress}
+                onStartTrial={(level) => {
+                  setActiveReflexLevel(level);
+                }}
               />
             )}
             {activeTab === 'map' && mapSubMode === 'deep_raid' && (
@@ -3651,6 +3840,7 @@ export default function App() {
                 onClaimAllAchievements={handleClaimAllAchievements}
                 onClaimDailyQuest={handleClaimDailyQuest}
                 onClaimDailyBonus={handleClaimDailyBonus}
+                onOpenLoginStreak={() => setShowLoginStreakModal(true)}
               />
             )}
 
@@ -3807,13 +3997,9 @@ export default function App() {
                   soundEngine.uiClick();
                   setBriefingMission(null);
                 }}
-                onStart={(boosters) => {
+                onStart={() => {
                   soundEngine.uiClick();
-                  const paidBoosters = deductCombatBoosters(boosters);
-                  const target: MissionConfig = {
-                    ...briefingMission,
-                    activeBoosters: paidBoosters,
-                  };
+                  const target: MissionConfig = briefingMission;
                   setFocusMissionId(target.id);
                   mapScrollTopRef.current = null;
                   setBriefingMission(null);
@@ -4118,6 +4304,15 @@ export default function App() {
                 onBuySkin={handleBuyDiamondSkin}
                 onEquipSkin={handleSelectSkin}
                 onClose={() => setShowDiamondShop(false)}
+              />
+            )}
+
+            {showLoginStreakModal && (
+              <LoginStreakModal
+                progress={progress}
+                onClaimDailyGift={handleClaimDailyLoginGift}
+                onClaimMilestone={handleClaimLoginStreakMilestone}
+                onClose={() => setShowLoginStreakModal(false)}
               />
             )}
 

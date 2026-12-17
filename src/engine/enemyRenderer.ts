@@ -1,5 +1,6 @@
 import { EnemyType } from '../types/game';
 import { drawEnemyShip } from '../render/enemyShipsRenderer';
+import { drawBossFlagship } from '../render/bossRenderer';
 
 export interface EnemyRenderOptions {
   type: EnemyType;
@@ -46,6 +47,21 @@ export interface EnemyRenderOptions {
   omega?: boolean;
   /** True when Reflector shield is active */
   reflectActive?: boolean;
+  /** Boss lateral maneuvering thrust (-1..1) for RCS thruster flames */
+  lateralThrust?: number;
+  /** Vector from boss toward Hero for rotating deck turrets */
+  aimTargetDx?: number;
+  aimTargetDy?: number;
+  /** 0..1 how wide boss reactor shutters are opened */
+  coreOpenAmount?: number;
+  /** 0..1 boss weapon telegraph charge progress */
+  chargeProgress?: number;
+  /** 0..1 boss weapon barrel kickback */
+  weaponRecoil?: number;
+  /** True when boss reactor overcharge / overheat is active */
+  coreOverchargeActive?: boolean;
+  /** Active boss attack kind for charge coloration */
+  activeAttackKind?: string | null;
 }
 
 export function isBossType(type: EnemyType): boolean {
@@ -3232,27 +3248,12 @@ function drawBossModel(ctx: CanvasRenderingContext2D, opts: EnemyRenderOptions) 
 
 export function drawEnemyModel(ctx: CanvasRenderingContext2D, opts: EnemyRenderOptions) {
   const boss = isBossType(opts.type);
-  const { elite = false, locked = false, time, omega = false } = opts;
-
-  ctx.save();
-  if (locked) {
-    ctx.globalAlpha = 0.55;
-  }
-
-  // Omega golden crown halo behind Act II Sectors 29-38 bosses
-  if (boss && omega && !locked) {
-    drawGlow(ctx, 0, 0, 60, 'rgba(253, 224, 71, 0.34)', 'rgba(245, 158, 11, 0.12)', 0.9);
-    ctx.save();
-    ctx.rotate(-time * 0.9);
-    ctx.strokeStyle = 'rgba(253, 224, 71, 0.85)';
-    ctx.lineWidth = 2;
-    ctx.setLineDash([10, 6]);
-    drawRegularPoly(ctx, 8, 50, 0);
-    ctx.stroke();
-    ctx.restore();
-  }
 
   if (!boss) {
+    ctx.save();
+    if (opts.locked) {
+      ctx.globalAlpha = 0.55;
+    }
     drawEnemyShip(ctx, {
       type: opts.type,
       time: opts.time,
@@ -3281,24 +3282,26 @@ export function drawEnemyModel(ctx: CanvasRenderingContext2D, opts: EnemyRenderO
     return;
   }
 
-  drawBossModel(ctx, opts);
-
-  // Omega crest crown above boss
-  if (omega && !locked) {
-    ctx.fillStyle = '#FDE047';
-    ctx.strokeStyle = '#0F172A';
-    ctx.lineWidth = 1.2;
-    drawPoly(ctx, [
-      [-11, -40],
-      [-7, -51],
-      [0, -44],
-      [7, -51],
-      [11, -40],
-    ]);
-    ctx.fill();
-    ctx.stroke();
-  }
-
-  ctx.restore();
+  drawBossFlagship(ctx, {
+    type: opts.type,
+    time: opts.time,
+    hpRatio: opts.hpRatio ?? 1,
+    bossPhase: opts.bossPhase ?? 1,
+    omega: opts.omega,
+    hitFlash: opts.hitFlash,
+    slowed: opts.slowed,
+    locked: opts.locked,
+    bankAngle: opts.bankAngle ?? 0,
+    lateralThrust: opts.lateralThrust ?? 0,
+    aimTargetDx: opts.aimTargetDx ?? 0,
+    aimTargetDy: opts.aimTargetDy ?? 260,
+    coreOpenAmount: opts.coreOpenAmount ?? 0,
+    chargeProgress: opts.chargeProgress ?? 0,
+    weaponRecoil: opts.weaponRecoil ?? 0,
+    coreOverchargeActive: opts.coreOverchargeActive ?? false,
+    activeAttackKind: opts.activeAttackKind ?? null,
+    sectorPrimary: opts.sectorPrimary,
+    isPreview: opts.isPreview,
+  });
 }
 

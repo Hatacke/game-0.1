@@ -38,6 +38,8 @@ import {
 } from '../data/diamondContent';
 import { generateDailyQuestsForDate, getTodayDateKey, syncDailyQuests } from '../data/dailyQuests';
 import { DEFAULT_DAILY_RIFT_PROGRESS } from '../config/dailyRift';
+import { DEFAULT_LOGIN_STREAK, sanitizeLoginStreak } from '../config/loginStreak';
+import { DEFAULT_REFLEX_MODE, sanitizeReflexMode } from '../config/reflexMode';
 import { evaluateUnlockedSkins, HERO_SKINS } from '../data/exoticWeaponsAndSkins';
 import { isBuildingEligibleForMastery } from '../data/buildingMasteryBuffs';
 import { clampDiamondWeaponLevel, isDiamondWeaponId } from '../data/diamondWeaponUpgrades';
@@ -192,6 +194,8 @@ export const DEFAULT_PROGRESS: PlayerProgress = {
   dailyRift: { ...DEFAULT_DAILY_RIFT_PROGRESS },
   buildingMasteryBuffs: {},
   diamondWeaponLevels: {},
+  loginStreak: { ...DEFAULT_LOGIN_STREAK, claimedMilestones: [] },
+  reflexMode: { ...DEFAULT_REFLEX_MODE, claimedDiamondMilestones: [] },
 };
 
 function sanitizeCountRecord<K extends string>(
@@ -856,6 +860,8 @@ export function loadProgress(): PlayerProgress {
         dailyRift: { ...DEFAULT_DAILY_RIFT_PROGRESS },
         buildingMasteryBuffs: {},
         diamondWeaponLevels: {},
+        loginStreak: { ...DEFAULT_LOGIN_STREAK, claimedMilestones: [] },
+        reflexMode: { ...DEFAULT_REFLEX_MODE, claimedDiamondMilestones: [] },
       };
     }
     const parsed = JSON.parse(raw) as Partial<PlayerProgress>;
@@ -1444,6 +1450,8 @@ export function loadProgress(): PlayerProgress {
         }
         return clean;
       })(),
+      loginStreak: sanitizeLoginStreak(parsed.loginStreak),
+      reflexMode: sanitizeReflexMode(parsed.reflexMode),
     };
 
     const evaluatedSkins = evaluateUnlockedSkins(assembled);
@@ -1476,6 +1484,8 @@ export function loadProgress(): PlayerProgress {
       dailyRift: { ...DEFAULT_DAILY_RIFT_PROGRESS },
       buildingMasteryBuffs: {},
       diamondWeaponLevels: {},
+      loginStreak: { ...DEFAULT_LOGIN_STREAK, claimedMilestones: [] },
+      reflexMode: { ...DEFAULT_REFLEX_MODE, claimedDiamondMilestones: [] },
     };
   }
 }
@@ -1557,6 +1567,8 @@ export function resetProgress(): PlayerProgress {
     dailyRift: { ...DEFAULT_DAILY_RIFT_PROGRESS },
     buildingMasteryBuffs: {},
     diamondWeaponLevels: {},
+    loginStreak: { ...DEFAULT_LOGIN_STREAK, claimedMilestones: [] },
+    reflexMode: { ...DEFAULT_REFLEX_MODE, claimedDiamondMilestones: [] },
   };
   saveProgress(fresh);
   return fresh;

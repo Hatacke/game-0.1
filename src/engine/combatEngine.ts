@@ -51,6 +51,22 @@ import { FrameBudgetMonitor, ObjectPool } from '../game/ObjectPool';
 import { drawCitadelHeroUnit } from '../render/baseBuildingsRenderer';
 import { drawGuardianHeroUnit } from '../render/heroRenderer';
 import { drawEnemyProjectile, drawEnemySpecialBeam } from '../render/enemyShipsRenderer';
+import {
+  drawBossEvadeTrail,
+  drawBossHoloTwin,
+  drawBossHologramDecoy,
+  drawBossOrbitShield,
+} from '../render/bossRenderer';
+import {
+  BOSS_ABILITY_LABELS,
+  BossAttackKind,
+  BossOverhaulProfile,
+  BossSpecialAbilityId,
+  getBossAttackPause,
+  getBossFastTelegraphDuration,
+  getBossHeavyTelegraphDuration,
+  getBossOverhaulProfile,
+} from '../config/bossOverhaulConfig';
 import { drawEnemyModel, getEnemyShardColor } from './enemyRenderer';
 import { drawMiniBossModel } from './miniBossRenderer';
 import { formatMiniBossAbilitiesSummary, getSectorMainBossBaseHp } from '../data/miniBosses';
@@ -188,7 +204,7 @@ interface EnemyEntity {
   bossPhaseTransitionTimer: number;
   bossOverheatTimer: number;
   bossHasPermanentVulnPattern: boolean;
-  bossActiveAttackKind: 'beam' | 'fan_sweep' | 'plasma_barrage' | 'energy_waves' | null;
+  bossActiveAttackKind: BossAttackKind | null;
   bossFanSequence: LaneIndex[];
   bossFanIndex: number;
   bossAttackCycleIndex: number;
@@ -249,6 +265,64 @@ interface EnemyEntity {
   meleeFlash?: number;
   bankAngle?: number;
   prevVisualX?: number;
+  // Boss overhaul runtime state (movement, evasion, 6 special abilities, 5 new attacks)
+  bossOverhaul?: BossOverhaulRuntimeState;
+}
+
+interface BossOrbitShield {
+  id: number;
+  angleOffset: number;
+  hp: number;
+  maxHp: number;
+  hitFlash: number;
+}
+
+interface BossHoloTwin {
+  id: number;
+  x: number;
+  y: number;
+  lane: LaneIndex;
+  hp: number;
+  maxHp: number;
+  timer: number;
+  maxTimer: number;
+  fireCd: number;
+  hitFlash: number;
+}
+
+interface BossOverhaulRuntimeState {
+  profile: BossOverhaulProfile;
+  patrolTargetX: number;
+  patrolPauseTimer: number;
+  vx: number;
+  lateralThrust: number;
+  evadeCd: number;
+  evadeHitCount: number;
+  evadeHitDecayTimer: number;
+  evadeDash: { fromX: number; toX: number; elapsed: number; duration: number } | null;
+  evadeTrail: { fromX: number; fromY: number; toX: number; toY: number; alpha: number } | null;
+  weaponRecoil: number;
+  decoy: { x: number; y: number; lane: LaneIndex; timer: number; maxTimer: number } | null;
+  orbitShields: BossOrbitShield[];
+  orbitAngle: number;
+  sameLaneHitLane: LaneIndex | null;
+  sameLaneDuration: number;
+  sameLaneIdleTimer: number;
+  adaptiveShieldLane: LaneIndex | null;
+  adaptiveTimer: number;
+  gravWarnTimer: number;
+  gravWarnMax: number;
+  gravPushDir: -1 | 1;
+  holoTwin: BossHoloTwin | null;
+  coreOverchargeTimer: number;
+  coreOverchargeShotCd: number;
+  abilityCd: number;
+  abilityCursor: number;
+  lastAttackKind: BossAttackKind | null;
+  attackStepIndex: number;
+  attackStepTotal: number;
+  attackStepLanes: LaneIndex[][];
+  crossInward: boolean;
 }
 
 interface MiniBossRuntimeState {
@@ -364,6 +438,11 @@ interface EnemyBoltEntity {
   kind?: 'plasma' | 'ice_shard' | 'sniper_bolt' | 'mortar_shell' | 'rocket' | 'boss_orb' | 'boss_debuff';
   debuffType?: HeroDebuffType;
   fastSeq?: number;
+  vx?: number;
+  homingTimer?: number;
+  lockedSpeed?: number;
+  isBossTorpedo?: boolean;
+  isBossTrackingBolt?: boolean;
 }
 
 interface ParticleEntity {
@@ -429,10 +508,15 @@ interface VisualEffect {
     | 'jammer_wave'
     | 'sniper_fire_beam'
     | 'melee_cannon'
-    | 'melee_ram_arc';
+    | 'melee_ram_arc'
+    | 'cross_beam'
+    | 'cluster_blast'
+    | 'electric_arc'
+    | 'gravity_push_wave';
   timer: number;
   duration: number;
   lane?: LaneIndex;
+  lanes?: LaneIndex[];
   x?: number;
   y?: number;
   x2?: number;
@@ -533,8 +617,10 @@ export class CombatEngine {
   private destroyed = false;
 
   // "Intercept" lane-switch bonus mechanic
-  private readonly interceptCooldownMax = 2.5;
+  private readonly interceptCooldownMax = 2.0;
+  private readonly instantInterceptCooldownSec = 0.5;
   private readonly interceptWindowMax = 1.5;
+  private readonly laneSwitchAimDelaySec = 0.2;
   private interceptCooldown = 0;
   private interceptActiveTimer = 0;
 
@@ -545,8 +631,6 @@ export class CombatEngine {
   private bastionShieldTimer = 0;
   private bastionHitFlash = 0;
   private bastionNanoRegenTimer = 0;
-  private phoenixUsed = false;
-  private phoenixShieldTimer = 0;
   private stasisTimer = 0;
   private stasisMaxTimer = 6;
   private stasisStrikeTimer = 0;
@@ -942,9 +1026,8 @@ export class CombatEngine {
       this.supportHeroKind = null;
       this.supportHeroLevel = 1;
     }
-    const activeBoosters = this.mission.activeBoosters || [];
     const garrisonBonuses = getGarrisonBonuses(this.progress.garrison);
-    this.supportHeroMaxCharges = 1 + (activeBoosters.includes('beacon') ? 1 : 0);
+    this.supportHeroMaxCharges = 1;
     this.supportHeroCharges = this.supportHeroMaxCharges;
     this.supportHeroActiveTimer = 0;
     this.supportHeroEvacTimer = 0;
@@ -968,7 +1051,6 @@ export class CombatEngine {
     const m = this.masteryBonuses;
     const fragileRaid = Boolean(this.mission.deepRaidMutators?.includes('fragile_shield'));
     const hpPenalty = fragileRaid ? 0.75 : 1.0;
-    const armorBoosterMult = activeBoosters.includes('armor') ? 1.25 : 1.0;
     const isGlassCannonRift = this.mission.dailyRift?.primaryId === 'glass_cannon';
     if (isGlassCannonRift) {
       this.bastionMaxHp = 1;
@@ -983,7 +1065,6 @@ export class CombatEngine {
           (1 + ccLv * 0.05) *
           hpPenalty *
           garrisonBonuses.fortificationHpMult *
-          armorBoosterMult *
           m.campaignBastionHpMult
       );
       this.bastionHp = this.bastionMaxHp;
@@ -1452,22 +1533,22 @@ export class CombatEngine {
       }
     }
     if (!dodgeKey) {
-      const incomingOrb = this.enemyBolts.find(
+      const incomingBossThreat = this.enemyBolts.find(
         (b) =>
-          b.kind === 'boss_orb' &&
+          (b.kind === 'boss_orb' || b.isBossTorpedo || b.isBossTrackingBolt) &&
           b.lane === prevLane &&
-          b.y >= HERO_Y - 108 &&
-          b.y <= HERO_Y - 8
+          b.y >= HERO_Y - 190 &&
+          b.y <= HERO_Y - 6
       );
-      const destHasOrb = this.enemyBolts.some(
+      const destHasBossThreat = this.enemyBolts.some(
         (b) =>
-          b.kind === 'boss_orb' &&
+          (b.kind === 'boss_orb' || b.isBossTorpedo || b.isBossTrackingBolt) &&
           b.lane === lane &&
-          b.y >= HERO_Y - 115 &&
+          b.y >= HERO_Y - 190 &&
           b.y <= HERO_Y + 6
       );
-      if (incomingOrb && !destHasOrb) {
-        dodgeKey = `orb_${incomingOrb.id ?? Math.round(incomingOrb.y)}`;
+      if (incomingBossThreat && !destHasBossThreat) {
+        dodgeKey = `orb_${incomingBossThreat.id ?? Math.round(incomingBossThreat.y)}`;
         dodgeBonusOd = 10;
       }
     }
@@ -1487,13 +1568,16 @@ export class CombatEngine {
       this.spawnBurst(centers[lane], HERO_Y - 10, '#22D3EE', 10);
     }
 
-    // Arm "Перехват" (Intercept) if internal 2.5s cooldown is ready
-    if (this.interceptCooldown <= 0) {
+    // Arm "Перехват" (Intercept) if internal 2.0s cooldown is ready (or still primed from empty lane)
+    const isInterceptReady = this.interceptCooldown <= 0 || this.interceptActiveTimer > 0;
+    if (isInterceptReady) {
       this.interceptActiveTimer = this.interceptWindowMax;
+      // Primed Intercept bypasses 0.2s aiming delay and fires immediately on target acquisition
+      this.heroFireTimer = 0;
+    } else {
+      // Preserve remaining weapon cooldown (anti-exploit) with a 0.2s minimum aiming delay
+      this.heroFireTimer = Math.max(this.heroFireTimer, this.laneSwitchAimDelaySec);
     }
-
-    // 0 ms logical switch: immediately open fire on the newly selected lane
-    this.heroFireTimer = 0;
     this.heroWaitingForTarget = false;
     soundEngine.laneSwitch();
     this.emitHud();
@@ -1866,7 +1950,6 @@ export class CombatEngine {
   private getSkillMaxCooldown(skillId: SkillId): number {
     const def = getSkillById(skillId);
     const baseCd = getSkillCooldownForLevel(def, this.getSkillLevel(skillId));
-    const beaconCdMult = this.mission.activeBoosters?.includes('beacon') ? 0.8 : 1.0;
     const protocolCdMult = getTechProtocolBonuses(this.progress.techProtocols).skillCooldownMult;
     const masteryCdMult = this.masteryBonuses.campaignSkillCdMult;
     const riftPrimary = this.mission.dailyRift?.primaryId;
@@ -1880,7 +1963,6 @@ export class CombatEngine {
         (
           baseCd *
           this.getCooldownMultiplier() *
-          beaconCdMult *
           protocolCdMult *
           masteryCdMult *
           riftCdMult
@@ -1926,8 +2008,7 @@ export class CombatEngine {
   private getHeroBaseDamage(): number {
     const metaLv = this.progress.metaUpgrades.attack || 0;
     const garrisonDmgMult = getGarrisonBonuses(this.progress.garrison).campaignDamageMult;
-    const ammoBoosterMult = this.mission.activeBoosters?.includes('ammo') ? 1.15 : 1.0;
-    const base = 18 * (1 + metaLv * 0.14) * garrisonDmgMult * ammoBoosterMult;
+    const base = 18 * (1 + metaLv * 0.14) * garrisonDmgMult;
     const singularityBonus = this.singularitySurgeActive ? 1.3 : 1.0;
     const crimsonBonus = this.crimsonOverdriveActive ? 1.4 : 1.0;
     const eternityBonus = this.eternityCollapseActive ? 1.35 : 1.0;
@@ -5247,6 +5328,99 @@ export class CombatEngine {
     if (boss.bossVulnerableLane !== null) {
       boss.bossHasPermanentVulnPattern = true;
     }
+    boss.bossOverhaul = this.createBossOverhaulState(boss);
+  }
+
+  private createBossOverhaulState(boss: EnemyEntity): BossOverhaulRuntimeState {
+    const profile = getBossOverhaulProfile(boss.type);
+    const state: BossOverhaulRuntimeState = {
+      profile,
+      patrolTargetX: WORLD_W / 2,
+      patrolPauseTimer: 0.75,
+      vx: 0,
+      lateralThrust: 0,
+      evadeCd: 2.6,
+      evadeHitCount: 0,
+      evadeHitDecayTimer: 0,
+      evadeDash: null,
+      evadeTrail: null,
+      weaponRecoil: 0,
+      decoy: null,
+      orbitShields: [],
+      orbitAngle: 0,
+      sameLaneHitLane: null,
+      sameLaneDuration: 0,
+      sameLaneIdleTimer: 0,
+      adaptiveShieldLane: null,
+      adaptiveTimer: 0,
+      gravWarnTimer: 0,
+      gravWarnMax: 0.7,
+      gravPushDir: 1,
+      holoTwin: null,
+      coreOverchargeTimer: 0,
+      coreOverchargeShotCd: 0,
+      abilityCd: 5.8,
+      abilityCursor: 0,
+      lastAttackKind: null,
+      attackStepIndex: 0,
+      attackStepTotal: 0,
+      attackStepLanes: [],
+      crossInward: true,
+    };
+    if (profile.abilities.includes('orbit_shields')) {
+      this.spawnBossOrbitShields(state, 2);
+    }
+    return state;
+  }
+
+  private spawnBossOrbitShields(bo: BossOverhaulRuntimeState, count: number) {
+    const shieldHp = Math.max(42, Math.round(this.getHeroBaseDamage() * 2.5));
+    bo.orbitShields = [];
+    for (let i = 0; i < count; i++) {
+      bo.orbitShields.push({
+        id: this.entityCounter++,
+        angleOffset: (Math.PI * 2 * i) / count,
+        hp: shieldHp,
+        maxHp: shieldHp,
+        hitFlash: 0,
+      });
+    }
+  }
+
+  private getBossHitHalfWidth(boss: EnemyEntity): number {
+    const cls = boss.bossOverhaul?.profile.movement.movementClass;
+    if (cls === 'phantom') return 62;
+    if (cls === 'cruiser') return 82;
+    return 108;
+  }
+
+  private getBossOrbitShieldPos(
+    boss: EnemyEntity,
+    bo: BossOverhaulRuntimeState,
+    shield: BossOrbitShield
+  ): { x: number; y: number; angle: number } {
+    const angle = bo.orbitAngle + shield.angleOffset;
+    const rx = 74;
+    const ry = 40;
+    return {
+      x: boss.x + Math.cos(angle) * rx,
+      y: boss.y + Math.sin(angle) * ry,
+      angle,
+    };
+  }
+
+  private findNearestLane(x: number): LaneIndex {
+    const centers = this.getLaneCenters();
+    let best: LaneIndex = 0;
+    let bestDist = Infinity;
+    for (let i = 0; i < centers.length; i++) {
+      const d = Math.abs(x - centers[i]);
+      if (d < bestDist) {
+        bestDist = d;
+        best = i as LaneIndex;
+      }
+    }
+    return best;
   }
 
   private getBossTacticalHint(type: EnemyType): string {
@@ -5561,9 +5735,6 @@ export class CombatEngine {
         this.bastionShield = 0;
       }
     }
-    if (this.phoenixShieldTimer > 0) {
-      this.phoenixShieldTimer = Math.max(0, this.phoenixShieldTimer - dt);
-    }
     // Нано-протокол «Нано-регенерация Бастиона» + мастерство Нано-инкубатора — отключено в «Стеклянной пушке»
     const bastionRegenPct =
       this.mission.dailyRift?.primaryId === 'glass_cannon'
@@ -5607,7 +5778,9 @@ export class CombatEngine {
       this.chainResonanceTimer = Math.max(0, this.chainResonanceTimer - dt);
     if (this.instantInterceptTimer > 0) {
       this.instantInterceptTimer = Math.max(0, this.instantInterceptTimer - dt);
-      this.interceptCooldown = 0;
+      if (this.interceptCooldown > this.instantInterceptCooldownSec) {
+        this.interceptCooldown = this.instantInterceptCooldownSec;
+      }
     }
     if (this.reactorOverdriveTimer > 0)
       this.reactorOverdriveTimer = Math.max(0, this.reactorOverdriveTimer - dt);
@@ -6038,7 +6211,7 @@ export class CombatEngine {
           this.heroFireTimer = 1 / this.getHeroFireRate();
         } else {
           this.heroWaitingForTarget = true;
-          this.heroFireTimer = 0.04;
+          this.heroFireTimer = this.interceptActiveTimer > 0 ? 0 : 0.04;
         }
       }
     }
@@ -6640,12 +6813,39 @@ export class CombatEngine {
       return { enemy: laneEnemies[0] };
     }
 
-    // Check 3-lane boss presence (side destructible module first, else boss lane hull/core)
+    // Check boss presence (destructible side modules, holo twin, decoy, orbit shields, or hull overlapping lane)
     const activeBoss = this.enemies.find((e) => e.isBoss && e.y > 10);
     if (activeBoss) {
       const mod = activeBoss.bossModules.find((m) => !m.destroyed && m.lane === lane);
       if (mod) {
         return { bossModule: { boss: activeBoss, mod } };
+      }
+      const centers = this.getLaneCenters();
+      const laneX = centers[lane];
+      const bo = activeBoss.bossOverhaul;
+      if (bo) {
+        if (bo.holoTwin && Math.abs(bo.holoTwin.x - laneX) < 42) {
+          return { bossHull: activeBoss };
+        }
+        if (bo.decoy && Math.abs(bo.decoy.x - laneX) < 46) {
+          return { bossHull: activeBoss };
+        }
+        for (const sh of bo.orbitShields) {
+          const pos = this.getBossOrbitShieldPos(activeBoss, bo, sh);
+          if (Math.abs(pos.x - laneX) < 38) {
+            return { bossHull: activeBoss };
+          }
+        }
+        const hitHalfW = this.getBossHitHalfWidth(activeBoss);
+        const hullCoversLane =
+          Math.abs(laneX - activeBoss.x) <= hitHalfW + 16 ||
+          activeBoss.bossVulnerableLane === lane ||
+          activeBoss.bossOverheatTimer > 0 ||
+          activeBoss.bossCastInterruptible ||
+          activeBoss.bossShieldedLanes.includes(lane);
+        if (!hullCoversLane) {
+          return null;
+        }
       }
       return { bossHull: activeBoss };
     }
@@ -6674,7 +6874,10 @@ export class CombatEngine {
     const isIntercept = this.interceptActiveTimer > 0 || this.instantInterceptTimer > 0;
     if (this.interceptActiveTimer > 0) {
       this.interceptActiveTimer = 0;
-      this.interceptCooldown = this.instantInterceptTimer > 0 ? 0 : this.interceptCooldownMax;
+      this.interceptCooldown =
+        this.instantInterceptTimer > 0
+          ? this.instantInterceptCooldownSec
+          : this.interceptCooldownMax;
     }
 
     const isOverdrive = this.overdriveActiveTimer > 0;
@@ -7169,7 +7372,6 @@ export class CombatEngine {
       this.bastionMaxShield = 0;
       this.bastionShield = 0;
       this.bastionShieldTimer = 0;
-      this.phoenixShieldTimer = 0;
     }
 
     // 2. Overheat Mode: >2.5s on same lane overheats (-50% dmg); lane swap grants 1.2s +15% dmg
@@ -8555,11 +8757,35 @@ export class CombatEngine {
 
   private updateEnemyBolts(dt: number) {
     const rift = this.mission.dailyRift;
+    const centers = this.getLaneCenters();
     for (let i = this.enemyBolts.length - 1; i >= 0; i--) {
       const b = this.enemyBolts[i];
       if (b.hitFlash && b.hitFlash > 0) {
         b.hitFlash = Math.max(0, b.hitFlash - dt);
       }
+
+      // Homing Plasma Torpedoes: gently steer toward Hero for 0.35s, then lock course & accelerate!
+      if (b.homingTimer !== undefined && b.homingTimer > 0) {
+        b.homingTimer -= dt;
+        const dx = this.heroX - b.x;
+        const steerSpeed = Math.max(-210, Math.min(210, dx * 3.8));
+        b.x += steerSpeed * dt;
+        b.lane = this.findNearestLane(b.x);
+        if (b.homingTimer <= 0) {
+          b.homingTimer = 0;
+          b.lane = this.findNearestLane(b.x);
+          b.x = centers[b.lane];
+          b.vx = 0;
+          if (b.lockedSpeed) {
+            b.vy = b.lockedSpeed;
+          }
+          this.spawnBurst(b.x, b.y, '#FDE047', 6);
+        }
+      } else if (b.vx) {
+        b.x += b.vx * dt;
+        b.lane = this.findNearestLane(b.x);
+      }
+
       const effectiveVy = rift
         ? Math.min(
             rift.scaling.maxBoltSpeed,
@@ -8596,15 +8822,18 @@ export class CombatEngine {
         }
         continue;
       }
-      if (b.kind === 'boss_orb') {
-        if (b.y >= HERO_Y - 16 && b.lane === this.activeLane) {
+      if (b.kind === 'boss_orb' || b.isBossTorpedo || b.isBossTrackingBolt) {
+        if (b.y >= HERO_Y - 18 && b.y <= HERO_Y + 18 && b.lane === this.activeLane) {
           this.damageBastion(b.damage);
-          this.spawnBurst(b.x, HERO_Y - 8, '#FB923C', 14);
+          this.spawnBurst(b.x, HERO_Y - 8, b.color || '#FB923C', 14);
           this.enemyBolts.splice(i, 1);
           continue;
         }
         if (b.y >= BASTION_Y - 6) {
-          this.spawnBurst(b.x, BASTION_Y - 8, '#FB923C', 6);
+          if (b.isBossTorpedo) {
+            this.damageBastion(Math.max(4, Math.round(b.damage * 0.45)));
+          }
+          this.spawnBurst(b.x, BASTION_Y - 8, b.color || '#FB923C', 6);
           this.enemyBolts.splice(i, 1);
         }
         continue;
@@ -8647,11 +8876,21 @@ export class CombatEngine {
     }
   }
 
+  private isHeavyBossAttackKind(kind: BossAttackKind | null): boolean {
+    return (
+      kind === 'beam' ||
+      kind === 'plasma_barrage' ||
+      kind === 'cross_beams' ||
+      kind === 'cluster_barrage' ||
+      kind === 'sweeping_arc'
+    );
+  }
+
   private pickBossFastDebuff(boss: EnemyEntity): HeroDebuffType {
     const basePool = this.getBossFastDebuffPool(boss);
     const heavyComboRisk =
       boss.telegraphLanes.includes(this.activeLane) &&
-      (boss.bossActiveAttackKind === 'beam' || boss.bossActiveAttackKind === 'plasma_barrage') &&
+      this.isHeavyBossAttackKind(boss.bossActiveAttackKind) &&
       boss.telegraphDuration - boss.telegraphTimer <= 2.4;
 
     const canStun =
@@ -8675,8 +8914,7 @@ export class CombatEngine {
       const heavyComboRisk =
         activeBoss &&
         activeBoss.telegraphLanes.includes(this.activeLane) &&
-        (activeBoss.bossActiveAttackKind === 'beam' ||
-          activeBoss.bossActiveAttackKind === 'plasma_barrage') &&
+        this.isHeavyBossAttackKind(activeBoss.bossActiveAttackKind) &&
         activeBoss.telegraphDuration - activeBoss.telegraphTimer <= 1.5;
       if (this.stunImmunityTimer > 0 || heavyComboRisk) {
         applied = 'weaken';
@@ -9013,7 +9251,7 @@ export class CombatEngine {
     boss.telegraphTimer = 0;
     boss.bossInterruptDamage = 0;
     boss.bossAttackCycleIndex += 1;
-    const durBonus = this.laneCount === 4 ? 0.21 : 0;
+    const bo = boss.bossOverhaul;
 
     // Optional Chronos X / Chrono Nemesis / Eternal Horizon / Rift Overlord interruptible cast every 3rd cycle
     if (
@@ -9027,7 +9265,7 @@ export class CombatEngine {
     ) {
       boss.bossActiveAttackKind = null;
       boss.telegraphLanes = this.laneCount === 4 ? [1, 2] : [1];
-      boss.telegraphDuration = 2.55 + durBonus;
+      boss.telegraphDuration = 2.35 + (this.laneCount === 4 ? 0.18 : 0);
       boss.bossCastLabel =
         boss.type === 'boss_supernova_avatar'
           ? 'ПЕРЕГРЕВ СВЕРХНОВОЙ (СБИВАЙ ЦЕНТР!)'
@@ -9047,17 +9285,40 @@ export class CombatEngine {
       return;
     }
 
-    const cycle: ('beam' | 'fan_sweep' | 'plasma_barrage' | 'energy_waves')[] = [
-      'beam',
-      'fan_sweep',
-      'plasma_barrage',
-      'energy_waves',
+    // Mix classic attacks with each Boss's preferred new dynamic attacks
+    const preferredNew = bo?.profile.preferredNewAttacks ?? [
+      'tracking_triple_shot',
+      'cross_beams',
+      'cluster_barrage',
     ];
-    const kind = cycle[(boss.bossAttackCycleIndex - 1) % cycle.length];
+    const allNewPool: BossAttackKind[] = [
+      ...preferredNew,
+      'tracking_triple_shot',
+      'cross_beams',
+      'cluster_barrage',
+      'homing_torpedoes',
+      'sweeping_arc',
+    ];
+    const classicPool: BossAttackKind[] = ['beam', 'fan_sweep', 'plasma_barrage', 'energy_waves'];
+    // Alternate heavily toward the 5 new dynamic attacks (~62% new, ~38% classic)
+    const useNew =
+      boss.bossAttackCycleIndex % 3 !== 1 || boss.bossPhase >= 2 && Math.random() < 0.68;
+    const rawPool = useNew ? allNewPool : classicPool;
+    const nonRepeat = rawPool.filter((k) => k !== bo?.lastAttackKind);
+    const pickPool = nonRepeat.length > 0 ? nonRepeat : rawPool;
+    const kind = pickPool[Math.floor(Math.random() * pickPool.length)];
+    if (bo) {
+      bo.lastAttackKind = kind;
+      bo.attackStepIndex = 0;
+      bo.attackStepTotal = 0;
+      bo.attackStepLanes = [];
+    }
+
     boss.bossActiveAttackKind = kind;
     boss.bossCastInterruptible = false;
 
     const allLanes = this.getAllLanes();
+    const lastLane = (this.laneCount - 1) as LaneIndex;
     const stunLockRiskOnActive =
       this.heroDebuffs.stun > 0 ||
       (boss.bossFastTelegraphLane === this.activeLane && boss.bossFastDebuff === 'stun');
@@ -9067,12 +9328,11 @@ export class CombatEngine {
         const safeFallback = allLanes.filter((l) => l !== this.activeLane)[0];
         const targetLane = stunLockRiskOnActive
           ? safeFallback
-          : Math.random() < 0.7
+          : Math.random() < 0.72
             ? this.activeLane
             : this.randomLane();
         boss.telegraphLanes = [targetLane];
       } else if (this.laneCount === 4) {
-        // Phase 2-3 on 4 lanes: lock 2 lanes, always leaving 2 safe lanes
         const patterns: LaneIndex[][] = [
           [0, 2],
           [1, 3],
@@ -9088,7 +9348,6 @@ export class CombatEngine {
             : patterns;
         boss.telegraphLanes = [...pool[Math.floor(Math.random() * pool.length)]];
       } else {
-        // Phase 2-3 on 3 lanes: 2 lanes locked, always leaving >= 1 safe lane
         const candidates = allLanes.filter((l) => l !== this.activeLane);
         const safeLane = stunLockRiskOnActive
           ? this.activeLane
@@ -9097,14 +9356,22 @@ export class CombatEngine {
             : this.randomLane();
         boss.telegraphLanes = allLanes.filter((l) => l !== safeLane);
       }
-      boss.telegraphDuration = 1.36 + durBonus;
+      boss.telegraphDuration = getBossHeavyTelegraphDuration(
+        this.sector.id,
+        boss.bossPhase,
+        this.laneCount,
+        1.0
+      );
       boss.bossCastLabel = 'ПРОЖИГАЮЩИЙ ЛУЧ';
     } else if (kind === 'fan_sweep') {
       const leftToRight = boss.bossAttackCycleIndex % 2 === 1;
       boss.bossFanSequence = leftToRight ? [...allLanes] : [...allLanes].reverse();
       boss.bossFanIndex = 0;
       boss.telegraphLanes = [boss.bossFanSequence[0]];
-      boss.telegraphDuration = 0.6 + durBonus;
+      boss.telegraphDuration = Math.max(
+        0.52,
+        (boss.bossPhase === 3 ? 0.52 : 0.58) + (this.laneCount === 4 ? 0.08 : 0)
+      );
       boss.bossCastLabel = 'ВЕЕРНЫЙ ЗАЛП';
     } else if (kind === 'plasma_barrage') {
       const others = allLanes.filter((l) => l !== this.activeLane);
@@ -9120,10 +9387,14 @@ export class CombatEngine {
       } else {
         boss.telegraphLanes = [lockedLane];
       }
-      boss.telegraphDuration = 1.19 + durBonus;
+      boss.telegraphDuration = getBossHeavyTelegraphDuration(
+        this.sector.id,
+        boss.bossPhase,
+        this.laneCount,
+        0.92
+      );
       boss.bossCastLabel = 'ПЛАЗМЕННЫЙ ОБСТРЕЛ';
-    } else {
-      // energy_waves: 2 lanes telegraphed leaving >= 1 (or 2 on 4 lanes) open lanes, then launch slow destructible orbs
+    } else if (kind === 'energy_waves') {
       if (this.laneCount === 4) {
         const others = allLanes.filter((l) => l !== this.activeLane);
         const first =
@@ -9143,8 +9414,99 @@ export class CombatEngine {
             : this.randomLane();
         boss.telegraphLanes = allLanes.filter((l) => l !== safeLane);
       }
-      boss.telegraphDuration = 0.72 + durBonus;
+      boss.telegraphDuration = Math.max(
+        0.58,
+        getBossHeavyTelegraphDuration(this.sector.id, boss.bossPhase, this.laneCount, 0.72)
+      );
       boss.bossCastLabel = 'ЭНЕРГОБАРЬЕРЫ-ВОЛНЫ';
+    } else if (kind === 'tracking_triple_shot') {
+      // 3 ultra-fast bolts targeting Hero's current lane with 0.42s intervals
+      const targetLane = stunLockRiskOnActive
+        ? allLanes.filter((l) => l !== this.activeLane)[0]
+        : this.activeLane;
+      if (bo) {
+        bo.attackStepIndex = 0;
+        bo.attackStepTotal = 3;
+      }
+      boss.telegraphLanes = [targetLane];
+      boss.telegraphDuration = Math.max(0.5, 0.54 + (this.laneCount === 4 ? 0.06 : 0));
+      boss.bossCastLabel = 'ПРИЦЕЛЬНАЯ ОЧЕРЕДЬ';
+    } else if (kind === 'cross_beams') {
+      // Two-stage converging/diverging X-laser sweep (always >= 1 safe lane!)
+      const inward = boss.bossAttackCycleIndex % 2 === 0;
+      const edgeStage: LaneIndex[] = [0, lastLane];
+      const centerStage: LaneIndex[] = this.laneCount === 4 ? [1, 2] : [1];
+      const stages = inward ? [edgeStage, centerStage] : [centerStage, edgeStage];
+      if (bo) {
+        bo.crossInward = inward;
+        bo.attackStepIndex = 0;
+        bo.attackStepTotal = 2;
+        bo.attackStepLanes = stages;
+      }
+      boss.telegraphLanes = [...stages[0]];
+      boss.telegraphDuration = getBossHeavyTelegraphDuration(
+        this.sector.id,
+        boss.bossPhase,
+        this.laneCount,
+        0.95
+      );
+      boss.bossCastLabel = inward ? 'X-ПРОЖИГ (К ЦЕНТРУ)' : 'X-ПРОЖИГ (К КРАЯМ)';
+    } else if (kind === 'cluster_barrage') {
+      // 4–5 rapid checkerboard targeted explosions with shrinking crosshairs
+      const count = boss.bossPhase === 3 ? 5 : 4;
+      const steps: LaneIndex[][] = [];
+      let prevLane: LaneIndex = -1 as LaneIndex;
+      for (let s = 0; s < count; s++) {
+        if (this.laneCount === 4) {
+          const pair: LaneIndex[] = s % 2 === 0 ? [0, 2] : [1, 3];
+          steps.push(pair);
+        } else {
+          const pool = allLanes.filter((l) => l !== prevLane);
+          const pick =
+            s === 0 && !stunLockRiskOnActive
+              ? this.activeLane
+              : pool[Math.floor(Math.random() * pool.length)];
+          prevLane = pick;
+          steps.push([pick]);
+        }
+      }
+      if (bo) {
+        bo.attackStepIndex = 0;
+        bo.attackStepTotal = steps.length;
+        bo.attackStepLanes = steps;
+      }
+      boss.telegraphLanes = [...steps[0]];
+      boss.telegraphDuration = Math.max(0.56, 0.64 - (boss.bossPhase === 3 ? 0.06 : 0));
+      boss.bossCastLabel = 'КАССЕТНЫЙ ШТОРМ';
+    } else if (kind === 'homing_torpedoes') {
+      // Launch 2 destructible homing plasma torpedoes from outer lanes (center safe)
+      boss.telegraphLanes = [0, lastLane];
+      boss.telegraphDuration = Math.max(
+        0.72,
+        getBossHeavyTelegraphDuration(this.sector.id, boss.bossPhase, this.laneCount, 0.78)
+      );
+      boss.bossCastLabel = 'ПЛАЗМО-ТОРПЕДЫ';
+    } else {
+      // sweeping_arc: high-speed electric wave across 2–3 consecutive lanes (always >= 1 edge lane safe)
+      const hitLeftSide =
+        stunLockRiskOnActive
+          ? this.activeLane === lastLane
+          : this.activeLane === 0 || (this.activeLane === 1 && Math.random() < 0.55);
+      boss.telegraphLanes =
+        this.laneCount === 4
+          ? hitLeftSide
+            ? [0, 1, 2]
+            : [1, 2, 3]
+          : hitLeftSide
+            ? [0, 1]
+            : [1, 2];
+      boss.telegraphDuration = getBossHeavyTelegraphDuration(
+        this.sector.id,
+        boss.bossPhase,
+        this.laneCount,
+        0.96
+      );
+      boss.bossCastLabel = 'ЭЛЕКТРО-ВОЛНА';
     }
 
     this.setBossWarning(this.formatBossAttackWarning(kind, boss.telegraphLanes), '#F97316');
@@ -9158,10 +9520,7 @@ export class CombatEngine {
     this.emitHud();
   }
 
-  private formatBossAttackWarning(
-    kind: 'beam' | 'fan_sweep' | 'plasma_barrage' | 'energy_waves',
-    telegraphLanes: LaneIndex[]
-  ): string {
+  private formatBossAttackWarning(kind: BossAttackKind, telegraphLanes: LaneIndex[]): string {
     if (kind === 'beam') {
       const centerLanes: LaneIndex[] = this.laneCount === 4 ? [1, 2] : [1];
       const edgeLanes: LaneIndex[] = this.laneCount === 4 ? [0, 3] : [0, 2];
@@ -9182,7 +9541,397 @@ export class CombatEngine {
     if (kind === 'plasma_barrage') {
       return '⚠ ПЛАЗМЕННЫЙ ОБСТРЕЛ — УЙДИ ИЗ ПРИЦЕЛА';
     }
+    if (kind === 'tracking_triple_shot') {
+      return '⚠ ПРИЦЕЛЬНАЯ ОЧЕРЕДЬ — ДВИГАЙСЯ!';
+    }
+    if (kind === 'cross_beams') {
+      return '⚠ X-ПРОЖИГ — СЛЕДИ ЗА СХОЖДЕНИЕМ!';
+    }
+    if (kind === 'cluster_barrage') {
+      return '⚠ КАССЕТНЫЙ ШТОРМ — УХОДИ ИЗ ПРИЦЕЛОВ!';
+    }
+    if (kind === 'homing_torpedoes') {
+      return '⚠ ПЛАЗМО-ТОРПЕДЫ — СБИВАЙ ИЛИ УКЛОНЯЙСЯ!';
+    }
+    if (kind === 'sweeping_arc') {
+      return '⚠ ЭЛЕКТРО-ВОЛНА — БЕГИ НА СВОБОДНЫЙ КРАЙ!';
+    }
     return '⚠ ЭНЕРГОВОЛНЫ — УЙДИ В БЕЗОПАСНУЮ ЛИНИЮ';
+  }
+
+  private updateBossMovement(boss: EnemyEntity, dt: number, actionDt: number) {
+    const bo = boss.bossOverhaul;
+    if (!bo) {
+      boss.x += (WORLD_W / 2 - boss.x) * Math.min(1, dt * 6);
+      boss.lane = 1;
+      return;
+    }
+
+    const centers = this.getLaneCenters();
+    const minX = Math.max(centers[0] - 8, WORLD_W / 2 - bo.profile.movement.patrolAmplitude);
+    const maxX = Math.min(
+      centers[this.laneCount - 1] + 8,
+      WORLD_W / 2 + bo.profile.movement.patrolAmplitude
+    );
+    const prevX = boss.x;
+
+    // Decay evade cooldown, hit burst accumulator, trail & weapon recoil
+    bo.evadeCd = Math.max(0, bo.evadeCd - actionDt);
+    bo.weaponRecoil = Math.max(0, bo.weaponRecoil - dt * 4.5);
+    if (bo.evadeHitDecayTimer > 0) {
+      bo.evadeHitDecayTimer -= dt;
+      if (bo.evadeHitDecayTimer <= 0) {
+        bo.evadeHitCount = 0;
+      }
+    }
+    if (bo.evadeTrail) {
+      bo.evadeTrail.alpha = Math.max(0, bo.evadeTrail.alpha - dt * 2.4);
+      if (bo.evadeTrail.alpha <= 0.01) {
+        bo.evadeTrail = null;
+      }
+    }
+
+    // Active lateral evade dash interpolation (0.16–0.22s snappy cubic ease-out)
+    if (bo.evadeDash) {
+      bo.evadeDash.elapsed += dt;
+      const p = Math.min(1, bo.evadeDash.elapsed / Math.max(0.08, bo.evadeDash.duration));
+      const eased = 1 - Math.pow(1 - p, 3);
+      boss.x = bo.evadeDash.fromX + (bo.evadeDash.toX - bo.evadeDash.fromX) * eased;
+      if (p >= 1) {
+        bo.patrolTargetX = boss.x;
+        bo.patrolPauseTimer = 0.45;
+        bo.evadeDash = null;
+      }
+    } else {
+      // Pause horizontal drift during Phase transitions, interruptible casts, or heavy beam locks
+      const isLockedInCast =
+        boss.bossPhaseTransitionTimer > 0 ||
+        boss.bossCastInterruptible ||
+        (boss.telegraphLanes.length > 0 &&
+          (boss.bossActiveAttackKind === 'beam' || boss.bossActiveAttackKind === 'cross_beams'));
+
+      if (!isLockedInCast && actionDt > 0) {
+        const distToTarget = bo.patrolTargetX - boss.x;
+        if (Math.abs(distToTarget) < 5) {
+          bo.patrolPauseTimer -= actionDt;
+          if (bo.patrolPauseTimer <= 0) {
+            const mp = bo.profile.movement;
+            const phaseMult = boss.bossPhase === 3 ? 0.72 : boss.bossPhase === 2 ? 0.86 : 1.0;
+            bo.patrolPauseTimer =
+              (mp.patrolPauseMin + Math.random() * (mp.patrolPauseMax - mp.patrolPauseMin)) *
+              phaseMult;
+            // Prefer moving to a different side/lane so Boss visibly maneuvers across arena
+            const candidateLanes = this.getAllLanes().filter(
+              (l) => Math.abs(centers[l] - boss.x) > 36
+            );
+            const chosenLane =
+              candidateLanes.length > 0
+                ? candidateLanes[Math.floor(Math.random() * candidateLanes.length)]
+                : this.randomLane();
+            bo.patrolTargetX = Math.max(minX, Math.min(maxX, centers[chosenLane]));
+          }
+        } else {
+          const phaseSpeedMult = boss.bossPhase === 3 ? 1.28 : boss.bossPhase === 2 ? 1.12 : 1.0;
+          const maxStep = bo.profile.movement.patrolSpeed * phaseSpeedMult * actionDt;
+          boss.x += Math.sign(distToTarget) * Math.min(Math.abs(distToTarget), maxStep);
+        }
+      }
+    }
+
+    const rawVx = dt > 0.0001 ? (boss.x - prevX) / dt : 0;
+    bo.vx += (rawVx - bo.vx) * Math.min(1, dt * 11);
+    bo.lateralThrust = Math.max(-1, Math.min(1, bo.vx / 115));
+    const targetBank = Math.max(-0.105, Math.min(0.105, bo.vx / 520));
+    boss.bankAngle = (boss.bankAngle ?? 0) + (targetBank - (boss.bankAngle ?? 0)) * Math.min(1, dt * 10);
+    boss.lane = this.findNearestLane(boss.x);
+  }
+
+  private triggerBossEvadeDash(boss: EnemyEntity, heroLane: LaneIndex) {
+    const bo = boss.bossOverhaul;
+    if (!bo) return;
+    const centers = this.getLaneCenters();
+    const minX = Math.max(centers[0] - 8, WORLD_W / 2 - bo.profile.movement.patrolAmplitude);
+    const maxX = Math.min(
+      centers[this.laneCount - 1] + 8,
+      WORLD_W / 2 + bo.profile.movement.patrolAmplitude
+    );
+    const allLanes = this.getAllLanes();
+    const awayLanes = allLanes.filter(
+      (l) => l !== heroLane && Math.abs(centers[l] - boss.x) >= 52
+    );
+    if (awayLanes.length === 0) return;
+
+    // Pick a lane 1–2 lanes away from Hero's active firing line
+    const destLane = awayLanes[Math.floor(Math.random() * awayLanes.length)];
+    const toX = Math.max(minX, Math.min(maxX, centers[destLane]));
+    if (Math.abs(toX - boss.x) < 40) return;
+
+    const fromX = boss.x;
+    bo.evadeDash = {
+      fromX,
+      toX,
+      elapsed: 0,
+      duration: bo.profile.movement.evadeDashDuration,
+    };
+    bo.evadeTrail = {
+      fromX,
+      fromY: boss.y,
+      toX,
+      toY: boss.y,
+      alpha: 0.95,
+    };
+    bo.evadeCd =
+      boss.bossPhase === 3
+        ? bo.profile.movement.evadeCdPhase3
+        : bo.profile.movement.evadeCdBase;
+    bo.evadeHitCount = 0;
+
+    soundEngine.phaseBlink();
+    this.spawnBurst(fromX, boss.y, bo.profile.palette.accent, 10);
+    this.spawnFloatingText(toX, boss.y - 36, 'МАНЁВР!', bo.profile.palette.accent, 0.96);
+  }
+
+  private updateBossSpecialAbilities(boss: EnemyEntity, dt: number, actionDt: number) {
+    const bo = boss.bossOverhaul;
+    if (!bo) return;
+    const centers = this.getLaneCenters();
+
+    // 1. Hologram Decoy timer (phase_blink)
+    if (bo.decoy) {
+      bo.decoy.timer -= dt;
+      if (bo.decoy.timer <= 0) {
+        this.spawnBurst(bo.decoy.x, bo.decoy.y, '#67E8F9', 8);
+        bo.decoy = null;
+      }
+    }
+
+    // 2. Orbiting Shield Satellites rotation & flash decay
+    if (bo.orbitShields.length > 0) {
+      const orbitSpeed = boss.bossPhase === 3 ? 2.15 : boss.bossPhase === 2 ? 1.85 : 1.55;
+      bo.orbitAngle += orbitSpeed * actionDt;
+      for (const sh of bo.orbitShields) {
+        sh.hitFlash = Math.max(0, sh.hitFlash - dt);
+      }
+    }
+
+    // 3. Adaptive Plating timer & idle decay
+    if (bo.sameLaneIdleTimer > 0) {
+      bo.sameLaneIdleTimer -= dt;
+      if (bo.sameLaneIdleTimer <= 0) {
+        bo.sameLaneDuration = 0;
+        bo.sameLaneHitLane = null;
+      }
+    }
+    if (bo.adaptiveTimer > 0) {
+      bo.adaptiveTimer -= dt;
+      if (bo.adaptiveTimer <= 0) {
+        bo.adaptiveShieldLane = null;
+      }
+    }
+
+    // 4. Gravity Push telegraph & Hero lane shift execution
+    if (bo.gravWarnTimer > 0) {
+      bo.gravWarnTimer -= dt;
+      if (bo.gravWarnTimer <= 0) {
+        bo.gravWarnTimer = 0;
+        let dest = (this.activeLane + bo.gravPushDir) as number;
+        if (dest < 0 || dest >= this.laneCount) {
+          dest = this.activeLane - bo.gravPushDir;
+        }
+        const clamped = Math.max(0, Math.min(this.laneCount - 1, dest)) as LaneIndex;
+        if (clamped !== this.activeLane) {
+          const oldX = this.heroX;
+          this.activeLane = clamped;
+          this.heroMoveStartX = oldX;
+          this.heroMoveTargetX = centers[clamped];
+          this.heroMoveElapsed = 0;
+          this.heroDashTrail = {
+            fromX: oldX,
+            toX: centers[clamped],
+            timer: 0,
+            duration: 0.18,
+          };
+          this.effects.push({
+            kind: 'gravity_push_wave',
+            timer: 0,
+            duration: 0.42,
+            x: oldX,
+            y: HERO_Y,
+            x2: centers[clamped],
+            y2: HERO_Y,
+            color: '#A855F7',
+          });
+          soundEngine.phaseBlink();
+          this.triggerShake(5.5);
+          this.spawnFloatingText(centers[clamped], HERO_Y - 40, 'ГРАВИ-СДВИГ!', '#C084FC', 1.05);
+          this.emitHud();
+        }
+      }
+    }
+
+    // 5. Combat Holo-Twin (Phase 2–3): fires plasma bolts until destroyed or expired
+    if (bo.holoTwin) {
+      const twin = bo.holoTwin;
+      twin.timer -= dt;
+      twin.hitFlash = Math.max(0, twin.hitFlash - dt);
+      twin.fireCd -= actionDt;
+      if (twin.fireCd <= 0) {
+        twin.fireCd = boss.bossPhase === 3 ? 1.15 : 1.38;
+        const twinDmg = this.applyOverheatOutgoing(Math.round(boss.damage * 0.45), twin.lane);
+        this.enemyBolts.push({
+          id: this.entityCounter++,
+          x: twin.x,
+          y: twin.y + 24,
+          vy: 420,
+          damage: twinDmg,
+          lane: twin.lane,
+          color: '#E879F9',
+          radius: 9,
+          kind: 'plasma',
+          isBossTrackingBolt: true,
+        });
+        this.spawnBurst(twin.x, twin.y + 24, '#E879F9', 6);
+        soundEngine.shot(true);
+      }
+      if (twin.timer <= 0) {
+        this.spawnBurst(twin.x, twin.y, '#E879F9', 12);
+        bo.holoTwin = null;
+      }
+    }
+
+    // 6. Core Overcharge (4s: open core shutters, +35% incoming dmg, rapid bonus bolts)
+    if (bo.coreOverchargeTimer > 0) {
+      bo.coreOverchargeTimer = Math.max(0, bo.coreOverchargeTimer - dt);
+      bo.coreOverchargeShotCd -= actionDt;
+      if (bo.coreOverchargeShotCd <= 0) {
+        bo.coreOverchargeShotCd = 0.85;
+        const targetLane = this.activeLane;
+        const shotDmg = this.applyOverheatOutgoing(Math.round(boss.damage * 0.48), targetLane);
+        this.enemyBolts.push({
+          id: this.entityCounter++,
+          x: centers[targetLane],
+          y: boss.y + 30,
+          vy: 560,
+          damage: shotDmg,
+          lane: targetLane,
+          color: '#FDE047',
+          radius: 10,
+          kind: 'sniper_bolt',
+          isBossTrackingBolt: true,
+        });
+        bo.weaponRecoil = 0.85;
+        this.spawnBurst(centers[targetLane], boss.y + 30, '#FDE047', 6);
+        soundEngine.shot(true);
+      }
+    }
+
+    // Periodic special ability scheduler (cycles through the Boss's 2 assigned abilities)
+    bo.abilityCd -= actionDt;
+    if (bo.abilityCd <= 0 && boss.telegraphLanes.length === 0) {
+      const abilities = bo.profile.abilities;
+      const activeEligible: BossSpecialAbilityId[] = abilities.filter((ab) => {
+        if (ab === 'adaptive_plating') return false; // Passive reactive trigger
+        if (ab === 'holo_twin' && (boss.bossPhase < 2 || bo.holoTwin !== null)) return false;
+        if (ab === 'orbit_shields' && bo.orbitShields.length >= 2) return false;
+        if (ab === 'core_overcharge' && bo.coreOverchargeTimer > 0) return false;
+        if (ab === 'gravity_push' && bo.gravWarnTimer > 0) return false;
+        return true;
+      });
+
+      if (activeEligible.length > 0) {
+        const chosen = activeEligible[bo.abilityCursor % activeEligible.length];
+        bo.abilityCursor += 1;
+        this.triggerBossSpecialAbility(boss, bo, chosen);
+        bo.abilityCd =
+          boss.bossPhase === 3
+            ? 6.4 + Math.random() * 1.4
+            : boss.bossPhase === 2
+              ? 7.8 + Math.random() * 1.6
+              : 9.4 + Math.random() * 1.8;
+      } else {
+        bo.abilityCd = 2.6;
+      }
+    }
+  }
+
+  private triggerBossSpecialAbility(
+    boss: EnemyEntity,
+    bo: BossOverhaulRuntimeState,
+    ability: BossSpecialAbilityId
+  ) {
+    const centers = this.getLaneCenters();
+    const allLanes = this.getAllLanes();
+    const label = BOSS_ABILITY_LABELS[ability];
+
+    if (ability === 'phase_blink') {
+      const oldX = boss.x;
+      const oldLane = this.findNearestLane(oldX);
+      const oppositeLane: LaneIndex =
+        oldLane <= 0 ? ((this.laneCount - 1) as LaneIndex) : oldLane >= this.laneCount - 1 ? 0 : Math.random() < 0.5 ? 0 : ((this.laneCount - 1) as LaneIndex);
+      const minX = Math.max(centers[0] - 8, WORLD_W / 2 - bo.profile.movement.patrolAmplitude);
+      const maxX = Math.min(
+        centers[this.laneCount - 1] + 8,
+        WORLD_W / 2 + bo.profile.movement.patrolAmplitude
+      );
+      const destX = Math.max(minX, Math.min(maxX, centers[oppositeLane]));
+      bo.decoy = { x: oldX, y: boss.y, lane: oldLane, timer: 1.8, maxTimer: 1.8 };
+      bo.evadeTrail = { fromX: oldX, fromY: boss.y, toX: destX, toY: boss.y, alpha: 1.0 };
+      boss.x = destX;
+      bo.patrolTargetX = destX;
+      boss.lane = this.findNearestLane(destX);
+      soundEngine.phaseBlink();
+      this.spawnBurst(oldX, boss.y, '#67E8F9', 12);
+      this.spawnBurst(destX, boss.y, bo.profile.palette.accent, 14);
+      this.spawnFloatingText(destX, boss.y - 38, label, '#67E8F9', 1.02);
+    } else if (ability === 'orbit_shields') {
+      const count = boss.bossPhase >= 2 ? 3 : 2;
+      this.spawnBossOrbitShields(bo, count);
+      soundEngine.hitShield();
+      this.spawnBurst(boss.x, boss.y, '#38BDF8', 14);
+      this.spawnFloatingText(boss.x, boss.y - 38, label, '#38BDF8', 1.0);
+    } else if (ability === 'gravity_push') {
+      bo.gravWarnMax = 0.7;
+      bo.gravWarnTimer = 0.7;
+      bo.gravPushDir =
+        this.activeLane === 0
+          ? 1
+          : this.activeLane === this.laneCount - 1
+            ? -1
+            : Math.random() < 0.5
+              ? -1
+              : 1;
+      this.setBossWarning('⚠ ГРАВИ-ИМПУЛЬС — СДВИГ ЛИНИИ!', '#C084FC');
+      soundEngine.bossWarning();
+      this.spawnFloatingText(boss.x, boss.y - 38, label, '#C084FC', 1.0);
+    } else if (ability === 'holo_twin') {
+      const bossLane = this.findNearestLane(boss.x);
+      const oppositePool = allLanes.filter((l) => l !== bossLane);
+      const twinLane =
+        oppositePool[oppositePool.length - 1] ?? (bossLane === 0 ? ((this.laneCount - 1) as LaneIndex) : 0);
+      const twinHp = Math.max(70, Math.round(this.getHeroBaseDamage() * 3.8));
+      bo.holoTwin = {
+        id: this.entityCounter++,
+        x: centers[twinLane],
+        y: boss.y + 18,
+        lane: twinLane,
+        hp: twinHp,
+        maxHp: twinHp,
+        timer: 6.0,
+        maxTimer: 6.0,
+        fireCd: 0.9,
+        hitFlash: 0,
+      };
+      soundEngine.phaseBlink();
+      this.spawnBurst(centers[twinLane], boss.y + 18, '#E879F9', 14);
+      this.spawnFloatingText(centers[twinLane], boss.y - 26, label, '#F5D0FE', 1.02);
+    } else if (ability === 'core_overcharge') {
+      bo.coreOverchargeTimer = 4.0;
+      bo.coreOverchargeShotCd = 0.55;
+      soundEngine.bossWarning();
+      this.spawnBurst(boss.x, boss.y, '#FDE047', 16);
+      this.spawnFloatingText(boss.x, boss.y - 38, 'ФОРСАЖ ЯДРА (+35% УРОН)!', '#FDE047', 1.08);
+      this.setBossWarning('⚡ ФОРСАЖ РЕАКТОРА — БЕЙ В ОТКРЫТОЕ ЯДРО (+35%)!', '#FDE047');
+    }
   }
 
   private updateBoss(boss: EnemyEntity, dt: number, _moveMult: number, actionDt: number) {
@@ -9192,9 +9941,7 @@ export class CombatEngine {
       return;
     }
 
-    // Keep bosses anchored symmetrically across all lanes
-    boss.x += (WORLD_W / 2 - boss.x) * Math.min(1, dt * 6);
-    boss.lane = 1;
+    this.updateBossMovement(boss, dt, actionDt);
     boss.bossReconfigFlash = Math.max(0, boss.bossReconfigFlash - dt);
 
     // Post-attack golden overheat vulnerability window (3.5s)
@@ -9231,6 +9978,9 @@ export class CombatEngine {
     const centers = this.getLaneCenters();
     const allLanes = this.getAllLanes();
 
+    // Update 6 new Boss special abilities (blink, orbit shields, adaptive plating, gravity push, holo twin, core overcharge)
+    this.updateBossSpecialAbilities(boss, dt, actionDt);
+
     // Update destructible side modules on outer flank lanes
     for (const mod of boss.bossModules) {
       mod.hitFlash = Math.max(0, mod.hitFlash - dt);
@@ -9259,14 +10009,14 @@ export class CombatEngine {
         }
       } else if (mod.kind === 'sniper_pod') {
         if (boss.telegraphLanes.length === 0) {
-          mod.sniperAim += actionDt / (boss.bossPhase === 3 ? 2.15 : boss.bossPhase === 2 ? 2.4 : 2.95);
+          mod.sniperAim += actionDt / (boss.bossPhase === 3 ? 1.85 : boss.bossPhase === 2 ? 2.15 : 2.65);
           if (mod.sniperAim >= 1) {
             mod.sniperAim = 0;
             const boltDmg = this.applyOverheatOutgoing(Math.round(boss.damage * 0.42), mod.lane);
             this.enemyBolts.push({
               x: mx,
               y: my + 18,
-              vy: 420,
+              vy: 590,
               damage: boltDmg,
               lane: mod.lane,
               color: mod.accentColor,
@@ -9279,12 +10029,12 @@ export class CombatEngine {
       } else if (mod.kind === 'wing_turret') {
         mod.actionTimer -= actionDt;
         if (mod.actionTimer <= 0) {
-          mod.actionTimer = boss.bossPhase === 3 ? 1.9 : boss.bossPhase === 2 ? 2.15 : 2.8;
+          mod.actionTimer = boss.bossPhase === 3 ? 1.6 : boss.bossPhase === 2 ? 1.85 : 2.4;
           const boltDmg = this.applyOverheatOutgoing(Math.round(boss.damage * 0.36), mod.lane);
           this.enemyBolts.push({
             x: mx,
             y: my + 18,
-            vy: 260,
+            vy: 370,
             damage: boltDmg,
             lane: mod.lane,
             color: mod.accentColor,
@@ -9404,7 +10154,7 @@ export class CombatEngine {
             id: this.entityCounter++,
             x: centers[sl],
             y: boss.y + 34,
-            vy: boss.type === 'boss_arsenal' ? 128 : 102,
+            vy: boss.type === 'boss_arsenal' ? 180 : 145,
             damage: this.applyOverheatOutgoing(Math.round(boss.damage * 0.48), sl),
             lane: sl,
             color: boss.type === 'boss_arsenal' ? '#FB7185' : '#7DD3FC',
@@ -9653,10 +10403,16 @@ export class CombatEngine {
         const kind = boss.bossActiveAttackKind;
         const firedLanes = [...boss.telegraphLanes];
         const heroHit = firedLanes.includes(this.activeLane);
+        const bo = boss.bossOverhaul;
+        const overchargeActive = Boolean(bo && bo.coreOverchargeTimer > 0);
+        const nextPause = getBossAttackPause(boss.bossPhase, overchargeActive);
+        if (bo) {
+          bo.weaponRecoil = 1.0;
+        }
 
         if (kind === 'energy_waves') {
           const orbHp = Math.max(36, Math.round(this.getHeroBaseDamage() * 2.1));
-          const orbSpeed = boss.bossPhase === 3 ? 165 : 140;
+          const orbSpeed = boss.bossPhase === 3 ? 230 : 195;
           const orbDmg = Math.max(10, Math.round(boss.damage * 0.85));
           for (const l of firedLanes) {
             this.enemyBolts.push({
@@ -9683,7 +10439,198 @@ export class CombatEngine {
           boss.bossCastLabel = null;
           boss.bossActiveAttackKind = null;
           this.startBossOverheat(boss);
-          boss.attackCooldown = boss.bossPhase === 3 ? 2.25 : boss.bossPhase === 2 ? 2.8 : 3.45;
+          boss.attackCooldown = nextPause;
+          return;
+        }
+
+        if (kind === 'tracking_triple_shot') {
+          const shotLane = firedLanes[0] ?? this.activeLane;
+          const boltDmg = this.applyOverheatOutgoing(Math.round(boss.damage * 0.68), shotLane);
+          this.enemyBolts.push({
+            id: this.entityCounter++,
+            x: centers[shotLane],
+            y: boss.y + 34,
+            vy: 860,
+            damage: boltDmg,
+            lane: shotLane,
+            color: '#F43F5E',
+            radius: 11,
+            kind: 'sniper_bolt',
+            isBossTrackingBolt: true,
+          });
+          soundEngine.shot(true);
+          this.spawnBurst(centers[shotLane], boss.y + 34, '#F43F5E', 10);
+          this.triggerShake(5.5);
+
+          if (bo && bo.attackStepIndex + 1 < bo.attackStepTotal) {
+            bo.attackStepIndex += 1;
+            boss.telegraphLanes = [this.activeLane];
+            boss.telegraphTimer = 0;
+            boss.telegraphDuration = 0.42;
+            boss.bossCastLabel = `ПРИЦЕЛЬНАЯ ОЧЕРЕДЬ (${bo.attackStepIndex + 1}/3)`;
+            soundEngine.bossWarning();
+            return;
+          }
+
+          boss.telegraphLanes = [];
+          boss.telegraphTimer = 0;
+          boss.bossCastLabel = null;
+          boss.bossActiveAttackKind = null;
+          this.startBossOverheat(boss);
+          boss.attackCooldown = nextPause;
+          return;
+        }
+
+        if (kind === 'cross_beams') {
+          soundEngine.bossBeam();
+          const crossDmg = this.applyOverheatOutgoing(Math.round(boss.damage * 1.02), firedLanes[0]);
+          for (const l of firedLanes) {
+            this.effects.push({
+              kind: 'cross_beam',
+              timer: 0,
+              duration: 0.44,
+              lane: l,
+              x: boss.x,
+              y: boss.y + 22,
+              x2: centers[l],
+              y2: BASTION_Y,
+              color: '#F43F5E',
+            });
+          }
+          if (heroHit) {
+            this.damageBastion(crossDmg);
+            this.spawnFloatingText(this.heroX, HERO_Y - 34, 'X-ПРОЖИГ!', '#FB7185', 1.0);
+          } else {
+            this.spawnFloatingText(this.heroX, HERO_Y - 32, 'ЧИСТО!', '#67E8F9', 0.85);
+          }
+          this.triggerShake(9.5);
+
+          if (bo && bo.attackStepIndex + 1 < bo.attackStepLanes.length) {
+            bo.attackStepIndex += 1;
+            boss.telegraphLanes = [...bo.attackStepLanes[bo.attackStepIndex]];
+            boss.telegraphTimer = 0;
+            boss.telegraphDuration = Math.max(
+              0.74,
+              getBossHeavyTelegraphDuration(this.sector.id, boss.bossPhase, this.laneCount, 0.78)
+            );
+            boss.bossCastLabel = bo.crossInward ? 'X-ПРОЖИГ · ЦЕНТР!' : 'X-ПРОЖИГ · ФЛАНГИ!';
+            soundEngine.bossWarning();
+            return;
+          }
+
+          boss.telegraphLanes = [];
+          boss.telegraphTimer = 0;
+          boss.bossCastLabel = null;
+          boss.bossActiveAttackKind = null;
+          this.startBossOverheat(boss);
+          boss.attackCooldown = nextPause;
+          return;
+        }
+
+        if (kind === 'cluster_barrage') {
+          soundEngine.enemyExplode(true);
+          const clusterDmg = this.applyOverheatOutgoing(Math.round(boss.damage * 0.74), firedLanes[0]);
+          for (const l of firedLanes) {
+            this.effects.push({
+              kind: 'cluster_blast',
+              timer: 0,
+              duration: 0.42,
+              x: centers[l],
+              y: HERO_Y - 8,
+              lane: l,
+              radius: 44,
+              color: '#FB923C',
+            });
+            this.spawnBurst(centers[l], HERO_Y - 8, '#FB923C', 14);
+          }
+          if (heroHit) {
+            this.damageBastion(clusterDmg);
+          }
+          this.triggerShake(7.5);
+
+          if (bo && bo.attackStepIndex + 1 < bo.attackStepLanes.length) {
+            bo.attackStepIndex += 1;
+            boss.telegraphLanes = [...bo.attackStepLanes[bo.attackStepIndex]];
+            boss.telegraphTimer = 0;
+            boss.telegraphDuration = Math.max(0.52, 0.58 - (boss.bossPhase === 3 ? 0.05 : 0));
+            boss.bossCastLabel = `КАССЕТНЫЙ ШТОРМ (${bo.attackStepIndex + 1}/${bo.attackStepLanes.length})`;
+            soundEngine.bossWarning();
+            return;
+          }
+
+          boss.telegraphLanes = [];
+          boss.telegraphTimer = 0;
+          boss.bossCastLabel = null;
+          boss.bossActiveAttackKind = null;
+          this.startBossOverheat(boss);
+          boss.attackCooldown = nextPause;
+          return;
+        }
+
+        if (kind === 'homing_torpedoes') {
+          const torpHp = Math.max(28, Math.round(this.getHeroBaseDamage() * 1.75));
+          const torpDmg = Math.max(12, Math.round(boss.damage * 0.82));
+          for (const l of firedLanes) {
+            this.enemyBolts.push({
+              id: this.entityCounter++,
+              x: centers[l],
+              y: boss.y + 34,
+              vy: 235,
+              vx: 0,
+              homingTimer: 0.35,
+              lockedSpeed: boss.bossPhase === 3 ? 620 : 550,
+              damage: this.applyOverheatOutgoing(torpDmg, l),
+              lane: l,
+              color: '#F97316',
+              destructible: true,
+              hp: torpHp,
+              maxHp: torpHp,
+              radius: 16,
+              hitFlash: 0,
+              kind: 'rocket',
+              isBossTorpedo: true,
+            });
+            this.spawnBurst(centers[l], boss.y + 34, '#FDE047', 10);
+          }
+          soundEngine.shot(true);
+          this.spawnFloatingText(boss.x, boss.y + 34, 'ПЛАЗМО-ТОРПЕДЫ!', '#F97316', 1.02);
+          this.triggerShake(6.5);
+          boss.telegraphLanes = [];
+          boss.telegraphTimer = 0;
+          boss.bossCastLabel = null;
+          boss.bossActiveAttackKind = null;
+          this.startBossOverheat(boss);
+          boss.attackCooldown = nextPause;
+          return;
+        }
+
+        if (kind === 'sweeping_arc') {
+          soundEngine.bossBeam();
+          const arcDmg = this.applyOverheatOutgoing(Math.round(boss.damage * 0.94), firedLanes[0]);
+          this.effects.push({
+            kind: 'electric_arc',
+            timer: 0,
+            duration: 0.46,
+            lanes: [...firedLanes],
+            y: HERO_Y - 12,
+            color: '#38BDF8',
+          });
+          for (const l of firedLanes) {
+            this.spawnBurst(centers[l], HERO_Y - 12, '#38BDF8', 12);
+          }
+          if (heroHit) {
+            this.damageBastion(arcDmg);
+            this.spawnFloatingText(this.heroX, HERO_Y - 34, 'ЭЛЕКТРО-УДАР!', '#38BDF8', 1.02);
+          } else {
+            this.spawnFloatingText(this.heroX, HERO_Y - 32, 'ЧИСТО!', '#67E8F9', 0.85);
+          }
+          this.triggerShake(9);
+          boss.telegraphLanes = [];
+          boss.telegraphTimer = 0;
+          boss.bossCastLabel = null;
+          boss.bossActiveAttackKind = null;
+          this.startBossOverheat(boss);
+          boss.attackCooldown = nextPause;
           return;
         }
 
@@ -9717,7 +10664,7 @@ export class CombatEngine {
           boss.bossCastLabel = null;
           boss.bossActiveAttackKind = null;
           this.startBossOverheat(boss);
-          boss.attackCooldown = boss.bossPhase === 3 ? 2.1 : boss.bossPhase === 2 ? 2.7 : 3.35;
+          boss.attackCooldown = nextPause;
           return;
         }
 
@@ -9734,7 +10681,10 @@ export class CombatEngine {
             boss.bossFanIndex = nextIdx;
             boss.telegraphLanes = [boss.bossFanSequence[nextIdx]];
             boss.telegraphTimer = 0;
-            boss.telegraphDuration = 0.6 + (this.laneCount === 4 ? 0.21 : 0);
+            boss.telegraphDuration = Math.max(
+              0.5,
+              (boss.bossPhase === 3 ? 0.5 : 0.56) + (this.laneCount === 4 ? 0.08 : 0)
+            );
             boss.bossCastLabel = 'ВЕЕРНЫЙ ЗАЛП';
             soundEngine.bossWarning();
             return;
@@ -9747,7 +10697,7 @@ export class CombatEngine {
           boss.bossFanSequence = [];
           boss.bossFanIndex = 0;
           this.startBossOverheat(boss);
-          boss.attackCooldown = boss.bossPhase === 3 ? 2.1 : boss.bossPhase === 2 ? 2.7 : 3.35;
+          boss.attackCooldown = nextPause;
           return;
         }
 
@@ -9779,7 +10729,7 @@ export class CombatEngine {
           boss.bossCastLabel = null;
           boss.bossActiveAttackKind = null;
           this.startBossOverheat(boss);
-          boss.attackCooldown = boss.bossPhase === 3 ? 2.15 : boss.bossPhase === 2 ? 2.7 : 3.35;
+          boss.attackCooldown = nextPause;
           return;
         }
 
@@ -9796,7 +10746,7 @@ export class CombatEngine {
         boss.bossInterruptDamage = 0;
         boss.bossActiveAttackKind = null;
         this.startBossOverheat(boss);
-        boss.attackCooldown = boss.bossPhase === 3 ? 2.1 : boss.bossPhase === 2 ? 2.7 : 3.35;
+        boss.attackCooldown = nextPause;
       }
     } else {
       boss.attackCooldown -= actionDt;
@@ -9805,7 +10755,7 @@ export class CombatEngine {
       }
     }
 
-    // Boss Fast Debuff Attacks (every ~4.2-6s, faster in Phase 2 & 3, strictly targeting Hero's current lane)
+    // Boss Fast Debuff Attacks (accelerated to 0.55–0.65s telegraph with >=0.50s floor, +40% projectile speed)
     if (boss.bossFastTelegraphLane !== null && boss.bossFastDebuff) {
       boss.bossFastTelegraphTimer += actionDt;
       if (boss.bossFastTelegraphTimer >= boss.bossFastTelegraphDuration) {
@@ -9816,7 +10766,7 @@ export class CombatEngine {
           id: this.entityCounter++,
           x: centers[firedLane],
           y: boss.y + 30,
-          vy: 740,
+          vy: 1040,
           damage: 0,
           lane: firedLane,
           color: meta.color,
@@ -9825,16 +10775,19 @@ export class CombatEngine {
           debuffType: debuff,
           fastSeq: boss.bossFastAttackSeq,
         });
+        if (boss.bossOverhaul) {
+          boss.bossOverhaul.weaponRecoil = 0.7;
+        }
         this.spawnBurst(centers[firedLane], boss.y + 30, meta.color, 9);
         boss.bossFastTelegraphLane = null;
         boss.bossFastTelegraphTimer = 0;
         boss.bossFastDebuff = null;
         boss.bossFastAttackCooldown =
           boss.bossPhase === 3
-            ? 4.2 + Math.random() * 0.5
+            ? 3.4 + Math.random() * 0.45
             : boss.bossPhase === 2
-              ? 4.6 + Math.random() * 0.7
-              : 5.2 + Math.random() * 0.85;
+              ? 3.9 + Math.random() * 0.6
+              : 4.7 + Math.random() * 0.75;
       }
     } else {
       boss.bossFastAttackCooldown -= actionDt;
@@ -9842,11 +10795,11 @@ export class CombatEngine {
         const debuff = this.pickBossFastDebuff(boss);
         boss.bossFastTelegraphLane = this.activeLane;
         boss.bossFastTelegraphTimer = 0;
-        // Strict safety floor: never shorter than 0.68-0.70s so instant lane-switch dodge always works
-        boss.bossFastTelegraphDuration = Math.max(
-          0.68,
-          (boss.bossPhase === 3 ? 0.7 : boss.bossPhase === 2 ? 0.74 : 0.78) +
-            (this.laneCount === 4 ? 0.13 : 0)
+        // Accelerated fast debuff telegraph (0.55–0.65s, strict human-reaction floor >= 0.50s)
+        boss.bossFastTelegraphDuration = getBossFastTelegraphDuration(
+          this.sector.id,
+          boss.bossPhase,
+          this.laneCount
         );
         boss.bossFastDebuff = debuff;
         boss.bossFastAttackSeq += 1;
@@ -9944,6 +10897,84 @@ export class CombatEngine {
       for (const e of [...this.enemies]) {
         if (p.hitIds.has(e.id)) continue;
 
+        if (e.isBoss && e.bossOverhaul) {
+          const bo = e.bossOverhaul;
+
+          // 3a. Combat Holo-Twin interception & destruction (Phase 2–3)
+          if (bo.holoTwin) {
+            const twin = bo.holoTwin;
+            if (this.distToSegment(twin.x, twin.y, prevX, prevY, p.x, p.y) < 30) {
+              const dmg = this.applyLaneIncomingModifiers(p.damage, p.lane, p.isCrit);
+              twin.hp -= dmg;
+              twin.hitFlash = 0.14;
+              soundEngine.hitShield();
+              this.spawnBurst(twin.x, twin.y, '#E879F9', 6);
+              if (twin.hp <= 0) {
+                this.spawnBurst(twin.x, twin.y, '#F5D0FE', 18);
+                soundEngine.moduleDestroy();
+                this.spawnFloatingText(twin.x, twin.y - 22, 'ДВОЙНИК СБИТ! +6% ОД', '#F5D0FE', 1.0);
+                if (this.overdriveActiveTimer <= 0) {
+                  this.overdriveCharge = Math.min(100, this.overdriveCharge + 6);
+                }
+                bo.holoTwin = null;
+              }
+              if (p.pierceLeft > 0) {
+                p.pierceLeft -= 1;
+              } else {
+                this.projectiles.splice(i, 1);
+                hit = true;
+                break;
+              }
+            }
+          }
+
+          // 3b. Orbiting Shield Satellites interception & destruction
+          if (bo.orbitShields.length > 0 && !p.fromOverdrive) {
+            let interceptedByShield = false;
+            for (let si = bo.orbitShields.length - 1; si >= 0; si--) {
+              const sh = bo.orbitShields[si];
+              const pos = this.getBossOrbitShieldPos(e, bo, sh);
+              if (this.distToSegment(pos.x, pos.y, prevX, prevY, p.x, p.y) < 20) {
+                const dmg = this.applyLaneIncomingModifiers(p.damage, p.lane, p.isCrit);
+                sh.hp -= dmg;
+                sh.hitFlash = 0.14;
+                soundEngine.hitShield();
+                this.spawnBurst(pos.x, pos.y, '#38BDF8', 6);
+                if (sh.hp <= 0) {
+                  bo.orbitShields.splice(si, 1);
+                  soundEngine.moduleDestroy();
+                  this.spawnBurst(pos.x, pos.y, '#BAE6FD', 14);
+                  this.spawnFloatingText(pos.x, pos.y - 14, 'ЩИТ ПРОБИТ!', '#7DD3FC', 0.92);
+                }
+                if (p.pierceLeft > 0) {
+                  p.pierceLeft -= 1;
+                } else {
+                  this.projectiles.splice(i, 1);
+                  hit = true;
+                  interceptedByShield = true;
+                }
+                break;
+              }
+            }
+            if (interceptedByShield) break;
+          }
+
+          // 3c. Hologram Decoy hit dispel (deals 0 damage to Boss and vanishes cleanly)
+          if (bo.decoy) {
+            if (this.distToSegment(bo.decoy.x, bo.decoy.y, prevX, prevY, p.x, p.y) < 34) {
+              const dx = bo.decoy.x;
+              const dy = bo.decoy.y;
+              bo.decoy = null;
+              soundEngine.hitShield();
+              this.spawnBurst(dx, dy, '#67E8F9', 14);
+              this.spawnFloatingText(dx, dy - 18, 'ГОЛОГРАММА!', '#A5F3FC', 0.96);
+              this.projectiles.splice(i, 1);
+              hit = true;
+              break;
+            }
+          }
+        }
+
         if (e.isBoss && !p.isRicochet) {
           const mod = e.bossModules.find((m) => !m.destroyed && m.lane === p.lane);
           if (mod) {
@@ -9969,17 +11000,28 @@ export class CombatEngine {
           }
         }
 
-        // Primary shots strictly hit enemies on their own lane (or multi-lane boss hull on any lane)
+        // Primary shots strictly hit enemies on their own lane (or boss hull overlapping the shot's X)
         if (!p.isRicochet && !e.isBoss && e.lane !== p.lane) continue;
 
         const minY = Math.min(prevY, p.y);
         const maxY = Math.max(prevY, p.y);
         const closeZoneMargin = e.y >= HERO_Y - 65 ? 18 : 8;
+        const bossHitHalfW = e.isBoss ? this.getBossHitHalfWidth(e) : 0;
+        const bossLaneStructHit =
+          e.isBoss &&
+          (Math.abs(p.x - e.x) <= bossHitHalfW + 14 ||
+            e.bossVulnerableLane === p.lane ||
+            e.bossOverheatTimer > 0 ||
+            e.bossCastInterruptible ||
+            e.bossShieldedLanes.includes(p.lane));
         const isHit = e.isBoss
           ? p.isRicochet
-            ? (Math.abs(p.x - e.x) < 130 && minY <= e.y + e.radius + 14 && maxY >= e.y - e.radius - 14) ||
+            ? (Math.abs(p.x - e.x) < bossHitHalfW + 30 &&
+                minY <= e.y + e.radius + 14 &&
+                maxY >= e.y - e.radius - 14) ||
               this.distToSegment(e.x, e.y, prevX, prevY, p.x, p.y) < e.radius + 20
-            : Math.abs(p.x - centers[p.lane]) < 36 &&
+            : bossLaneStructHit &&
+              Math.abs(p.x - centers[p.lane]) < 36 &&
               minY <= e.y + e.radius + 12 &&
               maxY >= e.y - e.radius - 12
           : this.distToSegment(e.x, e.y, prevX, prevY, p.x, p.y) < e.radius + closeZoneMargin;
@@ -10420,13 +11462,6 @@ export class CombatEngine {
     let finalDmg = rawDmg;
     let shielded = false;
 
-    if (
-      this.mission.activeBoosters?.includes('weakpoint') &&
-      (enemy.isBoss || enemy.elite)
-    ) {
-      finalDmg *= 1.2;
-    }
-
     if (!isSkill && !isCrit) {
       const techBonuses = getTechProtocolBonuses(this.progress.techProtocols);
       if (techBonuses.critChance > 0 && Math.random() < techBonuses.critChance) {
@@ -10523,6 +11558,77 @@ export class CombatEngine {
         finalDmg = Math.round(finalDmg * 1.15);
       }
 
+      // Boss Overhaul special ability interactions & active evasion dash
+      const bo = enemy.bossOverhaul;
+      if (bo) {
+        // Core Overcharge: open reactor core takes +35% incoming damage!
+        if (bo.coreOverchargeTimer > 0) {
+          finalDmg = Math.round(finalDmg * 1.35);
+        }
+
+        // Adaptive Plating: -45% weapon damage on the adapted lane; tracks >3.5s continuous fire
+        if (bo.adaptiveTimer > 0 && bo.adaptiveShieldLane === lane && !isSkill) {
+          finalDmg = Math.max(1, Math.round(finalDmg * 0.55));
+          shielded = true;
+        } else if (
+          bo.profile.abilities.includes('adaptive_plating') &&
+          !isSkill &&
+          bo.adaptiveTimer <= 0
+        ) {
+          if (bo.sameLaneHitLane === lane) {
+            const shotStep = Math.max(0.14, Math.min(0.45, 1 / Math.max(1.5, this.getHeroFireRate())));
+            bo.sameLaneDuration += shotStep;
+          } else {
+            bo.sameLaneHitLane = lane;
+            bo.sameLaneDuration = 0.25;
+          }
+          bo.sameLaneIdleTimer = 1.25;
+
+          if (bo.sameLaneDuration >= 3.5) {
+            bo.adaptiveShieldLane = lane;
+            bo.adaptiveTimer = 5.5;
+            bo.sameLaneDuration = 0;
+            soundEngine.hitShield();
+            this.spawnBurst(centers[lane], enemy.y + 26, '#F59E0B', 12);
+            this.spawnFloatingText(centers[lane], enemy.y + 42, 'АДАПТ. БРОНЯ -45%!', '#FBBF24', 0.96);
+            if (!enemy.bossHasPermanentVulnPattern) {
+              const others = this.getAllLanes().filter((l) => l !== lane);
+              if (others.length > 0) {
+                const openLane = others[Math.floor(Math.random() * others.length)];
+                enemy.bossVulnerableLane = openLane;
+                enemy.bossOverheatTimer = Math.max(enemy.bossOverheatTimer, 4.5);
+                this.spawnFloatingText(centers[openLane], enemy.y + 42, 'УЯЗВИМОСТЬ +35%!', '#FDE047', 0.96);
+              }
+            }
+          }
+        }
+
+        // Boss Active Evade Dash (CD 4.5–6.5s; disabled during overheat/vuln/overcharge/beam cast)
+        const canEvade =
+          !isSkill &&
+          bo.evadeCd <= 0 &&
+          !bo.evadeDash &&
+          enemy.bossOverheatTimer <= 0 &&
+          bo.coreOverchargeTimer <= 0 &&
+          enemy.bossVulnerableLane !== lane &&
+          enemy.bossPhaseTransitionTimer <= 0 &&
+          !enemy.bossCastInterruptible &&
+          !(
+            enemy.telegraphLanes.length > 0 &&
+            (enemy.bossActiveAttackKind === 'beam' ||
+              enemy.bossActiveAttackKind === 'cross_beams')
+          ) &&
+          (enemy.bossPhase >= 2 || bo.profile.movement.evadeInPhase1);
+
+        if (canEvade) {
+          bo.evadeHitCount += 1;
+          bo.evadeHitDecayTimer = 2.0;
+          if (bo.evadeHitCount >= bo.profile.movement.evadeHitThreshold) {
+            this.triggerBossEvadeDash(enemy, lane);
+          }
+        }
+      }
+
       if (
         enemy.bossCastInterruptible &&
         enemy.telegraphLanes.length > 0 &&
@@ -10536,7 +11642,7 @@ export class CombatEngine {
           enemy.bossCastInterruptible = false;
           enemy.bossInterruptDamage = 0;
           enemy.bossActiveAttackKind = null;
-          enemy.attackCooldown = 2.75;
+          enemy.attackCooldown = 2.45;
           soundEngine.moduleDestroy();
           this.triggerShake(7.5);
           this.spawnBurst(enemy.x, enemy.y + 10, '#34D399', 18);
@@ -10864,29 +11970,6 @@ export class CombatEngine {
       if (Math.random() < 0.45) this.alloyEarnedInMatch += 2;
     }
     if (enemy.isBoss) this.bossDefeatedInMatch = true;
-
-    // Бустер «Нано-усиление поля»: +15% восстановление щита/HP за убийство элиты или Босса
-    if (
-      !this.hasTriggeredBossDefeat &&
-      (enemy.elite || enemy.isBoss) &&
-      this.mission.activeBoosters?.includes('nano_field')
-    ) {
-      const shieldAdd = Math.max(4, Math.round(this.bastionMaxShield * 0.15));
-      const hpAdd = Math.max(2, Math.round(this.bastionMaxHp * 0.06));
-      this.bastionShield = Math.min(this.bastionMaxShield, this.bastionShield + shieldAdd);
-      this.bastionShieldTimer = Math.max(this.bastionShieldTimer, 12);
-      if (this.bastionHp < this.bastionMaxHp) {
-        this.bastionHp = Math.min(this.bastionMaxHp, this.bastionHp + hpAdd);
-      }
-      this.spawnBurst(WORLD_W / 2, BASTION_Y - 10, '#34D399', 8);
-      this.spawnFloatingText(
-        WORLD_W / 2,
-        BASTION_Y - 30,
-        `🧬 +${hpAdd} ОЗ · +${shieldAdd} ЩИТ`,
-        '#34D399',
-        0.92
-      );
-    }
 
     const goldEarned = Math.round(enemy.goldValue * this.getGoldMultiplier());
     this.gold += goldEarned;
@@ -11414,22 +12497,6 @@ export class CombatEngine {
         this.spawnFloatingText(fo.x, fo.y - 10, `СЕЙФ +${bonusGold} ЗОЛ!`, '#FDE047', 1.15);
       }
 
-      // Бустер «Нано-усиление поля»: +15% к щиту (или HP при полном щите) за разрушение объекта поля
-      if (this.mission.activeBoosters?.includes('nano_field')) {
-        const shieldAdd = Math.max(4, Math.round(this.bastionMaxShield * 0.15));
-        const prevShield = this.bastionShield;
-        this.bastionShield = Math.min(this.bastionMaxShield, this.bastionShield + shieldAdd);
-        this.bastionShieldTimer = Math.max(this.bastionShieldTimer, 11);
-        const actualShield = this.bastionShield - prevShield;
-        if (actualShield > 0) {
-          this.spawnFloatingText(WORLD_W / 2, BASTION_Y - 26, `🧬 +${actualShield} ЩИТ`, '#34D399', 0.9);
-        } else if (this.bastionHp < this.bastionMaxHp) {
-          const hpAdd = Math.max(2, Math.round(this.bastionMaxHp * 0.05));
-          this.bastionHp = Math.min(this.bastionMaxHp, this.bastionHp + hpAdd);
-          this.spawnFloatingText(WORLD_W / 2, BASTION_Y - 26, `🧬 +${hpAdd} ОЗ`, '#34D399', 0.9);
-        }
-      }
-
       const frostStacks = this.upgradeStacks['frost_nova'] || 0;
       if (frostStacks > 0) {
         const novaDmg = Math.round(40 * frostStacks * this.getSkillPowerMultiplier());
@@ -11450,11 +12517,6 @@ export class CombatEngine {
     if (this.ended || this.bossDefeatCinematic) return;
     if (this.indestructibilityTimer > 0) {
       this.spawnFloatingText(WORLD_W / 2, BASTION_Y - 18, 'НЕУЯЗВИМОСТЬ!', '#FDE047', 0.95);
-      return;
-    }
-    if (this.phoenixShieldTimer > 0) {
-      this.spawnBurst(WORLD_W / 2, BASTION_Y - 10, '#34D399', 6);
-      this.spawnFloatingText(WORLD_W / 2, BASTION_Y - 18, 'ЩИТ «ФЕНИКС»!', '#34D399', 0.95);
       return;
     }
 
@@ -11518,36 +12580,6 @@ export class CombatEngine {
     this.vibrate([35, 30, 50]);
     this.triggerShake(6.5);
     this.spawnFloatingText(WORLD_W / 2, BASTION_Y - 16, `-${remaining}`, '#FB7185', 1.15);
-
-    // Бустер «Протокол «Феникс»»: отключён в «Стеклянной пушке» (1/1 HP жёстко)
-    if (
-      this.mission.dailyRift?.primaryId !== 'glass_cannon' &&
-      !this.phoenixUsed &&
-      this.mission.activeBoosters?.includes('phoenix') &&
-      this.bastionHp < this.bastionMaxHp * 0.25
-    ) {
-      this.phoenixUsed = true;
-      const restoreHp = Math.round(this.bastionMaxHp * 0.35);
-      this.bastionHp = Math.min(this.bastionMaxHp, Math.max(1, this.bastionHp) + restoreHp);
-      this.phoenixShieldTimer = 3.0;
-      this.bastionShield = Math.min(
-        this.bastionMaxShield,
-        this.bastionShield + Math.round(this.bastionMaxShield * 0.4)
-      );
-      this.bastionShieldTimer = Math.max(this.bastionShieldTimer, 6);
-      soundEngine.skillCoreOvercharge();
-      this.triggerShake(8);
-      this.spawnBurst(WORLD_W / 2, BASTION_Y - 10, '#10B981', 26);
-      this.spawnFloatingText(
-        WORLD_W / 2,
-        BASTION_Y - 34,
-        `ПРОТОКОЛ «ФЕНИКС»! +${restoreHp} ОЗ`,
-        '#34D399',
-        1.22
-      );
-      this.emitHud();
-      return;
-    }
 
     if (this.bastionHp <= 0) {
       this.finishMission(false);
@@ -11896,14 +12928,6 @@ export class CombatEngine {
         }
         if (crystalsEarned > 0 && m.campaignMissionCrystalsMult > 1) {
           crystalsEarned = Math.round(crystalsEarned * m.campaignMissionCrystalsMult);
-        }
-      }
-
-      if (!isDailyRift && this.mission.activeBoosters?.includes('loot_scanner')) {
-        alloyEarned = Math.round(alloyEarned * 1.35);
-        plasmaEarned = Math.round(plasmaEarned * 1.35);
-        if (swarmCoresEarned > 0) {
-          swarmCoresEarned = Math.max(swarmCoresEarned + 1, Math.round(swarmCoresEarned * 1.35));
         }
       }
 
@@ -12890,50 +13914,74 @@ export class CombatEngine {
 
       if (activeBoss.telegraphLanes.length > 0) {
         const progress = Math.min(1, activeBoss.telegraphTimer / activeBoss.telegraphDuration);
+        const atkKind = activeBoss.bossActiveAttackKind;
         const shortTag =
-          activeBoss.bossActiveAttackKind === 'beam'
+          atkKind === 'beam'
             ? 'ЛУЧ'
-            : activeBoss.bossActiveAttackKind === 'fan_sweep'
+            : atkKind === 'fan_sweep'
               ? 'ЗАЛП'
-              : activeBoss.bossActiveAttackKind === 'plasma_barrage'
+              : atkKind === 'plasma_barrage'
                 ? 'ОБСТРЕЛ'
-                : activeBoss.bossActiveAttackKind === 'energy_waves'
+                : atkKind === 'energy_waves'
                   ? 'ВОЛНА'
-                  : 'УДАР';
-        const badgeW = Math.min(64, laneW - 10);
+                  : atkKind === 'tracking_triple_shot'
+                    ? 'ОЧЕРЕДЬ'
+                    : atkKind === 'cross_beams'
+                      ? 'X-ЛУЧ'
+                      : atkKind === 'cluster_barrage'
+                        ? 'ШТОРМ'
+                        : atkKind === 'homing_torpedoes'
+                          ? 'ТОРПЕДЫ'
+                          : atkKind === 'sweeping_arc'
+                            ? 'ДУГА'
+                            : 'УДАР';
+        const badgeW = Math.min(68, laneW - 8);
         for (const l of activeBoss.telegraphLanes) {
           if (l >= this.laneCount) continue;
           const cx = centers[l];
           const left = cx - laneW / 2;
           ctx.save();
-          ctx.fillStyle = `rgba(239, 68, 68, ${(0.14 + progress * 0.24).toFixed(2)})`;
+          const isElectric = atkKind === 'sweeping_arc';
+          ctx.fillStyle = isElectric
+            ? `rgba(56, 189, 248, ${(0.12 + progress * 0.22).toFixed(2)})`
+            : `rgba(239, 68, 68, ${(0.14 + progress * 0.24).toFixed(2)})`;
           ctx.fillRect(left, 10, laneW, BASTION_Y - 14);
 
           const fillH = (BASTION_Y - 14) * progress;
-          ctx.fillStyle = 'rgba(249, 115, 22, 0.24)';
+          ctx.fillStyle = isElectric ? 'rgba(34, 211, 238, 0.22)' : 'rgba(249, 115, 22, 0.24)';
           ctx.fillRect(left, 10, laneW, fillH);
 
           // Bright leading progress bar descending down the lane
-          ctx.fillStyle = progress > 0.72 ? '#FEF08A' : '#FB7185';
+          ctx.fillStyle = isElectric
+            ? progress > 0.72
+              ? '#E0F2FE'
+              : '#38BDF8'
+            : progress > 0.72
+              ? '#FEF08A'
+              : '#FB7185';
           ctx.fillRect(left + 2, 10 + fillH - 2, laneW - 4, 3.5);
 
-          ctx.strokeStyle = progress > 0.72 ? '#F97316' : '#EF4444';
+          ctx.strokeStyle = isElectric
+            ? '#38BDF8'
+            : progress > 0.72
+              ? '#F97316'
+              : '#EF4444';
           ctx.lineWidth = 2.2;
           ctx.strokeRect(left + 1, 11, laneW - 2, BASTION_Y - 16);
 
           // Top warning '!' badge
-          ctx.fillStyle = 'rgba(127, 29, 29, 0.9)';
+          ctx.fillStyle = isElectric ? 'rgba(8, 47, 73, 0.92)' : 'rgba(127, 29, 29, 0.9)';
           ctx.fillRect(cx - badgeW / 2, 20, badgeW, 18);
-          ctx.strokeStyle = '#FCA5A5';
+          ctx.strokeStyle = isElectric ? '#7DD3FC' : '#FCA5A5';
           ctx.lineWidth = 1.2;
           ctx.strokeRect(cx - badgeW / 2, 20, badgeW, 18);
-          ctx.font = '800 9px "JetBrains Mono", monospace';
+          ctx.font = '800 8.5px "JetBrains Mono", monospace';
           ctx.textAlign = 'center';
           ctx.fillStyle = '#FEF2F2';
           ctx.fillText(`! ${shortTag} !`, cx, 32);
 
-          // Shrinking crimson target reticle for Plasma Barrage
-          if (activeBoss.bossActiveAttackKind === 'plasma_barrage') {
+          // Shrinking crimson/orange target reticle for Plasma Barrage & Cluster Barrage
+          if (atkKind === 'plasma_barrage' || atkKind === 'cluster_barrage') {
             const retR = (this.laneCount === 4 ? 28 : 34) - progress * (this.laneCount === 4 ? 16 : 20);
             ctx.strokeStyle = progress > 0.7 ? '#FDE047' : '#FB923C';
             ctx.lineWidth = 2.2;
@@ -12947,10 +13995,56 @@ export class CombatEngine {
             ctx.lineTo(cx, HERO_Y - 10 + retR + 5);
             ctx.stroke();
           }
+
+          // Diagonal converging X-laser sightline from Boss to target lane
+          if (atkKind === 'cross_beams') {
+            ctx.strokeStyle = progress > 0.7 ? '#FEF08A' : '#F43F5E';
+            ctx.globalAlpha = 0.35 + progress * 0.55;
+            ctx.lineWidth = 2 + progress * 2.5;
+            ctx.setLineDash([8, 5]);
+            ctx.beginPath();
+            ctx.moveTo(activeBoss.x, activeBoss.y + 20);
+            ctx.lineTo(cx, BASTION_Y - 8);
+            ctx.stroke();
+            ctx.setLineDash([]);
+          }
+
+          // Homing Torpedo dual lock brackets
+          if (atkKind === 'homing_torpedoes') {
+            const br = 20 - progress * 8;
+            ctx.strokeStyle = '#F97316';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(cx - br, activeBoss.y + 42);
+            ctx.lineTo(cx, activeBoss.y + 56);
+            ctx.lineTo(cx + br, activeBoss.y + 42);
+            ctx.stroke();
+          }
           ctx.restore();
         }
 
-        // Soft emerald/turquoise safe-lane arrow hints at bottom of non-targeted lanes
+        // Horizontal electric wave guide connecting targeted consecutive lanes
+        if (atkKind === 'sweeping_arc' && activeBoss.telegraphLanes.length >= 2) {
+          const sorted = [...activeBoss.telegraphLanes].sort((a, b) => a - b);
+          const x1 = centers[sorted[0]] - laneW * 0.38;
+          const x2 = centers[sorted[sorted.length - 1]] + laneW * 0.38;
+          ctx.save();
+          ctx.strokeStyle = progress > 0.72 ? '#E0F2FE' : '#38BDF8';
+          ctx.globalAlpha = 0.55 + progress * 0.4;
+          ctx.lineWidth = 2.4;
+          ctx.beginPath();
+          const segs = 10;
+          for (let s = 0; s <= segs; s++) {
+            const px = x1 + ((x2 - x1) * s) / segs;
+            const py = HERO_Y - 12 + (s % 2 === 0 ? -5 : 5) * Math.sin(this.elapsedTime * 28 + s);
+            if (s === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // Soft emerald/turquoise safe-lane arrow hints at bottom of non-targeted lanes (ZERO shadowBlur)
         const heroInDanger = activeBoss.telegraphLanes.includes(this.activeLane);
         const safePulse = 0.55 + 0.45 * Math.sin(this.elapsedTime * (heroInDanger ? 12 : 7));
         for (const safeLane of allLanes) {
@@ -12973,13 +14067,21 @@ export class CombatEngine {
           ctx.lineTo(sLeft + laneW - 4, BASTION_Y - 26);
           ctx.stroke();
 
-          // Soft pulsing emerald/turquoise double chevron arrow hint near Hero Y
+          // Soft pulsing emerald/turquoise double chevron arrow hint near Hero Y (translucent halo, zero shadowBlur)
           const bounce = Math.sin(this.elapsedTime * 10) * 3;
-          ctx.shadowColor = '#2DD4BF';
-          ctx.shadowBlur = 8;
-          ctx.strokeStyle = `rgba(94, 234, 212, ${(0.65 + safePulse * 0.32).toFixed(3)})`;
-          ctx.lineWidth = 2.2;
           const ay = HERO_Y - 30 + bounce;
+          ctx.strokeStyle = `rgba(45, 212, 191, ${(0.28 + safePulse * 0.18).toFixed(3)})`;
+          ctx.lineWidth = 5.5;
+          for (let k = 0; k < 2; k++) {
+            const ky = ay + k * 7;
+            ctx.beginPath();
+            ctx.moveTo(sx - 10, ky - 4);
+            ctx.lineTo(sx, ky + 3);
+            ctx.lineTo(sx + 10, ky - 4);
+            ctx.stroke();
+          }
+          ctx.strokeStyle = `rgba(94, 234, 212, ${(0.7 + safePulse * 0.28).toFixed(3)})`;
+          ctx.lineWidth = 2.2;
           for (let k = 0; k < 2; k++) {
             const ky = ay + k * 7;
             ctx.beginPath();
@@ -12990,7 +14092,6 @@ export class CombatEngine {
           }
 
           if (heroInDanger) {
-            ctx.shadowBlur = 0;
             ctx.font = '700 8px "JetBrains Mono", monospace';
             ctx.textAlign = 'center';
             ctx.fillStyle = `rgba(167, 243, 208, ${(0.72 + safePulse * 0.25).toFixed(3)})`;
@@ -13000,7 +14101,42 @@ export class CombatEngine {
         }
       }
 
-      // Boss fast debuff attack converging colored diamond reticle
+      // Gravity Push ability telegraph ring around Hero (0.7s warning, zero shadowBlur)
+      const activeBo = activeBoss.bossOverhaul;
+      if (activeBo && activeBo.gravWarnTimer > 0) {
+        const gp = 1 - activeBo.gravWarnTimer / Math.max(0.1, activeBo.gravWarnMax);
+        const r = 44 - gp * 20;
+        const dir = activeBo.gravPushDir;
+        ctx.save();
+        ctx.strokeStyle = '#C084FC';
+        ctx.globalAlpha = 0.26 + gp * 0.2;
+        ctx.lineWidth = 6;
+        ctx.beginPath();
+        ctx.arc(this.heroX, HERO_Y, r, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.globalAlpha = 0.9;
+        ctx.strokeStyle = '#E9D5FF';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([6, 4]);
+        ctx.beginPath();
+        ctx.arc(this.heroX, HERO_Y, r, this.elapsedTime * 6, this.elapsedTime * 6 + Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Directional push arrow showing sideways impulse
+        const ax = this.heroX + dir * (24 + gp * 10);
+        ctx.strokeStyle = '#F5D0FE';
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.moveTo(ax - dir * 8, HERO_Y - 7);
+        ctx.lineTo(ax, HERO_Y);
+        ctx.lineTo(ax - dir * 8, HERO_Y + 7);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Boss fast debuff attack converging colored diamond reticle (ZERO shadowBlur)
       if (
         activeBoss.bossFastTelegraphLane !== null &&
         activeBoss.bossFastTelegraphLane < this.laneCount &&
@@ -13035,10 +14171,20 @@ export class CombatEngine {
         ctx.fillStyle = meta.color;
         ctx.fillRect(tx - laneW / 2 + 4, ty - 46, laneW - 8, 66);
 
+        // Soft translucent outer glow diamond (zero shadowBlur)
+        ctx.globalAlpha = 0.34;
+        ctx.strokeStyle = meta.color;
+        ctx.lineWidth = 7;
+        ctx.beginPath();
+        ctx.moveTo(tx, ty - rOuter);
+        ctx.lineTo(tx + rOuter, ty);
+        ctx.lineTo(tx, ty + rOuter);
+        ctx.lineTo(tx - rOuter, ty);
+        ctx.closePath();
+        ctx.stroke();
+
         // Converging bright colored diamond reticle
-        ctx.globalAlpha = 0.92;
-        ctx.shadowColor = meta.color;
-        ctx.shadowBlur = 12;
+        ctx.globalAlpha = 0.94;
         ctx.strokeStyle = progress > 0.72 ? '#FFFFFF' : meta.color;
         ctx.lineWidth = 2.6;
         ctx.beginPath();
@@ -13068,7 +14214,6 @@ export class CombatEngine {
 
         // Compact tag pill above reticle
         const pillW = Math.min(68, laneW - 8);
-        ctx.shadowBlur = 0;
         ctx.fillStyle = 'rgba(2, 6, 23, 0.88)';
         ctx.fillRect(tx - pillW / 2, ty - rOuter - 20, pillW, 14);
         ctx.strokeStyle = meta.color;
@@ -14662,13 +15807,16 @@ export class CombatEngine {
     ctx.stroke();
     ctx.globalAlpha = 1;
 
-    // Subtle Intercept readiness / primed / recharge arc around Hero base
+    // Subtle Intercept readiness / primed / recharge arc around Hero base (2.0s base CD)
     if (this.interceptActiveTimer > 0) {
       const pulse = 0.72 + Math.sin(this.elapsedTime * 16) * 0.24;
       ctx.save();
-      ctx.shadowColor = '#2DD4BF';
-      ctx.shadowBlur = 10;
       ctx.strokeStyle = '#2DD4BF';
+      ctx.globalAlpha = pulse * 0.24;
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.arc(0, 2, 26, Math.PI * 0.88, Math.PI * 2.12);
+      ctx.stroke();
       ctx.globalAlpha = pulse;
       ctx.lineWidth = 2.6;
       ctx.beginPath();
@@ -14690,14 +15838,18 @@ export class CombatEngine {
       ctx.stroke();
       ctx.restore();
     } else {
-      const charge = 1 - Math.min(1, this.interceptCooldown / this.interceptCooldownMax);
+      const activeCooldownMax =
+        this.instantInterceptTimer > 0
+          ? this.instantInterceptCooldownSec
+          : this.interceptCooldownMax;
+      const charge = 1 - Math.min(1, this.interceptCooldown / activeCooldownMax);
       ctx.save();
       ctx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
       ctx.lineWidth = 1.5;
       ctx.beginPath();
       ctx.arc(0, 2, 25, Math.PI * 0.15, Math.PI * 0.85);
       ctx.stroke();
-      ctx.strokeStyle = 'rgba(45, 212, 191, 0.5)';
+      ctx.strokeStyle = 'rgba(45, 212, 191, 0.55)';
       ctx.beginPath();
       ctx.arc(0, 2, 25, Math.PI * 0.15, Math.PI * (0.15 + 0.7 * charge));
       ctx.stroke();
@@ -15083,10 +16235,36 @@ export class CombatEngine {
     const centers = this.getLaneCenters();
     const entityScale = !e.isBoss && this.laneCount === 4 ? 0.85 : 1;
 
-    // Multi-lane boss outer conduits, shielded plates, vulnerable golden beacon & destructible modules
+    // Multi-lane boss outer conduits, shielded plates, vulnerable golden beacon, evade trail & ability entities (ZERO shadowBlur)
     if (e.isBoss) {
       ctx.save();
       const accent = this.getBossAccentColor(e.type);
+      const bo = e.bossOverhaul;
+
+      // Ghost dash ribbon trail when Boss performs evade dash or phase blink
+      if (bo?.evadeTrail) {
+        drawBossEvadeTrail(
+          ctx,
+          bo.evadeTrail.fromX,
+          bo.evadeTrail.fromY,
+          bo.evadeTrail.toX,
+          bo.evadeTrail.toY,
+          bo.profile.palette.accent,
+          bo.evadeTrail.alpha
+        );
+      }
+
+      // Shimmering hologram decoy left behind by `phase_blink`
+      if (bo?.decoy) {
+        drawBossHologramDecoy(
+          ctx,
+          e.type,
+          bo.decoy.x,
+          bo.decoy.y,
+          this.elapsedTime,
+          bo.decoy.timer / Math.max(0.1, bo.decoy.maxTimer)
+        );
+      }
 
       // Structural energy conduits linking center hull to outer flank lanes
       if (e.bossModules.length > 0 || e.bossShieldedLanes.length > 0 || e.bossVulnerableLane !== null) {
@@ -15125,16 +16303,46 @@ export class CombatEngine {
         ctx.fillRect(sx - shieldHalfW, sy - 6, shieldHalfW * 2, 7);
       }
 
-      // Golden vulnerable weak-spot lane marker (+35% damage)
+      // Adaptive golden plating shield bar (-45% dmg on adapted lane)
+      if (bo && bo.adaptiveTimer > 0 && bo.adaptiveShieldLane !== null && bo.adaptiveShieldLane < this.laneCount) {
+        const ax = centers[bo.adaptiveShieldLane];
+        const ay = drawY + 46;
+        const badgeW = Math.min(86, this.getLaneWidth() - 4);
+        ctx.save();
+        ctx.fillStyle = 'rgba(245, 158, 11, 0.22)';
+        ctx.fillRect(ax - shieldHalfW - 4, ay - 9, (shieldHalfW + 4) * 2, 10);
+        ctx.strokeStyle = '#F59E0B';
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.arc(ax, ay - 22, shieldArcR + 2, Math.PI * 0.2, Math.PI * 0.8);
+        ctx.stroke();
+
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
+        ctx.fillRect(ax - badgeW / 2, ay + 6, badgeW, 14);
+        ctx.strokeStyle = '#F59E0B';
+        ctx.lineWidth = 1.2;
+        ctx.strokeRect(ax - badgeW / 2, ay + 6, badgeW, 14);
+        ctx.font = '800 7.5px "JetBrains Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#FDE68A';
+        ctx.fillText('БРОНЯ -45%', ax, ay + 15.5);
+        ctx.restore();
+      }
+
+      // Golden vulnerable weak-spot lane marker (+35% damage, ZERO shadowBlur)
       if (e.bossVulnerableLane !== null && e.bossVulnerableLane < this.laneCount) {
         const vx = centers[e.bossVulnerableLane];
         const vy = drawY + 48;
         const pulse = 0.82 + Math.sin(this.elapsedTime * 8) * 0.18;
         const badgeW = Math.min(92, this.getLaneWidth() - 4);
         ctx.save();
+        ctx.globalAlpha = pulse * 0.32;
+        ctx.fillStyle = '#FACC15';
+        ctx.beginPath();
+        ctx.arc(vx, vy, 13, 0, Math.PI * 2);
+        ctx.fill();
+
         ctx.globalAlpha = pulse;
-        ctx.shadowColor = '#FACC15';
-        ctx.shadowBlur = 10;
         ctx.fillStyle = '#FDE047';
         ctx.beginPath();
         ctx.moveTo(vx, vy - 8);
@@ -15145,7 +16353,7 @@ export class CombatEngine {
         ctx.fill();
 
         // High-contrast dark-backed gold badge directly on the vulnerable lane
-        ctx.shadowBlur = 0;
+        ctx.globalAlpha = 1;
         ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
         ctx.fillRect(vx - badgeW / 2, vy + 10, badgeW, 15);
         ctx.strokeStyle = '#FACC15';
@@ -15359,6 +16567,26 @@ export class CombatEngine {
         (e.type === 'astral_lancer' && e.y >= 340) ||
         (e.type === 'berserker' && e.hp < e.maxHp * 0.65);
 
+      const bo = e.isBoss ? e.bossOverhaul : undefined;
+      const bossCoreOpen = e.isBoss
+        ? bo && bo.coreOverchargeTimer > 0
+          ? 1
+          : e.bossOverheatTimer > 0
+            ? 0.92
+            : e.bossVulnerableLane !== null
+              ? 0.62
+              : e.bossPhase === 3
+                ? 0.34
+                : 0.08
+        : undefined;
+      const bossCharge = e.isBoss
+        ? e.telegraphLanes.length > 0
+          ? Math.min(1, e.telegraphTimer / Math.max(0.1, e.telegraphDuration))
+          : e.bossFastTelegraphLane !== null
+            ? Math.min(1, e.bossFastTelegraphTimer / Math.max(0.1, e.bossFastTelegraphDuration))
+            : 0
+        : undefined;
+
       drawEnemyModel(ctx, {
         type: e.type,
         time: this.elapsedTime,
@@ -15383,10 +16611,50 @@ export class CombatEngine {
         afterburnerBoost,
         shieldActive: true,
         sectorPrimary: pal.enemyPrimary,
+        lateralThrust: bo?.lateralThrust,
+        aimTargetDx: e.isBoss ? this.heroX - e.x : undefined,
+        aimTargetDy: e.isBoss ? HERO_Y - drawY : undefined,
+        coreOpenAmount: bossCoreOpen,
+        chargeProgress: bossCharge,
+        weaponRecoil: bo?.weaponRecoil,
+        coreOverchargeActive: Boolean(bo && bo.coreOverchargeTimer > 0),
+        activeAttackKind: e.bossActiveAttackKind,
       });
     }
 
     ctx.restore();
+
+    // Render orbiting shield satellites & combat holo-twin above Boss hull (ZERO shadowBlur)
+    if (e.isBoss && e.bossOverhaul) {
+      const bo = e.bossOverhaul;
+      if (bo.orbitShields.length > 0) {
+        for (const sh of bo.orbitShields) {
+          const pos = this.getBossOrbitShieldPos(e, bo, sh);
+          drawBossOrbitShield(
+            ctx,
+            pos.x,
+            pos.y + e.recoilY,
+            pos.angle,
+            sh.hp,
+            sh.maxHp,
+            sh.hitFlash,
+            bo.profile.palette.accent
+          );
+        }
+      }
+      if (bo.holoTwin) {
+        drawBossHoloTwin(
+          ctx,
+          e.type,
+          bo.holoTwin.x,
+          bo.holoTwin.y,
+          bo.holoTwin.hp,
+          bo.holoTwin.maxHp,
+          bo.holoTwin.hitFlash,
+          this.elapsedTime
+        );
+      }
+    }
 
     // Render destructible boss side modules (outer flank lanes) with mini HP bars
     if (e.isBoss && e.bossModules.length > 0) {
@@ -15564,6 +16832,114 @@ export class CombatEngine {
         ctx.fillRect(cx - beamW / 2, 0, beamW, BASTION_Y);
         ctx.fillStyle = '#FEE2E2';
         ctx.fillRect(cx - beamW * 0.2, 0, beamW * 0.4, BASTION_Y);
+        ctx.restore();
+      } else if (
+        ef.kind === 'cross_beam' &&
+        ef.x !== undefined &&
+        ef.y !== undefined &&
+        ef.x2 !== undefined &&
+        ef.y2 !== undefined
+      ) {
+        ctx.save();
+        ctx.lineCap = 'round';
+        ctx.strokeStyle = ef.color;
+        ctx.globalAlpha = alpha * 0.35;
+        ctx.lineWidth = (laneW * 0.62) * (1 - t * 0.35);
+        ctx.beginPath();
+        ctx.moveTo(ef.x, ef.y);
+        ctx.lineTo(ef.x2, ef.y2);
+        ctx.stroke();
+
+        ctx.strokeStyle = '#FB7185';
+        ctx.globalAlpha = alpha * 0.85;
+        ctx.lineWidth = 14 * (1 - t * 0.4);
+        ctx.beginPath();
+        ctx.moveTo(ef.x, ef.y);
+        ctx.lineTo(ef.x2, ef.y2);
+        ctx.stroke();
+
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.globalAlpha = alpha;
+        ctx.lineWidth = 5 * (1 - t * 0.4);
+        ctx.beginPath();
+        ctx.moveTo(ef.x, ef.y);
+        ctx.lineTo(ef.x2, ef.y2);
+        ctx.stroke();
+        ctx.restore();
+      } else if (ef.kind === 'cluster_blast' && ef.x !== undefined && ef.y !== undefined) {
+        const maxR = ef.radius ?? 44;
+        const r = 10 + t * maxR;
+        ctx.save();
+        ctx.fillStyle = ef.color;
+        ctx.globalAlpha = alpha * 0.32;
+        ctx.beginPath();
+        ctx.arc(ef.x, ef.y, r, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#FEF08A';
+        ctx.globalAlpha = alpha * 0.65;
+        ctx.beginPath();
+        ctx.arc(ef.x, ef.y, r * 0.52, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.globalAlpha = alpha * 0.9;
+        ctx.lineWidth = 2.6 * (1 - t * 0.5);
+        ctx.beginPath();
+        ctx.arc(ef.x, ef.y, r, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      } else if (ef.kind === 'electric_arc' && ef.lanes && ef.lanes.length >= 2) {
+        const sorted = [...ef.lanes].sort((a, b) => a - b);
+        const x1 = centers[sorted[0]] - laneW * 0.44;
+        const x2 = centers[sorted[sorted.length - 1]] + laneW * 0.44;
+        const ey = ef.y ?? HERO_Y - 12;
+        ctx.save();
+        // Translucent electric band
+        ctx.fillStyle = '#38BDF8';
+        ctx.globalAlpha = alpha * 0.25;
+        ctx.fillRect(x1, ey - 22, x2 - x1, 44);
+        // Outer arc glow
+        ctx.strokeStyle = '#38BDF8';
+        ctx.globalAlpha = alpha * 0.6;
+        ctx.lineWidth = 10 * (1 - t * 0.4);
+        ctx.beginPath();
+        const segs = 12;
+        for (let s = 0; s <= segs; s++) {
+          const px = x1 + ((x2 - x1) * s) / segs;
+          const py = ey + (s % 2 === 0 ? -9 : 9) * (1 - t * 0.35);
+          if (s === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.stroke();
+        // Crisp white lightning core
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.globalAlpha = alpha;
+        ctx.lineWidth = 2.8;
+        ctx.stroke();
+        ctx.restore();
+      } else if (
+        ef.kind === 'gravity_push_wave' &&
+        ef.x !== undefined &&
+        ef.y !== undefined &&
+        ef.x2 !== undefined &&
+        ef.y2 !== undefined
+      ) {
+        ctx.save();
+        const r = 16 + t * 52;
+        ctx.strokeStyle = '#C084FC';
+        ctx.globalAlpha = alpha * 0.7;
+        ctx.lineWidth = 4 * (1 - t * 0.5);
+        ctx.beginPath();
+        ctx.arc(ef.x, ef.y, r, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.strokeStyle = '#F5D0FE';
+        ctx.globalAlpha = alpha * 0.85;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(ef.x, ef.y);
+        ctx.lineTo(ef.x2, ef.y2);
+        ctx.stroke();
         ctx.restore();
       } else if (
         ef.kind === 'heal_ring' &&

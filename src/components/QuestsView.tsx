@@ -47,6 +47,10 @@ import {
   EndlessProgress,
   PlayerProgress,
 } from '../types/game';
+import {
+  formatDaysRussian,
+  getLoginStreakStatus,
+} from '../config/loginStreak';
 import { ArchiveView } from './ArchiveView';
 import { HorizontalScrollStrip } from './HorizontalScrollStrip';
 
@@ -59,6 +63,7 @@ interface QuestsViewProps {
   onClaimAllAchievements: () => void;
   onClaimDailyQuest: (questId: DailyQuestId) => void;
   onClaimDailyBonus: () => void;
+  onOpenLoginStreak: () => void;
 }
 
 const renderIcon = (icon: Achievement100Icon, className: string) => {
@@ -105,12 +110,14 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
   onClaimAllAchievements,
   onClaimDailyQuest,
   onClaimDailyBonus,
+  onOpenLoginStreak,
 }) => {
   const [mainTab, setMainTab] = useState<'missions' | 'achievements' | 'daily' | 'archive'>(
     'missions'
   );
   const [missionFilter, setMissionFilter] = useState<Mission100Category | 'all'>('all');
   const [categoryFilter, setCategoryFilter] = useState<AchievementCategory | 'all'>('all');
+  const streakStatus = getLoginStreakStatus(progress.loginStreak);
 
   const missionStatuses = getMissions100Statuses(progress, endlessProgress);
   const completedMissionsCount = missionStatuses.filter((m) => m.completed).length;
@@ -160,6 +167,55 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
             {mainTab === 'missions' ? `${completedMissionsCount}/100` : `${unlockedCount}/100`}
           </div>
         </div>
+
+        {/* Quick-access Login Streak Bar */}
+        <button
+          type="button"
+          onClick={() => {
+            soundEngine.uiClick();
+            onOpenLoginStreak();
+          }}
+          className={`mb-2.5 flex min-h-[42px] w-full items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left transition-colors active:scale-[0.99] ${
+            streakStatus.hasAnyUnclaimed
+              ? 'border-amber-400/55 bg-gradient-to-r from-amber-500/15 via-slate-900/90 to-sky-500/15 hover:border-amber-300/75'
+              : 'border-slate-800/90 bg-slate-900/70 hover:border-slate-700'
+          }`}
+        >
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="relative flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-amber-400/35 bg-amber-500/15 text-sm">
+              🔥
+              {streakStatus.hasAnyUnclaimed && (
+                <span
+                  aria-hidden="true"
+                  className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full border border-slate-950 bg-rose-500"
+                />
+              )}
+            </span>
+            <div className="min-w-0">
+              <div className="truncate text-xs font-semibold text-slate-100">
+                Серия входов:{' '}
+                <span className="font-mono-num tabular-nums text-amber-300">
+                  {streakStatus.effectiveDisplayStreak}{' '}
+                  {formatDaysRussian(streakStatus.effectiveDisplayStreak)}
+                </span>
+              </div>
+              <div className="truncate text-[10.5px] text-slate-400">
+                {streakStatus.readyMilestones.length > 0
+                  ? `Готова веха: +${streakStatus.readyMilestones[0].diamonds} 💎`
+                  : streakStatus.nextMilestone
+                    ? `До +${streakStatus.nextMilestone.diamonds} 💎 осталось ${streakStatus.daysUntilNextMilestone} дн.`
+                    : `Рекорд: ${streakStatus.maxStreak} дн.`}
+              </div>
+            </div>
+          </div>
+          <span
+            className={`shrink-0 text-[11px] font-bold whitespace-nowrap ${
+              streakStatus.hasAnyUnclaimed ? 'text-amber-300' : 'text-slate-400'
+            }`}
+          >
+            {streakStatus.hasAnyUnclaimed ? 'Забрать →' : 'Открыть →'}
+          </span>
+        </button>
 
         <div className="grid grid-cols-4 gap-1 rounded-xl border border-slate-800 bg-slate-950/75 p-1">
           <button

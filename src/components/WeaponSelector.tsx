@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   ArrowUpRight,
   Building2,
@@ -111,6 +111,7 @@ export const WeaponSelector: React.FC<WeaponSelectorProps> = ({
   mode = 'full',
   baseAttackDamage,
 }) => {
+  const [pickerOpen, setPickerOpen] = useState(false);
   const diamondLevels = progress?.diamondWeaponLevels;
   const activeWeaponBase = getWeaponById(selectedWeapon);
   const activeWeapon = applyDiamondWeaponUpgrades(activeWeaponBase, diamondLevels);
@@ -144,112 +145,147 @@ export const WeaponSelector: React.FC<WeaponSelectorProps> = ({
   if (mode === 'compact') {
     return (
       <div className="rounded-xl border border-slate-800 bg-slate-900/65 p-2.5">
-        <div className="mb-2 flex items-center justify-between gap-2 text-[11px]">
-          <span className="font-semibold text-slate-300">
-            Оружие ({unlockedWeapons.length}/{WEAPONS.length})
-          </span>
-          <span className="flex items-center gap-1.5 truncate font-semibold" style={{ color: activeWeapon.projectileColor }}>
-            <span className="truncate">{activeWeapon.name}</span>
-            {isDiamondWeaponId(activeWeapon.id) && unlockedWeapons.includes(activeWeapon.id) && (
-              <DiamondWeaponLevelBadge level={activeWeaponLv} compact />
-            )}
-            <span>·</span>
-            <span className="font-mono-num text-teal-300">Мощь {activePower.powerPct}%</span>
-          </span>
+        {/* Compact Active Weapon Row */}
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              soundEngine.uiClick();
+              setPickerOpen((v) => !v);
+            }}
+            className="flex min-w-0 flex-1 items-center gap-2 text-left"
+          >
+            <div className="h-[34px] w-[76px] shrink-0 overflow-hidden rounded-lg border border-slate-800/90 bg-[#070C18] px-1 py-0.5">
+              <WeaponArtwork
+                weaponId={activeWeapon.id}
+                accentColor={activeWeapon.projectileColor}
+                showBackdrop={false}
+                className="h-full w-full"
+              />
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-1.5 text-[10px] text-slate-400">
+                <span>Оружие</span>
+                <span aria-hidden="true">·</span>
+                <span className="font-mono-num text-teal-300 font-semibold">
+                  Мощь {activePower.powerPct}%
+                </span>
+              </div>
+              <div className="mt-0.5 flex items-center gap-1.5">
+                <span
+                  className="truncate text-xs font-semibold"
+                  style={{ color: activeWeapon.projectileColor }}
+                >
+                  {activeWeapon.name}
+                </span>
+                {isDiamondWeaponId(activeWeapon.id) && unlockedWeapons.includes(activeWeapon.id) && (
+                  <DiamondWeaponLevelBadge level={activeWeaponLv} compact />
+                )}
+              </div>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              soundEngine.uiClick();
+              setPickerOpen((v) => !v);
+            }}
+            className={`shrink-0 rounded-md border px-2 py-1 text-[10px] font-semibold transition-colors ${
+              pickerOpen
+                ? 'border-teal-400/50 bg-teal-500/15 text-teal-200'
+                : 'border-slate-700 bg-slate-800/80 text-slate-300 hover:border-slate-500 hover:text-slate-100'
+            }`}
+          >
+            {pickerOpen ? 'Готово' : 'Сменить'}
+          </button>
         </div>
 
-        {/* Витрина выбранного оружия в брифинге / подготовке */}
-        <div className="mb-2 flex items-center gap-2.5 rounded-lg border border-slate-800/90 bg-[#070C18] p-1.5">
-          <div className="h-[46px] w-[112px] shrink-0">
-            <WeaponArtwork
-              weaponId={activeWeapon.id}
-              accentColor={activeWeapon.projectileColor}
-              className="h-full w-full"
-            />
-          </div>
-          <div className="min-w-0 flex-1 text-[10px]">
-            <p className="line-clamp-2 leading-snug text-slate-300">{activeWeapon.description}</p>
-            <div className="mt-1 flex items-center gap-2 font-mono-num text-[9.5px] text-slate-400">
-              <span>
-                1ц <strong className="text-slate-100">{activePower.singleTargetPct}%</strong>
-              </span>
-              <span aria-hidden="true">·</span>
-              <span>
-                3ц <strong className="text-slate-100">{activePower.groupTargetPct}%</strong>
+        {/* Collapsible Weapon Picker Grid */}
+        {pickerOpen && (
+          <div className="mt-2 border-t border-slate-800/80 pt-2">
+            <div className="mb-1.5 flex items-center justify-between gap-2 text-[10px] text-slate-400">
+              <span className="truncate">{activeWeapon.tagline}</span>
+              <span className="shrink-0 font-mono-num">
+                1ц <strong className="text-slate-200">{activePower.singleTargetPct}%</strong> · 3ц{' '}
+                <strong className="text-slate-200">{activePower.groupTargetPct}%</strong> ·{' '}
+                {unlockedWeapons.length}/{WEAPONS.length}
               </span>
             </div>
-          </div>
-        </div>
 
-        <div className="grid max-h-[162px] grid-cols-4 gap-1.5 overflow-y-auto custom-scroll pr-0.5">
-          {WEAPONS.map((w) => {
-            const unlocked = unlockedWeapons.includes(w.id);
-            const selected = selectedWeapon === w.id;
-            const isDiamond = isDiamondWeaponId(w.id);
-            const diamondLv = isDiamond && unlocked ? getDiamondWeaponLevel(diamondLevels, w.id) : 1;
-            const stats = getWeaponPowerStats(w, unlocked ? diamondLevels : undefined);
-            return (
-              <button
-                key={w.id}
-                type="button"
-                disabled={!unlocked}
-                title={
-                  unlocked
-                    ? `${w.name}${isDiamond ? ` (Ур. ${diamondLv}/5)` : ''} (Мощь ${stats.powerPct}%): ${w.tagline}`
-                    : `Закрыто (Мощь ${stats.powerPct}%): ${w.unlockLabel}`
-                }
-                onClick={() => {
-                  if (!unlocked) return;
-                  soundEngine.uiClick();
-                  onSelectWeapon(w.id);
-                }}
-                className={`relative flex flex-col items-center justify-center rounded-lg border px-1 py-1 transition-all ${
-                  selected
-                    ? 'bg-slate-800/95'
-                    : unlocked
-                      ? 'border-slate-800 bg-slate-950/75 hover:border-slate-600 active:scale-95'
-                      : 'border-slate-800/60 bg-slate-950/40 opacity-50 cursor-not-allowed'
-                }`}
-                style={
-                  selected
-                    ? {
-                        borderColor: w.projectileColor,
-                        boxShadow: `0 0 12px -4px ${w.projectileColor}`,
-                      }
-                    : undefined
-                }
-              >
-                <div className="h-[26px] w-full">
-                  <WeaponArtwork
-                    weaponId={w.id}
-                    accentColor={w.projectileColor}
-                    showBackdrop={false}
-                    className="h-full w-full"
-                  />
-                </div>
-                <span className="mt-0.5 w-full truncate text-center text-[8.5px] font-semibold text-slate-200">
-                  {COMPACT_WEAPON_LABELS[w.id]}
-                </span>
-                <div className="flex items-center gap-1 leading-none">
-                  <span className="font-mono-num text-[8px] font-semibold text-slate-400">
-                    {stats.powerPct}%
-                  </span>
-                  {!selected && renderDeltaText(stats.powerPct, true)}
-                </div>
-                {unlocked && isDiamond && (
-                  <span className="absolute right-0.5 top-0.5">
-                    <DiamondWeaponLevelBadge level={diamondLv} compact />
-                  </span>
-                )}
-                {!unlocked && (
-                  <span className="absolute right-0.5 top-0.5 flex h-3.5 w-3.5 items-center justify-center rounded bg-slate-950/90 text-slate-400">
-                    <Lock className="h-2.5 w-2.5" />
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </div>
+            <div className="grid max-h-[162px] grid-cols-4 gap-1.5 overflow-y-auto custom-scroll pr-0.5">
+              {WEAPONS.map((w) => {
+                const unlocked = unlockedWeapons.includes(w.id);
+                const selected = selectedWeapon === w.id;
+                const isDiamond = isDiamondWeaponId(w.id);
+                const diamondLv =
+                  isDiamond && unlocked ? getDiamondWeaponLevel(diamondLevels, w.id) : 1;
+                const stats = getWeaponPowerStats(w, unlocked ? diamondLevels : undefined);
+                return (
+                  <button
+                    key={w.id}
+                    type="button"
+                    disabled={!unlocked}
+                    title={
+                      unlocked
+                        ? `${w.name}${isDiamond ? ` (Ур. ${diamondLv}/5)` : ''} (Мощь ${stats.powerPct}%): ${w.tagline}`
+                        : `Закрыто (Мощь ${stats.powerPct}%): ${w.unlockLabel}`
+                    }
+                    onClick={() => {
+                      if (!unlocked) return;
+                      soundEngine.uiClick();
+                      onSelectWeapon(w.id);
+                      setPickerOpen(false);
+                    }}
+                    className={`relative flex flex-col items-center justify-center rounded-lg border px-1 py-1 transition-all ${
+                      selected
+                        ? 'bg-slate-800/95'
+                        : unlocked
+                          ? 'border-slate-800 bg-slate-950/75 hover:border-slate-600 active:scale-95'
+                          : 'border-slate-800/60 bg-slate-950/40 opacity-50 cursor-not-allowed'
+                    }`}
+                    style={
+                      selected
+                        ? {
+                            borderColor: w.projectileColor,
+                            boxShadow: `0 0 12px -4px ${w.projectileColor}`,
+                          }
+                        : undefined
+                    }
+                  >
+                    <div className="h-[24px] w-full">
+                      <WeaponArtwork
+                        weaponId={w.id}
+                        accentColor={w.projectileColor}
+                        showBackdrop={false}
+                        className="h-full w-full"
+                      />
+                    </div>
+                    <span className="mt-0.5 w-full truncate text-center text-[8.5px] font-semibold text-slate-200">
+                      {COMPACT_WEAPON_LABELS[w.id]}
+                    </span>
+                    <div className="flex items-center gap-1 leading-none">
+                      <span className="font-mono-num text-[8px] font-semibold text-slate-400">
+                        {stats.powerPct}%
+                      </span>
+                      {!selected && renderDeltaText(stats.powerPct, true)}
+                    </div>
+                    {unlocked && isDiamond && (
+                      <span className="absolute right-0.5 top-0.5">
+                        <DiamondWeaponLevelBadge level={diamondLv} compact />
+                      </span>
+                    )}
+                    {!unlocked && (
+                      <span className="absolute right-0.5 top-0.5 flex h-3.5 w-3.5 items-center justify-center rounded bg-slate-950/90 text-slate-400">
+                        <Lock className="h-2.5 w-2.5" />
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
       </div>
     );
   }
