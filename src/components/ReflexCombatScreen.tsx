@@ -62,8 +62,12 @@ export const ReflexCombatScreen: React.FC<ReflexCombatScreenProps> = ({
   const [hud, setHud] = useState<ReflexHudSnapshot>(() => ({
     level: config.level,
     laneCount: config.laneCount,
+    currentWave: 1,
+    totalWaves: config.totalWaves,
+    waveBannerText: 'ВОЛНА 1',
     kills: 0,
     targetKills: config.targetKills,
+    totalEnemiesInLevel: config.targetKills,
     lives: 3,
     maxLives: 3,
     combo: 1,
@@ -150,7 +154,10 @@ export const ReflexCombatScreen: React.FC<ReflexCombatScreenProps> = ({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [config.laneCount, hud.status]);
 
-  const progressPct = Math.min(100, Math.round((hud.kills / Math.max(1, hud.targetKills)) * 100));
+  const progressPct = Math.min(
+    100,
+    Math.round((hud.kills / Math.max(1, hud.totalEnemiesInLevel || hud.targetKills)) * 100)
+  );
 
   const handleRestart = () => {
     soundEngine.uiClick();
@@ -162,15 +169,15 @@ export const ReflexCombatScreen: React.FC<ReflexCombatScreenProps> = ({
       {/* 1. Compact Top HUD */}
       <header className="shrink-0 border-b border-slate-800/90 bg-[#0b1326]/95 px-3 pt-2 pb-1.5">
         <div className="flex items-center justify-between gap-2">
-          {/* Left: Level + Kills */}
+          {/* Left: Level + Wave Indicator */}
           <div className="flex min-w-0 items-center gap-2">
-            <span className="inline-flex items-center gap-1 rounded-lg border border-cyan-400/35 bg-cyan-500/15 px-2 py-0.5 text-[11px] font-bold text-cyan-200">
+            <span className="inline-flex items-center gap-1 rounded-lg border border-cyan-400/35 bg-cyan-500/15 px-2 py-0.5 text-[11px] font-bold text-cyan-200 whitespace-nowrap">
               <Zap className="h-3 w-3 text-cyan-300" />
               Исп. {hud.level}
             </span>
-            <div className="font-mono-num text-xs font-bold text-white">
-              {hud.kills}
-              <span className="text-slate-400">/{hud.targetKills}</span>
+            <div className="font-mono-num text-xs font-bold text-white whitespace-nowrap">
+              Волна {hud.currentWave}
+              <span className="text-slate-400"> / {hud.totalWaves}</span>
             </div>
             <span className="hidden rounded bg-slate-800 px-1.5 py-0.5 font-mono-num text-[10px] font-semibold text-slate-300 sm:inline">
               {hud.laneCount}л
@@ -259,6 +266,20 @@ export const ReflexCombatScreen: React.FC<ReflexCombatScreenProps> = ({
           engineRef.current?.handlePointerDown(e.clientX);
         }}
       >
+        {/* Wave transition banner (ВОЛНА 2 / ФИНАЛЬНЫЙ ШКВАЛ!) */}
+        {hud.waveBannerText && hud.status === 'playing' && (
+          <div className="pointer-events-none absolute inset-x-0 top-1/3 z-20 flex justify-center px-4">
+            <div
+              className={`rounded-xl border px-5 py-2 text-center font-display text-sm font-extrabold tracking-widest uppercase backdrop-blur-xs shadow-xl ${
+                hud.waveBannerText.includes('ФИНАЛЬНЫЙ')
+                  ? 'border-rose-400/75 bg-rose-950/75 text-rose-100'
+                  : 'border-cyan-400/65 bg-slate-950/75 text-cyan-100'
+              }`}
+            >
+              {hud.waveBannerText}
+            </div>
+          </div>
+        )}
         <canvas ref={canvasRef} className="block h-full w-full" />
       </div>
 

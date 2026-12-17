@@ -75,8 +75,12 @@ interface ReflexFloatText {
 export interface ReflexHudSnapshot {
   level: number;
   laneCount: number;
+  currentWave: number;
+  totalWaves: number;
+  waveBannerText: string;
   kills: number;
   targetKills: number;
+  totalEnemiesInLevel: number;
   lives: number;
   maxLives: number;
   combo: number;
@@ -108,7 +112,8 @@ const LOGICAL_HEIGHT = 1000;
 const HERO_Y = 898;
 const BREACH_Y = 930;
 const MAX_LIVES = 3;
-const OVERHEAT_DURATION = 0.35;
+const OVERHEAT_DURATION = 0.25;
+const WAVE_INTERMISSION_SEC = 1.2;
 const CHRONO_DURATION = 3.5;
 const CHRONO_SLOW_FACTOR = 0.55; // -45% speed
 const ZIGZAG_TELEGRAPH_DURATION = 0.4;
@@ -178,10 +183,20 @@ export class ReflexEngine {
   private healFlash = 0;
   private screenShake = 0;
   private elapsedTime = 0;
-  private spawnTimer = 0.32;
+  private spawnTimer = 0.2;
   private bonusCooldown = 5.5;
   private lastHudPush = 0;
   private nextEntityId = 1;
+
+  // Wave & formation state
+  private currentWave = 0;
+  private totalWaves = 5;
+  private totalEnemiesInLevel = 100;
+  private wavePauseTimer = 0.9;
+  private waveBannerText = 'ВОЛНА 1';
+  private waveBannerTimer = 1.1;
+  private waveQueue: Array<{ kind: ReflexEntityKind; lane: number; delay: number; speedMult?: number }> = [];
+  private bonusSpawnedInLevel = 0;
 
   private entities: ReflexEntity[] = [];
   private beams: ReflexBeam[] = [];
@@ -213,6 +228,8 @@ export class ReflexEngine {
 
     this.heroLane = Math.floor(config.laneCount / 2);
     this.heroVisualLane = this.heroLane;
+    this.totalWaves = config.totalWaves || 5;
+    this.totalEnemiesInLevel = config.targetKills;
     this.laneFlash = new Array(config.laneCount).fill(0);
     this.laneErrorFlash = new Array(config.laneCount).fill(0);
 
@@ -532,11 +549,8 @@ export class ReflexEngine {
       maxLife: 0.22,
     });
 
-    if (this.kills >= this.config.targetKills) {
-      this.finishRun(true);
-    } else {
-      this.pushHud(true);
-    }
+    this.checkWaveOrVictory();
+    this.pushHud(true);
     return true;
   }
 
@@ -572,6 +586,7 @@ export class ReflexEngine {
     if (this.lives <= 0) {
       this.finishRun(false);
     } else {
+      this.checkWaveOrVictory();
       this.pushHud(true);
     }
   }
@@ -597,6 +612,7 @@ export class ReflexEngine {
     if (this.lives <= 0) {
       this.finishRun(false);
     } else {
+      this.checkWaveOrVictory();
       this.pushHud(true);
     }
   }
@@ -653,13 +669,46 @@ export class ReflexEngine {
     const glide = Math.min(1, dt * 34);
     this.heroVisualLane += (this.heroLane - this.heroVisualLane) * glide;
 
-    // Spawning
-    this.spawnTimer -= dt;
-    if (this.spawnTimer <= 0) {
-      this.spawnNextWaveUnit();
-      // Slight deterministic variance (+/-12%) for natural cadence
-      const jitter = 0.88 + this.rng() * 0.24;
-      this.spawnTimer = this.config.spawnInterval * jitter;
+    if (this.waveBannerTimer > 0) {
+      this.waveBannerTimer = Math.max(0, this.waveBannerTimer - dt);
+      if (this.waveBannerTimer <= 0) this.waveBannerText = '';
+    }
+
+    // Wave & Formation Spawning
+    if (this.currentWave === 0) {
+      this.wavePauseTimer -= dt;
+      if (this.wavePauseTimer <= 0) {
+        this.startNextWave();
+      }
+    } else if (this.waveQueue.length > 0) {
+      const activeHostiles = this.entities.filter((e) => isHostileKind(e.kind)).length;
+      if (activeHostiles < this.config.maxSimultaneous) {
+        this.spawnTimer -= dt;
+        while (this.waveQueue.length > 0 && this.spawnTimer <= 0) {
+          const next = this.waveQueue.shift()!;
+          let lane = next.lane;
+          if (next.kind === 'decoy' && lane === this.heroLane) {
+            lane = (lane + 1) % this.config.laneCount;
+          }
+          this.spawnEntity(next.kind, lane, next.speedMult ?? 1);
+          const upcoming = this.waveQueue[0];
+          if (!upcoming) break;
+          if (upcoming.delay <= 0.001) {
+            // Synchronous formation (e.g. rank/line)
+            continue;
+          }
+          this.spawnTimer = upcoming.delay;
+          break;
+        }
+      }
+    } else {
+      this.checkWaveOrVictory();
+      if (this.wavePauseTimer > 0 && this.status === 'playing') {
+        this.wavePauseTimer -= dt;
+        if (this.wavePauseTimer <= 0) {
+          this.startNextWave();
+        }
+      }
     }
 
     const speedMultiplier = this.chronoTimer > 0 ? CHRONO_SLOW_FACTOR : 1;
@@ -797,87 +846,156 @@ export class ReflexEngine {
     }
   }
 
-  private spawnNextWaveUnit() {
+  private checkWaveOrVictory() {
+    if (this.status !== 'playing') return;
+    if (this.currentWave === 0 || this.waveQueue.length > 0) return;
     const activeHostiles = this.entities.filter((e) => isHostileKind(e.kind)).length;
-    const hostilesStillNeeded = this.config.targetKills - this.kills;
-    if (hostilesStillNeeded <= 0) return;
+    if (activeHostiles > 0) return;
 
-    // Occasionally spawn a bonus drone alongside normal cadence
-    const hasBonusOnScreen = this.entities.some((e) => isBonusKind(e.kind));
-    if (
-      !hasBonusOnScreen &&
-      this.bonusCooldown <= 0 &&
-      this.kills >= 4 &&
-      this.rng() < this.config.bonusDroneChance * 1.6
-    ) {
-      const bonusLane = this.pickFreeLane(false);
-      if (bonusLane !== null) {
-        const repairBias = this.lives < MAX_LIVES ? 0.62 : 0.25;
-        const kind: ReflexEntityKind = this.rng() < repairBias ? 'repair' : 'chrono';
-        this.spawnEntity(kind, bonusLane);
-        this.bonusCooldown = 7.5;
-      }
+    // Decoys do NOT block wave completion — clear remaining decoys gracefully
+    this.entities = this.entities.filter((e) => !e.kind || e.kind !== 'decoy');
+
+    if (this.currentWave >= this.totalWaves) {
+      this.finishRun(true);
+    } else if (this.wavePauseTimer <= 0) {
+      this.wavePauseTimer = WAVE_INTERMISSION_SEC;
+      const nextWave = this.currentWave + 1;
+      this.waveBannerText =
+        nextWave === this.totalWaves ? 'ФИНАЛЬНЫЙ ШКВАЛ!' : `ВОЛНА ${nextWave}`;
+      this.waveBannerTimer = WAVE_INTERMISSION_SEC + 0.35;
     }
+  }
 
-    // Occasionally spawn a decoy (NEVER on heroLane!)
-    const activeDecoys = this.entities.filter((e) => e.kind === 'decoy').length;
-    const maxDecoys = this.config.laneCount >= 8 ? 2 : 1;
-    if (
-      activeDecoys < maxDecoys &&
-      this.elapsedTime > 1.4 &&
-      this.rng() < this.config.decoyChance
-    ) {
-      const decoyLane = this.pickFreeLane(true); // excludeHeroLane = true!
-      if (decoyLane !== null) {
-        this.spawnEntity('decoy', decoyLane);
-      }
-    }
-
-    // Spawn hostile if under simultaneous cap and still needed
-    const allowedHostiles = Math.min(this.config.maxSimultaneous, hostilesStillNeeded);
-    if (activeHostiles >= allowedHostiles) return;
-
-    const lane = this.pickFreeLane(false);
-    if (lane === null) return;
-
+  private rollHostileKind(isFinalWave: boolean): ReflexEntityKind {
     const roll = this.rng();
-    let kind: ReflexEntityKind = 'standard';
-    const cArmored = this.config.armoredChance;
+    const cArmored = this.config.armoredChance * (isFinalWave ? 1.15 : 1);
     const cZigzag = cArmored + this.config.zigzagChance;
-    const cSprinter = cZigzag + this.config.sprinterChance;
-
-    if (roll < cArmored) {
-      kind = 'armored';
-    } else if (roll < cZigzag) {
-      kind = 'zigzag';
-    } else if (roll < cSprinter) {
-      kind = 'sprinter';
-    } else {
-      kind = 'standard';
-    }
-
-    this.spawnEntity(kind, lane);
+    const cSprinter = cZigzag + this.config.sprinterChance * (isFinalWave ? 1.2 : 1);
+    if (roll < cArmored) return 'armored';
+    if (roll < cZigzag) return 'zigzag';
+    if (roll < cSprinter) return 'sprinter';
+    return 'standard';
   }
 
-  private pickFreeLane(excludeHeroLane: boolean): number | null {
-    const candidates: number[] = [];
-    for (let lane = 0; lane < this.config.laneCount; lane++) {
-      if (excludeHeroLane && lane === this.heroLane) continue;
-      // Ensure top spawn zone isn't crowded on this lane
-      const topOccupied = this.entities.some(
-        (e) => (e.lane === lane || e.jumpTargetLane === lane) && e.y < 155
-      );
-      if (!topOccupied) {
-        candidates.push(lane);
+  private startNextWave() {
+    this.currentWave += 1;
+    const isFinalWave = this.currentWave >= this.totalWaves;
+    this.waveBannerText = isFinalWave ? 'ФИНАЛЬНЫЙ ШКВАЛ!' : `ВОЛНА ${this.currentWave}`;
+    this.waveBannerTimer = 1.25;
+
+    const laneCount = this.config.laneCount;
+    const avgPerWave = Math.round(this.config.targetKills / this.totalWaves);
+    const waveWeight = isFinalWave ? 1.25 : 0.85 + (this.currentWave / this.totalWaves) * 0.25;
+    const waveHostiles = Math.max(14, Math.round(avgPerWave * waveWeight));
+    const baseGap = this.config.spawnInterval * (isFinalWave ? 0.78 : 1.0);
+    const speedMult = isFinalWave ? 1.08 : 1.0;
+
+    const queue: Array<{ kind: ReflexEntityKind; lane: number; delay: number; speedMult?: number }> = [];
+    let added = 0;
+
+    while (added < waveHostiles) {
+      const rem = waveHostiles - added;
+      const formRoll = this.rng();
+
+      if (formRoll < 0.34 && rem >= 4) {
+        // Formation 1: «Лесенка / Диагональ» (4–6 mobs on adjacent lanes, 0.15s step)
+        const count = Math.min(rem, Math.min(laneCount, 4 + Math.floor(this.rng() * 3)));
+        const leftToRight = this.rng() < 0.5;
+        const startLane = Math.floor(this.rng() * (laneCount - count + 1));
+        for (let k = 0; k < count; k++) {
+          const lane = leftToRight ? startLane + k : startLane + (count - 1 - k);
+          queue.push({
+            kind: this.rollHostileKind(isFinalWave),
+            lane,
+            delay: k === 0 ? baseGap * 1.15 : 0.15,
+            speedMult,
+          });
+        }
+        added += count;
+      } else if (formRoll < 0.64 && rem >= 3) {
+        // Formation 2: «Синхронная шеренга» (3–4 mobs simultaneously on different lanes)
+        const count = Math.min(rem, Math.min(laneCount - 1, 3 + (this.rng() < 0.45 ? 1 : 0)));
+        const lanes: number[] = [];
+        for (let l = 0; l < laneCount; l++) lanes.push(l);
+        for (let i = lanes.length - 1; i > 0; i--) {
+          const j = Math.floor(this.rng() * (i + 1));
+          const tmp = lanes[i];
+          lanes[i] = lanes[j];
+          lanes[j] = tmp;
+        }
+        for (let k = 0; k < count; k++) {
+          queue.push({
+            kind: this.rollHostileKind(isFinalWave),
+            lane: lanes[k],
+            delay: k === 0 ? baseGap * 1.3 : 0,
+            speedMult,
+          });
+        }
+        added += count;
+      } else if (formRoll < 0.86 && rem >= 2) {
+        // Formation 3: «Поток на линию» (2–3 fast Sprinters in a chain on 1 lane)
+        const count = Math.min(rem, 2 + (this.rng() < 0.5 ? 1 : 0));
+        const lane = Math.floor(this.rng() * laneCount);
+        for (let k = 0; k < count; k++) {
+          queue.push({
+            kind: 'sprinter',
+            lane,
+            delay: k === 0 ? baseGap : 0.18,
+            speedMult,
+          });
+        }
+        added += count;
+      } else {
+        // Fast single burst
+        queue.push({
+          kind: this.rollHostileKind(isFinalWave),
+          lane: Math.floor(this.rng() * laneCount),
+          delay: baseGap * 0.85,
+          speedMult,
+        });
+        added += 1;
       }
     }
-    if (candidates.length === 0) return null;
-    const idx = Math.floor(this.rng() * candidates.length);
-    return candidates[idx];
+
+    // Add at most 1–2 decoys per wave, spaced away from synchronous ranks
+    const maxDecoysInWave = this.config.level >= 2 ? (this.rng() < 0.45 ? 2 : 1) : 1;
+    for (let d = 0; d < maxDecoysInWave; d++) {
+      const insertIdx = Math.min(queue.length, Math.max(2, Math.floor((queue.length / (maxDecoysInWave + 1)) * (d + 1))));
+      queue.splice(insertIdx, 0, {
+        kind: 'decoy',
+        lane: Math.floor(this.rng() * laneCount),
+        delay: baseGap * 0.7,
+        speedMult: 1,
+      });
+    }
+
+    // Bonus drones: guaranteed Chrono drone in penultimate wave + optional Repair/Chrono earlier
+    if (this.currentWave === this.totalWaves - 1) {
+      queue.splice(Math.floor(queue.length * 0.65), 0, {
+        kind: 'chrono',
+        lane: Math.floor(this.rng() * laneCount),
+        delay: 0.25,
+        speedMult: 1,
+      });
+      this.bonusSpawnedInLevel += 1;
+    } else if (this.currentWave === 2 && this.bonusSpawnedInLevel < 2) {
+      const bonusKind: ReflexEntityKind = this.lives < MAX_LIVES ? 'repair' : 'chrono';
+      queue.splice(Math.floor(queue.length * 0.5), 0, {
+        kind: bonusKind,
+        lane: Math.floor(this.rng() * laneCount),
+        delay: 0.25,
+        speedMult: 1,
+      });
+      this.bonusSpawnedInLevel += 1;
+    }
+
+    this.waveQueue = queue;
+    this.spawnTimer = 0.15;
+    this.pushHud(true);
   }
 
-  private spawnEntity(kind: ReflexEntityKind, lane: number) {
-    let speed = this.config.baseSpeed;
+  private spawnEntity(kind: ReflexEntityKind, lane: number, waveSpeedMult = 1) {
+    let speed = this.config.baseSpeed * waveSpeedMult;
     if (kind === 'sprinter') speed *= 1.44;
     else if (kind === 'zigzag') speed *= 1.08;
     else if (kind === 'armored') speed *= 0.82;
@@ -954,8 +1072,12 @@ export class ReflexEngine {
     this.onHudUpdate({
       level: this.config.level,
       laneCount: this.config.laneCount,
+      currentWave: Math.max(1, this.currentWave),
+      totalWaves: this.totalWaves,
+      waveBannerText: this.waveBannerText,
       kills: this.kills,
       targetKills: this.config.targetKills,
+      totalEnemiesInLevel: this.totalEnemiesInLevel,
       lives: this.lives,
       maxLives: MAX_LIVES,
       combo: this.combo,

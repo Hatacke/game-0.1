@@ -142,7 +142,7 @@ export const ReflexPolygonView: React.FC<ReflexPolygonViewProps> = ({
                 Испытание {activeLevel}
               </h2>
               <p className="text-[11px] text-slate-400">
-                {levelConfig.sectorLabel} · Цель: <span className="font-semibold text-slate-200">{levelConfig.targetKills} целей</span>
+                {levelConfig.sectorLabel} · <span className="font-semibold text-slate-200">{levelConfig.totalWaves} волн (~{levelConfig.targetKills} врагов)</span>
               </p>
             </div>
 

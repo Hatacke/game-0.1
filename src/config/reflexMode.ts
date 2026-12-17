@@ -19,6 +19,9 @@ export interface ReflexLevelConfig {
   level: number;
   laneCount: 6 | 7 | 8;
   sectorLabel: string;
+  /** Number of waves in this trial (5–8) */
+  totalWaves: number;
+  /** Total planned hostile enemies across all waves (90–280+) */
   targetKills: number;
   /** Logical vertical units per second (arena height = 1000) */
   baseSpeed: number;
@@ -145,23 +148,25 @@ export function getReflexLevelConfig(level: number): ReflexLevelConfig {
         ? 'Сектор II · 7 линий'
         : 'Сектор III · 8 линий';
 
-  // Target kills: 25 on Lv 1, smoothly climbing to 60–90 on high levels
-  const targetKills = Math.min(90, Math.round(25 + (L - 1) * 1.45));
+  // Wave structure: Lv 1–5 -> 5 waves, Lv 6–15 -> 6 waves, Lv 16–25 -> 7 waves, Lv 26+ -> 8 waves
+  const totalWaves = L <= 5 ? 5 : L <= 15 ? 6 : L <= 25 ? 7 : 8;
+
+  // High-volume swarm: 95–140 enemies on early levels, climbing to 180–280+ on high trials
+  const targetKills = Math.min(300, Math.round(95 + (L - 1) * 7.5));
 
   // Speed in logical units/sec (arena vertical range 0..920)
-  // Smooth logarithmic + linear blend so high levels stay intense but fair
   const baseSpeed = Math.min(
     455,
     Math.round(205 + (L - 1) * 6.4 + Math.min(40, Math.floor((L - 1) / 10) * 12))
   );
 
-  // Spawn interval shrinks deterministically down to 0.34s
+  // Spawn interval cut by ~45-55% so 6–14 enemies are constantly on screen
   const spawnInterval = Math.max(
-    0.34,
-    Number((1.0 - Math.min(0.56, (L - 1) * 0.024) - (L > 24 ? Math.min(0.1, (L - 24) * 0.004) : 0)).toFixed(3))
+    0.18,
+    Number((0.48 - Math.min(0.24, (L - 1) * 0.011) - (L > 22 ? Math.min(0.06, (L - 22) * 0.0025) : 0)).toFixed(3))
   );
 
-  const maxSimultaneous = Math.min(laneCount, 3 + Math.floor((L - 1) / 4));
+  const maxSimultaneous = Math.min(14, 7 + Math.floor((L - 1) / 3));
 
   // Mob mix probabilities
   const sprinterChance = Math.min(0.32, 0.1 + (L - 1) * 0.008);
@@ -177,6 +182,7 @@ export function getReflexLevelConfig(level: number): ReflexLevelConfig {
     level: L,
     laneCount,
     sectorLabel,
+    totalWaves,
     targetKills,
     baseSpeed,
     spawnInterval,
