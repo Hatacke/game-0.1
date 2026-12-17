@@ -904,7 +904,7 @@ export function loadProgress(): PlayerProgress {
       if (alreadyMigratedCampaignV2) {
         const oldSector = Math.floor(rawUnlocked / 5) + 1; // 1..60
         const oldPos = rawUnlocked % 5; // 0..4
-        const newPos = oldSector <= 30 ? Math.min(3, oldPos) : oldPos;
+        const newPos = Math.min(3, oldPos);
         migratedUnlocked = Math.min(maxIdx, getSectorFirstMissionIndex(oldSector) + newPos);
       } else if (rawUnlocked < 32) {
         // V1 sectors 1..8 already had 4 missions each — 1:1 mapping
@@ -913,9 +913,33 @@ export function loadProgress(): PlayerProgress {
         // V1 sectors 9+ had 5 missions each starting at index 32
         const oldSector = 9 + Math.floor((rawUnlocked - 32) / 5);
         const oldPos = (rawUnlocked - 32) % 5;
-        const newPos = oldSector <= 30 ? Math.min(3, oldPos) : oldPos;
+        const newPos = Math.min(3, oldPos);
         migratedUnlocked = Math.min(maxIdx, getSectorFirstMissionIndex(oldSector) + newPos);
       }
+    }
+
+    // V4: Unified 4-level format across ALL 100 sectors (sectors 31..100 compressed 5 -> 4).
+    // Remap any legacy `${s}-5` (boss) -> `${s}-4` and `${s}-4` -> `${s}-3` without losing stars.
+    let hadLegacy5thLevel = false;
+    for (let s = 31; s <= 100; s++) {
+      const old5 = missionStars[`${s}-5`] || 0;
+      const old4 = missionStars[`${s}-4`] || 0;
+      const old3 = missionStars[`${s}-3`] || 0;
+      const sectorWasCleared = clearedSectors.includes(s as SectorId);
+      if (`${s}-5` in missionStars) {
+        hadLegacy5thLevel = true;
+        if (old4 > 0) missionStars[`${s}-3`] = Math.max(old3, old4);
+        if (old5 > 0 || sectorWasCleared) missionStars[`${s}-4`] = Math.max(1, old5);
+        delete missionStars[`${s}-5`];
+      } else if (sectorWasCleared && old4 === 0) {
+        missionStars[`${s}-4`] = 1;
+      }
+    }
+    if (alreadyMigratedCampaignV3 && rawUnlocked >= 120 && (hadLegacy5thLevel || rawUnlocked > maxIdx)) {
+      const oldSector = 31 + Math.floor((rawUnlocked - 120) / 5);
+      const oldPos = (rawUnlocked - 120) % 5;
+      const newPos = Math.min(3, oldPos);
+      migratedUnlocked = Math.min(maxIdx, getSectorFirstMissionIndex(oldSector) + newPos);
     }
 
     // 3) Guarantee every cleared sector unlocks at least the first mission of the next sector.

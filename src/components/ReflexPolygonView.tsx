@@ -19,6 +19,7 @@ import { soundEngine } from '../audio/soundEngine';
 import {
   getNextDiamondMilestone,
   getReflexLevelConfig,
+  MAX_REFLEX_LEVEL,
   ReflexLevelReward,
   sanitizeReflexMode,
 } from '../config/reflexMode';
@@ -94,7 +95,7 @@ export const ReflexPolygonView: React.FC<ReflexPolygonViewProps> = ({
     () => sanitizeReflexMode(progress.reflexMode),
     [progress.reflexMode]
   );
-  const currentUnlockedLevel = reflexState.highestCompletedLevel + 1;
+  const currentUnlockedLevel = Math.min(MAX_REFLEX_LEVEL, reflexState.highestCompletedLevel + 1);
   const [selectedLevel, setSelectedLevel] = useState<number>(currentUnlockedLevel);
 
   // Keep selectedLevel valid if player advances
@@ -110,7 +111,7 @@ export const ReflexPolygonView: React.FC<ReflexPolygonViewProps> = ({
 
   // Build visible trial ladder window (always shows completed levels + next unlocked + up to next milestone)
   const ladderLevels = useMemo(() => {
-    const maxVisible = Math.max(nextMilestone.level, currentUnlockedLevel + 4);
+    const maxVisible = Math.min(MAX_REFLEX_LEVEL, Math.max(nextMilestone.level, currentUnlockedLevel + 4));
     const start = Math.max(1, currentUnlockedLevel - 9);
     const list: number[] = [];
     if (start > 1) {
@@ -139,10 +140,20 @@ export const ReflexPolygonView: React.FC<ReflexPolygonViewProps> = ({
                 </span>
               </div>
               <h2 className="font-display mt-1.5 text-lg font-bold tracking-tight text-white">
-                Испытание {activeLevel}
+                {levelConfig.isBossLevel && levelConfig.bossConfig
+                  ? `БОСС ${activeLevel}: ${levelConfig.bossConfig.name}`
+                  : `Испытание ${activeLevel}`}
               </h2>
               <p className="text-[11px] text-slate-400">
-                {levelConfig.sectorLabel} · <span className="font-semibold text-slate-200">{levelConfig.totalWaves} волн (~{levelConfig.targetKills} врагов)</span>
+                {levelConfig.isBossLevel && levelConfig.bossConfig ? (
+                  <>
+                    {levelConfig.sectorLabel} · <span className="font-semibold text-rose-300">Босс-бой · {levelConfig.bossConfig.maxHp} HP</span>
+                  </>
+                ) : (
+                  <>
+                    {levelConfig.sectorLabel} · <span className="font-semibold text-slate-200">{levelConfig.totalWaves} волн (~{levelConfig.targetKills} врагов)</span>
+                  </>
+                )}
               </p>
             </div>
 
@@ -193,15 +204,15 @@ export const ReflexPolygonView: React.FC<ReflexPolygonViewProps> = ({
             </div>
             <div className="flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-900/70 px-2 py-1.5 text-slate-300">
               <Heart className="h-3.5 w-3.5 shrink-0 text-rose-400" />
-              <span>Лимит: 3 жизни</span>
+              <span>Лимит: {levelConfig.maxLives} жизней</span>
             </div>
             <div className="flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-900/70 px-2 py-1.5 text-slate-300">
               <Flame className="h-3.5 w-3.5 shrink-0 text-amber-400" />
-              <span>Пустой тап: перегрев 0.35с</span>
+              <span>Пустой тап: перегрев 0.25с</span>
             </div>
             <div className="flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-900/70 px-2 py-1.5 text-slate-300">
-              <Shield className="h-3.5 w-3.5 shrink-0 text-lime-400" />
-              <span>Не стреляй в ✕-дронов!</span>
+              <Shield className="h-3.5 w-3.5 shrink-0 text-sky-400" />
+              <span>Уклоняйся от пуль → ×2 урон!</span>
             </div>
           </div>
 

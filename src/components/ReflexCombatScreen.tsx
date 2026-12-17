@@ -64,18 +64,29 @@ export const ReflexCombatScreen: React.FC<ReflexCombatScreenProps> = ({
     laneCount: config.laneCount,
     currentWave: 1,
     totalWaves: config.totalWaves,
-    waveBannerText: 'ВОЛНА 1',
+    waveBannerText: config.isBossLevel && config.bossConfig ? `БОСС: ${config.bossConfig.name.toUpperCase()}` : 'ВОЛНА 1',
     kills: 0,
     targetKills: config.targetKills,
     totalEnemiesInLevel: config.targetKills,
-    lives: 3,
-    maxLives: 3,
+    lives: config.maxLives,
+    maxLives: config.maxLives,
     combo: 1,
     maxCombo: 1,
     score: 0,
     accuracy: 100,
     overheatRatio: 0,
     chronoRemaining: 0,
+    overloadRemaining: 0,
+    overloadCharge: 0,
+    boss: config.isBossLevel && config.bossConfig
+      ? {
+          name: config.bossConfig.name,
+          hp: config.bossConfig.maxHp,
+          maxHp: config.bossConfig.maxHp,
+          phase: 1,
+          accentColor: config.bossConfig.accentColor,
+        }
+      : null,
     elapsedTime: 0,
     status: 'playing',
   }));
@@ -176,19 +187,29 @@ export const ReflexCombatScreen: React.FC<ReflexCombatScreenProps> = ({
               Исп. {hud.level}
             </span>
             <div className="font-mono-num text-xs font-bold text-white whitespace-nowrap">
-              Волна {hud.currentWave}
-              <span className="text-slate-400"> / {hud.totalWaves}</span>
+              {hud.boss ? (
+                <span className="text-rose-300">БОСС · Ф{hud.boss.phase}</span>
+              ) : (
+                <>
+                  Волна {hud.currentWave}
+                  <span className="text-slate-400"> / {hud.totalWaves}</span>
+                </>
+              )}
             </div>
             <span className="hidden rounded bg-slate-800 px-1.5 py-0.5 font-mono-num text-[10px] font-semibold text-slate-300 sm:inline">
               {hud.laneCount}л
             </span>
           </div>
 
-          {/* Center: Combo / Chrono / Overheat */}
+          {/* Center: Combo / Chrono / Overload / Overheat */}
           <div className="flex items-center gap-1.5">
             {hud.overheatRatio > 0 ? (
               <span className="rounded-md border border-rose-400/50 bg-rose-500/20 px-2 py-0.5 text-[10px] font-extrabold tracking-wide text-rose-200 uppercase">
                 Перегрев
+              </span>
+            ) : hud.overloadRemaining > 0 ? (
+              <span className="inline-flex items-center gap-1 rounded-md border border-amber-400/60 bg-amber-500/20 px-2 py-0.5 font-mono-num text-[10px] font-extrabold text-amber-200">
+                ⚡×2 {hud.overloadRemaining.toFixed(1)}с
               </span>
             ) : hud.chronoRemaining > 0 ? (
               <span className="inline-flex items-center gap-1 rounded-md border border-sky-400/50 bg-sky-500/20 px-2 py-0.5 font-mono-num text-[10px] font-bold text-sky-200">
@@ -248,13 +269,33 @@ export const ReflexCombatScreen: React.FC<ReflexCombatScreenProps> = ({
           </div>
         </div>
 
-        {/* Target Kills Progress Bar */}
-        <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-900">
-          <div
-            className="h-full rounded-full bg-gradient-to-r from-cyan-400 to-teal-300 transition-all duration-150"
-            style={{ width: `${progressPct}%` }}
-          />
-        </div>
+        {/* Boss HP Bar or Wave Progress Bar */}
+        {hud.boss ? (
+          <div className="mt-1.5">
+            <div className="mb-0.5 flex items-center justify-between text-[10px] font-bold">
+              <span className="truncate text-rose-200">{hud.boss.name}</span>
+              <span className="font-mono-num text-slate-300">
+                {hud.boss.hp} / {hud.boss.maxHp}
+              </span>
+            </div>
+            <div className="h-2 w-full overflow-hidden rounded-full bg-slate-900">
+              <div
+                className="h-full rounded-full transition-all duration-100"
+                style={{
+                  width: `${Math.max(0, Math.round((hud.boss.hp / Math.max(1, hud.boss.maxHp)) * 100))}%`,
+                  backgroundColor: hud.boss.accentColor,
+                }}
+              />
+            </div>
+          </div>
+        ) : (
+          <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-900">
+            <div
+              className="h-full rounded-full bg-gradient-to-r from-cyan-400 to-teal-300 transition-all duration-150"
+              style={{ width: `${progressPct}%` }}
+            />
+          </div>
+        )}
       </header>
 
       {/* 2. Flexible Canvas Arena */}

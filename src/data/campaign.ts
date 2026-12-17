@@ -2726,25 +2726,63 @@ function normalizeMiniBossMissionWaves(mission: MissionConfig): MissionConfig {
   };
 }
 
-export const MISSIONS: MissionConfig[] = [
+const RAW_CAMPAIGN_MISSIONS: MissionConfig[] = [
   ...BASE_MISSIONS_SCALED,
   ...EXPANSION_MISSIONS,
   ...ACT2_MISSIONS,
   ...ACT3_MISSIONS,
   ...ACT4_MISSIONS,
   ...ACT7TO10_MISSIONS,
-].map((mission, idx) => {
-  const isPreBoss =
-    mission.objectiveType !== 'defeat_boss' &&
-    mission.numberInSector === getMissionsPerSector(mission.sectorId) - 1;
-  const miniBoss = isPreBoss ? getMiniBossForSector(mission.sectorId) : mission.miniBoss;
+];
+
+// Normalize every sector across all Acts (1–10) to strictly 4 levels:
+// Level 1: normal, Level 2: normal, Level 3: pre-boss (defeat_miniboss), Level 4: sector Boss.
+const FOUR_LEVEL_MISSIONS: MissionConfig[] = (() => {
+  const bySector = new Map<number, MissionConfig[]>();
+  for (const m of RAW_CAMPAIGN_MISSIONS) {
+    const list = bySector.get(m.sectorId) ?? [];
+    list.push(m);
+    bySector.set(m.sectorId, list);
+  }
+  const result: MissionConfig[] = [];
+  const sectorIds = Array.from(bySector.keys()).sort((a, b) => a - b);
+  for (const sectorId of sectorIds) {
+    const list = bySector.get(sectorId)!.sort((a, b) => a.numberInSector - b.numberInSector);
+    const picked =
+      list.length >= 5
+        ? [list[0], list[1], list[list.length - 2], list[list.length - 1]]
+        : list.slice(0, 4);
+    picked.forEach((m, i) => {
+      const numInSector = (i + 1) as 1 | 2 | 3 | 4;
+      result.push({
+        ...m,
+        id: `${sectorId}-${numInSector}`,
+        numberInSector: numInSector,
+      });
+    });
+  }
+  return result;
+})();
+
+const CRYSTAL_START_REWARD = Math.round(50 * 1.3); // +30% base (65)
+const CRYSTAL_STEP_PER_LEVEL = 3; // +3 crystals per global level
+
+export const MISSIONS: MissionConfig[] = FOUR_LEVEL_MISSIONS.map((mission, idx) => {
+  const isBoss = mission.objectiveType === 'defeat_boss' || mission.numberInSector === 4;
+  const isPreBoss = !isBoss && mission.numberInSector === 3;
+  const miniBoss = isPreBoss ? getMiniBossForSector(mission.sectorId) : undefined;
+
+  // Global linear crystal progression (+30% start, +3/level, ×2 on sector Boss)
+  const normalCrystals = CRYSTAL_START_REWARD + idx * CRYSTAL_STEP_PER_LEVEL;
+  const crystalRewardFirst = isBoss ? normalCrystals * 2 : normalCrystals;
+  const crystalRewardReplay = Math.max(20, Math.round(crystalRewardFirst * 0.36));
+
   const withIndexAndLanes: MissionConfig = {
     ...mission,
     index: idx,
-    laneCount: getCampaignMissionLaneCount(
-      mission.sectorId,
-      mission.objectiveType === 'defeat_boss'
-    ),
+    laneCount: getCampaignMissionLaneCount(mission.sectorId, isBoss),
+    crystalRewardFirst,
+    crystalRewardReplay,
     miniBoss,
   };
   if (withIndexAndLanes.objectiveType === 'defeat_boss') {

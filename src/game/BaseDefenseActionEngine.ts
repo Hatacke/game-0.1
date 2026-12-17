@@ -27,9 +27,9 @@ import {
   WeaponDef,
 } from '../types/game';
 
-// Expanded 1.57x tactical arena with smooth camera following
-export const BDA_WORLD_W = 660;
-export const BDA_WORLD_H = 1020;
+// Expanded +40% tactical arena so all base buildings fit with wide maneuver corridors
+export const BDA_WORLD_W = 920;
+export const BDA_WORLD_H = 1400;
 
 export type ActionEnemyKind =
   | 'scout'
@@ -37,7 +37,21 @@ export type ActionEnemyKind =
   | 'sapper'
   | 'phase_jumper'
   | 'juggernaut'
+  | 'miniboss'
   | 'boss';
+
+export type ActionUltimateId =
+  | 'vortex_barrage'
+  | 'orbital_burn'
+  | 'stasis_dome'
+  | 'aegis_ward';
+
+export const ACTION_ULTIMATES: Array<{ id: ActionUltimateId; name: string; short: string; color: string }> = [
+  { id: 'vortex_barrage', name: 'Круговой шквал', short: 'Шквал', color: '#F59E0B' },
+  { id: 'orbital_burn', name: 'Орбитальный прожиг', short: 'Прожиг', color: '#F43F5E' },
+  { id: 'stasis_dome', name: 'Стазис-купол', short: 'Стазис', color: '#38BDF8' },
+  { id: 'aegis_ward', name: 'Защитная эгида', short: 'Эгида', color: '#2DD4BF' },
+];
 
 interface CoverBuilding {
   uid: string;
@@ -99,10 +113,23 @@ interface ActionEnemy {
   muzzleFlash: number;
   recoilOffset: number;
   isBoss: boolean;
+  isMiniBoss?: boolean;
+  dashCd?: number;
   color: string;
   accent: string;
   telegraphTimer: number;
   telegraphAngle: number;
+}
+
+interface GroundHazard {
+  id: number;
+  x: number;
+  y: number;
+  radius: number;
+  timer: number;
+  maxTimer: number;
+  damage: number;
+  color: string;
 }
 
 interface Projectile {
@@ -120,6 +147,8 @@ interface Projectile {
   pierceLeft: number;
   splashRadius: number;
   splashMult: number;
+  bouncesLeft?: number;
+  homing?: boolean;
   hitIds: Set<number>;
 }
 
@@ -168,6 +197,25 @@ export interface ActionSkillHud {
   ready: boolean;
 }
 
+interface DecoyTrap {
+  id: number;
+  state: 'flying' | 'active';
+  startX: number;
+  startY: number;
+  targetX: number;
+  targetY: number;
+  x: number;
+  y: number;
+  flightTimer: number;
+  flightDuration: number;
+  lifeTimer: number;
+  maxLife: number;
+  hp: number;
+  maxHp: number;
+  aggroRadius: number;
+  hitFlash: number;
+}
+
 export interface BaseDefenseActionHud {
   siegeLevel: number;
   waveIndex: number;
@@ -186,13 +234,19 @@ export interface BaseDefenseActionHud {
   heroRespawnTimer: number;
   dashCooldown: number;
   dashMaxCooldown: number;
+  shieldCooldown: number;
+  shieldMaxCooldown: number;
+  shieldActiveTimer: number;
+  trapCooldown: number;
+  trapMaxCooldown: number;
   overdriveCharge: number;
   overdriveActiveTimer: number;
-  skills: ActionSkillHud[];
+  ultimateId: ActionUltimateId;
   boss: {
     name: string;
     hp: number;
     maxHp: number;
+    isMiniBoss?: boolean;
   } | null;
   bannerText: string;
   elapsedSec: number;
@@ -249,13 +303,40 @@ export class BaseDefenseActionEngine {
   // Movement & Dash input (never reset by collisions!)
   private joyX = 0;
   private joyY = 0;
+  private heroVelX = 0;
+  private heroVelY = 0;
   private lastMoveX = 0;
   private lastMoveY = -1;
   private dashTimer = 0;
   private dashDirX = 0;
   private dashDirY = -1;
   private dashCooldown = 0;
-  private readonly dashMaxCooldown = 2.0;
+  private readonly dashMaxCooldown = 4.5;
+
+  // Tactical Skill 2: Energy Shield (CD 10s, duration 3.5s)
+  private shieldCooldown = 0;
+  private readonly shieldMaxCooldown = 10.0;
+  private activeShieldTimer = 0;
+  private readonly activeShieldMaxDuration = 3.5;
+  private activeShieldHp = 0;
+  private activeShieldFlash = 0;
+
+  // Tactical Skill 3: Decoy Trap with Swipe Aiming (CD 12s, life 6.5s)
+  private trapCooldown = 0;
+  private readonly trapMaxCooldown = 12.0;
+  private trapAimActive = false;
+  private trapAimNormX = 0;
+  private trapAimNormY = -1;
+  private trapAimStrength = 0.55;
+  private activeTraps: DecoyTrap[] = [];
+
+  private ultimateId: ActionUltimateId = 'vortex_barrage';
+  private vortexTimer = 0;
+  private vortexAngle = 0;
+  private vortexTickCd = 0;
+  private stasisWaveTimer = 0;
+  private orbitalBeamEffect: { x: number; y: number; timer: number } | null = null;
+  private groundHazards: GroundHazard[] = [];
 
   // Overdrive & Skills
   private overdriveCharge = 0;
@@ -397,18 +478,27 @@ export class BaseDefenseActionEngine {
     // Spacious staggered tactical slots across 660x1020 arena (>= 100px corridors = 3.3x hero diameter)
     const slots: Array<{ x: number; y: number }> = [
       // Upper-mid forward defense line
-      { x: 145, y: 275 },
-      { x: 515, y: 275 },
-      { x: 330, y: 345 },
+      // Upper-mid forward defense line (wide corridors on 920×1400 arena)
+      { x: 185, y: 310 },
+      { x: 460, y: 340 },
+      { x: 735, y: 310 },
+      // Mid-upper flanks
+      { x: 150, y: 530 },
+      { x: 350, y: 560 },
+      { x: 570, y: 560 },
+      { x: 770, y: 530 },
       // Central tactical cover line
-      { x: 120, y: 490 },
-      { x: 540, y: 490 },
-      { x: 255, y: 550 },
-      { x: 405, y: 550 },
+      { x: 220, y: 780 },
+      { x: 460, y: 760 },
+      { x: 700, y: 780 },
       // Lower-mid inner guard ring protecting Command Center
-      { x: 155, y: 715 },
-      { x: 505, y: 715 },
-      { x: 330, y: 755 },
+      { x: 165, y: 1010 },
+      { x: 355, y: 1040 },
+      { x: 565, y: 1040 },
+      { x: 755, y: 1010 },
+      // Command Center close escorts
+      { x: 260, y: 1210 },
+      { x: 660, y: 1210 },
     ];
 
     const selectedForField: Array<{
@@ -423,8 +513,8 @@ export class BaseDefenseActionEngine {
       h: number;
     }> = [];
 
-    // Up to 4 turrets (+40% larger 2.5D footprints)
-    for (const t of turretItems.slice(0, 4)) {
+    // Up to 6 turrets (-18% compact 2.5D footprints for agile maneuvering)
+    for (const t of turretItems.slice(0, 6)) {
       const tk =
         t.defId === 'laser_tower'
           ? 'laser'
@@ -455,13 +545,13 @@ export class BaseDefenseActionEngine {
               : tk === 'cryo'
                 ? '#67E8F9'
                 : '#2DD4BF',
-        w: 58,
-        h: 58,
+        w: 48,
+        h: 48,
       });
     }
 
-    // Real support buildings (Weapon Forge, Dome, Factories, Lab...)
-    for (const s of supportBuildings.slice(0, 4)) {
+    // Real support buildings (all built modules fit on expanded map)
+    for (const s of supportBuildings.slice(0, 6)) {
       selectedForField.push({
         uid: s.uid,
         defId: s.defId,
@@ -469,13 +559,13 @@ export class BaseDefenseActionEngine {
         isTurret: false,
         level: s.level,
         accent: '#A78BFA',
-        w: 64,
-        h: 58,
+        w: 52,
+        h: 48,
       });
     }
 
     // Walls from player's base
-    for (const w of walls.slice(0, Math.max(0, 9 - selectedForField.length))) {
+    for (const w of walls.slice(0, Math.max(0, 16 - selectedForField.length))) {
       selectedForField.push({
         uid: w.uid,
         defId: w.defId,
@@ -483,14 +573,14 @@ export class BaseDefenseActionEngine {
         isTurret: false,
         level: w.level,
         accent: '#64748B',
-        w: 66,
-        h: 48,
+        w: 54,
+        h: 40,
       });
     }
 
-    // Guarantee at least 6 substantial 2.5D cover structures on the expanded map
+    // Guarantee at least 8 substantial 2.5D cover structures on the expanded map
     const fallbackIds: GridStructureId[] = ['alloy_storage', 'energy_reactor', 'dome_generator'];
-    while (selectedForField.length < 6) {
+    while (selectedForField.length < 8) {
       const idx = selectedForField.length;
       const fallbackDef = fallbackIds[idx % fallbackIds.length];
       selectedForField.push({
@@ -500,8 +590,8 @@ export class BaseDefenseActionEngine {
         isTurret: false,
         level: ccLv,
         accent: '#64748B',
-        w: 62,
-        h: 54,
+        w: 50,
+        h: 44,
       });
     }
 
@@ -612,7 +702,7 @@ export class BaseDefenseActionEngine {
   public triggerDash() {
     if (this.paused || this.finished || this.heroRespawnTimer > 0) return;
     if (this.dashCooldown > 0 || this.dashTimer > 0) return;
-    this.dashTimer = 0.2;
+    this.dashTimer = 0.22;
     this.dashCooldown = this.dashMaxCooldown;
     this.heroInvulnTimer = Math.max(this.heroInvulnTimer, 0.36);
     const len = Math.hypot(this.joyX, this.joyY);
@@ -624,7 +714,134 @@ export class BaseDefenseActionEngine {
       this.dashDirY = this.lastMoveY;
     }
     soundEngine.dodge();
-    this.spawnBurst(this.heroX, this.heroY, '#38BDF8', 10);
+    this.spawnBurst(this.heroX, this.heroY, '#38BDF8', 12);
+    this.emitHud();
+  }
+
+  public triggerShield() {
+    if (this.paused || this.finished || this.heroRespawnTimer > 0) return;
+    if (this.shieldCooldown > 0) return;
+    this.shieldCooldown = this.shieldMaxCooldown;
+    this.activeShieldTimer = this.activeShieldMaxDuration;
+    this.activeShieldHp = Math.round(this.heroMaxHp * 0.42);
+    this.activeShieldFlash = 1.0;
+
+    // Push back nearby enemies immediately around Hero
+    for (const e of this.enemies) {
+      const dx = e.x - this.heroX;
+      const dy = e.y - this.heroY;
+      const d = Math.max(1, Math.hypot(dx, dy));
+      if (d < 130) {
+        e.x = Math.max(24, Math.min(BDA_WORLD_W - 24, e.x + (dx / d) * 65));
+        e.y = Math.max(24, Math.min(BDA_WORLD_H - 24, e.y + (dy / d) * 65));
+      }
+    }
+
+    soundEngine.hitShield();
+    this.spawnFloatingText(this.heroX, this.heroY - 30, 'ЭНЕРГОЩИТ!', '#38BDF8');
+    this.spawnBurst(this.heroX, this.heroY, '#38BDF8', 16);
+    this.emitHud();
+  }
+
+  private resolveSafeTrapPoint(rawX: number, rawY: number): { x: number; y: number } {
+    let x = Math.max(36, Math.min(BDA_WORLD_W - 36, rawX));
+    let y = Math.max(48, Math.min(BDA_WORLD_H - 48, rawY));
+    for (const b of this.buildings) {
+      if (!b.alive) continue;
+      const hw = b.w / 2 + 18;
+      const hh = b.h / 2 + 18;
+      if (Math.abs(x - b.x) < hw && Math.abs(y - b.y) < hh) {
+        const dx = x - b.x;
+        const dy = y - b.y;
+        const penX = hw - Math.abs(dx);
+        const penY = hh - Math.abs(dy);
+        if (penX < penY) {
+          x = dx >= 0 ? b.x + hw : b.x - hw;
+        } else {
+          y = dy >= 0 ? b.y + hh : b.y - hh;
+        }
+      }
+    }
+    return {
+      x: Math.max(36, Math.min(BDA_WORLD_W - 36, x)),
+      y: Math.max(48, Math.min(BDA_WORLD_H - 48, y)),
+    };
+  }
+
+  public setTrapAim(active: boolean, normX: number, normY: number, strength: number) {
+    if (!active || this.trapCooldown > 0 || this.heroRespawnTimer > 0) {
+      this.trapAimActive = false;
+      return;
+    }
+    this.trapAimActive = true;
+    const len = Math.hypot(normX, normY);
+    if (len > 0.05) {
+      this.trapAimNormX = normX / len;
+      this.trapAimNormY = normY / len;
+      this.trapAimStrength = Math.max(0.2, Math.min(1, strength));
+    } else {
+      this.trapAimNormX = Math.cos(this.heroAimAngle);
+      this.trapAimNormY = Math.sin(this.heroAimAngle);
+      this.trapAimStrength = 0.55;
+    }
+  }
+
+  public throwTrap(normX?: number, normY?: number, strength?: number) {
+    this.trapAimActive = false;
+    if (this.paused || this.finished || this.heroRespawnTimer > 0) return;
+    if (this.trapCooldown > 0) return;
+
+    let dirX = Math.cos(this.heroAimAngle);
+    let dirY = Math.sin(this.heroAimAngle);
+    let dist = 165;
+
+    if (normX !== undefined && normY !== undefined && Math.hypot(normX, normY) > 0.05) {
+      const len = Math.hypot(normX, normY);
+      dirX = normX / len;
+      dirY = normY / len;
+      const str = Math.max(0.2, Math.min(1, strength ?? 0.65));
+      dist = 80 + str * 210; // 80..290px throw distance
+    } else if (Math.hypot(this.lastMoveX, this.lastMoveY) > 0.1) {
+      dirX = this.lastMoveX;
+      dirY = this.lastMoveY;
+    }
+
+    const landing = this.resolveSafeTrapPoint(this.heroX + dirX * dist, this.heroY + dirY * dist);
+    this.trapCooldown = this.trapMaxCooldown;
+    const trapHp = Math.round(this.heroMaxHp * 2.2);
+
+    this.activeTraps.push({
+      id: this.idCounter++,
+      state: 'flying',
+      startX: this.heroX,
+      startY: this.heroY,
+      targetX: landing.x,
+      targetY: landing.y,
+      x: this.heroX,
+      y: this.heroY,
+      flightTimer: 0,
+      flightDuration: 0.28,
+      lifeTimer: 6.5,
+      maxLife: 6.5,
+      hp: trapHp,
+      maxHp: trapHp,
+      aggroRadius: 205,
+      hitFlash: 0,
+    });
+
+    soundEngine.dodge();
+    this.spawnFloatingText(this.heroX, this.heroY - 28, 'ЛОВУШКА!', '#FB923C');
+    this.emitHud();
+  }
+
+  public setUltimate(id: ActionUltimateId) {
+    this.ultimateId = id;
+    this.emitHud();
+  }
+
+  public cycleUltimate() {
+    const idx = ACTION_ULTIMATES.findIndex((u) => u.id === this.ultimateId);
+    this.ultimateId = ACTION_ULTIMATES[(idx + 1) % ACTION_ULTIMATES.length].id;
     this.emitHud();
   }
 
@@ -633,11 +850,80 @@ export class BaseDefenseActionEngine {
       return;
     }
     this.overdriveCharge = 0;
-    this.overdriveActiveTimer = 6.0;
     this.heroShield = this.heroMaxShield;
-    this.spawnFloatingText(this.heroX, this.heroY - 28, 'ОВЕРДРАЙВ!', '#FDE047');
-    this.spawnBurst(this.heroX, this.heroY, '#FDE047', 18);
     soundEngine.overdriveActivate();
+
+    if (this.ultimateId === 'vortex_barrage') {
+      // 1. «Круговой шквал»: 3.5s 360° rotating plasma barrage
+      this.overdriveActiveTimer = 3.5;
+      this.vortexTimer = 3.5;
+      this.vortexTickCd = 0;
+      this.spawnFloatingText(this.heroX, this.heroY - 30, 'КРУГОВОЙ ШКВАЛ!', '#F59E0B');
+      this.spawnBurst(this.heroX, this.heroY, '#F59E0B', 22);
+    } else if (this.ultimateId === 'orbital_burn') {
+      // 2. «Орбитальный прожиг»: massive orbital strike on nearest Boss / enemy cluster
+      this.overdriveActiveTimer = 1.6;
+      const target =
+        this.enemies.find((e) => e.isBoss || e.isMiniBoss) ||
+        this.enemies[0] ||
+        { x: this.heroX, y: Math.max(120, this.heroY - 180) };
+      this.orbitalBeamEffect = { x: target.x, y: target.y, timer: 1.1 };
+      const strikeDmg = Math.round(this.heroEffectiveDps * 4.5);
+      for (let i = this.enemies.length - 1; i >= 0; i--) {
+        const e = this.enemies[i];
+        if (Math.hypot(e.x - target.x, e.y - target.y) <= 170) {
+          e.hp -= strikeDmg;
+          e.hitFlash = 1;
+          if (e.hp <= 0) {
+            this.spawnBurst(e.x, e.y, '#F43F5E', 14);
+            this.enemies.splice(i, 1);
+          }
+        }
+      }
+      this.screenShake = Math.max(this.screenShake, 10);
+      this.spawnFloatingText(target.x, target.y - 36, 'ОРБИТАЛЬНЫЙ ПРОЖИГ!', '#FB7185');
+      this.spawnBurst(target.x, target.y, '#F43F5E', 28);
+    } else if (this.ultimateId === 'stasis_dome') {
+      // 3. «Стазис-купол»: freeze enemies for 4s & slow enemy projectiles
+      this.overdriveActiveTimer = 4.0;
+      this.stasisWaveTimer = 1.0;
+      for (const e of this.enemies) {
+        e.stunTimer = Math.max(e.stunTimer, e.isBoss ? 1.8 : 4.0);
+        e.slowTimer = Math.max(e.slowTimer, 5.0);
+      }
+      for (const p of this.projectiles) {
+        if (!p.fromPlayer) {
+          p.vx *= 0.35;
+          p.vy *= 0.35;
+        }
+      }
+      this.spawnFloatingText(this.heroX, this.heroY - 30, 'СТАЗИС-КУПОЛ!', '#38BDF8');
+      this.spawnBurst(this.heroX, this.heroY, '#38BDF8', 24);
+    } else {
+      // 4. «Защитная эгида»: full Hero shield + repair 15% HP of living buildings + knockback from CC
+      this.overdriveActiveTimer = 3.0;
+      const cc = this.buildings.find((b) => b.isCommandCenter);
+      for (const b of this.buildings) {
+        if (b.alive) {
+          b.hp = Math.min(b.maxHp, b.hp + Math.round(b.maxHp * 0.15));
+        }
+      }
+      if (cc) {
+        for (const e of this.enemies) {
+          const dx = e.x - cc.x;
+          const dy = e.y - cc.y;
+          const d = Math.max(1, Math.hypot(dx, dy));
+          if (d < 340) {
+            e.x = Math.max(30, Math.min(BDA_WORLD_W - 30, e.x + (dx / d) * 120));
+            e.y = Math.max(30, Math.min(BDA_WORLD_H - 30, e.y + (dy / d) * 120));
+            e.stunTimer = Math.max(e.stunTimer, 1.0);
+          }
+        }
+      }
+      this.spawnFloatingText(this.heroX, this.heroY - 30, 'ЗАЩИТНАЯ ЭГИДА!', '#2DD4BF');
+      this.spawnBurst(this.heroX, this.heroY, '#2DD4BF', 24);
+    }
+
     this.emitHud();
   }
 
@@ -901,9 +1187,11 @@ export class BaseDefenseActionEngine {
 
   private updateCamera(dt: number) {
     const cc = this.buildings.find((b) => b.isCommandCenter);
-    const targetX = this.heroRespawnTimer > 0 && cc ? cc.x : this.heroX;
-    const targetY = this.heroRespawnTimer > 0 && cc ? cc.y - 80 : this.heroY - 45;
-    const smooth = Math.min(1, dt * 6.5);
+    const lookX = this.heroRespawnTimer > 0 ? 0 : this.heroVelX * 0.22;
+    const lookY = this.heroRespawnTimer > 0 ? 0 : this.heroVelY * 0.22;
+    const targetX = (this.heroRespawnTimer > 0 && cc ? cc.x : this.heroX) + lookX;
+    const targetY = (this.heroRespawnTimer > 0 && cc ? cc.y - 80 : this.heroY - 45) + lookY;
+    const smooth = 1 - Math.exp(-5.5 * dt);
     this.camX += (targetX - this.camX) * smooth;
     this.camY += (targetY - this.camY) * smooth;
   }
@@ -960,6 +1248,51 @@ export class BaseDefenseActionEngine {
     if (this.heroInvulnTimer > 0) this.heroInvulnTimer = Math.max(0, this.heroInvulnTimer - dt);
     if (this.heroMuzzleFlash > 0) this.heroMuzzleFlash = Math.max(0, this.heroMuzzleFlash - dt * 9);
     if (this.heroRecoil > 0) this.heroRecoil = Math.max(0, this.heroRecoil - dt * 16);
+    if (this.shieldCooldown > 0) this.shieldCooldown = Math.max(0, this.shieldCooldown - dt);
+    if (this.trapCooldown > 0) this.trapCooldown = Math.max(0, this.trapCooldown - dt);
+    if (this.activeShieldTimer > 0) {
+      this.activeShieldTimer = Math.max(0, this.activeShieldTimer - dt);
+      if (this.activeShieldTimer <= 0) this.activeShieldHp = 0;
+    }
+    if (this.activeShieldFlash > 0) this.activeShieldFlash = Math.max(0, this.activeShieldFlash - dt * 5);
+
+    // Update Decoy Traps (flight arc -> active pulsing beacon -> EMP burst)
+    for (let i = this.activeTraps.length - 1; i >= 0; i--) {
+      const trap = this.activeTraps[i];
+      if (trap.hitFlash > 0) trap.hitFlash = Math.max(0, trap.hitFlash - dt * 5);
+      if (trap.state === 'flying') {
+        trap.flightTimer += dt;
+        const t = Math.min(1, trap.flightTimer / trap.flightDuration);
+        trap.x = trap.startX + (trap.targetX - trap.startX) * t;
+        trap.y = trap.startY + (trap.targetY - trap.startY) * t;
+        if (t >= 1) {
+          trap.state = 'active';
+          soundEngine.gravityShift();
+          this.spawnBurst(trap.x, trap.y, '#FB923C', 12);
+        }
+      } else {
+        trap.lifeTimer -= dt;
+        if (trap.lifeTimer <= 0 || trap.hp <= 0) {
+          // EMP burst on expiration or destruction
+          const empDmg = Math.round(this.heroEffectiveDps * 0.9);
+          for (let j = this.enemies.length - 1; j >= 0; j--) {
+            const e = this.enemies[j];
+            if (Math.hypot(e.x - trap.x, e.y - trap.y) <= trap.aggroRadius * 0.85) {
+              e.hp -= empDmg;
+              e.slowTimer = Math.max(e.slowTimer, 1.2);
+              e.hitFlash = 1;
+              if (e.hp <= 0) {
+                this.spawnBurst(e.x, e.y, '#2DD4BF', 10);
+                this.enemies.splice(j, 1);
+              }
+            }
+          }
+          this.spawnBurst(trap.x, trap.y, '#2DD4BF', 18);
+          this.spawnFloatingText(trap.x, trap.y - 18, 'ЭМИ-ВСПЛЕСК!', '#2DD4BF');
+          this.activeTraps.splice(i, 1);
+        }
+      }
+    }
 
     // Respawn handling
     if (this.heroRespawnTimer > 0) {
@@ -984,12 +1317,14 @@ export class BaseDefenseActionEngine {
       this.heroShield = Math.min(this.heroMaxShield, this.heroShield + this.heroMaxShield * 0.24 * dt);
     }
 
-    // Movement / Dash with independent X/Y axis sliding
-    const moveSpeed = this.overdriveActiveTimer > 0 ? 275 : 225;
+    // Movement / Dash with smooth dt-independent inertia & X/Y axis sliding
+    const moveSpeed = this.overdriveActiveTimer > 0 ? 285 : 235;
     if (this.dashTimer > 0) {
       this.dashTimer -= dt;
-      const dashSpeed = 720;
-      this.moveHeroWithSliding(this.dashDirX * dashSpeed * dt, this.dashDirY * dashSpeed * dt);
+      const dashSpeed = 740;
+      this.heroVelX = this.dashDirX * dashSpeed;
+      this.heroVelY = this.dashDirY * dashSpeed;
+      this.moveHeroWithSliding(this.heroVelX * dt, this.heroVelY * dt);
       this.dashGhosts.push({
         x: this.heroX,
         y: this.heroY,
@@ -998,12 +1333,55 @@ export class BaseDefenseActionEngine {
         maxLife: 0.18,
       });
     } else {
-      this.moveHeroWithSliding(this.joyX * moveSpeed * dt, this.joyY * moveSpeed * dt);
+      const targetVx = this.joyX * moveSpeed;
+      const targetVy = this.joyY * moveSpeed;
+      const hasInput = Math.hypot(this.joyX, this.joyY) > 0.04;
+      const smoothRate = 1 - Math.exp(-(hasInput ? 16 : 11) * dt);
+      this.heroVelX += (targetVx - this.heroVelX) * smoothRate;
+      this.heroVelY += (targetVy - this.heroVelY) * smoothRate;
+      if (Math.hypot(this.heroVelX, this.heroVelY) > 1.5) {
+        this.moveHeroWithSliding(this.heroVelX * dt, this.heroVelY * dt);
+      }
     }
 
-    // Auto-aim & auto-fire at nearest enemy
+    // Vortex Barrage Ultimate (360° rotating plasma storm)
+    if (this.vortexTimer > 0) {
+      this.vortexTimer = Math.max(0, this.vortexTimer - dt);
+      this.vortexAngle += dt * 7.5;
+      this.vortexTickCd -= dt;
+      if (this.vortexTickCd <= 0) {
+        this.vortexTickCd = 0.11;
+        for (let k = 0; k < 4; k++) {
+          const a = this.vortexAngle + (k * Math.PI) / 2;
+          this.projectiles.push({
+            id: this.idCounter++,
+            fromPlayer: true,
+            projKind: 'plasma',
+            x: this.heroX + Math.cos(a) * 18,
+            y: this.heroY + Math.sin(a) * 18,
+            vx: Math.cos(a) * 660,
+            vy: Math.sin(a) * 660,
+            radius: 4.8,
+            damage: Math.round(this.heroShotDamage * 0.9),
+            color: '#F59E0B',
+            life: 0.85,
+            pierceLeft: 2,
+            splashRadius: 0,
+            splashMult: 0,
+            hitIds: new Set<number>(),
+          });
+        }
+      }
+    }
+    if (this.stasisWaveTimer > 0) this.stasisWaveTimer = Math.max(0, this.stasisWaveTimer - dt);
+    if (this.orbitalBeamEffect) {
+      this.orbitalBeamEffect.timer -= dt;
+      if (this.orbitalBeamEffect.timer <= 0) this.orbitalBeamEffect = null;
+    }
+
+    // Auto-aim & auto-fire at nearest enemy (+15% faster base fire rate)
     let nearest: ActionEnemy | null = null;
-    let bestDist = 440;
+    let bestDist = 480;
     for (const e of this.enemies) {
       const d = Math.hypot(e.x - this.heroX, e.y - this.heroY);
       if (d < bestDist) {
@@ -1014,7 +1392,7 @@ export class BaseDefenseActionEngine {
 
     if (nearest) {
       this.heroAimAngle = Math.atan2(nearest.y - this.heroY, nearest.x - this.heroX);
-      this.heroFireCd -= dt * (this.overdriveActiveTimer > 0 ? 1.55 : 1.0);
+      this.heroFireCd -= dt * 1.15 * (this.overdriveActiveTimer > 0 ? 1.55 : 1.0);
       if (this.heroFireCd <= 0) {
         this.heroFireCd = 1 / this.heroFireRate;
         this.fireHeroWeapon(this.heroAimAngle);
@@ -1027,35 +1405,137 @@ export class BaseDefenseActionEngine {
     }
   }
 
+  private getWeaponArchetype(): 'pulse' | 'fan' | 'rail' | 'ricochet' | 'missile' {
+    const id = this.weapon.id;
+    if (id.includes('shotgun') || id.includes('scatter') || id.includes('trident') || id.includes('acid')) {
+      return 'fan';
+    }
+    if (id.includes('rail') || id.includes('sniper') || id.includes('chrono') || (this.weapon.pierceCount || 0) >= 2) {
+      return 'rail';
+    }
+    if (id.includes('tesla') || id.includes('arc') || id.includes('disc') || id.includes('resonance') || id.includes('blade')) {
+      return 'ricochet';
+    }
+    if (id.includes('rocket') || id.includes('mortar') || id.includes('annihilator') || (this.weapon.splashRadius || 0) >= 40) {
+      return 'missile';
+    }
+    return 'pulse';
+  }
+
   private fireHeroWeapon(angle: number) {
     const isCrit = Math.random() < this.heroCritChance;
     const dmg = Math.round(this.heroShotDamage * (isCrit ? this.heroCritMult : 1));
-    const speed = 560;
-    const salvo = Math.min(3, this.weapon.homingSalvoCount || 1);
+    const archetype = this.getWeaponArchetype();
+    const baseColor = isCrit ? '#FDE047' : this.weapon.projectileColor || '#38BDF8';
 
     this.heroMuzzleFlash = 1.0;
     this.heroRecoil = 3.2;
 
-    for (let s = 0; s < salvo; s++) {
-      const spread = salvo > 1 ? (s - (salvo - 1) / 2) * 0.14 : 0;
-      const a = angle + spread;
+    if (archetype === 'fan') {
+      // 2. Fan / Shotgun: 4 plasma bolts in a tight cone
+      const count = 4;
+      for (let s = 0; s < count; s++) {
+        const a = angle + (s - (count - 1) / 2) * 0.13;
+        this.projectiles.push({
+          id: this.idCounter++,
+          fromPlayer: true,
+          projKind: 'plasma',
+          x: this.heroX + Math.cos(a) * 18,
+          y: this.heroY + Math.sin(a) * 18,
+          vx: Math.cos(a) * 680,
+          vy: Math.sin(a) * 680,
+          radius: 4.5,
+          damage: Math.round(dmg * 0.42),
+          color: baseColor,
+          life: 0.72,
+          pierceLeft: 1,
+          splashRadius: 0,
+          splashMult: 0,
+          hitIds: new Set<number>(),
+        });
+      }
+    } else if (archetype === 'rail') {
+      // 3. Piercing Rail: ultra-fast bolt piercing 3 enemies
+      this.projectiles.push({
+        id: this.idCounter++,
+        fromPlayer: true,
+        projKind: 'sniper_bolt',
+        x: this.heroX + Math.cos(angle) * 20,
+        y: this.heroY + Math.sin(angle) * 20,
+        vx: Math.cos(angle) * 940,
+        vy: Math.sin(angle) * 940,
+        radius: isCrit ? 5.6 : 4.6,
+        damage: Math.round(dmg * 1.15),
+        color: '#67E8F9',
+        life: 1.1,
+        pierceLeft: 3,
+        splashRadius: 0,
+        splashMult: 0,
+        hitIds: new Set<number>(),
+      });
+    } else if (archetype === 'ricochet') {
+      // 4. Ricochet / Chain: bounces to nearby enemy on hit
       this.projectiles.push({
         id: this.idCounter++,
         fromPlayer: true,
         projKind: 'plasma',
-        x: this.heroX + Math.cos(a) * 18,
-        y: this.heroY + Math.sin(a) * 18,
-        vx: Math.cos(a) * speed,
-        vy: Math.sin(a) * speed,
-        radius: isCrit ? 5.5 : 4.4,
-        damage: salvo > 1 ? Math.round(dmg / Math.sqrt(salvo)) : dmg,
-        color: isCrit ? '#FDE047' : this.weapon.projectileColor || '#38BDF8',
-        life: 1.4,
-        pierceLeft: Math.max(1, this.weapon.pierceCount || 1),
-        splashRadius: this.weapon.splashRadius ? Math.min(62, this.weapon.splashRadius) : 0,
-        splashMult: this.weapon.splashMult || 0,
+        x: this.heroX + Math.cos(angle) * 18,
+        y: this.heroY + Math.sin(angle) * 18,
+        vx: Math.cos(angle) * 730,
+        vy: Math.sin(angle) * 730,
+        radius: 5.0,
+        damage: dmg,
+        color: '#A78BFA',
+        life: 1.25,
+        pierceLeft: 1,
+        splashRadius: 0,
+        splashMult: 0,
+        bouncesLeft: 2,
         hitIds: new Set<number>(),
       });
+    } else if (archetype === 'missile') {
+      // 5. Homing Explosive Missile: AoE splash
+      this.projectiles.push({
+        id: this.idCounter++,
+        fromPlayer: true,
+        projKind: 'mortar_shell',
+        x: this.heroX + Math.cos(angle) * 18,
+        y: this.heroY + Math.sin(angle) * 18,
+        vx: Math.cos(angle) * 600,
+        vy: Math.sin(angle) * 600,
+        radius: 6.0,
+        damage: Math.round(dmg * 1.05),
+        color: '#FB923C',
+        life: 1.4,
+        pierceLeft: 1,
+        splashRadius: 68,
+        splashMult: 0.65,
+        homing: true,
+        hitIds: new Set<number>(),
+      });
+    } else {
+      // 1. Pulse (standard): fast twin cyan bolts (+25% speed = 700)
+      const perpX = -Math.sin(angle) * 5;
+      const perpY = Math.cos(angle) * 5;
+      for (const side of [-1, 1]) {
+        this.projectiles.push({
+          id: this.idCounter++,
+          fromPlayer: true,
+          projKind: 'plasma',
+          x: this.heroX + Math.cos(angle) * 18 + perpX * side,
+          y: this.heroY + Math.sin(angle) * 18 + perpY * side,
+          vx: Math.cos(angle) * 700,
+          vy: Math.sin(angle) * 700,
+          radius: isCrit ? 4.8 : 3.9,
+          damage: Math.round(dmg * 0.56),
+          color: baseColor,
+          life: 1.25,
+          pierceLeft: Math.max(1, this.weapon.pierceCount || 1),
+          splashRadius: this.weapon.splashRadius ? Math.min(54, this.weapon.splashRadius) : 0,
+          splashMult: this.weapon.splashMult || 0,
+          hitIds: new Set<number>(),
+        });
+      }
     }
     soundEngine.shot(isCrit, this.weapon.id);
   }
@@ -1097,8 +1577,8 @@ export class BaseDefenseActionEngine {
             projKind: b.turretKind === 'mortar' ? 'mortar_shell' : 'plasma',
             x: b.x + Math.cos(b.aimAngle) * 20,
             y: b.y + Math.sin(b.aimAngle) * 20,
-            vx: Math.cos(b.aimAngle) * 430,
-            vy: Math.sin(b.aimAngle) * 430,
+            vx: Math.cos(b.aimAngle) * 540,
+            vy: Math.sin(b.aimAngle) * 540,
             radius: b.turretKind === 'mortar' ? 5.5 : 3.6,
             damage: dmg,
             color: b.accent,
@@ -1145,8 +1625,8 @@ export class BaseDefenseActionEngine {
             projKind: 'plasma',
             x: mh.x + Math.cos(mh.aimAngle) * 14,
             y: mh.y + Math.sin(mh.aimAngle) * 14,
-            vx: Math.cos(mh.aimAngle) * 450,
-            vy: Math.sin(mh.aimAngle) * 450,
+            vx: Math.cos(mh.aimAngle) * 560,
+            vy: Math.sin(mh.aimAngle) * 560,
             radius: 3.8,
             damage: dmg,
             color: mh.accent,
@@ -1186,7 +1666,31 @@ export class BaseDefenseActionEngine {
       let targetingHero = false;
 
       const distToHero = heroAlive ? Math.hypot(this.heroX - e.x, this.heroY - e.y) : Infinity;
-      if (heroAlive && (distToHero <= 340 || e.isBoss)) {
+
+      // Priority 0: Active Decoy Trap within aggro radius (attracts all regular enemies & Mini-bosses!)
+      let aggroTrap: DecoyTrap | null = null;
+      if (!e.isBoss) {
+        let bestTrapDist = Infinity;
+        for (const trap of this.activeTraps) {
+          if (trap.state !== 'active') continue;
+          const td = Math.hypot(trap.x - e.x, trap.y - e.y);
+          if (td <= trap.aggroRadius && td < bestTrapDist) {
+            bestTrapDist = td;
+            aggroTrap = trap;
+          }
+        }
+      }
+
+      if (aggroTrap) {
+        targetX = aggroTrap.x;
+        targetY = aggroTrap.y;
+        targetBuilding = null;
+        targetingHero = false;
+        if (Math.hypot(aggroTrap.x - e.x, aggroTrap.y - e.y) <= e.radius + 22) {
+          aggroTrap.hp -= e.contactDamage * dt * 1.4;
+          aggroTrap.hitFlash = 0.8;
+        }
+      } else if (heroAlive && (distToHero <= 340 || e.isBoss)) {
         targetX = this.heroX;
         targetY = this.heroY;
         targetBuilding = null;
@@ -1502,7 +2006,7 @@ export class BaseDefenseActionEngine {
 
   private damageBuilding(b: CoverBuilding, amount: number) {
     if (!b.alive) return;
-    b.hp -= amount;
+    b.hp -= amount * 1.18; // +18% enemy damage to buildings so defending them matters
     b.hitFlash = 1;
     if (b.hp <= 0) {
       b.hp = 0;
@@ -1628,7 +2132,7 @@ export class BaseDefenseActionEngine {
 
   private emitHud() {
     const cc = this.buildings.find((b) => b.isCommandCenter);
-    const bossEntity = this.enemies.find((e) => e.isBoss);
+    const bossEntity = this.enemies.find((e) => e.isBoss || e.isMiniBoss);
     this.onHudUpdate({
       siegeLevel: this.siegeLevel,
       waveIndex: Math.max(1, this.waveIndex),
@@ -1647,22 +2151,21 @@ export class BaseDefenseActionEngine {
       heroRespawnTimer: Number(this.heroRespawnTimer.toFixed(1)),
       dashCooldown: Number(this.dashCooldown.toFixed(1)),
       dashMaxCooldown: this.dashMaxCooldown,
+      shieldCooldown: Number(this.shieldCooldown.toFixed(1)),
+      shieldMaxCooldown: this.shieldMaxCooldown,
+      shieldActiveTimer: Number(this.activeShieldTimer.toFixed(1)),
+      trapCooldown: Number(this.trapCooldown.toFixed(1)),
+      trapMaxCooldown: this.trapMaxCooldown,
       overdriveCharge: Math.round(this.overdriveCharge),
       overdriveActiveTimer: Number(this.overdriveActiveTimer.toFixed(1)),
-      skills: this.skillIds.map((sid) => {
-        const def = getSkillById(sid);
-        const cd = this.skillCooldowns[sid] || 0;
-        return {
-          id: sid,
-          name: def.name,
-          accent: def.accent,
-          cooldown: Number(cd.toFixed(1)),
-          maxCooldown: this.skillMaxCooldowns[sid] || 10,
-          ready: cd <= 0,
-        };
-      }),
+      ultimateId: this.ultimateId,
       boss: bossEntity
-        ? { name: bossEntity.name, hp: Math.round(bossEntity.hp), maxHp: bossEntity.maxHp }
+        ? {
+            name: bossEntity.name,
+            hp: Math.round(bossEntity.hp),
+            maxHp: bossEntity.maxHp,
+            isMiniBoss: bossEntity.isMiniBoss,
+          }
         : null,
       bannerText: this.bannerTimer > 0 ? this.bannerText : '',
       elapsedSec: this.elapsedSec,
@@ -1882,25 +2385,291 @@ export class BaseDefenseActionEngine {
     }
     ctx.globalAlpha = 1;
 
+    // Active Energy Shield Dome around Hero (hexagonal sci-fi dome, zero shadowBlur)
+    if (this.heroRespawnTimer <= 0 && this.activeShieldTimer > 0) {
+      const ratio = this.activeShieldTimer / this.activeShieldMaxDuration;
+      const r = this.heroRadius + 15;
+      ctx.save();
+      ctx.translate(this.heroX, this.heroY);
+      ctx.fillStyle = this.activeShieldFlash > 0.2 ? 'rgba(253, 224, 71, 0.28)' : 'rgba(56, 189, 248, 0.18)';
+      ctx.beginPath();
+      for (let k = 0; k < 6; k++) {
+        const a = (Math.PI / 3) * k + this.elapsedSec * 0.7;
+        const px = Math.cos(a) * r;
+        const py = Math.sin(a) * r;
+        if (k === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = this.activeShieldFlash > 0.2 ? '#FDE047' : '#38BDF8';
+      ctx.lineWidth = 2.2;
+      ctx.stroke();
+
+      // Remaining duration arc
+      ctx.strokeStyle = '#E0F2FE';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, r + 4, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ratio);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Trap Swipe Aiming Arrow + Trajectory + Landing & Aggro Circle
+    if (this.trapAimActive && this.heroRespawnTimer <= 0) {
+      const dist = 80 + this.trapAimStrength * 210;
+      const landing = this.resolveSafeTrapPoint(
+        this.heroX + this.trapAimNormX * dist,
+        this.heroY + this.trapAimNormY * dist
+      );
+      const ang = Math.atan2(landing.y - this.heroY, landing.x - this.heroX);
+
+      ctx.save();
+      // Aggro radius preview circle
+      ctx.fillStyle = 'rgba(251, 146, 60, 0.08)';
+      ctx.beginPath();
+      ctx.arc(landing.x, landing.y, 205, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(251, 146, 60, 0.45)';
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([7, 5]);
+      ctx.beginPath();
+      ctx.arc(landing.x, landing.y, 205, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Dashed trajectory line from Hero to landing point
+      ctx.strokeStyle = '#FDBA74';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(this.heroX, this.heroY);
+      ctx.lineTo(landing.x, landing.y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Arrowhead at landing point
+      ctx.translate(landing.x, landing.y);
+      ctx.fillStyle = 'rgba(45, 212, 191, 0.35)';
+      ctx.beginPath();
+      ctx.arc(0, 0, 16, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#2DD4BF';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      ctx.rotate(ang);
+      ctx.fillStyle = '#FED7AA';
+      ctx.beginPath();
+      ctx.moveTo(12, 0);
+      ctx.lineTo(-6, -7);
+      ctx.lineTo(-3, 0);
+      ctx.lineTo(-6, 7);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Flying & Active Decoy Traps
+    for (const trap of this.activeTraps) {
+      ctx.save();
+      if (trap.state === 'flying') {
+        const t = Math.min(1, trap.flightTimer / trap.flightDuration);
+        const arcLift = Math.sin(t * Math.PI) * 46;
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.5)';
+        ctx.beginPath();
+        ctx.arc(trap.x, trap.y, 8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#FB923C';
+        ctx.beginPath();
+        ctx.arc(trap.x, trap.y - arcLift, 7.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#FFF7ED';
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+      } else {
+        // Pulsing aggro waves
+        const wave1 = ((this.elapsedSec * 1.4) % 1) * trap.aggroRadius;
+        ctx.strokeStyle = `rgba(251, 146, 60, ${(1 - wave1 / trap.aggroRadius) * 0.45})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(trap.x, trap.y, wave1, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Holographic beacon body
+        ctx.fillStyle = trap.hitFlash > 0.2 ? '#FFFFFF' : '#FB923C';
+        ctx.beginPath();
+        ctx.arc(trap.x, trap.y, 11, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#2DD4BF';
+        ctx.lineWidth = 2.2;
+        ctx.stroke();
+
+        // Compact HP & life bar above trap
+        const bw = 34;
+        const hpPct = Math.max(0, trap.hp / Math.max(1, trap.maxHp));
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+        ctx.fillRect(trap.x - bw / 2, trap.y - 22, bw, 4);
+        ctx.fillStyle = '#2DD4BF';
+        ctx.fillRect(trap.x - bw / 2, trap.y - 22, bw * hpPct, 4);
+      }
+      ctx.restore();
+    }
+
+    // Ultimate visual effects (zero shadowBlur)
+    if (this.stasisWaveTimer > 0) {
+      const progress = 1 - this.stasisWaveTimer;
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.7)';
+      ctx.lineWidth = 6 * (1 - progress * 0.6);
+      ctx.beginPath();
+      ctx.arc(this.heroX, this.heroY, 30 + progress * 420, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    if (this.orbitalBeamEffect) {
+      const a = Math.min(1, this.orbitalBeamEffect.timer * 1.4);
+      const { x: ox, y: oy } = this.orbitalBeamEffect;
+      ctx.fillStyle = `rgba(244, 63, 94, ${0.28 * a})`;
+      ctx.fillRect(ox - 54, 0, 108, oy);
+      ctx.fillStyle = `rgba(255, 255, 255, ${0.75 * a})`;
+      ctx.fillRect(ox - 14, 0, 28, oy);
+      ctx.fillStyle = `rgba(244, 63, 94, ${0.35 * a})`;
+      ctx.beginPath();
+      ctx.arc(ox, oy, 110 * (1.2 - a * 0.3), 0, Math.PI * 2);
+      ctx.fill();
+    }
+
     ctx.restore();
+
+    // ==================== SCREEN-SPACE OFF-SCREEN ENEMY ARROWS ====================
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const margin = 18 * dpr;
+    for (const e of this.enemies) {
+      const sx = cw / 2 + (e.x - clampedCamX) * scale;
+      const sy = ch / 2 + (e.y - clampedCamY) * scale;
+      if (sx >= 6 && sx <= cw - 6 && sy >= 6 && sy <= ch - 6) continue;
+
+      const ang = Math.atan2(sy - ch / 2, sx - cw / 2);
+      const ex = Math.max(margin, Math.min(cw - margin, sx));
+      const ey = Math.max(margin, Math.min(ch - margin, sy));
+      const isMajor = e.isBoss || e.isMiniBoss;
+      const sz = (isMajor ? 10 : 6.5) * dpr;
+
+      ctx.save();
+      ctx.translate(ex, ey);
+      ctx.rotate(ang);
+      ctx.fillStyle = e.isBoss ? '#F43F5E' : e.isMiniBoss ? '#F59E0B' : 'rgba(244, 63, 94, 0.85)';
+      ctx.beginPath();
+      ctx.moveTo(sz, 0);
+      ctx.lineTo(-sz * 0.8, -sz * 0.65);
+      ctx.lineTo(-sz * 0.45, 0);
+      ctx.lineTo(-sz * 0.8, sz * 0.65);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // ==================== SCREEN-SPACE MINIMAP RADAR (TOP-RIGHT) ====================
+    {
+      const mmW = 90 * dpr;
+      const mmH = Math.round(mmW * (BDA_WORLD_H / BDA_WORLD_W));
+      const mmX = cw - mmW - 10 * dpr;
+      const mmY = 10 * dpr;
+      const sx = mmW / BDA_WORLD_W;
+      const sy = mmH / BDA_WORLD_H;
+
+      ctx.save();
+      ctx.fillStyle = 'rgba(7, 11, 20, 0.78)';
+      ctx.fillRect(mmX, mmY, mmW, mmH);
+      ctx.strokeStyle = 'rgba(45, 212, 191, 0.4)';
+      ctx.lineWidth = 1.2 * dpr;
+      ctx.strokeRect(mmX, mmY, mmW, mmH);
+
+      // Camera viewport rectangle
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.45)';
+      ctx.lineWidth = 1 * dpr;
+      ctx.strokeRect(
+        mmX + (clampedCamX - halfVW) * sx,
+        mmY + (clampedCamY - halfVH) * sy,
+        viewWorldW * sx,
+        viewWorldH * sy
+      );
+
+      // Buildings & Command Center
+      for (const b of this.buildings) {
+        if (!b.alive) continue;
+        const bx = mmX + b.x * sx;
+        const by = mmY + b.y * sy;
+        if (b.isCommandCenter) {
+          ctx.fillStyle = b.hitFlash > 0 ? '#F97316' : '#2DD4BF';
+          ctx.beginPath();
+          ctx.arc(bx, by, 4 * dpr, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          ctx.fillStyle = b.hitFlash > 0 ? '#FB923C' : 'rgba(148, 163, 184, 0.72)';
+          ctx.fillRect(bx - 1.8 * dpr, by - 1.8 * dpr, 3.6 * dpr, 3.6 * dpr);
+        }
+      }
+
+      // Enemies, Mini-bosses & Bosses
+      for (const e of this.enemies) {
+        const ex = mmX + e.x * sx;
+        const ey = mmY + e.y * sy;
+        if (e.isBoss) {
+          const pulse = 4.2 + Math.sin(this.elapsedSec * 10) * 1.1;
+          ctx.fillStyle = '#F43F5E';
+          ctx.beginPath();
+          ctx.arc(ex, ey, pulse * dpr, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (e.isMiniBoss) {
+          const r = 3.6 * dpr;
+          ctx.fillStyle = '#F59E0B';
+          ctx.beginPath();
+          ctx.moveTo(ex, ey - r);
+          ctx.lineTo(ex + r, ey);
+          ctx.lineTo(ex, ey + r);
+          ctx.lineTo(ex - r, ey);
+          ctx.closePath();
+          ctx.fill();
+        } else {
+          ctx.fillStyle = '#FB7185';
+          ctx.beginPath();
+          ctx.arc(ex, ey, 1.9 * dpr, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      // Hero dot + heading tick
+      if (this.heroRespawnTimer <= 0) {
+        const hx = mmX + this.heroX * sx;
+        const hy = mmY + this.heroY * sy;
+        ctx.fillStyle = '#FFFFFF';
+        ctx.beginPath();
+        ctx.arc(hx, hy, 2.8 * dpr, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#38BDF8';
+        ctx.lineWidth = 1.4 * dpr;
+        ctx.beginPath();
+        ctx.moveTo(hx, hy);
+        ctx.lineTo(hx + Math.cos(this.heroAimAngle) * 6 * dpr, hy + Math.sin(this.heroAimAngle) * 6 * dpr);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
 
     // Screen-space Wave Banner (always centered at top of visible viewport)
     if (this.bannerTimer > 0 && this.bannerText) {
       ctx.save();
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const bw = 250 * dpr;
-      const bh = 28 * dpr;
-      const bx = (cw - bw) / 2;
-      const by = 16 * dpr;
+      const bw = 220 * dpr;
+      const bh = 26 * dpr;
+      const bx = 12 * dpr;
+      const by = 12 * dpr;
       ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
       ctx.fillRect(bx, by, bw, bh);
       ctx.strokeStyle = 'rgba(45, 212, 191, 0.7)';
       ctx.lineWidth = 1.4 * dpr;
       ctx.strokeRect(bx, by, bw, bh);
-      ctx.font = `800 ${11 * dpr}px "Unbounded", system-ui, sans-serif`;
+      ctx.font = `800 ${10.5 * dpr}px "Unbounded", system-ui, sans-serif`;
       ctx.fillStyle = '#F8FAFC';
       ctx.textAlign = 'center';
-      ctx.fillText(this.bannerText, cw / 2, by + 18 * dpr);
+      ctx.fillText(this.bannerText, bx + bw / 2, by + 17 * dpr);
       ctx.restore();
     }
   }

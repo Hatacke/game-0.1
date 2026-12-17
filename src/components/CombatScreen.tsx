@@ -63,6 +63,7 @@ import {
 import { AudioSettingsPanel } from './AudioSettingsPanel';
 import { DiscoveryModal } from './DiscoveryModal';
 import { DefenseHeroPortraitSvg } from './HeroPortraitSvg';
+import { ActVictoryBackdrop } from './ActVictoryBackdrop';
 import { IskraAvatar } from './IskraAvatar';
 import { SkillEmblem } from './SkillSelector';
 import { CombatTutorialBanner } from './TutorialOverlay';
@@ -2587,9 +2588,9 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
                       outcome.victory &&
                       !outcome.isBaseSiege &&
                       !outcome.isDeepRaid &&
-                      !outcome.isDailyRift &&
-                      nextMission
+                      !outcome.isDailyRift
                     ) {
+                      if (!nextMission) return null;
                       return (
                         <button
                           type="button"
@@ -2630,18 +2631,6 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
                   })()}
 
                   <div className="flex items-center gap-2">
-                    {outcome.victory &&
-                      !outcome.isBaseSiege &&
-                      !outcome.isDeepRaid &&
-                      !outcome.isDailyRift && (
-                        <button
-                          type="button"
-                          onClick={handleRestart}
-                          className="flex-1 rounded-xl border border-slate-700 bg-slate-900 py-2.5 text-xs font-semibold text-slate-300 whitespace-nowrap hover:bg-slate-800"
-                        >
-                          Переиграть
-                        </button>
-                      )}
                     <button
                       type="button"
                       onClick={() => {
@@ -2666,7 +2655,7 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
 
       {/* ==================== FINAL RUSSIAN STORY ENDING SCREEN ==================== */}
       {showEpilogue && (
-        <div className="absolute inset-0 z-50 flex flex-col justify-between bg-gradient-to-b from-[#091C18] via-[#0B1220] to-[#070B12] p-6">
+        <div className="fixed inset-0 z-50 overflow-hidden bg-[#050914] p-6">
           {(() => {
             const finaleAct = isActFinaleMission(mission.id);
             const story = finaleAct?.epilogue ?? {
@@ -2679,43 +2668,56 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
             const accent = finaleAct?.accentColor ?? '#FBBF24';
             return (
               <>
-                <div className="flex flex-col items-center pt-4 text-center">
-                  <IskraAvatar
-                    size={64}
-                    accentColor={accent}
-                    mood="victory"
-                  />
-                  <div className="mt-4 text-xs font-semibold" style={{ color: accent }}>
-                    {story.subtitle}
+                <ActVictoryBackdrop actNumber={finaleAct?.id ?? 1} />
+                <div className="relative z-10 mx-auto flex h-full max-w-md flex-col justify-between">
+                  <div className="flex flex-col items-center pt-4 text-center animate-[fadeIn_0.5s_ease-out]">
+                    <div className="relative flex items-center justify-center">
+                      <div
+                        className="pointer-events-none absolute -inset-3 rounded-full opacity-25 blur-md animate-pulse"
+                        style={{ backgroundColor: accent }}
+                      />
+                      <div
+                        className="pointer-events-none absolute -inset-2 rounded-full border border-dashed opacity-50 animate-[spin_18s_linear_infinite]"
+                        style={{ borderColor: accent }}
+                      />
+                      <IskraAvatar
+                        size={64}
+                        accentColor={accent}
+                        mood="victory"
+                      />
+                    </div>
+                    <div className="mt-4 text-xs font-semibold" style={{ color: accent }}>
+                      {story.subtitle}
+                    </div>
+                    <h2 className="font-display mt-1 text-xl font-bold text-slate-50">
+                      {story.title}
+                    </h2>
                   </div>
-                  <h2 className="font-display mt-1 text-xl font-bold text-slate-50">
-                    {story.title}
-                  </h2>
-                </div>
 
-                <div
-                  className="my-4 space-y-3.5 overflow-y-auto custom-scroll rounded-2xl border bg-slate-950/65 p-4 text-sm leading-relaxed text-slate-200"
-                  style={{ borderColor: `${accent}44` }}
-                >
-                  {story.paragraphs.map((p, idx) => (
-                    <p key={idx}>{p}</p>
-                  ))}
-                </div>
-
-                <div className="space-y-2.5">
-                  <div className="text-center font-mono-num text-xs text-slate-400">
-                    {story.footer}
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      soundEngine.uiClick();
-                      onExitToMap();
-                    }}
-                    className="w-full rounded-xl bg-amber-400 py-3.5 text-sm font-semibold text-slate-950 whitespace-nowrap transition-transform active:scale-[0.98]"
+                  <div
+                    className="my-4 space-y-3.5 overflow-y-auto custom-scroll rounded-2xl border bg-slate-950/75 p-4 text-sm leading-relaxed text-slate-100 backdrop-blur-sm animate-[fadeIn_0.65s_ease-out]"
+                    style={{ borderColor: `${accent}55` }}
                   >
-                    Вернуться на карту секторов
-                  </button>
+                    {story.paragraphs.map((p, idx) => (
+                      <p key={idx}>{p}</p>
+                    ))}
+                  </div>
+
+                  <div className="space-y-2.5 animate-[fadeIn_0.8s_ease-out]">
+                    <div className="text-center font-mono-num text-xs text-slate-300">
+                      {story.footer}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        soundEngine.uiClick();
+                        onExitToMap();
+                      }}
+                      className="w-full rounded-xl bg-amber-400 py-3.5 text-sm font-semibold text-slate-950 whitespace-nowrap transition-transform active:scale-[0.98]"
+                    >
+                      Вернуться на карту секторов
+                    </button>
+                  </div>
                 </div>
               </>
             );

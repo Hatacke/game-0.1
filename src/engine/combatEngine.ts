@@ -1572,11 +1572,11 @@ export class CombatEngine {
     const isInterceptReady = this.interceptCooldown <= 0 || this.interceptActiveTimer > 0;
     if (isInterceptReady) {
       this.interceptActiveTimer = this.interceptWindowMax;
-      // Primed Intercept bypasses 0.2s aiming delay and fires immediately on target acquisition
+      // Primed Intercept fires immediately on target acquisition
       this.heroFireTimer = 0;
     } else {
-      // Preserve remaining weapon cooldown (anti-exploit) with a 0.2s minimum aiming delay
-      this.heroFireTimer = Math.max(this.heroFireTimer, this.laneSwitchAimDelaySec);
+      // Preserve strictly the remaining weapon shot cooldown (time elapsed since last shot is already subtracted)
+      this.heroFireTimer = Math.max(0, this.heroFireTimer);
     }
     this.heroWaitingForTarget = false;
     soundEngine.laneSwitch();
@@ -5388,10 +5388,55 @@ export class CombatEngine {
   }
 
   private getBossHitHalfWidth(boss: EnemyEntity): number {
-    const cls = boss.bossOverhaul?.profile.movement.movementClass;
-    if (cls === 'phantom') return 62;
-    if (cls === 'cruiser') return 82;
-    return 108;
+    const centers = this.getLaneCenters();
+    const laneStep = centers.length > 1 ? centers[1] - centers[0] : 88;
+    // Hull always spans strictly 2 adjacent lanes
+    return laneStep * 0.92;
+  }
+
+  private getBossHullLanes(boss: EnemyEntity): [LaneIndex, LaneIndex] {
+    const centers = this.getLaneCenters();
+    const maxStart = Math.max(0, this.laneCount - 2);
+    let bestStart = Math.min(maxStart, this.laneCount === 4 ? 1 : 0);
+    let bestDist = Infinity;
+    for (let s = 0; s <= maxStart; s++) {
+      const midX = (centers[s] + centers[s + 1]) * 0.5;
+      const d = Math.abs(boss.x - midX);
+      if (d < bestDist) {
+        bestDist = d;
+        bestStart = s;
+      }
+    }
+    return [bestStart as LaneIndex, (bestStart + 1) as LaneIndex];
+  }
+
+  private getBossAllowedHullBounds(boss: EnemyEntity): {
+    minX: number;
+    maxX: number;
+    allowedMidXs: number[];
+  } {
+    const centers = this.getLaneCenters();
+    const maxStart = Math.max(0, this.laneCount - 2);
+    const liveModLanes = new Set<number>();
+    for (const m of boss.bossModules) {
+      if (!m.destroyed) liveModLanes.add(m.lane);
+    }
+
+    const allowedStarts: number[] = [];
+    for (let s = 0; s <= maxStart; s++) {
+      if (!liveModLanes.has(s) && !liveModLanes.has(s + 1)) {
+        allowedStarts.push(s);
+      }
+    }
+    if (allowedStarts.length === 0) {
+      allowedStarts.push(this.laneCount === 4 ? 1 : 0);
+    }
+    const allowedMidXs = allowedStarts.map((s) => (centers[s] + centers[s + 1]) * 0.5);
+    return {
+      minX: allowedMidXs[0],
+      maxX: allowedMidXs[allowedMidXs.length - 1],
+      allowedMidXs,
+    };
   }
 
   private getBossOrbitShieldPos(
@@ -6836,14 +6881,13 @@ export class CombatEngine {
             return { bossHull: activeBoss };
           }
         }
-        const hitHalfW = this.getBossHitHalfWidth(activeBoss);
-        const hullCoversLane =
-          Math.abs(laneX - activeBoss.x) <= hitHalfW + 16 ||
-          activeBoss.bossVulnerableLane === lane ||
-          activeBoss.bossOverheatTimer > 0 ||
-          activeBoss.bossCastInterruptible ||
-          activeBoss.bossShieldedLanes.includes(lane);
-        if (!hullCoversLane) {
+        const hullLanes = this.getBossHullLanes(activeBoss);
+        if (!hullLanes.includes(lane)) {
+          return null;
+        }
+      } else {
+        const hullLanes = this.getBossHullLanes(activeBoss);
+        if (!hullLanes.includes(lane)) {
           return null;
         }
       }
@@ -9620,20 +9664,21 @@ export class CombatEngine {
             bo.patrolPauseTimer =
               (mp.patrolPauseMin + Math.random() * (mp.patrolPauseMax - mp.patrolPauseMin)) *
               phaseMult;
-            // Prefer moving to a different side/lane so Boss visibly maneuvers across arena
-            const candidateLanes = this.getAllLanes().filter(
-              (l) => Math.abs(centers[l] - boss.x) > 36
-            );
-            const chosenLane =
-              candidateLanes.length > 0
-                ? candidateLanes[Math.floor(Math.random() * candidateLanes.length)]
-                : this.randomLane();
-            bo.patrolTargetX = Math.max(minX, Math.min(maxX, centers[chosenLane]));
+            // Pick from allowed 2-lane hull positions (only freed side-turret lanes are unlocked!)
+            const bounds = this.getBossAllowedHullBounds(boss);
+            const candidates = bounds.allowedMidXs.filter((mx) => Math.abs(mx - boss.x) > 12);
+            bo.patrolTargetX =
+              candidates.length > 0
+                ? candidates[Math.floor(Math.random() * candidates.length)]
+                : bounds.allowedMidXs[0];
           }
         } else {
+          const bounds = this.getBossAllowedHullBounds(boss);
+          bo.patrolTargetX = Math.max(bounds.minX, Math.min(bounds.maxX, bo.patrolTargetX));
+          const clampedDist = bo.patrolTargetX - boss.x;
           const phaseSpeedMult = boss.bossPhase === 3 ? 1.28 : boss.bossPhase === 2 ? 1.12 : 1.0;
           const maxStep = bo.profile.movement.patrolSpeed * phaseSpeedMult * actionDt;
-          boss.x += Math.sign(distToTarget) * Math.min(Math.abs(distToTarget), maxStep);
+          boss.x += Math.sign(clampedDist) * Math.min(Math.abs(clampedDist), maxStep);
         }
       }
     }
@@ -9649,22 +9694,15 @@ export class CombatEngine {
   private triggerBossEvadeDash(boss: EnemyEntity, heroLane: LaneIndex) {
     const bo = boss.bossOverhaul;
     if (!bo) return;
-    const centers = this.getLaneCenters();
-    const minX = Math.max(centers[0] - 8, WORLD_W / 2 - bo.profile.movement.patrolAmplitude);
-    const maxX = Math.min(
-      centers[this.laneCount - 1] + 8,
-      WORLD_W / 2 + bo.profile.movement.patrolAmplitude
-    );
-    const allLanes = this.getAllLanes();
-    const awayLanes = allLanes.filter(
-      (l) => l !== heroLane && Math.abs(centers[l] - boss.x) >= 52
-    );
-    if (awayLanes.length === 0) return;
+    const bounds = this.getBossAllowedHullBounds(boss);
+    const awayMidXs = bounds.allowedMidXs.filter((mx) => Math.abs(mx - boss.x) >= 32);
+    if (awayMidXs.length === 0) return;
 
-    // Pick a lane 1–2 lanes away from Hero's active firing line
-    const destLane = awayLanes[Math.floor(Math.random() * awayLanes.length)];
-    const toX = Math.max(minX, Math.min(maxX, centers[destLane]));
-    if (Math.abs(toX - boss.x) < 40) return;
+    const centers = this.getLaneCenters();
+    const heroX = centers[heroLane];
+    awayMidXs.sort((a, b) => Math.abs(b - heroX) - Math.abs(a - heroX));
+    const toX = awayMidXs[0];
+    if (Math.abs(toX - boss.x) < 28) return;
 
     const fromX = boss.x;
     bo.evadeDash = {
@@ -11007,13 +11045,7 @@ export class CombatEngine {
         const maxY = Math.max(prevY, p.y);
         const closeZoneMargin = e.y >= HERO_Y - 65 ? 18 : 8;
         const bossHitHalfW = e.isBoss ? this.getBossHitHalfWidth(e) : 0;
-        const bossLaneStructHit =
-          e.isBoss &&
-          (Math.abs(p.x - e.x) <= bossHitHalfW + 14 ||
-            e.bossVulnerableLane === p.lane ||
-            e.bossOverheatTimer > 0 ||
-            e.bossCastInterruptible ||
-            e.bossShieldedLanes.includes(p.lane));
+        const bossLaneStructHit = e.isBoss && this.getBossHullLanes(e).includes(p.lane);
         const isHit = e.isBoss
           ? p.isRicochet
             ? (Math.abs(p.x - e.x) < bossHitHalfW + 30 &&

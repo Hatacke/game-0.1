@@ -113,7 +113,7 @@ export const CAMPAIGN_ACTS: CampaignActDef[] = [
       subtitle: 'Хроники Разлома · Тридцать секторов освобождены',
       paragraphs: [
         'Внешний бастион Монолита сокрушён! Омега-флагман тридцатого сектора обращён в прах, открывая прямой коридор в глубинную аномалию.',
-        'Впереди пульсирует Сердце Разлома — новые десять секторов, где уже абсолютно все бои и все 50 уровней каждого Акта проходят на расширенном четырёхлинейном поле.',
+        'Впереди пульсирует Сердце Разлома — новые десять секторов, где уже абсолютно все бои и все 40 уровней каждого Акта проходят на расширенном четырёхлинейном поле.',
       ],
       footer: 'Акт III «Осада Монолита» завершён · Открыт Акт IV «Сердце Разлома»',
       buttonLabel: 'Войти в Сердце Разлома',
@@ -133,8 +133,8 @@ export const CAMPAIGN_ACTS: CampaignActDef[] = [
     accentBorderClass: 'border-purple-500/40',
     bossStartNumber: 31,
     bossCount: 10,
-    missionsPerSector: 5,
-    missionsPerAct: 50,
+    missionsPerSector: 4,
+    missionsPerAct: 40,
     unlockSectorRequired: 30,
     unlockRequirementLabel: 'Пройдите 10-го Босса Акта 3 (Сектор 30)',
     epilogue: {
@@ -162,8 +162,8 @@ export const CAMPAIGN_ACTS: CampaignActDef[] = [
     accentBorderClass: 'border-fuchsia-500/40',
     bossStartNumber: 41,
     bossCount: 10,
-    missionsPerSector: 5,
-    missionsPerAct: 50,
+    missionsPerSector: 4,
+    missionsPerAct: 40,
     unlockSectorRequired: 40,
     unlockRequirementLabel: 'Пройдите 10-го Босса Акта 4 (Сектор 40)',
     epilogue: {
@@ -191,8 +191,8 @@ export const CAMPAIGN_ACTS: CampaignActDef[] = [
     accentBorderClass: 'border-sky-500/40',
     bossStartNumber: 51,
     bossCount: 10,
-    missionsPerSector: 5,
-    missionsPerAct: 50,
+    missionsPerSector: 4,
+    missionsPerAct: 40,
     unlockSectorRequired: 50,
     unlockRequirementLabel: 'Пройдите 10-го Босса Акта 5 (Сектор 50)',
     epilogue: {
@@ -221,8 +221,8 @@ export const CAMPAIGN_ACTS: CampaignActDef[] = [
     accentBorderClass: 'border-cyan-500/40',
     bossStartNumber: 61,
     bossCount: 10,
-    missionsPerSector: 5,
-    missionsPerAct: 50,
+    missionsPerSector: 4,
+    missionsPerAct: 40,
     unlockSectorRequired: 60,
     unlockRequirementLabel: 'Пройдите Босса Сектора 60 (Акт 6)',
     epilogue: {
@@ -250,8 +250,8 @@ export const CAMPAIGN_ACTS: CampaignActDef[] = [
     accentBorderClass: 'border-orange-500/40',
     bossStartNumber: 71,
     bossCount: 10,
-    missionsPerSector: 5,
-    missionsPerAct: 50,
+    missionsPerSector: 4,
+    missionsPerAct: 40,
     unlockSectorRequired: 70,
     unlockRequirementLabel: 'Пройдите Босса Сектора 70 (Акт 7)',
     epilogue: {
@@ -279,8 +279,8 @@ export const CAMPAIGN_ACTS: CampaignActDef[] = [
     accentBorderClass: 'border-purple-500/40',
     bossStartNumber: 81,
     bossCount: 10,
-    missionsPerSector: 5,
-    missionsPerAct: 50,
+    missionsPerSector: 4,
+    missionsPerAct: 40,
     unlockSectorRequired: 80,
     unlockRequirementLabel: 'Пройдите Босса Сектора 80 (Акт 8)',
     epilogue: {
@@ -308,8 +308,8 @@ export const CAMPAIGN_ACTS: CampaignActDef[] = [
     accentBorderClass: 'border-amber-400/50',
     bossStartNumber: 91,
     bossCount: 10,
-    missionsPerSector: 5,
-    missionsPerAct: 50,
+    missionsPerSector: 4,
+    missionsPerAct: 40,
     unlockSectorRequired: 90,
     unlockRequirementLabel: 'Пройдите Босса Сектора 90 (Акт 9)',
     epilogue: {
@@ -328,14 +328,13 @@ export const CAMPAIGN_ACTS: CampaignActDef[] = [
 export const TOTAL_CAMPAIGN_SECTORS = 100;
 export const SECTORS_PER_ACT = 10;
 
-export function getMissionsPerSector(sectorId: number): 4 | 5 {
-  return sectorId <= 30 ? 4 : 5;
+export function getMissionsPerSector(_sectorId: number): 4 {
+  return 4;
 }
 
 export function getSectorFirstMissionIndex(sectorId: number): number {
   const s = Math.max(1, Math.floor(sectorId));
-  if (s <= 31) return (s - 1) * 4;
-  return 30 * 4 + (s - 31) * 5;
+  return (s - 1) * 4;
 }
 
 export function getSectorBossMissionId(sectorId: number): string {
