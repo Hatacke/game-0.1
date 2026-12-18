@@ -43,7 +43,16 @@ export interface EnemyShipRenderOptions {
 }
 
 export interface EnemyProjectileRenderOptions {
-  kind: 'plasma' | 'sniper_bolt' | 'mortar_shell' | 'rocket' | 'ice_shard' | 'boss_orb' | 'boss_debuff';
+  kind:
+    | 'plasma'
+    | 'sniper_bolt'
+    | 'mortar_shell'
+    | 'rocket'
+    | 'ice_shard'
+    | 'boss_orb'
+    | 'boss_debuff'
+    | 'cluster_shell'
+    | 'poison_capsule';
   x: number;
   y: number;
   vx?: number;
@@ -4014,6 +4023,79 @@ export function drawEnemyProjectile(
   ctx.save();
   ctx.translate(x, y);
 
+  if (kind === 'cluster_shell') {
+    const r = opts.radius || 11;
+    const pulse = 1 + 0.18 * Math.sin(time * 22);
+    // Zero-shadowBlur pulsing crimson-amber cluster warhead
+    ctx.globalAlpha = 0.28;
+    ctx.fillStyle = '#F43F5E';
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 1.65 * pulse, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.globalAlpha = 0.95;
+    ctx.fillStyle = '#E11D48';
+    ctx.strokeStyle = '#FDE047';
+    ctx.lineWidth = 2.0;
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Fragmentation seam lines
+    ctx.save();
+    ctx.rotate(time * 5);
+    ctx.strokeStyle = '#FFFBEB';
+    ctx.lineWidth = 1.3;
+    for (let k = 0; k < 4; k++) {
+      const a = (k * Math.PI) / 2;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * r * 0.35, Math.sin(a) * r * 0.35);
+      ctx.lineTo(Math.cos(a) * r * 0.95, Math.sin(a) * r * 0.95);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // Bright white-yellow core
+    ctx.fillStyle = '#FEF08A';
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.45 * pulse, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.22, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+    return;
+  }
+
+  if (kind === 'poison_capsule') {
+    const r = opts.radius || 8.5;
+    const pulse = 1 + 0.14 * Math.sin(time * 16);
+    ctx.rotate(angle);
+    ctx.globalAlpha = 0.28;
+    ctx.fillStyle = '#A855F7';
+    ctx.beginPath();
+    ctx.ellipse(0, 0, r * 1.6 * pulse, r * 1.25 * pulse, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.globalAlpha = 0.96;
+    ctx.fillStyle = '#22C55E';
+    ctx.strokeStyle = '#E879F9';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, r * 1.15, r * 0.8, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#ECFDF5';
+    ctx.beginPath();
+    ctx.ellipse(r * 0.2, 0, r * 0.45, r * 0.3, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+    return;
+  }
+
   if (kind === 'boss_orb') {
     const r = opts.radius || 20;
     softGlow(ctx, 0, 0, r * 1.45, '#FB923C', 0.34);
@@ -4233,31 +4315,38 @@ export function drawEnemyProjectile(
     ctx.fillStyle = color;
     ctx.fillRect(1.5, -1.5, 4.5, 3.0);
   } else {
-    // Elongated tapered crimson-orange plasma bolt with glowing outer halo
+    // High-contrast tapered plasma bolt (bright white/yellow core + vivid colored outline, zero shadowBlur)
     const r = opts.radius || 4.0;
-    ctx.globalAlpha = 0.32;
+    ctx.globalAlpha = 0.34;
     ctx.fillStyle = color;
     poly(ctx, [
-      [r * 3.1, 0],
-      [0, -r * 1.45],
-      [-r * 3.8, 0],
-      [0, r * 1.45],
+      [r * 3.2, 0],
+      [0, -r * 1.55],
+      [-r * 3.9, 0],
+      [0, r * 1.55],
     ]);
     ctx.fill();
 
-    ctx.globalAlpha = 0.96;
+    ctx.globalAlpha = 0.98;
     ctx.fillStyle = color;
+    ctx.strokeStyle = '#FFFFFF';
+    ctx.lineWidth = 0.85;
     poly(ctx, [
       [r * 2.5, 0],
-      [0, -r * 0.95],
+      [0, -r * 1.0],
       [-r * 2.8, 0],
-      [0, r * 0.95],
+      [0, r * 1.0],
     ]);
     ctx.fill();
+    ctx.stroke();
 
-    ctx.fillStyle = '#FFFBEB';
+    ctx.fillStyle = '#FEF08A';
     ctx.beginPath();
-    ctx.ellipse(r * 0.45, 0, r * 1.15, r * 0.42, 0, 0, Math.PI * 2);
+    ctx.ellipse(r * 0.35, 0, r * 1.2, r * 0.48, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    ctx.arc(r * 0.55, 0, r * 0.34, 0, Math.PI * 2);
     ctx.fill();
   }
 

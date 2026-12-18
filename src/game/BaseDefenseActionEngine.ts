@@ -130,12 +130,25 @@ interface GroundHazard {
   maxTimer: number;
   damage: number;
   color: string;
+  kind?: 'poison_pool';
+  tickCd?: number;
+}
+
+interface PendingEnemyBurst {
+  enemyId: number;
+  delay: number;
+  kind: 'spiral_arm' | 'cross_fan';
+  baseAngle: number;
+  stepIdx: number;
+  bulletDamage: number;
+  speed: number;
+  color: string;
 }
 
 interface Projectile {
   id: number;
   fromPlayer: boolean;
-  projKind: 'plasma' | 'sniper_bolt' | 'mortar_shell' | 'boss_orb';
+  projKind: 'plasma' | 'sniper_bolt' | 'mortar_shell' | 'boss_orb' | 'cluster_shell' | 'poison_capsule';
   x: number;
   y: number;
   vx: number;
@@ -149,6 +162,11 @@ interface Projectile {
   splashMult: number;
   bouncesLeft?: number;
   homing?: boolean;
+  clusterSplitTimer?: number;
+  clusterShards?: number;
+  isPoisonCapsule?: boolean;
+  poisonRadius?: number;
+  poisonDuration?: number;
   hitIds: Set<number>;
 }
 
@@ -268,9 +286,9 @@ export class BaseDefenseActionEngine {
   private hudThrottle = 0;
   private idCounter = 1;
 
-  // Smooth camera state (in world coords)
+  // Strict hero-centered camera state (in world coords)
   private camX = BDA_WORLD_W / 2;
-  private camY = BDA_WORLD_H - 280;
+  private camY = BDA_WORLD_H - 190;
 
   // Player combat profile & weapon
   private weapon: WeaponDef;
@@ -283,7 +301,8 @@ export class BaseDefenseActionEngine {
   // Hero state (Soul Knight style)
   private heroX = BDA_WORLD_W / 2;
   private heroY = BDA_WORLD_H - 190;
-  private readonly heroRadius = 15;
+  private readonly heroRadius = 12.5;
+  private readonly heroHurtboxRadius = 9.5; // ~76% of visual radius for fair bullet-hell dodging
   private heroAimAngle = -Math.PI / 2;
   private heroHp = 140;
   private heroMaxHp = 140;
@@ -337,6 +356,7 @@ export class BaseDefenseActionEngine {
   private stasisWaveTimer = 0;
   private orbitalBeamEffect: { x: number; y: number; timer: number } | null = null;
   private groundHazards: GroundHazard[] = [];
+  private pendingBursts: PendingEnemyBurst[] = [];
 
   // Overdrive & Skills
   private overdriveCharge = 0;
@@ -1007,6 +1027,11 @@ export class BaseDefenseActionEngine {
         queue.push({ kind: pool[i % pool.length], delay: 1.5 });
       }
     } else {
+      const hasMiniBoss =
+        this.waveIndex === this.totalWaves || (this.waveIndex >= 2 && this.siegeLevel >= 2);
+      if (hasMiniBoss) {
+        queue.push({ kind: 'miniboss', delay: 0.8 });
+      }
       for (let i = 0; i < baseCount; i++) {
         const roll = (i * 37 + this.waveIndex * 13 + this.siegeLevel * 7) % 100;
         let kind: ActionEnemyKind = 'scout';
@@ -1039,6 +1064,7 @@ export class BaseDefenseActionEngine {
     let name = 'Разведчик';
     let renderType: EnemyType | 'base_siege_boss' = 'scout';
     let isBoss = false;
+    let isMiniBoss = false;
 
     if (kind === 'shieldbearer') {
       name = 'Щитоносец';
@@ -1080,6 +1106,17 @@ export class BaseDefenseActionEngine {
       contactDamage = 48;
       color = '#F97316';
       accent = '#FDBA74';
+    } else if (kind === 'miniboss') {
+      name = 'Осадный Страж';
+      renderType = 'juggernaut';
+      isMiniBoss = true;
+      hp = this.heroEffectiveDps * 7.2 * waveMult * Math.min(1.4, siegeMult);
+      speed = 46;
+      radius = 26;
+      bulletDamage = 21;
+      contactDamage = 48;
+      color = '#F59E0B';
+      accent = '#FDE047';
     } else if (kind === 'boss') {
       name = 'Осадный Титан Роя';
       renderType = 'base_siege_boss';
@@ -1117,6 +1154,7 @@ export class BaseDefenseActionEngine {
       muzzleFlash: 0,
       recoilOffset: 0,
       isBoss,
+      isMiniBoss,
       color,
       accent,
       telegraphTimer: 0,
@@ -1168,7 +1206,9 @@ export class BaseDefenseActionEngine {
     this.updateCamera(dt);
     this.updateSupportUnits(dt);
     this.updateEnemies(dt);
+    this.updatePendingBursts(dt);
     this.updateProjectiles(dt);
+    this.updateGroundHazards(dt);
     this.updatePickupsAndEffects(dt);
 
     // Check Command Center survival
@@ -1186,12 +1226,16 @@ export class BaseDefenseActionEngine {
   }
 
   private updateCamera(dt: number) {
+    if (this.heroRespawnTimer <= 0) {
+      // Hard-lock camera strictly on the hero so the hero stays dead-center on screen
+      this.camX = this.heroX;
+      this.camY = this.heroY;
+      return;
+    }
     const cc = this.buildings.find((b) => b.isCommandCenter);
-    const lookX = this.heroRespawnTimer > 0 ? 0 : this.heroVelX * 0.22;
-    const lookY = this.heroRespawnTimer > 0 ? 0 : this.heroVelY * 0.22;
-    const targetX = (this.heroRespawnTimer > 0 && cc ? cc.x : this.heroX) + lookX;
-    const targetY = (this.heroRespawnTimer > 0 && cc ? cc.y - 80 : this.heroY - 45) + lookY;
-    const smooth = 1 - Math.exp(-5.5 * dt);
+    const targetX = cc ? cc.x : BDA_WORLD_W / 2;
+    const targetY = cc ? cc.y : BDA_WORLD_H - 190;
+    const smooth = 1 - Math.exp(-6.0 * dt);
     this.camX += (targetX - this.camX) * smooth;
     this.camY += (targetY - this.camY) * smooth;
   }
@@ -1772,7 +1816,7 @@ export class BaseDefenseActionEngine {
       if (exploded) continue;
 
       // Sapper / melee contact with Hero
-      if (heroAlive && Math.hypot(this.heroX - e.x, this.heroY - e.y) < e.radius + this.heroRadius + 2) {
+      if (heroAlive && Math.hypot(this.heroX - e.x, this.heroY - e.y) < e.radius + this.heroHurtboxRadius + 1) {
         this.damageHero(e.contactDamage);
         if (e.kind === 'sapper') {
           this.spawnBurst(e.x, e.y, '#EF4444', 14);
@@ -1793,23 +1837,66 @@ export class BaseDefenseActionEngine {
         } else {
           e.fireCd -= dt * (e.slowTimer > 0 ? 0.7 : 1.0);
           if (e.fireCd <= 0 && (targetingHero || targetBuilding)) {
-            if (e.kind === 'phase_jumper' || e.isBoss) {
-              e.telegraphTimer = 0.45;
+            if (e.kind === 'phase_jumper' || e.isBoss || e.isMiniBoss) {
+              e.telegraphTimer = e.isBoss ? 0.42 : 0.38;
               e.telegraphAngle = angle;
-              e.fireCd = e.isBoss ? 1.85 : 2.3;
+              e.fireCd = e.isBoss ? 1.75 : e.isMiniBoss ? 2.0 : 2.15;
             } else {
               this.fireEnemyPattern(e, angle);
               e.fireCd =
                 e.kind === 'juggernaut'
-                  ? 2.4
+                  ? 2.25
                   : e.kind === 'shieldbearer'
-                    ? 2.15
-                    : 1.75 + Math.random() * 0.45;
+                    ? 2.05
+                    : 1.7 + Math.random() * 0.42;
             }
           }
         }
       }
     }
+  }
+
+  private computeLeadAimAngle(e: ActionEnemy, projSpeed: number, fallbackAngle: number): number {
+    if (this.heroRespawnTimer > 0) return fallbackAngle;
+    const dx = this.heroX - e.x;
+    const dy = this.heroY - e.y;
+    const dist = Math.hypot(dx, dy);
+    if (dist < 10) return fallbackAngle;
+    const leadTime = Math.min(0.7, dist / Math.max(120, projSpeed));
+    const predX = this.heroX + this.heroVelX * leadTime;
+    const predY = this.heroY + this.heroVelY * leadTime;
+    return Math.atan2(predY - e.y, predX - e.x);
+  }
+
+  private spawnEnemyBullet(
+    originX: number,
+    originY: number,
+    ang: number,
+    spd: number,
+    damage: number,
+    rad = 5.0,
+    col = '#FB7185',
+    projKind: Projectile['projKind'] = 'plasma',
+    extra?: Partial<Projectile>
+  ) {
+    this.projectiles.push({
+      id: this.idCounter++,
+      fromPlayer: false,
+      projKind,
+      x: originX,
+      y: originY,
+      vx: Math.cos(ang) * spd,
+      vy: Math.sin(ang) * spd,
+      radius: rad,
+      damage,
+      color: col,
+      life: extra?.life ?? 3.4,
+      pierceLeft: 1,
+      splashRadius: 0,
+      splashMult: 0,
+      hitIds: new Set<number>(),
+      ...extra,
+    });
   }
 
   private fireEnemyPattern(e: ActionEnemy, aimAngle: number) {
@@ -1821,55 +1908,267 @@ export class BaseDefenseActionEngine {
       spd: number,
       rad = 5.0,
       col = '#FB7185',
-      projKind: 'plasma' | 'sniper_bolt' | 'mortar_shell' | 'boss_orb' = 'plasma'
+      projKind: Projectile['projKind'] = 'plasma',
+      extra?: Partial<Projectile>
     ) => {
-      this.projectiles.push({
-        id: this.idCounter++,
-        fromPlayer: false,
+      this.spawnEnemyBullet(
+        e.x + Math.cos(ang) * (e.radius + 5),
+        e.y + Math.sin(ang) * (e.radius + 5),
+        ang,
+        spd,
+        e.bulletDamage,
+        rad,
+        col,
         projKind,
-        x: e.x + Math.cos(ang) * (e.radius + 5),
-        y: e.y + Math.sin(ang) * (e.radius + 5),
-        vx: Math.cos(ang) * spd,
-        vy: Math.sin(ang) * spd,
-        radius: rad,
-        damage: e.bulletDamage,
-        color: col,
-        life: 3.6,
-        pierceLeft: 1,
-        splashRadius: 0,
-        splashMult: 0,
-        hitIds: new Set<number>(),
-      });
+        extra
+      );
     };
 
     if (e.kind === 'scout') {
-      spawnBullet(aimAngle, 210, 4.8, '#FB7185', 'plasma');
+      // +31% faster (210 -> 275), alternates with lead_shot
+      e.patternIdx = (e.patternIdx + 1) % 2;
+      const spd = 275;
+      const ang = e.patternIdx === 1 ? this.computeLeadAimAngle(e, spd, aimAngle) : aimAngle;
+      spawnBullet(ang, spd, 4.8, '#FB7185', 'plasma');
     } else if (e.kind === 'shieldbearer') {
+      // +31% faster (190 -> 250)
       for (const offset of [-0.26, 0, 0.26]) {
-        spawnBullet(aimAngle + offset, 190, 5.2, '#F59E0B', 'plasma');
+        spawnBullet(aimAngle + offset, 250, 5.2, '#F59E0B', 'plasma');
       }
     } else if (e.kind === 'phase_jumper') {
-      spawnBullet(aimAngle, 290, 5.0, '#C084FC', 'sniper_bolt');
+      // +29% faster (290 -> 375) with predictive lead_shot
+      const spd = 375;
+      const leadAng = this.computeLeadAimAngle(e, spd, aimAngle);
+      spawnBullet(leadAng, spd, 5.0, '#C084FC', 'sniper_bolt');
       e.x = Math.max(36, Math.min(BDA_WORLD_W - 36, e.x + (Math.random() < 0.5 ? -56 : 56)));
     } else if (e.kind === 'juggernaut') {
-      const base = this.elapsedSec;
-      for (let k = 0; k < 6; k++) {
-        spawnBullet(base + (k * Math.PI * 2) / 6, 160, 5.6, '#F97316', 'mortar_shell');
-      }
-    } else if (e.kind === 'boss') {
-      e.patternIdx = (e.patternIdx + 1) % 3;
+      // +34% faster (160 -> 215), alternates ring & toxic poison_capsule
+      e.patternIdx = (e.patternIdx + 1) % 2;
       if (e.patternIdx === 0) {
-        for (let k = -2; k <= 2; k++) {
-          spawnBullet(aimAngle + k * 0.2, 205, 6.0, '#F43F5E', 'plasma');
-        }
-      } else if (e.patternIdx === 1) {
-        for (let k = 0; k < 10; k++) {
-          spawnBullet(aimAngle + (k * Math.PI * 2) / 10, 168, 5.6, '#E879F9', 'mortar_shell');
+        const base = this.elapsedSec;
+        for (let k = 0; k < 6; k++) {
+          spawnBullet(base + (k * Math.PI * 2) / 6, 215, 5.6, '#F97316', 'mortar_shell');
         }
       } else {
-        for (const off of [-0.1, 0, 0.1]) {
-          spawnBullet(aimAngle + off, 260, 5.5, '#FB7185', 'sniper_bolt');
+        const leadAng = this.computeLeadAimAngle(e, 250, aimAngle);
+        spawnBullet(leadAng, 250, 8.5, '#22C55E', 'poison_capsule', {
+          life: 1.0,
+          isPoisonCapsule: true,
+          poisonRadius: 76,
+          poisonDuration: 5.8,
+        });
+      }
+    } else if (e.kind === 'miniboss') {
+      e.patternIdx = (e.patternIdx + 1) % 3;
+      if (e.patternIdx === 0) {
+        // Cluster shell + 2 lead plasma bolts
+        spawnBullet(aimAngle, 235, 10.5, '#F43F5E', 'cluster_shell', {
+          life: 2.2,
+          clusterSplitTimer: 1.0,
+          clusterShards: 10,
+        });
+        const leadAng = this.computeLeadAimAngle(e, 295, aimAngle);
+        spawnBullet(leadAng - 0.14, 295, 4.8, '#FDE047', 'plasma');
+        spawnBullet(leadAng + 0.14, 295, 4.8, '#FDE047', 'plasma');
+      } else if (e.patternIdx === 1) {
+        // Cross volley (3 staggered fan beats)
+        for (let step = 0; step < 3; step++) {
+          this.pendingBursts.push({
+            enemyId: e.id,
+            delay: step * 0.18,
+            kind: 'cross_fan',
+            baseAngle: aimAngle,
+            stepIdx: step,
+            bulletDamage: e.bulletDamage,
+            speed: 265,
+            color: '#F59E0B',
+          });
         }
+      } else {
+        // Poison capsule + lead_shot trio
+        const leadAng = this.computeLeadAimAngle(e, 265, aimAngle);
+        spawnBullet(leadAng, 265, 8.5, '#22C55E', 'poison_capsule', {
+          life: 0.95,
+          isPoisonCapsule: true,
+          poisonRadius: 84,
+          poisonDuration: 6.2,
+        });
+        for (const off of [-0.18, 0, 0.18]) {
+          spawnBullet(leadAng + off, 285, 5.0, '#C084FC', 'sniper_bolt');
+        }
+      }
+    } else if (e.kind === 'boss') {
+      e.patternIdx = (e.patternIdx + 1) % 5;
+      if (e.patternIdx === 0) {
+        // 1. Cluster shells: 2 large pulsing shells that burst into 12 shards in 360°
+        for (const off of [-0.24, 0.24]) {
+          spawnBullet(aimAngle + off, 235, 11.5, '#F43F5E', 'cluster_shell', {
+            life: 2.2,
+            clusterSplitTimer: 0.95 + (off > 0 ? 0.18 : 0),
+            clusterShards: 12,
+          });
+        }
+      } else if (e.patternIdx === 1) {
+        // 2. Poison capsules: 3 toxic capsules creating bubbling 85px acid zones for 6.5s
+        const leadAng = this.computeLeadAimAngle(e, 260, aimAngle);
+        for (const off of [-0.32, 0, 0.32]) {
+          spawnBullet(leadAng + off, 260, 9.0, '#22C55E', 'poison_capsule', {
+            life: 0.92 + Math.abs(off) * 0.4,
+            isPoisonCapsule: true,
+            poisonRadius: 86,
+            poisonDuration: 6.5,
+          });
+        }
+      } else if (e.patternIdx === 2) {
+        // 3. Spiral barrage: 3 rotating spiral ribbons over 6 beats
+        for (let step = 0; step < 6; step++) {
+          this.pendingBursts.push({
+            enemyId: e.id,
+            delay: step * 0.11,
+            kind: 'spiral_arm',
+            baseAngle: aimAngle,
+            stepIdx: step,
+            bulletDamage: e.bulletDamage,
+            speed: 245,
+            color: '#E879F9',
+          });
+        }
+      } else if (e.patternIdx === 3) {
+        // 4. Cross volley: 3 rapid alternating fan volleys (checkerboard grid)
+        for (let step = 0; step < 3; step++) {
+          this.pendingBursts.push({
+            enemyId: e.id,
+            delay: step * 0.18,
+            kind: 'cross_fan',
+            baseAngle: aimAngle,
+            stepIdx: step,
+            bulletDamage: e.bulletDamage,
+            speed: 270,
+            color: '#F43F5E',
+          });
+        }
+      } else {
+        // 5. Lead-shot sniper burst + radial ring
+        const leadAng = this.computeLeadAimAngle(e, 345, aimAngle);
+        for (const off of [-0.11, 0, 0.11]) {
+          spawnBullet(leadAng + off, 345, 5.4, '#FB7185', 'sniper_bolt');
+        }
+        for (let k = 0; k < 8; k++) {
+          spawnBullet(aimAngle + (k * Math.PI * 2) / 8, 225, 5.2, '#F97316', 'plasma');
+        }
+      }
+    }
+  }
+
+  private updatePendingBursts(dt: number) {
+    for (let i = this.pendingBursts.length - 1; i >= 0; i--) {
+      const b = this.pendingBursts[i];
+      b.delay -= dt;
+      if (b.delay > 0) continue;
+
+      const owner = this.enemies.find((e) => e.id === b.enemyId);
+      if (!owner) {
+        this.pendingBursts.splice(i, 1);
+        continue;
+      }
+
+      if (b.kind === 'spiral_arm') {
+        const arms = 3;
+        const twist = b.stepIdx * 0.24;
+        for (let arm = 0; arm < arms; arm++) {
+          const ang = b.baseAngle + twist + (arm * Math.PI * 2) / arms;
+          this.spawnEnemyBullet(
+            owner.x + Math.cos(ang) * (owner.radius + 6),
+            owner.y + Math.sin(ang) * (owner.radius + 6),
+            ang,
+            b.speed,
+            b.bulletDamage,
+            5.0,
+            b.color,
+            'plasma'
+          );
+        }
+      } else if (b.kind === 'cross_fan') {
+        const halfShift = b.stepIdx % 2 === 1 ? 0.11 : 0;
+        for (let k = -2; k <= 2; k++) {
+          const ang = b.baseAngle + k * 0.22 + halfShift;
+          this.spawnEnemyBullet(
+            owner.x + Math.cos(ang) * (owner.radius + 6),
+            owner.y + Math.sin(ang) * (owner.radius + 6),
+            ang,
+            b.speed,
+            b.bulletDamage,
+            5.2,
+            b.color,
+            'plasma'
+          );
+        }
+      }
+      this.pendingBursts.splice(i, 1);
+    }
+  }
+
+  private detonateClusterShell(p: Projectile) {
+    const count = p.clusterShards || 10;
+    const baseAng = Math.atan2(p.vy, p.vx);
+    const shardDmg = Math.max(10, Math.round(p.damage * 0.72));
+    for (let k = 0; k < count; k++) {
+      const ang = baseAng + (k * Math.PI * 2) / count;
+      this.spawnEnemyBullet(
+        p.x,
+        p.y,
+        ang,
+        265,
+        shardDmg,
+        4.4,
+        '#FB7185',
+        'plasma',
+        { life: 2.2 }
+      );
+    }
+    this.spawnBurst(p.x, p.y, '#FDE047', 12);
+    this.spawnBurst(p.x, p.y, '#F43F5E', 10);
+  }
+
+  private spawnPoisonPool(x: number, y: number, radius: number, duration: number, damage: number) {
+    const clampedX = Math.max(32, Math.min(BDA_WORLD_W - 32, x));
+    const clampedY = Math.max(48, Math.min(BDA_WORLD_H - 32, y));
+    this.groundHazards.push({
+      id: this.idCounter++,
+      x: clampedX,
+      y: clampedY,
+      radius,
+      timer: duration,
+      maxTimer: duration,
+      damage: Math.max(8, Math.round(damage * 0.48)),
+      color: '#22C55E',
+      kind: 'poison_pool',
+      tickCd: 0.12,
+    });
+    this.spawnBurst(clampedX, clampedY, '#4ADE80', 12);
+    this.spawnBurst(clampedX, clampedY, '#A855F7', 8);
+  }
+
+  private updateGroundHazards(dt: number) {
+    const heroAlive = this.heroRespawnTimer <= 0;
+    for (let i = this.groundHazards.length - 1; i >= 0; i--) {
+      const hz = this.groundHazards[i];
+      hz.timer -= dt;
+      if (hz.timer <= 0) {
+        this.groundHazards.splice(i, 1);
+        continue;
+      }
+
+      if (heroAlive && Math.hypot(this.heroX - hz.x, this.heroY - hz.y) <= hz.radius + this.heroHurtboxRadius * 0.4) {
+        hz.tickCd = (hz.tickCd ?? 0) - dt;
+        if (hz.tickCd <= 0) {
+          hz.tickCd = 0.45;
+          if (this.heroInvulnTimer <= 0) {
+            this.damageHero(hz.damage, true);
+          }
+        }
+      } else {
+        hz.tickCd = Math.min(hz.tickCd ?? 0.1, 0.1);
       }
     }
   }
@@ -1883,6 +2182,15 @@ export class BaseDefenseActionEngine {
       p.y += p.vy * dt;
       p.life -= dt;
 
+      if (!p.fromPlayer && p.clusterSplitTimer !== undefined) {
+        p.clusterSplitTimer -= dt;
+        if (p.clusterSplitTimer <= 0) {
+          this.detonateClusterShell(p);
+          this.projectiles.splice(i, 1);
+          continue;
+        }
+      }
+
       if (
         p.life <= 0 ||
         p.x < -16 ||
@@ -1890,6 +2198,9 @@ export class BaseDefenseActionEngine {
         p.y < -16 ||
         p.y > BDA_WORLD_H + 16
       ) {
+        if (!p.fromPlayer && p.isPoisonCapsule) {
+          this.spawnPoisonPool(p.x, p.y, p.poisonRadius || 82, p.poisonDuration || 6.2, p.damage);
+        }
         this.projectiles.splice(i, 1);
         continue;
       }
@@ -1933,11 +2244,19 @@ export class BaseDefenseActionEngine {
           }
         }
         if (blocked) {
+          if (p.clusterSplitTimer !== undefined) {
+            this.detonateClusterShell(p);
+          } else if (p.isPoisonCapsule) {
+            this.spawnPoisonPool(p.x, p.y, p.poisonRadius || 82, p.poisonDuration || 6.2, p.damage);
+          }
           this.projectiles.splice(i, 1);
           continue;
         }
 
-        if (heroAlive && Math.hypot(p.x - this.heroX, p.y - this.heroY) <= this.heroRadius + p.radius - 1) {
+        if (heroAlive && Math.hypot(p.x - this.heroX, p.y - this.heroY) <= this.heroHurtboxRadius + p.radius - 0.5) {
+          if (p.isPoisonCapsule) {
+            this.spawnPoisonPool(p.x, p.y, p.poisonRadius || 82, p.poisonDuration || 6.2, p.damage);
+          }
           this.damageHero(p.damage);
           this.projectiles.splice(i, 1);
         }
@@ -1971,15 +2290,20 @@ export class BaseDefenseActionEngine {
     }
   }
 
-  private damageHero(amount: number) {
+  private damageHero(amount: number, isPoison = false) {
     if (this.heroInvulnTimer > 0 || this.heroRespawnTimer > 0) return;
     this.heroHitFlash = 1;
-    this.heroShieldRegenDelay = this.heroShieldRegenWait;
-    this.screenShake = 5;
-    soundEngine.bastionHit(this.heroShield > 0);
+    if (!isPoison) {
+      this.heroShieldRegenDelay = this.heroShieldRegenWait;
+      this.screenShake = 5;
+      soundEngine.bastionHit(this.heroShield > 0);
+    } else {
+      this.spawnFloatingText(this.heroX, this.heroY - 18, `-${amount} ЯД`, '#4ADE80');
+      this.spawnBurst(this.heroX, this.heroY, '#4ADE80', 4);
+    }
 
     let rem = amount;
-    if (this.heroShield > 0) {
+    if (!isPoison && this.heroShield > 0) {
       const absorbed = Math.min(this.heroShield, rem);
       this.heroShield -= absorbed;
       rem -= absorbed;
@@ -1987,7 +2311,7 @@ export class BaseDefenseActionEngine {
     if (rem > 0) {
       this.heroHp -= rem;
     }
-    this.heroInvulnTimer = 0.28;
+    this.heroInvulnTimer = isPoison ? 0.18 : 0.28;
 
     if (this.heroHp <= 0) {
       this.heroHp = 0;
@@ -2191,7 +2515,8 @@ export class BaseDefenseActionEngine {
     if (cw <= 0 || ch <= 0) return;
 
     ctx.save();
-    ctx.fillStyle = '#060A15';
+    // Deep-space void outside arena bounds
+    ctx.fillStyle = '#03060E';
     ctx.fillRect(0, 0, cw, ch);
 
     // Camera viewport: show ~440 world px across canvas width so 2.5D buildings & ships look crisp and large
@@ -2201,23 +2526,35 @@ export class BaseDefenseActionEngine {
 
     const halfVW = viewWorldW / 2;
     const halfVH = viewWorldH / 2;
-    const clampedCamX =
-      viewWorldW >= BDA_WORLD_W
-        ? BDA_WORLD_W / 2
-        : Math.max(halfVW, Math.min(BDA_WORLD_W - halfVW, this.camX));
-    const clampedCamY =
-      viewWorldH >= BDA_WORLD_H
-        ? BDA_WORLD_H / 2
-        : Math.max(halfVH, Math.min(BDA_WORLD_H - halfVH, this.camY));
+    const activeCamX = this.camX;
+    const activeCamY = this.camY;
 
     const shakeX = this.screenShake > 0 ? (Math.random() - 0.5) * this.screenShake : 0;
     const shakeY = this.screenShake > 0 ? (Math.random() - 0.5) * this.screenShake : 0;
 
     ctx.translate(
-      cw / 2 - (clampedCamX + shakeX) * scale,
-      ch / 2 - (clampedCamY + shakeY) * scale
+      cw / 2 - (activeCamX + shakeX) * scale,
+      ch / 2 - (activeCamY + shakeY) * scale
     );
     ctx.scale(scale, scale);
+
+    // Subtle deep-space stars visible in the outer void beyond arena borders
+    const visLeft = activeCamX - halfVW - 40;
+    const visRight = activeCamX + halfVW + 40;
+    const visTop = activeCamY - halfVH - 40;
+    const visBottom = activeCamY + halfVH + 40;
+    if (visLeft < 0 || visRight > BDA_WORLD_W || visTop < 0 || visBottom > BDA_WORLD_H) {
+      ctx.fillStyle = 'rgba(148, 163, 184, 0.32)';
+      for (let sx = -280; sx <= BDA_WORLD_W + 280; sx += 95) {
+        for (let sy = -280; sy <= BDA_WORLD_H + 280; sy += 95) {
+          if (sx >= 0 && sx <= BDA_WORLD_W && sy >= 0 && sy <= BDA_WORLD_H) continue;
+          if (sx < visLeft || sx > visRight || sy < visTop || sy > visBottom) continue;
+          const jx = ((Math.abs(sx * 37 + sy * 13) % 53) - 26);
+          const jy = ((Math.abs(sx * 19 + sy * 41) % 53) - 26);
+          ctx.fillRect(sx + jx, sy + jy, 1.8, 1.8);
+        }
+      }
+    }
 
     // Arena deck & atmospheric lighting
     const bgGrad = ctx.createLinearGradient(0, 0, 0, BDA_WORLD_H);
@@ -2244,10 +2581,41 @@ export class BaseDefenseActionEngine {
       ctx.stroke();
     }
 
-    // Perimeter border
-    ctx.strokeStyle = 'rgba(45, 212, 191, 0.25)';
+    // Crisp layered glowing perimeter border (zero shadowBlur)
+    ctx.save();
+    ctx.globalAlpha = 0.16;
+    ctx.strokeStyle = '#F43F5E';
+    ctx.lineWidth = 14;
+    ctx.strokeRect(-4, -4, BDA_WORLD_W + 8, BDA_WORLD_H + 8);
+
+    ctx.globalAlpha = 0.36;
+    ctx.strokeStyle = '#2DD4BF';
+    ctx.lineWidth = 5;
+    ctx.strokeRect(0, 0, BDA_WORLD_W, BDA_WORLD_H);
+
+    ctx.globalAlpha = 0.92;
+    ctx.strokeStyle = '#5EEAD4';
     ctx.lineWidth = 2;
-    ctx.strokeRect(2, 2, BDA_WORLD_W - 4, BDA_WORLD_H - 4);
+    ctx.strokeRect(1, 1, BDA_WORLD_W - 2, BDA_WORLD_H - 2);
+
+    // Crimson corner hazard brackets
+    ctx.strokeStyle = '#FB7185';
+    ctx.lineWidth = 3;
+    const cLen = 28;
+    const corners: Array<[number, number, number, number]> = [
+      [0, 0, 1, 1],
+      [BDA_WORLD_W, 0, -1, 1],
+      [0, BDA_WORLD_H, 1, -1],
+      [BDA_WORLD_W, BDA_WORLD_H, -1, -1],
+    ];
+    for (const [cx0, cy0, dx, dy] of corners) {
+      ctx.beginPath();
+      ctx.moveTo(cx0 + dx * cLen, cy0);
+      ctx.lineTo(cx0, cy0);
+      ctx.lineTo(cx0, cy0 + dy * cLen);
+      ctx.stroke();
+    }
+    ctx.restore();
 
     // Top breach portal glow
     const breachGrad = ctx.createLinearGradient(0, 0, 0, 62);
@@ -2259,6 +2627,48 @@ export class BaseDefenseActionEngine {
     // 2.5D Buildings (Command Center, Turrets, Base Modules, Cover)
     for (const b of this.buildings) {
       this.drawBuilding25D(ctx, b);
+    }
+
+    // Toxic / Acid Ground Hazards (zero shadowBlur)
+    for (const hz of this.groundHazards) {
+      const fade = Math.min(1, hz.timer / 0.9);
+      const pulse = 1 + 0.05 * Math.sin(this.elapsedSec * 7 + hz.id);
+      const r = hz.radius * pulse;
+      ctx.save();
+      ctx.translate(hz.x, hz.y);
+      ctx.globalAlpha = 0.18 * fade;
+      ctx.fillStyle = '#A855F7';
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.globalAlpha = 0.28 * fade;
+      ctx.fillStyle = '#22C55E';
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.82, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.globalAlpha = 0.65 * fade;
+      ctx.strokeStyle = '#4ADE80';
+      ctx.lineWidth = 2.0;
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Bubbling toxic pockets
+      ctx.fillStyle = '#BBF7D0';
+      for (let bIdx = 0; bIdx < 5; bIdx++) {
+        const ang = bIdx * 1.256 + this.elapsedSec * 0.7 + hz.id;
+        const dist = r * (0.28 + ((bIdx * 37) % 50) / 100);
+        const bx = Math.cos(ang) * dist;
+        const by = Math.sin(ang) * dist;
+        const br = 2.2 + 1.8 * Math.abs(Math.sin(this.elapsedSec * 4.5 + bIdx * 1.7));
+        ctx.globalAlpha = 0.55 * fade;
+        ctx.beginPath();
+        ctx.arc(bx, by, br, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
     }
 
     // Pickups
@@ -2321,7 +2731,7 @@ export class BaseDefenseActionEngine {
         weaponId: this.weapon.id,
         x: 0,
         y: 0,
-        scale: 0.92,
+        scale: 0.76,
         time: this.elapsedSec,
         recoil: this.heroRecoil,
         muzzleFlash: this.heroMuzzleFlash,
@@ -2329,6 +2739,14 @@ export class BaseDefenseActionEngine {
         overdrive: this.overdriveActiveTimer > 0,
         thrusterPower: this.dashTimer > 0 ? 1.4 : Math.hypot(this.joyX, this.joyY),
       });
+      ctx.restore();
+      // Subtle bullet-hell hurtbox center indicator
+      ctx.save();
+      ctx.globalAlpha = 0.75;
+      ctx.fillStyle = '#E0F2FE';
+      ctx.beginPath();
+      ctx.arc(this.heroX, this.heroY, 2.2, 0, Math.PI * 2);
+      ctx.fill();
       ctx.restore();
     }
 
@@ -2542,8 +2960,8 @@ export class BaseDefenseActionEngine {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const margin = 18 * dpr;
     for (const e of this.enemies) {
-      const sx = cw / 2 + (e.x - clampedCamX) * scale;
-      const sy = ch / 2 + (e.y - clampedCamY) * scale;
+      const sx = cw / 2 + (e.x - activeCamX) * scale;
+      const sy = ch / 2 + (e.y - activeCamY) * scale;
       if (sx >= 6 && sx <= cw - 6 && sy >= 6 && sy <= ch - 6) continue;
 
       const ang = Math.atan2(sy - ch / 2, sx - cw / 2);
@@ -2582,15 +3000,20 @@ export class BaseDefenseActionEngine {
       ctx.lineWidth = 1.2 * dpr;
       ctx.strokeRect(mmX, mmY, mmW, mmH);
 
-      // Camera viewport rectangle
+      // Camera viewport rectangle (clipped inside minimap bounds)
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(mmX, mmY, mmW, mmH);
+      ctx.clip();
       ctx.strokeStyle = 'rgba(148, 163, 184, 0.45)';
       ctx.lineWidth = 1 * dpr;
       ctx.strokeRect(
-        mmX + (clampedCamX - halfVW) * sx,
-        mmY + (clampedCamY - halfVH) * sy,
+        mmX + (activeCamX - halfVW) * sx,
+        mmY + (activeCamY - halfVH) * sy,
         viewWorldW * sx,
         viewWorldH * sy
       );
+      ctx.restore();
 
       // Buildings & Command Center
       for (const b of this.buildings) {
@@ -2741,14 +3164,14 @@ export class BaseDefenseActionEngine {
     ctx.translate(e.x, e.y);
     ctx.save();
     ctx.rotate(e.headingAngle - Math.PI / 2);
-    const shipScale = e.isBoss ? 1.12 : e.kind === 'juggernaut' ? 0.92 : 0.82;
+    const shipScale = e.isBoss ? 1.12 : e.isMiniBoss ? 1.02 : e.kind === 'juggernaut' ? 0.92 : 0.82;
     ctx.scale(shipScale, shipScale);
     drawEnemyShip(ctx, {
       type: e.renderType,
       time: this.elapsedSec,
       hitFlash: e.hitFlash > 0.1,
       slowed: e.slowTimer > 0,
-      elite: e.isBoss || e.kind === 'juggernaut',
+      elite: e.isBoss || !!e.isMiniBoss || e.kind === 'juggernaut',
       shieldActive: e.kind === 'shieldbearer',
       muzzleFlash: e.muzzleFlash,
       recoilOffset: e.recoilOffset,
