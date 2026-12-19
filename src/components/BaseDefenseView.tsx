@@ -4,6 +4,7 @@ import {
   Crown,
   Database,
   FastForward,
+  Flame,
   Gem,
   Heart,
   LogOut,
@@ -65,11 +66,17 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
     active: false,
   });
 
-  // Trap swipe-aiming state (independent pointerId for full multitouch with joystick)
+  // Trap & Bomb swipe-aiming states (independent pointerIds for full multitouch with joystick)
   const trapPointerIdRef = useRef<number | null>(null);
   const trapStartRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const trapDragRef = useRef<{ dx: number; dy: number }>({ dx: 0, dy: 0 });
   const [isAimingTrap, setIsAimingTrap] = useState(false);
+
+  const bombPointerIdRef = useRef<number | null>(null);
+  const bombStartRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const bombDragRef = useRef<{ dx: number; dy: number }>({ dx: 0, dy: 0 });
+  const [isAimingBomb, setIsAimingBomb] = useState(false);
+  const joyOriginRef = useRef<{ x: number; y: number } | null>(null);
 
   const [paused, setPaused] = useState(false);
   const [activeGuideId, setActiveGuideId] = useState<OnboardingGuideId | null>(() =>
@@ -100,6 +107,8 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
     shieldActiveTimer: 0,
     trapCooldown: 0,
     trapMaxCooldown: 12.0,
+    bombCooldown: 0,
+    bombMaxCooldown: 10.5,
     overdriveCharge: 0,
     overdriveActiveTimer: 0,
     ultimateId: 'vortex_barrage',
@@ -218,16 +227,22 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
     const pad = joyPadRef.current;
     if (!pad) return;
     const rect = pad.getBoundingClientRect();
-    const cx = rect.left + rect.width / 2;
-    const cy = rect.top + rect.height / 2;
-    const maxR = rect.width * 0.4;
+    const cx = joyOriginRef.current ? joyOriginRef.current.x : rect.left + rect.width / 2;
+    const cy = joyOriginRef.current ? joyOriginRef.current.y : rect.top + rect.height / 2;
+    const maxR = rect.width * 0.42;
     const rawDx = clientX - cx;
     const rawDy = clientY - cy;
     const dist = Math.hypot(rawDx, rawDy);
+    // Tiny 3px deadzone for instant ultra-responsive direction changes
+    if (dist < 3) {
+      setJoyKnob({ x: 0, y: 0, active: true });
+      engineRef.current?.setJoystick(0, 0);
+      return;
+    }
     const clampedDist = Math.min(maxR, dist);
-    const nx = dist > 1 ? rawDx / dist : 0;
-    const ny = dist > 1 ? rawDy / dist : 0;
-    const ratio = maxR > 0 ? clampedDist / maxR : 0;
+    const nx = rawDx / dist;
+    const ny = rawDy / dist;
+    const ratio = maxR > 0 ? Math.min(1, clampedDist / (maxR * 0.72)) : 0;
     setJoyKnob({ x: nx * clampedDist, y: ny * clampedDist, active: true });
     engineRef.current?.setJoystick(nx * ratio, ny * ratio);
   };
@@ -241,6 +256,7 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
       // ignore
     }
     joyPointerIdRef.current = e.pointerId;
+    joyOriginRef.current = { x: e.clientX, y: e.clientY };
     updateJoystickFromClient(e.clientX, e.clientY);
   };
 
@@ -261,6 +277,7 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
       // ignore
     }
     joyPointerIdRef.current = null;
+    joyOriginRef.current = null;
     setJoyKnob({ x: 0, y: 0, active: false });
     engineRef.current?.setJoystick(0, 0);
   };
@@ -271,7 +288,59 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
   const dashReady = hud.dashCooldown <= 0 && hud.heroRespawnTimer <= 0;
   const shieldReady = hud.shieldCooldown <= 0 && hud.heroRespawnTimer <= 0;
   const trapReady = hud.trapCooldown <= 0 && hud.heroRespawnTimer <= 0;
+  const bombReady = hud.bombCooldown <= 0 && hud.heroRespawnTimer <= 0;
   const overdriveReady = hud.overdriveCharge >= 100 && hud.overdriveActiveTimer <= 0;
+
+  const handleBombDown = (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (!bombReady) return;
+    if (bombPointerIdRef.current !== null && bombPointerIdRef.current !== e.pointerId) return;
+    e.stopPropagation();
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // ignore
+    }
+    bombPointerIdRef.current = e.pointerId;
+    bombStartRef.current = { x: e.clientX, y: e.clientY };
+    bombDragRef.current = { dx: 0, dy: 0 };
+    setIsAimingBomb(true);
+    engineRef.current?.setBombAim(true, 0, 0, 0.6);
+  };
+
+  const handleBombMove = (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (bombPointerIdRef.current !== e.pointerId) return;
+    e.stopPropagation();
+    const dx = e.clientX - bombStartRef.current.x;
+    const dy = e.clientY - bombStartRef.current.y;
+    bombDragRef.current = { dx, dy };
+    const dist = Math.hypot(dx, dy);
+    if (dist >= 12) {
+      engineRef.current?.setBombAim(true, dx / dist, dy / dist, Math.min(1, dist / 82));
+    } else {
+      engineRef.current?.setBombAim(true, 0, 0, 0.6);
+    }
+  };
+
+  const handleBombUp = (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (bombPointerIdRef.current !== e.pointerId) return;
+    e.stopPropagation();
+    try {
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+    } catch {
+      // ignore
+    }
+    const { dx, dy } = bombDragRef.current;
+    const dist = Math.hypot(dx, dy);
+    bombPointerIdRef.current = null;
+    setIsAimingBomb(false);
+    if (dist >= 12) {
+      engineRef.current?.throwBomb(dx / dist, dy / dist, Math.min(1, dist / 82));
+    } else {
+      engineRef.current?.throwBomb();
+    }
+  };
 
   // Trap swipe-aiming handlers (strict pointerId isolation)
   const handleTrapDown = (e: React.PointerEvent<HTMLButtonElement>) => {
@@ -470,7 +539,7 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
         )}
       </header>
 
-      {/* ==================== ACTION ARENA CANVAS ==================== */}
+      {/* ==================== FULL-SCREEN ACTION ARENA CANVAS + FLOATING CONTROLS ==================== */}
       <div
         ref={arenaWrapperRef}
         className="relative flex-1 min-h-0 w-full overflow-hidden select-none"
@@ -479,179 +548,198 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
           ref={canvasRef}
           className="absolute inset-0 block h-full w-full touch-none select-none"
         />
-      </div>
 
-      {/* ==================== SOUL KNIGHT STYLE CONTROLS FOOTER ==================== */}
-      <footer className="z-20 shrink-0 w-full touch-none select-none border-t border-slate-800/90 bg-[#0B1220]/98 px-3 pt-2.5 pb-[max(56px,calc(env(safe-area-inset-bottom,0px)+48px))]">
-        {/* Ergonomic Row: Large Left Joystick + Center Ult Selector + Right 2×2 Tactical Skills */}
-        <div className="flex items-center justify-between gap-2">
-          {/* Enlarged Virtual Joystick (128x128 outer, 56x56 knob) */}
+        {/* Floating Translucent Controls directly over lower map */}
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex items-end justify-between gap-2 px-3 pb-[max(44px,calc(env(safe-area-inset-bottom,0px)+36px))]">
+          {/* Left: Dynamic Translucent Virtual Joystick */}
           <div
             ref={joyPadRef}
             onPointerDown={handleJoyDown}
             onPointerMove={handleJoyMove}
             onPointerUp={handleJoyUp}
             onPointerCancel={handleJoyUp}
-            className="relative flex h-32 w-32 shrink-0 items-center justify-center rounded-full border-2 border-slate-600/90 bg-slate-900/90 touch-none select-none shadow-inner"
+            className="pointer-events-auto relative flex h-36 w-36 shrink-0 items-center justify-center rounded-full border border-white/15 bg-slate-950/35 touch-none select-none backdrop-blur-[2px]"
           >
-            <div className="pointer-events-none absolute inset-3.5 rounded-full border border-dashed border-slate-700/70" />
+            <div className="pointer-events-none absolute inset-4 rounded-full border border-dashed border-white/15" />
             <div
               className={`pointer-events-none flex h-14 w-14 items-center justify-center rounded-full border-2 transition-colors ${
                 joyKnob.active
-                  ? 'border-sky-200 bg-sky-500/85 shadow-[0_0_18px_rgba(56,189,248,0.7)]'
-                  : 'border-slate-400 bg-slate-700/90'
+                  ? 'border-sky-200 bg-sky-500/75 shadow-[0_0_16px_rgba(56,189,248,0.55)]'
+                  : 'border-slate-300/60 bg-slate-800/65'
               }`}
               style={{
                 transform: `translate(${joyKnob.x}px, ${joyKnob.y}px)`,
               }}
             >
-              <div className="h-4 w-4 rounded-full bg-white/80" />
+              <div className="h-3.5 w-3.5 rounded-full bg-white/80" />
             </div>
           </div>
 
-          {/* Center: Compact Ultimate Selector Pill */}
-          <div className="flex min-w-0 flex-1 flex-col items-center justify-center gap-1">
-            {(() => {
-              const activeUlt =
-                ACTION_ULTIMATES.find((u) => u.id === hud.ultimateId) || ACTION_ULTIMATES[0];
-              return (
-                <button
-                  type="button"
-                  onPointerDown={(e) => {
-                    e.stopPropagation();
-                    soundEngine.uiClick();
-                    engineRef.current?.cycleUltimate();
-                  }}
-                  className="flex flex-col items-center rounded-xl border border-slate-700/80 bg-slate-900/90 px-2 py-1.5 text-center transition-transform active:scale-95"
-                >
-                  <span className="text-[8.5px] font-semibold uppercase tracking-wide text-slate-400">
-                    Ульта
-                  </span>
-                  <span
-                    className="text-[10.5px] font-bold"
+          {/* Right: Ultimate Bar + 2×2 Tactical Skills (Dash, Shield, Trap, Bomb) */}
+          <div className="pointer-events-auto flex shrink-0 flex-col items-end gap-1.5">
+            {/* Compact Ultimate Trigger + Switcher */}
+            <div className="flex items-center gap-1.5">
+              {(() => {
+                const activeUlt =
+                  ACTION_ULTIMATES.find((u) => u.id === hud.ultimateId) || ACTION_ULTIMATES[0];
+                return (
+                  <button
+                    type="button"
+                    onPointerDown={(e) => {
+                      e.stopPropagation();
+                      soundEngine.uiClick();
+                      engineRef.current?.cycleUltimate();
+                    }}
+                    className="rounded-lg border border-white/15 bg-slate-950/65 px-2 py-1 text-[9.5px] font-bold backdrop-blur-xs active:scale-95"
                     style={{ color: activeUlt.color }}
                   >
-                    {activeUlt.short}
-                  </span>
-                </button>
-              );
-            })()}
-          </div>
+                    {activeUlt.short} ↻
+                  </button>
+                );
+              })()}
+              <button
+                type="button"
+                disabled={!overdriveReady}
+                onPointerDown={(e) => {
+                  e.stopPropagation();
+                  if (overdriveReady) engineRef.current?.triggerOverdrive();
+                }}
+                className={`flex h-8 min-w-[74px] touch-none select-none items-center justify-center gap-1 rounded-xl border px-2 font-mono-num text-[10.5px] font-extrabold backdrop-blur-xs transition-all active:scale-95 ${
+                  overdriveReady
+                    ? 'border-amber-300 bg-amber-400/95 text-slate-950'
+                    : hud.overdriveActiveTimer > 0
+                      ? 'border-amber-400/70 bg-amber-500/35 text-amber-200'
+                      : 'border-white/15 bg-slate-950/65 text-slate-300'
+                }`}
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+                <span>
+                  {hud.overdriveActiveTimer > 0
+                    ? `${hud.overdriveActiveTimer.toFixed(1)}с`
+                    : `${hud.overdriveCharge}%`}
+                </span>
+              </button>
+            </div>
 
-          {/* Right 2×2 Tactical Skills Grid: Dash, Shield, Decoy Trap (swipe-aim), Ultimate */}
-          <div className="grid shrink-0 grid-cols-2 gap-1.5">
-            {/* 1. Dash (Рывок) */}
-            <button
-              type="button"
-              disabled={!dashReady}
-              onPointerDown={(e) => {
-                e.stopPropagation();
-                if (dashReady) engineRef.current?.triggerDash();
-              }}
-              className={`relative flex h-14 w-[76px] touch-none select-none flex-col items-center justify-center overflow-hidden rounded-xl border font-bold transition-all active:scale-95 ${
-                dashReady
-                  ? 'border-sky-300/85 bg-gradient-to-br from-sky-500/95 to-cyan-600/95 text-slate-950'
-                  : 'border-slate-800 bg-slate-950 text-slate-400'
-              }`}
-            >
-              {!dashReady && hud.dashCooldown > 0 && (
-                <div
-                  className="pointer-events-none absolute inset-x-0 bottom-0 bg-sky-500/20"
-                  style={{ height: `${Math.min(100, (hud.dashCooldown / hud.dashMaxCooldown) * 100)}%` }}
-                />
-              )}
-              <Wind className="h-4 w-4" />
-              <span className="font-mono-num text-[10px]">
-                {dashReady ? 'Рывок' : `${hud.dashCooldown.toFixed(1)}с`}
-              </span>
-            </button>
+            {/* 2×2 Translucent Skills Grid: Dash, Shield, Trap (swipe), Bomb (swipe) */}
+            <div className="grid grid-cols-2 gap-1.5">
+              {/* 1. Dash */}
+              <button
+                type="button"
+                disabled={!dashReady}
+                onPointerDown={(e) => {
+                  e.stopPropagation();
+                  if (dashReady) engineRef.current?.triggerDash();
+                }}
+                className={`relative flex h-14 w-[72px] touch-none select-none flex-col items-center justify-center overflow-hidden rounded-2xl border font-bold backdrop-blur-xs transition-all active:scale-95 ${
+                  dashReady
+                    ? 'border-sky-300/80 bg-sky-500/80 text-slate-950'
+                    : 'border-white/10 bg-slate-950/65 text-slate-400'
+                }`}
+              >
+                {!dashReady && hud.dashCooldown > 0 && (
+                  <div
+                    className="pointer-events-none absolute inset-x-0 bottom-0 bg-sky-400/25"
+                    style={{ height: `${Math.min(100, (hud.dashCooldown / hud.dashMaxCooldown) * 100)}%` }}
+                  />
+                )}
+                <Wind className="h-4 w-4" />
+                <span className="font-mono-num text-[10px]">
+                  {dashReady ? 'Рывок' : `${hud.dashCooldown.toFixed(1)}с`}
+                </span>
+              </button>
 
-            {/* 2. Shield (Щит) */}
-            <button
-              type="button"
-              disabled={!shieldReady}
-              onPointerDown={(e) => {
-                e.stopPropagation();
-                if (shieldReady) engineRef.current?.triggerShield();
-              }}
-              className={`relative flex h-14 w-[76px] touch-none select-none flex-col items-center justify-center overflow-hidden rounded-xl border font-bold transition-all active:scale-95 ${
-                hud.shieldActiveTimer > 0
-                  ? 'border-amber-300 bg-amber-500/30 text-amber-200'
-                  : shieldReady
-                    ? 'border-teal-300/80 bg-gradient-to-br from-teal-500/90 to-emerald-600/90 text-slate-950'
-                    : 'border-slate-800 bg-slate-950 text-slate-400'
-              }`}
-            >
-              {!shieldReady && hud.shieldCooldown > 0 && (
-                <div
-                  className="pointer-events-none absolute inset-x-0 bottom-0 bg-teal-500/20"
-                  style={{ height: `${Math.min(100, (hud.shieldCooldown / hud.shieldMaxCooldown) * 100)}%` }}
-                />
-              )}
-              <Shield className="h-4 w-4" />
-              <span className="font-mono-num text-[10px]">
-                {hud.shieldActiveTimer > 0
-                  ? `${hud.shieldActiveTimer.toFixed(1)}с`
-                  : shieldReady
-                    ? 'Щит'
-                    : `${hud.shieldCooldown.toFixed(1)}с`}
-              </span>
-            </button>
+              {/* 2. Shield */}
+              <button
+                type="button"
+                disabled={!shieldReady}
+                onPointerDown={(e) => {
+                  e.stopPropagation();
+                  if (shieldReady) engineRef.current?.triggerShield();
+                }}
+                className={`relative flex h-14 w-[72px] touch-none select-none flex-col items-center justify-center overflow-hidden rounded-2xl border font-bold backdrop-blur-xs transition-all active:scale-95 ${
+                  hud.shieldActiveTimer > 0
+                    ? 'border-amber-300 bg-amber-500/40 text-amber-200'
+                    : shieldReady
+                      ? 'border-teal-300/80 bg-teal-500/80 text-slate-950'
+                      : 'border-white/10 bg-slate-950/65 text-slate-400'
+                }`}
+              >
+                {!shieldReady && hud.shieldCooldown > 0 && (
+                  <div
+                    className="pointer-events-none absolute inset-x-0 bottom-0 bg-teal-400/25"
+                    style={{ height: `${Math.min(100, (hud.shieldCooldown / hud.shieldMaxCooldown) * 100)}%` }}
+                  />
+                )}
+                <Shield className="h-4 w-4" />
+                <span className="font-mono-num text-[10px]">
+                  {hud.shieldActiveTimer > 0
+                    ? `${hud.shieldActiveTimer.toFixed(1)}с`
+                    : shieldReady
+                      ? 'Щит'
+                      : `${hud.shieldCooldown.toFixed(1)}с`}
+                </span>
+              </button>
 
-            {/* 3. Decoy Trap (Ловушка — swipe 360° to aim!) */}
-            <button
-              type="button"
-              disabled={!trapReady}
-              onPointerDown={handleTrapDown}
-              onPointerMove={handleTrapMove}
-              onPointerUp={handleTrapUp}
-              onPointerCancel={handleTrapUp}
-              className={`relative flex h-14 w-[76px] touch-none select-none flex-col items-center justify-center overflow-hidden rounded-xl border font-bold transition-all ${
-                isAimingTrap
-                  ? 'border-orange-300 bg-orange-500 text-slate-950 scale-105'
-                  : trapReady
-                    ? 'border-orange-400/80 bg-gradient-to-br from-orange-500/90 to-amber-600/90 text-slate-950'
-                    : 'border-slate-800 bg-slate-950 text-slate-400'
-              }`}
-            >
-              {!trapReady && hud.trapCooldown > 0 && (
-                <div
-                  className="pointer-events-none absolute inset-x-0 bottom-0 bg-orange-500/20"
-                  style={{ height: `${Math.min(100, (hud.trapCooldown / hud.trapMaxCooldown) * 100)}%` }}
-                />
-              )}
-              <Crosshair className="h-4 w-4" />
-              <span className="font-mono-num text-[10px]">
-                {isAimingTrap ? 'Цель...' : trapReady ? 'Ловушка' : `${hud.trapCooldown.toFixed(1)}с`}
-              </span>
-            </button>
+              {/* 3. Decoy Trap (swipe 360°) */}
+              <button
+                type="button"
+                disabled={!trapReady}
+                onPointerDown={handleTrapDown}
+                onPointerMove={handleTrapMove}
+                onPointerUp={handleTrapUp}
+                onPointerCancel={handleTrapUp}
+                className={`relative flex h-14 w-[72px] touch-none select-none flex-col items-center justify-center overflow-hidden rounded-2xl border font-bold backdrop-blur-xs transition-all ${
+                  isAimingTrap
+                    ? 'border-orange-200 bg-orange-500 text-slate-950 scale-105'
+                    : trapReady
+                      ? 'border-orange-300/80 bg-orange-500/80 text-slate-950'
+                      : 'border-white/10 bg-slate-950/65 text-slate-400'
+                }`}
+              >
+                {!trapReady && hud.trapCooldown > 0 && (
+                  <div
+                    className="pointer-events-none absolute inset-x-0 bottom-0 bg-orange-400/25"
+                    style={{ height: `${Math.min(100, (hud.trapCooldown / hud.trapMaxCooldown) * 100)}%` }}
+                  />
+                )}
+                <Crosshair className="h-4 w-4" />
+                <span className="font-mono-num text-[10px]">
+                  {isAimingTrap ? 'Цель...' : trapReady ? 'Ловушка' : `${hud.trapCooldown.toFixed(1)}с`}
+                </span>
+              </button>
 
-            {/* 4. Ultimate (Ульта) */}
-            <button
-              type="button"
-              disabled={!overdriveReady}
-              onPointerDown={(e) => {
-                e.stopPropagation();
-                if (overdriveReady) engineRef.current?.triggerOverdrive();
-              }}
-              className={`flex h-14 w-[76px] touch-none select-none flex-col items-center justify-center rounded-xl border font-mono-num text-[10px] font-bold transition-all active:scale-95 ${
-                overdriveReady
-                  ? 'border-amber-300 bg-amber-400 text-slate-950'
-                  : hud.overdriveActiveTimer > 0
-                    ? 'border-amber-400/70 bg-amber-500/25 text-amber-200'
-                    : 'border-slate-800 bg-slate-950 text-slate-400'
-              }`}
-            >
-              <Sparkles className="h-4 w-4" />
-              <span>
-                {hud.overdriveActiveTimer > 0
-                  ? `${hud.overdriveActiveTimer.toFixed(1)}с`
-                  : `${hud.overdriveCharge}%`}
-              </span>
-            </button>
+              {/* 4. AoE Bomb (swipe 360°) */}
+              <button
+                type="button"
+                disabled={!bombReady}
+                onPointerDown={handleBombDown}
+                onPointerMove={handleBombMove}
+                onPointerUp={handleBombUp}
+                onPointerCancel={handleBombUp}
+                className={`relative flex h-14 w-[72px] touch-none select-none flex-col items-center justify-center overflow-hidden rounded-2xl border font-bold backdrop-blur-xs transition-all ${
+                  isAimingBomb
+                    ? 'border-rose-200 bg-rose-500 text-white scale-105'
+                    : bombReady
+                      ? 'border-rose-300/85 bg-rose-500/85 text-white'
+                      : 'border-white/10 bg-slate-950/65 text-slate-400'
+                }`}
+              >
+                {!bombReady && hud.bombCooldown > 0 && (
+                  <div
+                    className="pointer-events-none absolute inset-x-0 bottom-0 bg-rose-400/25"
+                    style={{ height: `${Math.min(100, (hud.bombCooldown / hud.bombMaxCooldown) * 100)}%` }}
+                  />
+                )}
+                <Flame className="h-4 w-4" />
+                <span className="font-mono-num text-[10px]">
+                  {isAimingBomb ? 'Цель...' : bombReady ? 'Бомба' : `${hud.bombCooldown.toFixed(1)}с`}
+                </span>
+              </button>
+            </div>
           </div>
         </div>
-      </footer>
+      </div>
 
       <OnboardingTipModal
         guideId={activeGuideId}

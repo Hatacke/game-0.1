@@ -6,8 +6,10 @@ import {
   AlertTriangle,
   Building2,
   CheckCircle2,
+  Cpu,
   Database,
   Gem,
+  Hexagon,
   Lock,
   Map as MapIcon,
   RotateCcw,
@@ -3654,21 +3656,41 @@ export default function App() {
                       </button>
                     </div>
                     <div className="grid grid-cols-2 gap-1.5 font-mono-num text-xs">
-                      <div className="rounded-lg border border-violet-500/25 bg-violet-950/30 px-2 py-1.5">
-                        <div className="text-[10px] text-slate-400">Техноданные</div>
-                        <div className="font-bold text-violet-300">{progress.techData}</div>
+                      <div className="flex items-center gap-2 rounded-lg border border-violet-500/25 bg-violet-950/30 px-2 py-1.5">
+                        <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-violet-400/35 bg-violet-500/15">
+                          <Database className="h-3.5 w-3.5 text-violet-400" />
+                        </div>
+                        <div className="min-w-0">
+                          <div className="truncate text-[10px] text-slate-400">Техноданные</div>
+                          <div className="font-bold text-violet-300">{progress.techData}</div>
+                        </div>
                       </div>
-                      <div className="rounded-lg border border-fuchsia-500/25 bg-fuchsia-950/30 px-2 py-1.5">
-                        <div className="text-[10px] text-slate-400">Плазма</div>
-                        <div className="font-bold text-fuchsia-300">{progress.plasma ?? 0}</div>
+                      <div className="flex items-center gap-2 rounded-lg border border-purple-500/25 bg-purple-950/30 px-2 py-1.5">
+                        <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-purple-400/35 bg-purple-500/15">
+                          <Zap className="h-3.5 w-3.5 text-purple-400" />
+                        </div>
+                        <div className="min-w-0">
+                          <div className="truncate text-[10px] text-slate-400">Плазма</div>
+                          <div className="font-bold text-purple-300">{progress.plasma ?? 0}</div>
+                        </div>
                       </div>
-                      <div className="rounded-lg border border-emerald-500/25 bg-emerald-950/30 px-2 py-1.5">
-                        <div className="text-[10px] text-slate-400">Наниты</div>
-                        <div className="font-bold text-emerald-300">{progress.nanites ?? 0}</div>
+                      <div className="flex items-center gap-2 rounded-lg border border-emerald-500/25 bg-emerald-950/30 px-2 py-1.5">
+                        <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-emerald-400/35 bg-emerald-500/15">
+                          <Cpu className="h-3.5 w-3.5 text-emerald-400" />
+                        </div>
+                        <div className="min-w-0">
+                          <div className="truncate text-[10px] text-slate-400">Наниты</div>
+                          <div className="font-bold text-emerald-300">{progress.nanites ?? 0}</div>
+                        </div>
                       </div>
-                      <div className="rounded-lg border border-rose-500/25 bg-rose-950/30 px-2 py-1.5">
-                        <div className="text-[10px] text-slate-400">Ядра Роя</div>
-                        <div className="font-bold text-rose-300">{progress.swarmCores ?? 0}</div>
+                      <div className="flex items-center gap-2 rounded-lg border border-rose-500/25 bg-rose-950/30 px-2 py-1.5">
+                        <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-rose-400/35 bg-rose-500/15">
+                          <Hexagon className="h-3.5 w-3.5 text-rose-400" />
+                        </div>
+                        <div className="min-w-0">
+                          <div className="truncate text-[10px] text-slate-400">Ядра Роя</div>
+                          <div className="font-bold text-rose-300">{progress.swarmCores ?? 0}</div>
+                        </div>
                       </div>
                     </div>
                   </div>
