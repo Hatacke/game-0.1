@@ -46,6 +46,10 @@ interface ReflexEnemyBolt {
   color: string;
   isReflected: boolean;
   dodged: boolean;
+  isBossBolt?: boolean;
+  isClusterCore?: boolean;
+  clusterDetonated?: boolean;
+  showTrajectory?: boolean;
 }
 
 interface ReflexLaneLaser {
@@ -84,6 +88,10 @@ interface ReflexBossRuntime {
   pendingActions: Array<{ delay: number; run: () => void }>;
   safeLanesHint: number[];
   safeLanesTimer: number;
+  attackLabel: string;
+  attackLabelTimer: number;
+  exposedLanes: number[];
+  exposedTimer: number;
 }
 
 interface ReflexBeam {
@@ -153,6 +161,7 @@ export interface ReflexHudSnapshot {
     maxHp: number;
     phase: 1 | 2 | 3;
     accentColor: string;
+    attackLabel: string;
   } | null;
   elapsedTime: number;
   status: 'playing' | 'paused' | 'victory' | 'defeat';
@@ -340,6 +349,10 @@ export class ReflexEngine {
         pendingActions: [],
         safeLanesHint: [],
         safeLanesTimer: 0,
+        attackLabel: '',
+        attackLabelTimer: 0,
+        exposedLanes: [],
+        exposedTimer: 0,
       };
     }
 
@@ -433,37 +446,12 @@ export class ReflexEngine {
       soundEngine.laneSwitch();
     }
 
-    // If overheated, Hero still repositions immediately, but cannot fire
-    if (this.overheatTimer > 0) {
-      this.laneErrorFlash[laneIndex] = 0.25;
-      return;
-    }
-
-    // Instant shot on tap (0ms logical delay)
+    // Free lane switching for dodging Boss/enemy attacks — NO overheat penalty!
     this.autoFireCooldown = 0;
     const fired = this.attemptShotOnLane(laneIndex, true);
     if (!fired) {
-      // Empty lane tap penalty: reset combo + 0.35s overheat
-      this.triggerOverheatPenalty(laneIndex);
+      this.emptyTaps += 1;
     }
-  }
-
-  private triggerOverheatPenalty(laneIndex: number) {
-    this.emptyTaps += 1;
-    this.shotsFired += 1;
-    this.combo = 1;
-    this.overheatTimer = OVERHEAT_DURATION;
-    this.laneErrorFlash[laneIndex] = 0.4;
-    soundEngine.debuffApply('skill_lock');
-
-    this.addFloatText(
-      this.getLaneCenterNorm(laneIndex),
-      HERO_Y - 58,
-      'ПЕРЕГРЕВ',
-      '#fb7185',
-      0.95
-    );
-    this.pushHud(true);
   }
 
   private findFrontTargetOnLane(lane: number): ReflexEntity | null {
@@ -688,26 +676,28 @@ export class ReflexEngine {
     this.autoFireCooldown = 0.17;
 
     const isOverload = this.overloadTimer > 0;
-    const dmg = isOverload ? 2 : 1;
+    const isExposed = this.boss.exposedLanes.includes(lane);
+    const dmg = (isOverload ? 2 : 1) * (isExposed ? 2 : 1);
+    const isBoosted = dmg > 1;
     this.boss.hp = Math.max(0, this.boss.hp - dmg);
     this.boss.hitFlash = 0.12;
     this.boss.hitsSinceDodge += dmg;
     this.combo += 1;
     this.maxCombo = Math.max(this.maxCombo, this.combo);
-    this.score += (isOverload ? 45 : 22) + Math.min(30, this.combo);
+    this.score += (isBoosted ? 45 : 22) + Math.min(30, this.combo);
 
     this.beams.push({
       lane,
       fromY: HERO_Y - 22,
       toY: this.boss.y + 26,
-      color: isOverload ? '#f59e0b' : '#38bdf8',
-      coreColor: isOverload ? '#fef08a' : '#e0f2fe',
+      color: isBoosted ? '#f59e0b' : '#38bdf8',
+      coreColor: isBoosted ? '#fef08a' : '#e0f2fe',
       life: 0.1,
       maxLife: 0.1,
-      width: isOverload ? 7 : 4.5,
+      width: isBoosted ? 7 : 4.5,
     });
-    soundEngine.shot(isOverload);
-    this.spawnBurst(this.getLaneCenterNorm(this.boss.visualLane), this.boss.y + 20, isOverload ? '#fbbf24' : '#38bdf8', 5);
+    soundEngine.shot(isBoosted);
+    this.spawnBurst(this.getLaneCenterNorm(this.boss.visualLane), this.boss.y + 20, isBoosted ? '#fbbf24' : '#38bdf8', 5);
 
     // Phase transitions at 66% and 33%
     const hpRatio = this.boss.hp / this.boss.maxHp;
@@ -1087,6 +1077,39 @@ export class ReflexEngine {
       const slow = this.chronoTimer > 0 ? 0.65 : 1;
       bolt.y += bolt.speed * slow * dt;
 
+      // Cluster core detonates at mid-screen into fast bolts on adjacent lanes
+      if (bolt.isClusterCore && !bolt.clusterDetonated && bolt.y >= 460) {
+        bolt.clusterDetonated = true;
+        this.spawnBurst(this.getLaneCenterNorm(bolt.lane), bolt.y, '#f43f5e', 16);
+        this.rings.push({
+          x: this.getLaneCenterNorm(bolt.lane),
+          y: bolt.y,
+          radius: 10,
+          maxRadius: 58,
+          color: '#fb7185',
+          life: 0.25,
+          maxLife: 0.25,
+        });
+        for (const off of [-1, 1]) {
+          const adjLane = bolt.lane + off;
+          if (adjLane >= 0 && adjLane < this.config.laneCount) {
+            this.enemyBolts.push({
+              id: this.nextEntityId++,
+              lane: adjLane,
+              y: bolt.y,
+              speed: Math.min(720, bolt.speed * 1.65),
+              color: '#f43f5e',
+              isReflected: false,
+              dodged: false,
+              isBossBolt: true,
+              showTrajectory: true,
+            });
+          }
+        }
+        this.enemyBolts.splice(i, 1);
+        continue;
+      }
+
       if (bolt.y >= HERO_Y - 26 && bolt.y <= HERO_Y + 26 && bolt.lane === this.heroLane) {
         this.enemyBolts.splice(i, 1);
         this.hitHero(bolt.lane, bolt.isReflected ? 'ОТРАЖЁН! -1 ♥' : 'ПОПАДАНИЕ! -1 ♥');
@@ -1148,13 +1171,17 @@ export class ReflexEngine {
       }
     }
 
-    // Passive auto-fire when Hero is standing on a lane with a target or Boss
-    if (this.overheatTimer <= 0 && this.autoFireCooldown <= 0) {
+    // Passive auto-fire when Hero is standing on a lane with a target or Boss (no overheat lock)
+    if (this.autoFireCooldown <= 0) {
       const target = this.findFrontTargetOnLane(this.heroLane);
       if (target) {
         this.attemptShotOnLane(this.heroLane, false);
         if (this.status !== 'playing') return;
-      } else if (this.boss && this.boss.lane === this.heroLane && this.bossAutoFireCd <= 0) {
+      } else if (
+        this.boss &&
+        (this.boss.lane === this.heroLane || this.boss.exposedLanes.includes(this.heroLane)) &&
+        this.bossAutoFireCd <= 0
+      ) {
         this.shootBossOnLane(this.heroLane);
         if (this.status !== 'playing') return;
       }
@@ -1179,6 +1206,14 @@ export class ReflexEngine {
     if (boss.safeLanesTimer > 0) {
       boss.safeLanesTimer = Math.max(0, boss.safeLanesTimer - dt);
       if (boss.safeLanesTimer <= 0) boss.safeLanesHint = [];
+    }
+    if (boss.attackLabelTimer > 0) {
+      boss.attackLabelTimer = Math.max(0, boss.attackLabelTimer - dt);
+      if (boss.attackLabelTimer <= 0) boss.attackLabel = '';
+    }
+    if (boss.exposedTimer > 0) {
+      boss.exposedTimer = Math.max(0, boss.exposedTimer - dt);
+      if (boss.exposedTimer <= 0) boss.exposedLanes = [];
     }
 
     // Process pending delayed actions (stairs, checkerboard, sniper lock)
@@ -1208,59 +1243,43 @@ export class ReflexEngine {
       }
     }
 
-    // Boss attack patterns (6 varied patterns)
+    // Boss attack patterns (6 distinct readable patterns adapted for 6–8 lanes)
     boss.attackTimer -= dt;
     if (boss.attackTimer <= 0) {
       boss.attackTimer = bc.attackInterval * phaseMult;
       const pattern = boss.patternIndex % 6;
       boss.patternIndex += 1;
       const laneCount = this.config.laneCount;
-      const boltSpeed = Math.min(700, 410 + this.config.level * 2.5) * (boss.phase === 3 ? 1.12 : 1);
+      const boltSpeed = Math.min(720, 420 + this.config.level * 2.5) * (boss.phase === 3 ? 1.12 : 1);
 
       if (pattern === 0) {
-        // 1. «Волна-Лесенка»
-        const leftToRight = this.rng() < 0.5;
-        for (let i = 0; i < laneCount; i++) {
-          const lane = leftToRight ? i : laneCount - 1 - i;
-          boss.pendingActions.push({
-            delay: i * 0.16,
-            run: () => {
-              this.enemyBolts.push({
-                id: this.nextEntityId++,
-                lane,
-                y: boss.y + 30,
-                speed: boltSpeed,
-                color: boss.accentColor,
-                isReflected: false,
-                dodged: false,
-              });
-            },
-          });
-        }
-      } else if (pattern === 1) {
-        // 2. «Шахматный Залп»
+        // 1. «Шахматный залп» (odd lanes -> 0.85s later even lanes)
+        boss.attackLabel = '⚠ ШАХМАТНЫЙ ЗАЛП';
+        boss.attackLabelTimer = 1.6;
         const startEven = this.rng() < 0.5 ? 0 : 1;
+        const safeNow: number[] = [];
         for (let l = 0; l < laneCount; l++) {
           if (l % 2 === startEven) {
             this.laneLasers.push({
               id: this.nextEntityId++,
               lane: l,
-              telegraphTimer: 0.65,
-              maxTelegraph: 0.65,
-              activeTimer: 0.22,
+              telegraphTimer: 0.88,
+              maxTelegraph: 0.88,
+              activeTimer: 0.24,
               hitHero: false,
-              color: boss.accentColor,
+              color: '#f43f5e',
             });
           } else {
+            safeNow.push(l);
             boss.pendingActions.push({
               delay: 0.85,
               run: () => {
                 this.laneLasers.push({
                   id: this.nextEntityId++,
                   lane: l,
-                  telegraphTimer: 0.65,
-                  maxTelegraph: 0.65,
-                  activeTimer: 0.22,
+                  telegraphTimer: 0.88,
+                  maxTelegraph: 0.88,
+                  activeTimer: 0.24,
                   hitHero: false,
                   color: boss.accentColor,
                 });
@@ -1268,70 +1287,141 @@ export class ReflexEngine {
             });
           }
         }
-      } else if (pattern === 2) {
-        // 3. «Прицельная Охота» (3 consecutive lasers tracking Hero's lane)
-        for (let k = 0; k < 3; k++) {
+        boss.safeLanesHint = safeNow;
+        boss.safeLanesTimer = 0.85;
+      } else if (pattern === 1) {
+        // 2. «Бегущая волна» (sweeping lasers L->R or R->L, 0.22s step)
+        boss.attackLabel = '⚠ БЕГУЩАЯ ВОЛНА';
+        boss.attackLabelTimer = 1.5;
+        const leftToRight = this.rng() < 0.5;
+        for (let i = 0; i < laneCount; i++) {
+          const lane = leftToRight ? i : laneCount - 1 - i;
           boss.pendingActions.push({
-            delay: k * 0.65,
+            delay: i * 0.22,
             run: () => {
               this.laneLasers.push({
                 id: this.nextEntityId++,
-                lane: this.heroLane,
-                telegraphTimer: 0.6,
-                maxTelegraph: 0.6,
+                lane,
+                telegraphTimer: 0.62,
+                maxTelegraph: 0.62,
                 activeTimer: 0.22,
                 hitHero: false,
-                color: '#ec4899',
+                color: '#f97316',
               });
             },
           });
         }
-      } else if (pattern === 3) {
-        // 4. «Стена с Проёмом» (1-2 safe green lanes, rest get laser wall)
-        const safeCount = boss.phase === 3 ? 1 : 2;
-        const safeLanes: number[] = [];
-        while (safeLanes.length < safeCount) {
-          const l = Math.floor(this.rng() * laneCount);
-          if (!safeLanes.includes(l)) safeLanes.push(l);
-        }
-        boss.safeLanesHint = safeLanes;
-        boss.safeLanesTimer = 0.85;
+      } else if (pattern === 2) {
+        // 3. «Сходящиеся клещи» (outer lanes -> center lanes, always leaving >= 2 safe lanes)
+        boss.attackLabel = '⚠ КЛЕЩИ';
+        boss.attackLabelTimer = 1.6;
+        const midLeft = Math.floor((laneCount - 1) / 2);
+        const midRight = Math.ceil((laneCount - 1) / 2);
+        const safeCenter = [midLeft, midRight];
+        boss.safeLanesHint = safeCenter;
+        boss.safeLanesTimer = 0.92;
         for (let l = 0; l < laneCount; l++) {
-          if (!safeLanes.includes(l)) {
+          if (!safeCenter.includes(l)) {
             this.laneLasers.push({
               id: this.nextEntityId++,
               lane: l,
-              telegraphTimer: 0.78,
-              maxTelegraph: 0.78,
-              activeTimer: 0.25,
+              telegraphTimer: 0.9,
+              maxTelegraph: 0.9,
+              activeTimer: 0.24,
               hitHero: false,
               color: '#f43f5e',
             });
+          } else {
+            boss.pendingActions.push({
+              delay: 0.95,
+              run: () => {
+                this.laneLasers.push({
+                  id: this.nextEntityId++,
+                  lane: l,
+                  telegraphTimer: 0.85,
+                  maxTelegraph: 0.85,
+                  activeTimer: 0.24,
+                  hitHero: false,
+                  color: '#ec4899',
+                });
+              },
+            });
           }
         }
+      } else if (pattern === 3) {
+        // 4. «Прицельная тройка» (3 fast bolts locked onto Hero's current lane)
+        boss.attackLabel = '⚠ ПРИЦЕЛЬНЫЙ УДАР';
+        boss.attackLabelTimer = 1.6;
+        for (let k = 0; k < 3; k++) {
+          boss.pendingActions.push({
+            delay: k * 0.55,
+            run: () => {
+              this.enemyBolts.push({
+                id: this.nextEntityId++,
+                lane: this.heroLane,
+                y: boss.y + 32,
+                speed: Math.min(780, boltSpeed * 1.28),
+                color: '#f43f5e',
+                isReflected: false,
+                dodged: false,
+                isBossBolt: true,
+                showTrajectory: true,
+              });
+            },
+          });
+        }
       } else if (pattern === 4) {
-        // 5. «Кольцо Дронов» (summon 2-3 shooting escorts on flanks)
+        // 5. «Кассетный сброс» (2–3 pulsing red cores splitting on adjacent lanes at mid-screen)
+        boss.attackLabel = '⚠ КАССЕТНЫЙ СБРОС';
+        boss.attackLabelTimer = 1.5;
         const count = boss.phase >= 2 ? 3 : 2;
-        for (let k = 0; k < count; k++) {
-          const lane = Math.floor(this.rng() * laneCount);
-          this.spawnEntity(k % 2 === 0 ? 'shooter' : 'twin_gunner', lane, 0.9);
+        const chosen = new Set<number>();
+        while (chosen.size < Math.min(laneCount - 2, count)) {
+          chosen.add(Math.floor(this.rng() * laneCount));
+        }
+        for (const cl of chosen) {
+          this.enemyBolts.push({
+            id: this.nextEntityId++,
+            lane: cl,
+            y: boss.y + 34,
+            speed: Math.max(240, boltSpeed * 0.58),
+            color: '#e11d48',
+            isReflected: false,
+            dodged: false,
+            isBossBolt: true,
+            isClusterCore: true,
+            clusterDetonated: false,
+            showTrajectory: true,
+          });
         }
       } else {
-        // 6. «Минное Поле» (3-4 mines including Hero's lane)
-        const mineLanes = new Set<number>([this.heroLane]);
-        const targetCount = boss.phase >= 2 ? 4 : 3;
-        while (mineLanes.size < Math.min(laneCount - 1, targetCount)) {
-          mineLanes.add(Math.floor(this.rng() * laneCount));
+        // 6. «Перекрёстный залп с окном уязвимости» (expose core on 1–2 lanes for 2.5s: ×2 DMG!)
+        boss.attackLabel = '★ УЯЗВИМОСТЬ ×2';
+        boss.attackLabelTimer = 2.4;
+        const exposeCount = boss.phase === 3 ? 1 : 2;
+        const exposed: number[] = [];
+        while (exposed.length < exposeCount) {
+          const l = Math.floor(this.rng() * laneCount);
+          if (!exposed.includes(l)) exposed.push(l);
         }
-        for (const ml of mineLanes) {
-          this.laneMines.push({
-            id: this.nextEntityId++,
-            lane: ml,
-            y: HERO_Y - 6,
-            fuseTimer: 1.0,
-            maxFuse: 1.0,
-            exploded: false,
-          });
+        boss.exposedLanes = exposed;
+        boss.exposedTimer = 2.5;
+        boss.attackTimer = 2.6;
+        // Also fire light flanking bolts so player still stays sharp
+        for (let l = 0; l < laneCount; l++) {
+          if (!exposed.includes(l) && l % 2 === 0) {
+            this.enemyBolts.push({
+              id: this.nextEntityId++,
+              lane: l,
+              y: boss.y + 30,
+              speed: boltSpeed * 0.92,
+              color: '#c084fc',
+              isReflected: false,
+              dodged: false,
+              isBossBolt: true,
+              showTrajectory: false,
+            });
+          }
         }
       }
     }
@@ -1625,7 +1715,7 @@ export class ReflexEngine {
       maxCombo: this.maxCombo,
       score: this.score,
       accuracy: this.getAccuracy(),
-      overheatRatio: Math.min(1, this.overheatTimer / OVERHEAT_DURATION),
+      overheatRatio: 0,
       chronoRemaining: this.chronoTimer,
       overloadRemaining: this.overloadTimer,
       overloadCharge: this.overloadCharge,
@@ -1636,6 +1726,7 @@ export class ReflexEngine {
             maxHp: this.boss.maxHp,
             phase: this.boss.phase,
             accentColor: this.boss.accentColor,
+            attackLabel: this.boss.attackLabelTimer > 0 ? this.boss.attackLabel : '',
           }
         : null,
       elapsedTime: this.elapsedTime,
@@ -1694,18 +1785,12 @@ export class ReflexEngine {
         ctx.fillRect(lx, 0, laneW, h);
       }
 
-      // Active hero lane soft glow
+      // Active hero lane soft glow (no overheat red tint)
       if (i === this.heroLane) {
         const activeGrad = ctx.createLinearGradient(0, 0, 0, h);
-        if (this.overheatTimer > 0) {
-          activeGrad.addColorStop(0, 'rgba(244, 63, 94, 0.03)');
-          activeGrad.addColorStop(0.75, 'rgba(244, 63, 94, 0.11)');
-          activeGrad.addColorStop(1, 'rgba(244, 63, 94, 0.18)');
-        } else {
-          activeGrad.addColorStop(0, 'rgba(45, 212, 191, 0.03)');
-          activeGrad.addColorStop(0.72, 'rgba(45, 212, 191, 0.09)');
-          activeGrad.addColorStop(1, 'rgba(56, 189, 248, 0.16)');
-        }
+        activeGrad.addColorStop(0, 'rgba(45, 212, 191, 0.03)');
+        activeGrad.addColorStop(0.72, 'rgba(45, 212, 191, 0.09)');
+        activeGrad.addColorStop(1, 'rgba(56, 189, 248, 0.16)');
         ctx.fillStyle = activeGrad;
         ctx.fillRect(lx, 0, laneW, h);
       }
@@ -1799,25 +1884,53 @@ export class ReflexEngine {
       ctx.globalAlpha = 1;
     }
 
-    // 4.5. Boss safe-lane green corridor hints
-    if (this.boss && this.boss.safeLanesHint.length > 0) {
-      const pulse = 0.14 + Math.sin(this.elapsedTime * 18) * 0.06;
-      for (const safeLane of this.boss.safeLanesHint) {
-        ctx.fillStyle = `rgba(34, 197, 94, ${pulse})`;
-        ctx.fillRect(safeLane * laneW, 0, laneW, h);
+    // 4.4. Boss exposed core golden vulnerability lanes (×2 DMG!)
+    if (this.boss && this.boss.exposedLanes.length > 0) {
+      const pulse = 0.16 + Math.sin(this.elapsedTime * 16) * 0.06;
+      for (const exLane of this.boss.exposedLanes) {
+        const lx = exLane * laneW;
+        ctx.fillStyle = `rgba(250, 204, 21, ${pulse})`;
+        ctx.fillRect(lx, 0, laneW, h);
+        ctx.strokeStyle = '#fde047';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(lx + 1, 2, laneW - 2, h - 4);
+        ctx.font = '800 10px system-ui, -apple-system, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#fef08a';
+        ctx.fillText('×2 УРОН', (exLane + 0.5) * laneW, HERO_Y * scaleY - 38);
       }
     }
 
-    // 4.6. Lane lasers (telegraph -> active burn)
+    // 4.5. Boss safe-lane green-teal corridor hints with ✓ marker
+    if (this.boss && this.boss.safeLanesHint.length > 0) {
+      const pulse = 0.12 + Math.sin(this.elapsedTime * 14) * 0.05;
+      for (const safeLane of this.boss.safeLanesHint) {
+        ctx.fillStyle = `rgba(45, 212, 191, ${pulse})`;
+        ctx.fillRect(safeLane * laneW, 0, laneW, h);
+        ctx.font = '900 18px system-ui, -apple-system, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#5eead4';
+        ctx.fillText('✓', (safeLane + 0.5) * laneW, HERO_Y * scaleY - 40);
+      }
+    }
+
+    // 4.6. Lane lasers (high-contrast danger corridor + fill bar + ⚠ icon -> active burn)
     for (const laser of this.laneLasers) {
+      const laneX = laser.lane * laneW;
       const lx = (laser.lane + 0.5) * laneW;
       if (laser.telegraphTimer > 0) {
-        const ratio = 1 - laser.telegraphTimer / laser.maxTelegraph;
-        ctx.fillStyle = `rgba(244, 63, 94, ${0.08 + ratio * 0.16})`;
-        ctx.fillRect(laser.lane * laneW, 0, laneW, h);
-        ctx.strokeStyle = laser.color;
-        ctx.globalAlpha = 0.5 + ratio * 0.5;
-        ctx.lineWidth = 2;
+        const ratio = Math.max(0, Math.min(1, 1 - laser.telegraphTimer / laser.maxTelegraph));
+        const blink = Math.floor(this.elapsedTime * 16) % 2 === 0;
+        // Pulsing red-orange danger corridor
+        ctx.fillStyle = `rgba(244, 63, 94, ${0.12 + ratio * 0.22})`;
+        ctx.fillRect(laneX, 0, laneW, h);
+        // Filling warning column from top to bottom showing exact time until hit
+        ctx.fillStyle = `rgba(251, 146, 60, ${0.18 + ratio * 0.2})`;
+        ctx.fillRect(laneX + 2, 0, laneW - 4, h * ratio);
+        // Crisp dashed center laser guide
+        ctx.strokeStyle = blink ? '#ffffff' : laser.color;
+        ctx.globalAlpha = 0.65 + ratio * 0.35;
+        ctx.lineWidth = 2.2;
         ctx.setLineDash([8, 6]);
         ctx.beginPath();
         ctx.moveTo(lx, 0);
@@ -1825,13 +1938,18 @@ export class ReflexEngine {
         ctx.stroke();
         ctx.setLineDash([]);
         ctx.globalAlpha = 1;
+        // Bold blinking ⚠ near Hero height
+        ctx.font = '900 18px system-ui, -apple-system, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = blink ? '#fef08a' : '#fb7185';
+        ctx.fillText('⚠', lx, HERO_Y * scaleY - 40);
       } else {
         ctx.fillStyle = laser.color;
-        ctx.globalAlpha = 0.32;
-        ctx.fillRect(laser.lane * laneW + laneW * 0.12, 0, laneW * 0.76, h);
+        ctx.globalAlpha = 0.38;
+        ctx.fillRect(laneX + laneW * 0.1, 0, laneW * 0.8, h);
         ctx.fillStyle = '#ffffff';
-        ctx.globalAlpha = 0.9;
-        ctx.fillRect(lx - 3, 0, 6, h);
+        ctx.globalAlpha = 0.95;
+        ctx.fillRect(lx - 3.5, 0, 7, h);
         ctx.globalAlpha = 1;
       }
     }
@@ -1857,22 +1975,52 @@ export class ReflexEngine {
       ctx.fill();
     }
 
-    // 4.8. Enemy bolts (damage Hero)
+    // 4.8. High-contrast Enemy & Boss bolts (damage Hero)
     for (const bolt of this.enemyBolts) {
       const bx = (bolt.lane + 0.5) * laneW;
       const by = bolt.y * scaleY;
-      ctx.fillStyle = bolt.color;
-      ctx.globalAlpha = 0.32;
-      ctx.fillRect(bx - 4, by - 16, 8, 22);
-      ctx.globalAlpha = 1;
-      ctx.fillStyle = bolt.color;
-      ctx.beginPath();
-      ctx.arc(bx, by, 5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#ffffff';
-      ctx.beginPath();
-      ctx.arc(bx, by, 2.3, 0, Math.PI * 2);
-      ctx.fill();
+
+      // Trajectory guide line for fast Boss bolts & cluster cores
+      if (bolt.showTrajectory) {
+        ctx.strokeStyle = 'rgba(244, 63, 94, 0.42)';
+        ctx.lineWidth = 1.4;
+        ctx.setLineDash([5, 5]);
+        ctx.beginPath();
+        ctx.moveTo(bx, by);
+        ctx.lineTo(bx, h);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      if (bolt.isClusterCore) {
+        const pulse = 1 + Math.sin(this.elapsedTime * 18) * 0.18;
+        ctx.fillStyle = 'rgba(244, 63, 94, 0.28)';
+        ctx.beginPath();
+        ctx.arc(bx, by, 14 * pulse, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#e11d48';
+        ctx.beginPath();
+        ctx.arc(bx, by, 9.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(bx, by, 4.2, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        const isBoss = Boolean(bolt.isBossBolt);
+        ctx.fillStyle = bolt.color;
+        ctx.globalAlpha = isBoss ? 0.45 : 0.32;
+        ctx.fillRect(bx - (isBoss ? 5 : 4), by - (isBoss ? 24 : 16), isBoss ? 10 : 8, isBoss ? 30 : 22);
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = bolt.color;
+        ctx.beginPath();
+        ctx.arc(bx, by, isBoss ? 6.5 : 5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(bx, by, isBoss ? 3.2 : 2.3, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
 
     // 5. Entities (scaled cleanly to lane width for 6–8 lanes)
@@ -1965,14 +2113,13 @@ export class ReflexEngine {
       ctx.globalAlpha = 0.45;
     }
 
-    const overheated = this.overheatTimer > 0;
     const overloaded = this.overloadTimer > 0;
-    const accent = overheated ? '#f43f5e' : overloaded ? '#fbbf24' : '#38bdf8';
-    const core = overheated ? '#fda4af' : overloaded ? '#fef08a' : '#e0f2fe';
+    const accent = overloaded ? '#fbbf24' : '#38bdf8';
+    const core = overloaded ? '#fef08a' : '#e0f2fe';
 
     // Thruster flame underneath
     const flameLen = r * (0.65 + Math.sin(this.elapsedTime * 36) * 0.18);
-    ctx.fillStyle = overheated ? 'rgba(244, 63, 94, 0.35)' : 'rgba(56, 189, 248, 0.35)';
+    ctx.fillStyle = 'rgba(56, 189, 248, 0.35)';
     ctx.beginPath();
     ctx.moveTo(-r * 0.36, r * 0.55);
     ctx.lineTo(0, r * 0.55 + flameLen);
@@ -1981,7 +2128,7 @@ export class ReflexEngine {
     ctx.fill();
 
     // Soft halo circle (no shadowBlur)
-    ctx.fillStyle = overheated ? 'rgba(244, 63, 94, 0.16)' : 'rgba(56, 189, 248, 0.14)';
+    ctx.fillStyle = 'rgba(56, 189, 248, 0.14)';
     ctx.beginPath();
     ctx.arc(0, 0, r * 1.28, 0, Math.PI * 2);
     ctx.fill();
@@ -2030,20 +2177,6 @@ export class ReflexEngine {
       ctx.beginPath();
       ctx.arc(0, -r * 1.18, r * 0.38, 0, Math.PI * 2);
       ctx.fill();
-    }
-
-    // Overheat red bar directly above Hero
-    if (overheated) {
-      const barW = Math.max(30, r * 2.1);
-      const barH = 5;
-      const ratio = Math.min(1, this.overheatTimer / OVERHEAT_DURATION);
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
-      ctx.fillRect(-barW * 0.5, -r * 1.55, barW, barH);
-      ctx.fillStyle = '#fb7185';
-      ctx.fillRect(-barW * 0.5, -r * 1.55, barW * ratio, barH);
-      ctx.strokeStyle = '#fda4af';
-      ctx.lineWidth = 1;
-      ctx.strokeRect(-barW * 0.5, -r * 1.55, barW, barH);
     }
 
     ctx.restore();

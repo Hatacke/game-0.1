@@ -85,6 +85,7 @@ export const ReflexCombatScreen: React.FC<ReflexCombatScreenProps> = ({
           maxHp: config.bossConfig.maxHp,
           phase: 1,
           accentColor: config.bossConfig.accentColor,
+          attackLabel: '',
         }
       : null,
     elapsedTime: 0,
@@ -201,13 +202,9 @@ export const ReflexCombatScreen: React.FC<ReflexCombatScreenProps> = ({
             </span>
           </div>
 
-          {/* Center: Combo / Chrono / Overload / Overheat */}
+          {/* Center: Combo / Chrono / Overload */}
           <div className="flex items-center gap-1.5">
-            {hud.overheatRatio > 0 ? (
-              <span className="rounded-md border border-rose-400/50 bg-rose-500/20 px-2 py-0.5 text-[10px] font-extrabold tracking-wide text-rose-200 uppercase">
-                Перегрев
-              </span>
-            ) : hud.overloadRemaining > 0 ? (
+            {hud.overloadRemaining > 0 ? (
               <span className="inline-flex items-center gap-1 rounded-md border border-amber-400/60 bg-amber-500/20 px-2 py-0.5 font-mono-num text-[10px] font-extrabold text-amber-200">
                 ⚡×2 {hud.overloadRemaining.toFixed(1)}с
               </span>
@@ -287,6 +284,19 @@ export const ReflexCombatScreen: React.FC<ReflexCombatScreenProps> = ({
                 }}
               />
             </div>
+            {hud.boss.attackLabel && (
+              <div className="mt-1 flex justify-center">
+                <span
+                  className={`rounded-md border px-2 py-0.5 text-[10px] font-extrabold tracking-wide ${
+                    hud.boss.attackLabel.includes('×2')
+                      ? 'border-amber-400/60 bg-amber-500/20 text-amber-200'
+                      : 'border-rose-400/60 bg-rose-500/25 text-rose-100'
+                  }`}
+                >
+                  {hud.boss.attackLabel}
+                </span>
+              </div>
+            )}
           </div>
         ) : (
           <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-900">
@@ -498,11 +508,7 @@ export const ReflexCombatScreen: React.FC<ReflexCombatScreenProps> = ({
             {/* Defeat hint */}
             {!outcome.victory && (
               <div className="mt-3 rounded-xl border border-rose-500/20 bg-rose-950/25 px-3 py-2 text-center text-[11px] text-rose-200/90">
-                {outcome.decoysHit > 0
-                  ? 'Осторожнее с зелёно-жёлтыми ложными целями ✕ — пропускай их!'
-                  : outcome.emptyTaps >= 3
-                    ? 'Старайся не тапать по пустым полосам — перегрев сбивает ритм.'
-                    : 'Реагируй быстрее и используй Хроно-дронов для замедления!'}
+                Следи за значками ⚠ и зелёными дорожками ✓, чтобы вовремя уворачиваться от атак!
               </div>
             )}
 

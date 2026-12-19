@@ -208,7 +208,7 @@ export const ReflexPolygonView: React.FC<ReflexPolygonViewProps> = ({
             </div>
             <div className="flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-900/70 px-2 py-1.5 text-slate-300">
               <Flame className="h-3.5 w-3.5 shrink-0 text-amber-400" />
-              <span>Пустой тап: перегрев 0.25с</span>
+              <span>Свободные уклонения без перегрева</span>
             </div>
             <div className="flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-900/70 px-2 py-1.5 text-slate-300">
               <Shield className="h-3.5 w-3.5 shrink-0 text-sky-400" />
