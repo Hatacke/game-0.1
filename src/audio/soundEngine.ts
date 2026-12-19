@@ -200,32 +200,37 @@ class SoundEngine {
     if (now - this.lastShotTime < minGap) return;
     this.lastShotTime = now;
 
+    // Subtle ±8% pitch variation so rapid-fire never sounds robotic
+    const p = 0.92 + Math.random() * 0.16;
+
     if (weaponId === 'rail_lance' || weaponId === 'abyss_disruptor') {
       this.playTone(
-        weaponId === 'abyss_disruptor' ? 1320 : 1180,
-        weaponId === 'abyss_disruptor' ? 240 : 190,
+        (weaponId === 'abyss_disruptor' ? 1320 : 1180) * p,
+        (weaponId === 'abyss_disruptor' ? 240 : 190) * p,
         0.14,
         'sawtooth',
         isCrit ? 0.075 : 0.062
       );
+      if (isCrit) this.playTone(135, 48, 0.09, 'sine', 0.085);
       this.playNoise(0.06, 0.045, 2200);
       return;
     }
     if (weaponId === 'plasma_scatter') {
-      this.playTone(420, 120, 0.1, 'sawtooth', isCrit ? 0.065 : 0.052);
+      this.playTone(420 * p, 120 * p, 0.1, 'sawtooth', isCrit ? 0.065 : 0.052);
+      if (isCrit) this.playTone(125, 46, 0.08, 'sine', 0.08);
       this.playNoise(0.05, 0.04, 1100);
       return;
     }
     if (weaponId === 'dark_star_cannon') {
-      this.playTone(260, 72, 0.16, 'sawtooth', isCrit ? 0.08 : 0.068);
-      this.playTone(510, 150, 0.11, 'sine', 0.045);
+      this.playTone(260 * p, 72 * p, 0.16, 'sawtooth', isCrit ? 0.08 : 0.068);
+      this.playTone(510 * p, 150 * p, 0.11, 'sine', 0.045);
       this.playNoise(0.08, 0.055, 800);
       return;
     }
     if (weaponId === 'arc_projector' || weaponId === 'pulsar_storm_gun') {
       this.playTone(
-        weaponId === 'pulsar_storm_gun' ? 1080 : 980,
-        520,
+        (weaponId === 'pulsar_storm_gun' ? 1080 : 980) * p,
+        520 * p,
         0.055,
         weaponId === 'pulsar_storm_gun' ? 'triangle' : 'square',
         isCrit ? 0.045 : 0.032
@@ -234,26 +239,27 @@ class SoundEngine {
     }
     if (weaponId === 'void_resonator' || weaponId === 'crimson_eclipse_blade') {
       this.playTone(
-        weaponId === 'crimson_eclipse_blade' ? 640 : 480,
-        290,
+        (weaponId === 'crimson_eclipse_blade' ? 640 : 480) * p,
+        290 * p,
         0.09,
         'sawtooth',
         isCrit ? 0.058 : 0.045
       );
-      this.playTone(860, 440, 0.07, 'sine', 0.032);
+      this.playTone(860 * p, 440 * p, 0.07, 'sine', 0.032);
       return;
     }
     if (weaponId === 'eternity_sovereign') {
-      this.playTone(960, 320, 0.12, 'triangle', isCrit ? 0.072 : 0.056);
-      this.playTone(1440, 720, 0.08, 'sine', 0.038);
+      this.playTone(960 * p, 320 * p, 0.12, 'triangle', isCrit ? 0.072 : 0.056);
+      this.playTone(1440 * p, 720 * p, 0.08, 'sine', 0.038);
       return;
     }
 
     if (isCrit) {
-      this.playTone(860, 260, 0.11, 'sawtooth', 0.06);
-      this.playTone(1240, 620, 0.08, 'triangle', 0.05);
+      this.playTone(860 * p, 260 * p, 0.11, 'sawtooth', 0.06);
+      this.playTone(1240 * p, 620 * p, 0.08, 'triangle', 0.05);
+      this.playTone(130, 46, 0.085, 'sine', 0.08);
     } else {
-      this.playTone(620, 210, 0.07, 'triangle', 0.042);
+      this.playTone(620 * p, 210 * p, 0.07, 'triangle', 0.042);
     }
   }
 
@@ -285,8 +291,23 @@ class SoundEngine {
   }
 
   enemyExplode(heavy = false) {
-    this.playNoise(heavy ? 0.28 : 0.14, heavy ? 0.12 : 0.06, heavy ? 320 : 680);
-    this.playTone(heavy ? 140 : 210, 42, heavy ? 0.28 : 0.14, 'sawtooth', heavy ? 0.09 : 0.05);
+    const p = 0.92 + Math.random() * 0.16;
+    this.playNoise(heavy ? 0.28 : 0.14, heavy ? 0.12 : 0.06, (heavy ? 320 : 680) * p);
+    this.playTone((heavy ? 140 : 210) * p, 42, heavy ? 0.28 : 0.14, 'sawtooth', heavy ? 0.09 : 0.05);
+    // Low-end sub-bass punch for meaty impact
+    this.playTone(heavy ? 105 : 90, 32, heavy ? 0.22 : 0.1, 'sine', heavy ? 0.12 : 0.075);
+  }
+
+  comboReaction(kind: 'shatter' | 'detonate') {
+    if (kind === 'shatter') {
+      this.playTone(1380, 720, 0.14, 'triangle', 0.08, 0);
+      this.playTone(1820, 960, 0.12, 'sine', 0.065, 0.03);
+      this.playNoise(0.1, 0.06, 2600);
+    } else {
+      this.playTone(180, 44, 0.24, 'sawtooth', 0.1, 0);
+      this.playTone(110, 34, 0.26, 'sine', 0.12, 0);
+      this.playNoise(0.2, 0.09, 520);
+    }
   }
 
   crystalShatter() {

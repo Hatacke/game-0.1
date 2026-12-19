@@ -644,22 +644,23 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
 
       {/* ==================== PAUSE OVERLAY ==================== */}
       {paused && !outcome && (
-        <div className="absolute inset-0 z-30 flex items-center justify-center bg-slate-950/75 backdrop-blur-xs">
-          <div className="w-[260px] rounded-2xl border border-slate-700 bg-slate-900 p-4 text-center shadow-2xl">
-            <div className="font-display text-sm font-bold text-slate-100">ПАУЗА</div>
-            <div className="mt-3 flex flex-col gap-2">
+        <div className="absolute inset-0 z-30 flex items-center justify-center bg-slate-950/80 px-4 backdrop-blur-sm">
+          <div className="w-full max-w-xs overflow-hidden rounded-3xl border border-white/15 bg-slate-950/92 p-5 text-center shadow-[0_20px_50px_rgba(2,6,23,0.75)] backdrop-blur-md">
+            <div className="mx-auto mb-3 h-1 w-12 rounded-full bg-gradient-to-r from-teal-400 to-cyan-400" />
+            <div className="font-display text-base font-bold text-slate-100">ПАУЗА</div>
+            <div className="mt-4 flex flex-col gap-2">
               <button
                 type="button"
                 onClick={handleTogglePause}
-                className="flex items-center justify-center gap-1.5 rounded-xl bg-teal-500 py-2 text-xs font-bold text-slate-950"
+                className="flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-teal-400 to-cyan-400 py-2.5 text-xs font-bold text-slate-950 active:scale-95"
               >
-                <Play className="h-4 w-4" />
+                <Play className="h-4 w-4 fill-slate-950" />
                 Продолжить бой
               </button>
               <button
                 type="button"
                 onClick={onExit}
-                className="flex items-center justify-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800 py-2 text-xs font-semibold text-slate-200"
+                className="flex items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-slate-900 py-2.5 text-xs font-semibold text-slate-200 active:scale-95"
               >
                 <LogOut className="h-4 w-4" />
                 Вернуться на Базу
@@ -672,7 +673,18 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
       {/* ==================== OUTCOME MODAL ==================== */}
       {outcome && (
         <div className="absolute inset-0 z-40 flex items-center justify-center bg-slate-950/85 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-[330px] rounded-2xl border border-slate-700 bg-[#0B1220] p-4 text-center shadow-2xl">
+          <div
+            className={`w-full max-w-sm overflow-hidden rounded-3xl border p-5 text-center shadow-[0_20px_50px_rgba(2,6,23,0.75)] backdrop-blur-md ${
+              outcome.victory
+                ? 'border-teal-400/45 bg-gradient-to-b from-[#0f2438]/95 to-slate-950/95'
+                : 'border-rose-500/40 bg-gradient-to-b from-[#23101d]/95 to-slate-950/95'
+            }`}
+          >
+            <div
+              className={`mx-auto mb-3 h-1 w-14 rounded-full bg-gradient-to-r ${
+                outcome.victory ? 'from-teal-400 to-cyan-400' : 'from-rose-500 to-amber-400'
+              }`}
+            />
             <div className="mx-auto mb-2 flex h-12 w-12 items-center justify-center rounded-full border border-slate-700 bg-slate-900">
               {outcome.victory ? (
                 <Trophy className="h-6 w-6 text-amber-300" />

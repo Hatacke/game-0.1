@@ -352,7 +352,8 @@ export const ReflexCombatScreen: React.FC<ReflexCombatScreenProps> = ({
       {/* Pause Modal */}
       {hud.status === 'paused' && !outcome && (
         <div className="absolute inset-0 z-30 flex items-center justify-center bg-slate-950/80 px-4 backdrop-blur-sm">
-          <div className="w-full max-w-xs rounded-2xl border border-slate-700/80 bg-[#0d1629] p-5 text-center shadow-2xl">
+          <div className="w-full max-w-xs overflow-hidden rounded-3xl border border-white/15 bg-slate-950/92 p-5 text-center shadow-[0_20px_50px_rgba(2,6,23,0.75)] backdrop-blur-md">
+            <div className="mx-auto mb-3 h-1 w-12 rounded-full bg-gradient-to-r from-teal-400 to-cyan-400" />
             <h3 className="font-display text-lg font-bold text-white">Пауза</h3>
             <p className="mt-1 text-xs text-slate-400">
               Испытание {config.level} · {config.laneCount} линий
@@ -397,12 +398,17 @@ export const ReflexCombatScreen: React.FC<ReflexCombatScreenProps> = ({
       {outcome && (
         <div className="absolute inset-0 z-40 flex items-center justify-center bg-slate-950/85 px-4 backdrop-blur-sm">
           <div
-            className={`w-full max-w-sm rounded-2xl border p-5 shadow-2xl ${
+            className={`w-full max-w-sm overflow-hidden rounded-3xl border p-5 shadow-[0_20px_50px_rgba(2,6,23,0.75)] backdrop-blur-md ${
               outcome.victory
-                ? 'border-cyan-400/45 bg-gradient-to-b from-[#0f2138] to-[#0a1324]'
-                : 'border-rose-500/40 bg-gradient-to-b from-[#23101d] to-[#0d111f]'
+                ? 'border-teal-400/45 bg-gradient-to-b from-[#0f2438]/95 to-slate-950/95'
+                : 'border-rose-500/40 bg-gradient-to-b from-[#23101d]/95 to-slate-950/95'
             }`}
           >
+            <div
+              className={`mx-auto mb-3 h-1 w-14 rounded-full bg-gradient-to-r ${
+                outcome.victory ? 'from-teal-400 to-cyan-400' : 'from-rose-500 to-amber-400'
+              }`}
+            />
             <div className="text-center">
               <div
                 className={`mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border ${

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { App as CapacitorApp } from '@capacitor/app';
 import { IS_STORE_BUILD } from './config/appVersion';
 import {
@@ -28,13 +28,10 @@ import {
 import { musicEngine } from './audio/musicEngine';
 import { soundEngine } from './audio/soundEngine';
 import { AudioSettingsPanel } from './components/AudioSettingsPanel';
-import { BaseDefenseView } from './components/BaseDefenseView';
-import { BaseView } from './components/BaseView';
 import { BriefingModal } from './components/BriefingModal';
 import { CampaignMap } from './components/CampaignMap';
 import { CloudAccountPanel, CloudSyncStatus } from './components/CloudAccountPanel';
 import { CloudConflictModal } from './components/CloudConflictModal';
-import { CombatScreen } from './components/CombatScreen';
 import { DailyRiftBriefingModal } from './components/DailyRiftBriefingModal';
 import {
   createDeepRaidMissionConfig,
@@ -52,15 +49,38 @@ import {
   claimLoginStreakMilestone,
   getLoginStreakStatus,
 } from './config/loginStreak';
-import { DiamondShopModal } from './components/DiamondShopModal';
-import { EndlessView } from './components/EndlessView';
-import { HeroUpgrades } from './components/HeroUpgrades';
 import { LoginStreakModal } from './components/LoginStreakModal';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton';
-import { QuestsView } from './components/QuestsView';
-import { ReflexCombatScreen } from './components/ReflexCombatScreen';
-import { ReflexPolygonView } from './components/ReflexPolygonView';
 import { TutorialOverlay } from './components/TutorialOverlay';
+
+// Lazy-loaded heavy screens for faster Android cold start (code-splitting)
+const BaseDefenseView = lazy(() =>
+  import('./components/BaseDefenseView').then((m) => ({ default: m.BaseDefenseView }))
+);
+const BaseView = lazy(() =>
+  import('./components/BaseView').then((m) => ({ default: m.BaseView }))
+);
+const CombatScreen = lazy(() =>
+  import('./components/CombatScreen').then((m) => ({ default: m.CombatScreen }))
+);
+const DiamondShopModal = lazy(() =>
+  import('./components/DiamondShopModal').then((m) => ({ default: m.DiamondShopModal }))
+);
+const EndlessView = lazy(() =>
+  import('./components/EndlessView').then((m) => ({ default: m.EndlessView }))
+);
+const HeroUpgrades = lazy(() =>
+  import('./components/HeroUpgrades').then((m) => ({ default: m.HeroUpgrades }))
+);
+const QuestsView = lazy(() =>
+  import('./components/QuestsView').then((m) => ({ default: m.QuestsView }))
+);
+const ReflexCombatScreen = lazy(() =>
+  import('./components/ReflexCombatScreen').then((m) => ({ default: m.ReflexCombatScreen }))
+);
+const ReflexPolygonView = lazy(() =>
+  import('./components/ReflexPolygonView').then((m) => ({ default: m.ReflexPolygonView }))
+);
 import {
   applyReflexLevelVictory,
   getReflexLevelConfig,
@@ -405,6 +425,7 @@ export default function App() {
   const [activeBaseDefense, setActiveBaseDefense] = useState(false);
   const [baseDefenseRunKey, setBaseDefenseRunKey] = useState(0);
   const [showSettings, setShowSettings] = useState(false);
+  const [showResourceVault, setShowResourceVault] = useState(false);
   const [showDiamondShop, setShowDiamondShop] = useState(false);
   const [showLoginStreakModal, setShowLoginStreakModal] = useState(false);
   const autoOpenedStreakDateRef = useRef<string | null>(null);
@@ -3413,6 +3434,13 @@ export default function App() {
       />
 
       <main className="relative flex h-full w-full max-w-[430px] flex-col overflow-hidden bg-[#0A101D] shadow-[0_0_60px_rgba(0,0,0,0.75)] sm:border-x sm:border-slate-800/80">
+        <Suspense
+          fallback={
+            <div className="flex flex-1 items-center justify-center bg-[#0A101D] text-xs font-semibold text-teal-300">
+              Загрузка сектора...
+            </div>
+          }
+        >
         {activeReflexLevel !== null ? (
           <ReflexCombatScreen
             key={`reflex_${activeReflexLevel}`}
@@ -3501,15 +3529,11 @@ export default function App() {
                 </h1>
               </div>
 
-              <div className="flex shrink-0 items-center gap-1.5">
-                <div className="flex items-center gap-1.5 font-mono-num text-[11px] font-semibold">
+              <div className="relative flex shrink-0 items-center gap-1.5">
+                <div className="flex items-center gap-1.5 font-mono-num text-[11.5px] font-semibold">
                   <span className="flex items-center gap-0.5 text-amber-300" title="Сплав">
                     <Wrench className="h-3 w-3" />
                     {progress.alloy}
-                  </span>
-                  <span className="flex items-center gap-0.5 text-violet-300" title="Техноданные">
-                    <Database className="h-3 w-3" />
-                    {progress.techData}
                   </span>
                   <span className="flex items-center gap-0.5 text-cyan-300" title="Кристаллы">
                     <Gem className="h-3 w-3 text-cyan-400" />
@@ -3526,6 +3550,23 @@ export default function App() {
                   >
                     <span className="text-[11px] leading-none">💎</span>
                     <span>{progress.diamonds || 0}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      soundEngine.uiClick();
+                      setShowResourceVault((v) => !v);
+                    }}
+                    title="Склад редких ресурсов"
+                    aria-label="Открыть склад ресурсов"
+                    className={`flex items-center gap-0.5 rounded-md border px-1.5 py-0.5 text-[10.5px] font-bold transition-colors active:scale-95 ${
+                      showResourceVault
+                        ? 'border-teal-400/70 bg-teal-500/20 text-teal-200'
+                        : 'border-slate-700/90 bg-slate-900/90 text-slate-300 hover:border-slate-600'
+                    }`}
+                  >
+                    <Database className="h-3 w-3 text-violet-300" />
+                    <span>▾</span>
                   </button>
                   <button
                     type="button"
@@ -3555,6 +3596,42 @@ export default function App() {
                     )}
                   </button>
                 </div>
+
+                {/* Collapsible Resource Vault Popover */}
+                {showResourceVault && (
+                  <div className="absolute right-0 top-10 z-50 w-56 rounded-2xl border border-white/15 bg-slate-950/95 p-3 shadow-[0_16px_40px_rgba(2,6,23,0.85)] backdrop-blur-md">
+                    <div className="mb-2 flex items-center justify-between">
+                      <span className="text-[11px] font-bold tracking-wide text-slate-200 uppercase">
+                        Склад ресурсов
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setShowResourceVault(false)}
+                        className="rounded p-0.5 text-slate-400 hover:text-white"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-2 gap-1.5 font-mono-num text-xs">
+                      <div className="rounded-lg border border-violet-500/25 bg-violet-950/30 px-2 py-1.5">
+                        <div className="text-[10px] text-slate-400">Техноданные</div>
+                        <div className="font-bold text-violet-300">{progress.techData}</div>
+                      </div>
+                      <div className="rounded-lg border border-fuchsia-500/25 bg-fuchsia-950/30 px-2 py-1.5">
+                        <div className="text-[10px] text-slate-400">Плазма</div>
+                        <div className="font-bold text-fuchsia-300">{progress.plasma ?? 0}</div>
+                      </div>
+                      <div className="rounded-lg border border-emerald-500/25 bg-emerald-950/30 px-2 py-1.5">
+                        <div className="text-[10px] text-slate-400">Наниты</div>
+                        <div className="font-bold text-emerald-300">{progress.nanites ?? 0}</div>
+                      </div>
+                      <div className="rounded-lg border border-rose-500/25 bg-rose-950/30 px-2 py-1.5">
+                        <div className="text-[10px] text-slate-400">Ядра Роя</div>
+                        <div className="font-bold text-rose-300">{progress.swarmCores ?? 0}</div>
+                      </div>
+                    </div>
+                  </div>
+                )}
                 <PWAInstallButton variant="icon" />
                 <button
                   type="button"
@@ -4363,6 +4440,7 @@ export default function App() {
             )}
           </>
         )}
+        </Suspense>
       </main>
     </div>
   );

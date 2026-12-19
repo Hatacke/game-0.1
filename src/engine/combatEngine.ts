@@ -730,6 +730,13 @@ export class CombatEngine {
   };
   private stunImmunityTimer = 0;
   private laneSwitchDelayTimer = 0;
+  private hitstopTimer = 0;
+  private comboReactionCd = 0;
+  private fieldEventTimer = 11.5;
+  private energyCellLane: LaneIndex | null = null;
+  private energyCellTimer = 0;
+  private meteorDrops: Array<{ lane: LaneIndex; timer: number; maxTimer: number }> = [];
+  private crystalConvoy: { x: number; y: number; vx: number; hp: number; maxHp: number; hitFlash: number } | null = null;
   private lastBossFastDebuff: HeroDebuffType | null = null;
   private miniBossSpawned = false;
   private miniBossDefeated = false;
@@ -5655,6 +5662,13 @@ export class CombatEngine {
   private update(dt: number, realDt: number) {
     if (this.ended || this.hasTriggeredBossDefeat) return;
     this.frameBudget.recordFrame(realDt);
+    if (this.hitstopTimer > 0) {
+      this.hitstopTimer = Math.max(0, this.hitstopTimer - realDt);
+      return;
+    }
+    if (this.comboReactionCd > 0) {
+      this.comboReactionCd = Math.max(0, this.comboReactionCd - dt);
+    }
     this.elapsedTime += dt;
     this.waveElapsed += dt;
 
@@ -5694,6 +5708,7 @@ export class CombatEngine {
 
     this.updateLocationModifier(dt);
     this.updateDailyRift(dt);
+    this.updateRegularFieldEvents(dt);
 
     if (this.heroDebuffs.skill_lock <= 0) {
       const cdRate =
@@ -11778,8 +11793,70 @@ export class CombatEngine {
         enemy.hp -= dmgToHp;
       }
     }
-    enemy.hitFlash = 0.075;
-    enemy.recoilY = enemy.isBoss ? -1.8 : -3.0;
+    enemy.hitFlash = 0.085;
+    enemy.recoilY = enemy.isBoss ? -2.4 : isCrit ? -5.5 : -3.4;
+
+    // Micro-hitstop on heavy crits against Boss / Mini-boss / Elite
+    if (isCrit && (enemy.isBoss || enemy.miniBoss || enemy.elite)) {
+      this.hitstopTimer = Math.max(this.hitstopTimer, 0.024);
+    }
+
+    // Smoke sparks when damaged below 40% HP
+    if (!enemy.isBoss && enemy.hp > 0 && enemy.hp < enemy.maxHp * 0.4 && Math.random() < 0.35) {
+      this.spawnBurst(enemy.x + (Math.random() - 0.5) * 14, enemy.y, '#94A3B8', 2);
+    }
+
+    // Energy Cell lane bonus (+20% damage)
+    if (this.energyCellTimer > 0 && this.energyCellLane === enemy.lane && enemy.hp > 0) {
+      enemy.hp -= Math.max(1, Math.round(finalDmg * 0.2));
+    }
+
+    // Elemental Combo Reactions («РАСКОЛ!» & «ДЕТОНАЦИЯ!»)
+    if (this.comboReactionCd <= 0 && enemy.hp > 0 && finalDmg > 6) {
+      if (enemy.slowTimer > 0 && (isCrit || weaponArmorPierce > 0)) {
+        // Cryo/Stasis + Crit/Pierce -> SHATTER to adjacent lanes!
+        this.comboReactionCd = 0.4;
+        const shatterDmg = Math.max(4, Math.round(finalDmg * 0.35));
+        const neighbors = this.enemies
+          .filter(
+            (o) =>
+              o.id !== enemy.id &&
+              !o.isBoss &&
+              Math.abs(o.lane - enemy.lane) === 1 &&
+              Math.abs(o.y - enemy.y) < 135
+          )
+          .slice(0, 2);
+        if (neighbors.length > 0) {
+          for (const n of neighbors) {
+            n.hp -= shatterDmg;
+            n.hitFlash = 0.1;
+            this.spawnBurst(n.x, n.y, '#67E8F9', 5);
+            if (n.hp <= 0) this.onEnemyDefeated(n);
+          }
+          soundEngine.comboReaction('shatter');
+          this.spawnBurst(enemy.x, enemy.y, '#67E8F9', 10);
+          this.spawnFloatingText(enemy.x, enemy.y - 28, 'РАСКОЛ!', '#67E8F9', 1.05);
+        }
+      } else if (enemy.vulnerableTimer > 0 && (isCrit || isSkill)) {
+        // Vulnerable/Corrosion + Crit/Skill -> THERMAL DETONATION AoE!
+        this.comboReactionCd = 0.45;
+        const detDmg = Math.max(5, Math.round(finalDmg * 0.4));
+        const nearby = this.enemies
+          .filter((o) => o.id !== enemy.id && !o.isBoss && Math.hypot(o.x - enemy.x, o.y - enemy.y) < 115)
+          .slice(0, 3);
+        if (nearby.length > 0) {
+          for (const n of nearby) {
+            n.hp -= detDmg;
+            n.hitFlash = 0.1;
+            this.spawnBurst(n.x, n.y, '#FB923C', 6);
+            if (n.hp <= 0) this.onEnemyDefeated(n);
+          }
+          soundEngine.comboReaction('detonate');
+          this.spawnBurst(enemy.x, enemy.y, '#F97316', 12);
+          this.spawnFloatingText(enemy.x, enemy.y - 28, 'ДЕТОНАЦИЯ!', '#FDBA74', 1.08);
+        }
+      }
+    }
 
     // Linker splits 35% of taken damage evenly across up to 2 nearby allies
     if (enemy.type === 'linker' && enemy.hp > 0 && finalDmg > 8) {
@@ -11904,6 +11981,7 @@ export class CombatEngine {
       mod.hp = 0;
       mod.destroyed = true;
       this.bossModulesDestroyedInMatch += 1;
+      this.hitstopTimer = Math.max(this.hitstopTimer, 0.032);
       soundEngine.moduleDestroy();
       this.triggerShake(9.5);
       this.spawnBurst(mx, my, mod.accentColor, 20);
@@ -13544,6 +13622,184 @@ export class CombatEngine {
     this.render();
   }
 
+  private updateRegularFieldEvents(dt: number) {
+    // Only on normal campaign Levels 1 & 2 (non-boss, non-miniboss, non-special modes)
+    const isRegularLevel =
+      !this.mission.dailyRift &&
+      !this.mission.isEndless &&
+      !this.mission.isDeepRaid &&
+      !this.mission.isBaseSiege &&
+      this.mission.objectiveType !== 'defeat_boss' &&
+      !this.isMiniBossMission() &&
+      this.mission.numberInSector <= 2;
+
+    if (this.energyCellTimer > 0) {
+      this.energyCellTimer = Math.max(0, this.energyCellTimer - dt);
+      if (this.energyCellTimer <= 0) this.energyCellLane = null;
+    }
+
+    for (let i = this.meteorDrops.length - 1; i >= 0; i--) {
+      const m = this.meteorDrops[i];
+      m.timer -= dt;
+      if (m.timer <= 0) {
+        const cx = this.getLaneCenters()[m.lane];
+        const meteorDmg = Math.max(25, Math.round(this.getHeroBaseDamage() * this.weapon.damageMult * 2.8));
+        for (const e of [...this.enemies]) {
+          if (!e.isBoss && e.lane === m.lane && e.y > 40) {
+            this.damageEnemy(e, meteorDmg, true, false, false, m.lane);
+          }
+        }
+        this.spawnBurst(cx, 380, '#FB923C', 14);
+        soundEngine.enemyExplode(false);
+        this.meteorDrops.splice(i, 1);
+      }
+    }
+
+    if (this.crystalConvoy) {
+      const c = this.crystalConvoy;
+      c.x += c.vx * dt;
+      if (c.hitFlash > 0) c.hitFlash = Math.max(0, c.hitFlash - dt * 5);
+      // Check player projectile hits against Crystal Convoy
+      for (let i = this.projectiles.length - 1; i >= 0; i--) {
+        const p = this.projectiles[i];
+        if (Math.hypot(p.x - c.x, p.y - c.y) < 26) {
+          c.hp -= p.damage;
+          c.hitFlash = 1;
+          this.spawnBurst(c.x, c.y, '#FDE047', 5);
+          this.projectiles.splice(i, 1);
+          if (c.hp <= 0) {
+            this.miniBossBonusCrystals += 10;
+            this.overdriveCharge = Math.min(100, this.overdriveCharge + 25);
+            soundEngine.crystalShatter();
+            this.spawnBurst(c.x, c.y, '#22D3EE', 18);
+            this.spawnFloatingText(c.x, c.y - 14, '+10 💎 · +25% ОД!', '#67E8F9', 1.1);
+            this.crystalConvoy = null;
+            break;
+          }
+        }
+      }
+      if (this.crystalConvoy && (c.x < -36 || c.x > WORLD_W + 36)) {
+        this.crystalConvoy = null;
+      }
+    }
+
+    if (!isRegularLevel || this.enemies.length === 0) return;
+
+    this.fieldEventTimer -= dt;
+    if (this.fieldEventTimer <= 0) {
+      this.fieldEventTimer = 14 + Math.random() * 4;
+      const roll = Math.random();
+      if (roll < 0.36 && !this.crystalConvoy) {
+        // Event 1: Crystal Convoy flying horizontally across the arena
+        const fromLeft = Math.random() < 0.5;
+        const convoyHp = Math.max(30, Math.round(this.getHeroBaseDamage() * this.weapon.damageMult * 3.2));
+        this.crystalConvoy = {
+          x: fromLeft ? -22 : WORLD_W + 22,
+          y: 148,
+          vx: fromLeft ? 68 : -68,
+          hp: convoyHp,
+          maxHp: convoyHp,
+          hitFlash: 0,
+        };
+        this.spawnFloatingText(WORLD_W / 2, 118, '✦ КОНВОЙ С КРИСТАЛЛАМИ!', '#67E8F9', 1.04);
+        soundEngine.crystalShatter();
+      } else if (roll < 0.72) {
+        // Event 2: Energy Cell ×2 on a random lane for 5.5s
+        this.energyCellLane = this.randomLane();
+        this.energyCellTimer = 5.5;
+        const cx = this.getLaneCenters()[this.energyCellLane];
+        this.spawnFloatingText(cx, 120, '⚡ ЭНЕРГО-ЯЧЕЙКА +20%', '#FDE047', 1.0);
+        soundEngine.crystalShatter();
+      } else {
+        // Event 3: Meteor Rain on 2 random lanes dealing AoE to enemies
+        const lanes = this.getAllLanes();
+        const l1 = lanes[Math.floor(Math.random() * lanes.length)];
+        const l2 = lanes[(lanes.indexOf(l1) + 1) % lanes.length];
+        this.meteorDrops.push(
+          { lane: l1, timer: 0.75, maxTimer: 0.75 },
+          { lane: l2, timer: 0.95, maxTimer: 0.95 }
+        );
+        this.spawnFloatingText(WORLD_W / 2, 110, '☄ МЕТЕОРИТНЫЙ ДОЖДЬ!', '#FDBA74', 1.02);
+      }
+    }
+  }
+
+  private renderActThemeBackdrop(ctx: CanvasRenderingContext2D) {
+    const act = Math.max(1, Math.min(10, Math.ceil(this.sector.id / 10)));
+    const t = this.elapsedTime;
+    const accent = this.sector.palette.accentHex || '#2DD4BF';
+    ctx.save();
+    ctx.strokeStyle = accent;
+    ctx.fillStyle = accent;
+
+    if (act === 1) {
+      // Subtle perimeter radar arcs
+      ctx.globalAlpha = 0.06;
+      ctx.lineWidth = 1.2;
+      for (let r = 1; r <= 3; r++) {
+        ctx.beginPath();
+        ctx.arc(WORLD_W / 2, 220, 65 * r, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    } else if (act === 2) {
+      // Drifting crystal diamonds
+      ctx.globalAlpha = 0.08;
+      for (let i = 0; i < 6; i++) {
+        const y = ((t * (14 + i * 3) + i * 115) % (WORLD_H + 40)) - 20;
+        const x = 35 + ((i * 71) % (WORLD_W - 70));
+        ctx.beginPath();
+        ctx.moveTo(x, y - 10);
+        ctx.lineTo(x + 6, y);
+        ctx.lineTo(x, y + 10);
+        ctx.lineTo(x - 6, y);
+        ctx.closePath();
+        ctx.stroke();
+      }
+    } else if (act === 3 || act === 8) {
+      // Rising embers / forge spores
+      ctx.globalAlpha = 0.1;
+      for (let i = 0; i < 10; i++) {
+        const y = WORLD_H - (((t * (18 + i * 2) + i * 74) % (WORLD_H + 20)) - 10);
+        const x = 24 + ((i * 43 + Math.sin(t + i) * 14) % (WORLD_W - 48));
+        ctx.beginPath();
+        ctx.arc(x, y, 2.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (act === 4 || act === 9) {
+      // Rotating rift / chrono rings
+      ctx.translate(WORLD_W / 2, 210);
+      ctx.rotate(t * (act === 9 ? 0.16 : -0.12));
+      ctx.globalAlpha = 0.07;
+      ctx.lineWidth = 1.3;
+      ctx.setLineDash([12, 10]);
+      ctx.beginPath();
+      ctx.arc(0, 0, 125, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    } else if (act === 5 || act === 6) {
+      // Soft aurora / solar horizon arcs
+      ctx.globalAlpha = 0.06;
+      ctx.lineWidth = 14;
+      ctx.beginPath();
+      for (let x = 0; x <= WORLD_W; x += 24) {
+        const y = 160 + Math.sin(x * 0.02 + t * 0.7) * 22;
+        if (x === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+    } else {
+      // Acts 7 & 10: subtle orbital ellipse & triumph rays
+      ctx.translate(WORLD_W / 2, 200);
+      ctx.rotate(-0.28);
+      ctx.globalAlpha = 0.07;
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 150, 52, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   private render() {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const rect = (this.canvas.parentElement ?? this.canvas).getBoundingClientRect();
@@ -13577,6 +13833,70 @@ export class CombatEngine {
     );
 
     this.renderArchitecturalBackdrop(ctx, isBossTelegraphing);
+    this.renderActThemeBackdrop(ctx);
+
+    // Active Energy Cell ×2 lane highlight & Meteor Rain warnings (Levels 1–2 field events)
+    if (this.energyCellTimer > 0 && this.energyCellLane !== null) {
+      const eCenters = this.getLaneCenters();
+      const eLaneW = this.getLaneWidth();
+      const ex = eCenters[this.energyCellLane] - eLaneW / 2;
+      const pulse = 0.1 + Math.sin(this.elapsedTime * 10) * 0.04;
+      ctx.save();
+      ctx.fillStyle = `rgba(250, 204, 21, ${pulse})`;
+      ctx.fillRect(ex, 10, eLaneW, BASTION_Y - 14);
+      ctx.strokeStyle = 'rgba(253, 224, 71, 0.55)';
+      ctx.lineWidth = 1.6;
+      ctx.strokeRect(ex + 1, 12, eLaneW - 2, BASTION_Y - 18);
+      ctx.font = '800 9px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#FEF08A';
+      ctx.fillText('⚡ ×2 ЯЧЕЙКА', eCenters[this.energyCellLane], 26);
+      ctx.restore();
+    }
+    // Golden Crystal Convoy flying horizontally across the arena
+    if (this.crystalConvoy) {
+      const c = this.crystalConvoy;
+      ctx.save();
+      ctx.translate(c.x, c.y);
+      ctx.fillStyle = 'rgba(34, 211, 238, 0.22)';
+      ctx.beginPath();
+      ctx.arc(0, 0, 22, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = c.hitFlash > 0.2 ? '#FFFFFF' : '#FACC15';
+      ctx.strokeStyle = '#22D3EE';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(0, -14);
+      ctx.lineTo(18, 0);
+      ctx.lineTo(0, 14);
+      ctx.lineTo(-18, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      const hpPct = Math.max(0, c.hp / Math.max(1, c.maxHp));
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+      ctx.fillRect(-18, -22, 36, 4);
+      ctx.fillStyle = '#22D3EE';
+      ctx.fillRect(-18, -22, 36 * hpPct, 4);
+      ctx.restore();
+    }
+
+    for (const md of this.meteorDrops) {
+      const mCenters = this.getLaneCenters();
+      const mx = mCenters[md.lane];
+      const ratio = 1 - Math.max(0, md.timer / md.maxTimer);
+      const my = 40 + ratio * 380;
+      ctx.save();
+      ctx.fillStyle = 'rgba(249, 115, 22, 0.25)';
+      ctx.beginPath();
+      ctx.arc(mx, my, 18, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#FDBA74';
+      ctx.beginPath();
+      ctx.arc(mx, my, 8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
 
     // 2. Dynamic tactical lanes (3 or 4 lanes)
     const centers = this.getLaneCenters();
