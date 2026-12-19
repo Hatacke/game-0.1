@@ -151,10 +151,13 @@ export const DEFAULT_TECH_PROTOCOLS: TechProtocolsState = {
   drone_logistics: 0,
   skill_sync: 0,
   crit_calibration: 0,
+  combo_resonator: 0,
+  module_breaker: 0,
   bastion_nano_regen: 0,
   perimeter_self_repair: 0,
   hero_nano_revive: 0,
   consumable_trap_amp: 0,
+  quantum_collector: 0,
 };
 
 export const TECH_PROTOCOLS: readonly TechProtocolDef[] = [
@@ -187,14 +190,14 @@ export const TECH_PROTOCOLS: readonly TechProtocolDef[] = [
     id: 'skill_sync',
     title: 'Синхронизация навыков',
     description:
-      'Ускоряет перезарядку активных навыков Героев в Кампании и «Обороне Цитадели» на -1.5% за уровень (до -15%).',
+      'Ускоряет перезарядку навыков в Кампании на -1.5% (до -15%) и заряд Ульты в 2D-Обороне базы на +2% за уровень (до +20%).',
     maxLevel: 10,
     currency: 'techData',
     baseCost: 250,
     baseTechDataCost: 250,
     costGrowth: 1.35,
     accent: '#A78BFA',
-    formatEffect: (lv) => `-${Number((lv * 1.5).toFixed(1))}% КД навыков`,
+    formatEffect: (lv) => `-${Number((lv * 1.5).toFixed(1))}% КД · +${lv * 2}% Ульта`,
   },
   {
     id: 'crit_calibration',
@@ -208,6 +211,32 @@ export const TECH_PROTOCOLS: readonly TechProtocolDef[] = [
     costGrowth: 1.35,
     accent: '#F59E0B',
     formatEffect: (lv) => `+${lv}% шанс крита (×1.75)`,
+  },
+  {
+    id: 'combo_resonator',
+    title: 'Резонатор комбо-реакций',
+    description:
+      'Усиливает урон элементальных комбо-реакций «РАСКОЛ!» и «ДЕТОНАЦИЯ!» в бою на +6% за уровень (до +60%).',
+    maxLevel: 10,
+    currency: 'techData',
+    baseCost: 280,
+    baseTechDataCost: 280,
+    costGrowth: 1.35,
+    accent: '#22D3EE',
+    formatEffect: (lv) => `+${lv * 6}% урон комбо-реакций`,
+  },
+  {
+    id: 'module_breaker',
+    title: 'Пробитие боковых модулей',
+    description:
+      'Увеличивает урон по разрушаемым боковым пушкам Боссов и энергощитам на +4% за уровень (до +40%).',
+    maxLevel: 10,
+    currency: 'techData',
+    baseCost: 280,
+    baseTechDataCost: 280,
+    costGrowth: 1.35,
+    accent: '#FB7185',
+    formatEffect: (lv) => `+${lv * 4}% урон по пушкам Боссов`,
   },
   // --- Нано-протоколы выживаемости (строго за Наниты) ---
   {
@@ -238,29 +267,42 @@ export const TECH_PROTOCOLS: readonly TechProtocolDef[] = [
   },
   {
     id: 'hero_nano_revive',
-    title: 'Нано-реанимация Героев',
+    title: 'Нано-щит и реанимация Героя',
     description:
-      'Сокращает время восстановления павших Героев в «Обороне Цитадели» на -3% (до -30%) и даёт +2% к их макс. HP за уровень (до +20%).',
+      'Даёт +3% к прочности Щита Героя (до +30%) и сокращает время возрождения в 2D-Обороне базы на -3% за уровень (до -30%).',
     maxLevel: 10,
     currency: 'nanites',
     baseCost: 200,
     baseTechDataCost: 0,
     costGrowth: 1.35,
     accent: '#10B981',
-    formatEffect: (lv) => `-${lv * 3}% возрождение · +${lv * 2}% HP Героев`,
+    formatEffect: (lv) => `+${lv * 3}% Щит · -${lv * 3}% возрождение`,
   },
   {
     id: 'consumable_trap_amp',
-    title: 'Усиление расходников и ловушек',
+    title: 'Тактический модуль Осады',
     description:
-      'Повышает эффективность боевых расходников из Цеха и урон всех мин/ловушек базы на +5% за уровень (до +50%).',
+      'Сокращает откат Рывка, Щита и Ловушки в 2D-Обороне базы на -2% (до -20%) и усиливает HP и ЭМИ-урон Ловушки на +5% за уровень (до +50%).',
     maxLevel: 10,
     currency: 'nanites',
     baseCost: 200,
     baseTechDataCost: 0,
     costGrowth: 1.35,
     accent: '#059669',
-    formatEffect: (lv) => `+${lv * 5}% эффект расходников и мин`,
+    formatEffect: (lv) => `-${lv * 2}% КД навыков · +${lv * 5}% Ловушка`,
+  },
+  {
+    id: 'quantum_collector',
+    title: 'Квантовый коллектор',
+    description:
+      'Ускоряет накопление заряда Овердрайва в Кампании и Ульты в 2D-Обороне базы на +3% за уровень (до +30%).',
+    maxLevel: 10,
+    currency: 'nanites',
+    baseCost: 240,
+    baseTechDataCost: 0,
+    costGrowth: 1.35,
+    accent: '#FACC15',
+    formatEffect: (lv) => `+${lv * 3}% заряд Овердрайва/Ульты`,
   },
 ];
 
@@ -286,7 +328,13 @@ export function getTechProtocolBonuses(protocols?: Partial<TechProtocolsState>):
   perimeterRepairPctPer5s: number; // 0.00 -> 0.08 (+0.8%/lv per 5s)
   heroReviveTimeMult: number; // 1.0 -> 0.70 (-3%/lv)
   heroMaxHpMult: number; // 1.0 -> 1.20 (+2%/lv)
+  heroShieldMult: number; // 1.0 -> 1.30 (+3%/lv)
   consumableAndTrapMult: number; // 1.0 -> 1.50 (+5%/lv)
+  siegeSkillCdMult: number; // 1.0 -> 0.80 (-2%/lv)
+  comboReactionMult: number; // 1.0 -> 1.60 (+6%/lv)
+  bossModuleDamageMult: number; // 1.0 -> 1.40 (+4%/lv)
+  overdriveChargeMult: number; // 1.0 -> 1.30 (+3%/lv)
+  siegeUltChargeMult: number; // 1.0 -> 1.50 (skill_sync +2%/lv + quantum_collector +3%/lv)
 } {
   const clamp = (id: TechProtocolId) => {
     const def = getTechProtocolDef(id);
@@ -299,10 +347,13 @@ export function getTechProtocolBonuses(protocols?: Partial<TechProtocolsState>):
     drone_logistics: clamp('drone_logistics'),
     skill_sync: clamp('skill_sync'),
     crit_calibration: clamp('crit_calibration'),
+    combo_resonator: clamp('combo_resonator'),
+    module_breaker: clamp('module_breaker'),
     bastion_nano_regen: clamp('bastion_nano_regen'),
     perimeter_self_repair: clamp('perimeter_self_repair'),
     hero_nano_revive: clamp('hero_nano_revive'),
     consumable_trap_amp: clamp('consumable_trap_amp'),
+    quantum_collector: clamp('quantum_collector'),
   };
   return {
     levels,
@@ -316,7 +367,13 @@ export function getTechProtocolBonuses(protocols?: Partial<TechProtocolsState>):
     perimeterRepairPctPer5s: levels.perimeter_self_repair * 0.008,
     heroReviveTimeMult: Math.max(0.7, 1 - levels.hero_nano_revive * 0.03),
     heroMaxHpMult: 1 + levels.hero_nano_revive * 0.02,
+    heroShieldMult: 1 + levels.hero_nano_revive * 0.03,
     consumableAndTrapMult: 1 + levels.consumable_trap_amp * 0.05,
+    siegeSkillCdMult: Math.max(0.8, 1 - levels.consumable_trap_amp * 0.02),
+    comboReactionMult: 1 + levels.combo_resonator * 0.06,
+    bossModuleDamageMult: 1 + levels.module_breaker * 0.04,
+    overdriveChargeMult: 1 + levels.quantum_collector * 0.03,
+    siegeUltChargeMult: 1 + levels.skill_sync * 0.02 + levels.quantum_collector * 0.03,
   };
 }
 

@@ -52,6 +52,12 @@ import {
 import { LoginStreakModal } from './components/LoginStreakModal';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton';
 import { TutorialOverlay } from './components/TutorialOverlay';
+import { OnboardingTipModal } from './components/OnboardingTipModal';
+import {
+  OnboardingGuideId,
+  resetAllOnboardingGuides,
+  shouldShowOnboardingGuide,
+} from './data/onboardingGuides';
 
 // Lazy-loaded heavy screens for faster Android cold start (code-splitting)
 const BaseDefenseView = lazy(() =>
@@ -426,6 +432,8 @@ export default function App() {
   const [baseDefenseRunKey, setBaseDefenseRunKey] = useState(0);
   const [showSettings, setShowSettings] = useState(false);
   const [showResourceVault, setShowResourceVault] = useState(false);
+  const [activeMenuGuide, setActiveMenuGuide] = useState<OnboardingGuideId | null>(null);
+  const [guidesResetNotice, setGuidesResetNotice] = useState(false);
   const [showDiamondShop, setShowDiamondShop] = useState(false);
   const [showLoginStreakModal, setShowLoginStreakModal] = useState(false);
   const autoOpenedStreakDateRef = useRef<string | null>(null);
@@ -3053,7 +3061,7 @@ export default function App() {
       return {
         ...prev,
         crystals: prev.crystals + DAILY_ALL_CLEAR_BONUS,
-        diamonds: (prev.diamonds || 0) + DAILY_ALL_CLEAR_DIAMONDS,
+        alloy: prev.alloy + 150,
         dailyQuests: {
           ...synced,
           bonusClaimed: true,
@@ -3061,6 +3069,7 @@ export default function App() {
         stats: {
           ...prev.stats,
           dailyContractsCompleted: (prev.stats.dailyContractsCompleted || 0) + 1,
+          alloyCollectedTotal: prev.stats.alloyCollectedTotal + 150,
         },
       };
     });
@@ -3422,6 +3431,38 @@ export default function App() {
     setFocusMissionId(MISSIONS[0].id);
     mapScrollTopRef.current = 0;
   };
+
+  // Trigger contextual first-time onboarding guides when player opens a new mode or tab
+  useEffect(() => {
+    if (activeMission || activeBaseDefense || activeReflexLevel !== null) return;
+    let candidate: OnboardingGuideId | null = null;
+    if (showDailyRiftBriefing) {
+      candidate = 'daily_rift';
+    } else if (activeTab === 'base') {
+      if (baseSubTab === 'grid') candidate = 'base_grid';
+      else if (baseSubTab === 'lab') candidate = 'base_synthesis';
+      else if (baseSubTab === 'ops') candidate = 'base_drones';
+    } else if (activeTab === 'hero') {
+      candidate = 'hero_arsenal';
+    } else if (activeTab === 'quests') {
+      candidate = 'quests_tab';
+    } else if (activeTab === 'map') {
+      if (mapSubMode === 'endless') candidate = 'endless_mode';
+      else if (mapSubMode === 'deep_raid') candidate = 'deep_raid';
+      else if (mapSubMode === 'reflex') candidate = 'reflex_polygon';
+    }
+    if (candidate && shouldShowOnboardingGuide(candidate)) {
+      setActiveMenuGuide(candidate);
+    }
+  }, [
+    activeMission,
+    activeBaseDefense,
+    activeReflexLevel,
+    activeTab,
+    baseSubTab,
+    mapSubMode,
+    showDailyRiftBriefing,
+  ]);
 
   return (
     <div className="relative flex h-full w-full items-center justify-center overflow-hidden bg-[#050810]">
@@ -4175,6 +4216,27 @@ export default function App() {
                     </div>
                   </div>
 
+                  {/* Кнопка повторного показа обучающих подсказок */}
+                  <div className="mb-3.5 rounded-xl border border-teal-500/25 bg-slate-900/75 p-2.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        soundEngine.uiClick();
+                        resetAllOnboardingGuides();
+                        setGuidesResetNotice(true);
+                        window.setTimeout(() => setGuidesResetNotice(false), 3000);
+                      }}
+                      className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-teal-400/40 bg-teal-500/15 py-2 text-xs font-semibold text-teal-200 transition-transform active:scale-[0.98]"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" />
+                      <span>
+                        {guidesResetNotice
+                          ? 'Подсказки сброшены — появятся при входе в режимы!'
+                          : 'Показать обучающие подсказки заново'}
+                      </span>
+                    </button>
+                  </div>
+
                   <AudioSettingsPanel
                     muted={progress.muted}
                     musicVolume={progress.musicVolume}
@@ -4440,6 +4502,10 @@ export default function App() {
             )}
           </>
         )}
+        <OnboardingTipModal
+          guideId={activeMenuGuide}
+          onClose={() => setActiveMenuGuide(null)}
+        />
         </Suspense>
       </main>
     </div>

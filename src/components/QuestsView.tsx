@@ -662,7 +662,7 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
                   Ежедневные контракты (обновление в 00:00)
                 </div>
                 <div className="mt-0.5 text-[11px] text-slate-400">
-                  Выполнено {dailySummary.completedCount}/3 · Сундук +{DAILY_ALL_CLEAR_BONUS} крист. и +{DAILY_ALL_CLEAR_DIAMONDS} 💎
+                  Выполнено {dailySummary.completedCount}/3 · Сундук +{DAILY_ALL_CLEAR_BONUS} крист. и +150 Сплава
                 </div>
               </div>
               {progress.dailyQuests.bonusClaimed ? (
@@ -681,7 +681,7 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
                       : 'bg-slate-800 text-slate-500 cursor-not-allowed'
                   }`}
                 >
-                  +{DAILY_ALL_CLEAR_DIAMONDS} 💎 · +{DAILY_ALL_CLEAR_BONUS}
+                  +{DAILY_ALL_CLEAR_BONUS} Кр. · +150
                 </button>
               )}
             </div>

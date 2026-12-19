@@ -11813,10 +11813,11 @@ export class CombatEngine {
 
     // Elemental Combo Reactions («РАСКОЛ!» & «ДЕТОНАЦИЯ!»)
     if (this.comboReactionCd <= 0 && enemy.hp > 0 && finalDmg > 6) {
+      const comboMult = getTechProtocolBonuses(this.progress.techProtocols).comboReactionMult || 1;
       if (enemy.slowTimer > 0 && (isCrit || weaponArmorPierce > 0)) {
         // Cryo/Stasis + Crit/Pierce -> SHATTER to adjacent lanes!
         this.comboReactionCd = 0.4;
-        const shatterDmg = Math.max(4, Math.round(finalDmg * 0.35));
+        const shatterDmg = Math.max(4, Math.round(finalDmg * 0.35 * comboMult));
         const neighbors = this.enemies
           .filter(
             (o) =>
@@ -11840,7 +11841,7 @@ export class CombatEngine {
       } else if (enemy.vulnerableTimer > 0 && (isCrit || isSkill)) {
         // Vulnerable/Corrosion + Crit/Skill -> THERMAL DETONATION AoE!
         this.comboReactionCd = 0.45;
-        const detDmg = Math.max(5, Math.round(finalDmg * 0.4));
+        const detDmg = Math.max(5, Math.round(finalDmg * 0.4 * comboMult));
         const nearby = this.enemies
           .filter((o) => o.id !== enemy.id && !o.isBoss && Math.hypot(o.x - enemy.x, o.y - enemy.y) < 115)
           .slice(0, 3);
@@ -11960,7 +11961,8 @@ export class CombatEngine {
     if (this.hasTriggeredBossDefeat || this.ended) return;
     if (!this.enemies.includes(boss) || mod.destroyed || boss.bossPhaseTransitionTimer > 0) return;
     const pierceBonus = !isSkill ? (this.upgradeStacks['pierce'] || 0) * 0.18 : 0;
-    const finalDmg = Math.max(1, Math.round(rawDmg * (1 + pierceBonus)));
+    const modBreakMult = getTechProtocolBonuses(this.progress.techProtocols).bossModuleDamageMult || 1;
+    const finalDmg = Math.max(1, Math.round(rawDmg * (1 + pierceBonus) * modBreakMult));
     mod.hp -= finalDmg;
     mod.hitFlash = 0.09;
 

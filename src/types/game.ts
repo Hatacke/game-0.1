@@ -1089,10 +1089,13 @@ export type TechProtocolId =
   | 'drone_logistics'
   | 'skill_sync'
   | 'crit_calibration'
+  | 'combo_resonator'
+  | 'module_breaker'
   | 'bastion_nano_regen'
   | 'perimeter_self_repair'
   | 'hero_nano_revive'
-  | 'consumable_trap_amp';
+  | 'consumable_trap_amp'
+  | 'quantum_collector';
 
 export type TechProtocolsState = Record<TechProtocolId, number>;
 

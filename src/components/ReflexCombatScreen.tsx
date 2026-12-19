@@ -29,6 +29,11 @@ import {
   ReflexHudSnapshot,
   ReflexRunOutcome,
 } from '../engine/reflexEngine';
+import { OnboardingTipModal } from './OnboardingTipModal';
+import {
+  OnboardingGuideId,
+  shouldShowOnboardingGuide,
+} from '../data/onboardingGuides';
 
 interface ReflexCombatScreenProps {
   level: number;
@@ -59,6 +64,7 @@ export const ReflexCombatScreen: React.FC<ReflexCombatScreenProps> = ({
   onVictoryRef.current = onVictory;
 
   const [runNonce, setRunNonce] = useState(0);
+  const [activeGuideId, setActiveGuideId] = useState<OnboardingGuideId | null>(null);
   const [hud, setHud] = useState<ReflexHudSnapshot>(() => ({
     level: config.level,
     laneCount: config.laneCount,
@@ -119,6 +125,13 @@ export const ReflexCombatScreen: React.FC<ReflexCombatScreenProps> = ({
     engineRef.current = engine;
     engine.resize(container.clientWidth, container.clientHeight);
     engine.start();
+    const guideCandidate: OnboardingGuideId = config.isBossLevel ? 'reflex_boss' : 'reflex_polygon';
+    if (shouldShowOnboardingGuide(guideCandidate)) {
+      setActiveGuideId(guideCandidate);
+      engine.setPaused(true);
+    } else {
+      setActiveGuideId(null);
+    }
 
     const ro = new ResizeObserver((entries) => {
       for (const entry of entries) {
@@ -348,6 +361,14 @@ export const ReflexCombatScreen: React.FC<ReflexCombatScreenProps> = ({
           </span>
         </div>
       </footer>
+
+      <OnboardingTipModal
+        guideId={activeGuideId}
+        onClose={() => {
+          setActiveGuideId(null);
+          engineRef.current?.setPaused(false);
+        }}
+      />
 
       {/* Pause Modal */}
       {hud.status === 'paused' && !outcome && (

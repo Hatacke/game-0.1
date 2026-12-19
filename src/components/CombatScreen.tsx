@@ -65,6 +65,11 @@ import { DiscoveryModal } from './DiscoveryModal';
 import { DefenseHeroPortraitSvg } from './HeroPortraitSvg';
 import { ActVictoryBackdrop } from './ActVictoryBackdrop';
 import { IskraAvatar } from './IskraAvatar';
+import { OnboardingTipModal } from './OnboardingTipModal';
+import {
+  OnboardingGuideId,
+  shouldShowOnboardingGuide,
+} from '../data/onboardingGuides';
 import { SkillEmblem } from './SkillSelector';
 import { CombatTutorialBanner } from './TutorialOverlay';
 import { WeaponArtwork } from './WeaponArtwork';
@@ -143,6 +148,7 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
   const [showEpilogue, setShowEpilogue] = useState(false);
   const [showFourLaneHint, setShowFourLaneHint] = useState(false);
   const [showRiftTooltip, setShowRiftTooltip] = useState(false);
+  const [activeGuideId, setActiveGuideId] = useState<OnboardingGuideId | null>(null);
   const [runKey, setRunKey] = useState(0);
 
   const toastTimerRef = useRef<number | null>(null);
@@ -186,6 +192,20 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
     setShowFourLaneHint(false);
     setShowRiftTooltip(false);
 
+    // Determine if this mission has an interactive first-time onboarding guide (Sector 1 Levels 1-4)
+    const guideCandidate: OnboardingGuideId | null =
+      mission.id === '1-1'
+        ? 'campaign_1_1'
+        : mission.id === '1-2'
+          ? 'campaign_1_2'
+          : mission.objectiveType === 'defeat_miniboss'
+            ? 'campaign_1_3_miniboss'
+            : mission.objectiveType === 'defeat_boss'
+              ? 'campaign_1_4_boss'
+              : null;
+    const showGuideNow = guideCandidate && shouldShowOnboardingGuide(guideCandidate) ? guideCandidate : null;
+    setActiveGuideId(showGuideNow);
+
     const engine = new CombatEngine(canvas, mission, latestProgressRef.current, {
       onHudUpdate: (snapshot) => setHud(snapshot),
       onIskraMessage: (text, mood = 'calm', durationMs = 3200) => {
@@ -225,6 +245,9 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
     engineRef.current = engine;
     engine.start();
     engine.resize();
+    if (showGuideNow) {
+      engine.setPaused(true);
+    }
 
     return () => {
       if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
@@ -2652,6 +2675,15 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
           </div>
         </div>
       )}
+
+      {/* First-time mission onboarding guide (auto-pauses engine while reading) */}
+      <OnboardingTipModal
+        guideId={activeGuideId}
+        onClose={() => {
+          setActiveGuideId(null);
+          engineRef.current?.setPaused(false);
+        }}
+      />
 
       {/* ==================== FINAL RUSSIAN STORY ENDING SCREEN ==================== */}
       {showEpilogue && (

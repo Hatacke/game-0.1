@@ -890,46 +890,50 @@ export const BaseView: React.FC<BaseViewProps> = ({
                                 <div className="flex flex-wrap items-center gap-1.5">
                                   {rec.costAlloy > 0 && (
                                     <span
-                                      className={`rounded-md bg-slate-900/90 px-1.5 py-0.5 font-semibold ${
+                                      className={`inline-flex items-center gap-1 rounded-md bg-slate-900/90 px-1.5 py-0.5 font-semibold ${
                                         progress.alloy >= rec.costAlloy
                                           ? 'text-amber-300'
                                           : 'text-rose-400 ring-1 ring-rose-500/40'
                                       }`}
                                     >
-                                      ⚙ {rec.costAlloy.toLocaleString('ru-RU')}
+                                      <Wrench className="h-3 w-3 shrink-0 text-amber-400" />
+                                      {rec.costAlloy.toLocaleString('ru-RU')}
                                     </span>
                                   )}
                                   {rec.costPlasma > 0 && (
                                     <span
-                                      className={`rounded-md bg-slate-900/90 px-1.5 py-0.5 font-semibold ${
+                                      className={`inline-flex items-center gap-1 rounded-md bg-slate-900/90 px-1.5 py-0.5 font-semibold ${
                                         (progress.plasma || 0) >= rec.costPlasma
                                           ? 'text-purple-300'
                                           : 'text-rose-400 ring-1 ring-rose-500/40'
                                       }`}
                                     >
-                                      ⚡ {rec.costPlasma.toLocaleString('ru-RU')}
+                                      <Zap className="h-3 w-3 shrink-0 text-purple-400" />
+                                      {rec.costPlasma.toLocaleString('ru-RU')}
                                     </span>
                                   )}
                                   {rec.costTechData > 0 && (
                                     <span
-                                      className={`rounded-md bg-slate-900/90 px-1.5 py-0.5 font-semibold ${
+                                      className={`inline-flex items-center gap-1 rounded-md bg-slate-900/90 px-1.5 py-0.5 font-semibold ${
                                         progress.techData >= rec.costTechData
-                                          ? 'text-sky-300'
+                                          ? 'text-violet-300'
                                           : 'text-rose-400 ring-1 ring-rose-500/40'
                                       }`}
                                     >
-                                      🔷 {rec.costTechData.toLocaleString('ru-RU')}
+                                      <Database className="h-3 w-3 shrink-0 text-violet-400" />
+                                      {rec.costTechData.toLocaleString('ru-RU')}
                                     </span>
                                   )}
                                   {rec.costNanites > 0 && (
                                     <span
-                                      className={`rounded-md bg-slate-900/90 px-1.5 py-0.5 font-semibold ${
+                                      className={`inline-flex items-center gap-1 rounded-md bg-slate-900/90 px-1.5 py-0.5 font-semibold ${
                                         nanitesBal >= rec.costNanites
                                           ? 'text-emerald-300'
                                           : 'text-rose-400 ring-1 ring-rose-500/40'
                                       }`}
                                     >
-                                      🧬 {rec.costNanites.toLocaleString('ru-RU')}
+                                      <Cpu className="h-3 w-3 shrink-0 text-emerald-400" />
+                                      {rec.costNanites.toLocaleString('ru-RU')}
                                     </span>
                                   )}
                                 </div>
@@ -1045,17 +1049,20 @@ export const BaseView: React.FC<BaseViewProps> = ({
                                 </span>
                                 {!isMax && (
                                   <span
-                                    className={
+                                    className={`inline-flex items-center gap-1 ${
                                       canAfford
                                         ? isNano
                                           ? 'font-semibold text-emerald-300'
-                                          : 'font-semibold text-sky-300'
+                                          : 'font-semibold text-violet-300'
                                         : 'font-bold text-rose-400'
-                                    }
+                                    }`}
                                   >
-                                    {isNano
-                                      ? `🧬 ${cost.toLocaleString('ru-RU')}`
-                                      : `🔷 ${cost.toLocaleString('ru-RU')}`}
+                                    {isNano ? (
+                                      <Cpu className="h-3 w-3 shrink-0 text-emerald-400" />
+                                    ) : (
+                                      <Database className="h-3 w-3 shrink-0 text-violet-400" />
+                                    )}
+                                    {cost.toLocaleString('ru-RU')}
                                   </span>
                                 )}
                               </div>
@@ -1250,46 +1257,50 @@ export const BaseView: React.FC<BaseViewProps> = ({
                               <div className="mt-2 flex flex-wrap items-center gap-2 font-mono-num text-[10.5px] tabular-nums">
                                 {cost.alloy > 0 && (
                                   <span
-                                    className={
+                                    className={`inline-flex items-center gap-1 ${
                                       progress.alloy >= cost.alloy
                                         ? 'text-amber-300'
                                         : 'font-bold text-rose-400'
-                                    }
+                                    }`}
                                   >
-                                    ⚙ {cost.alloy.toLocaleString('ru-RU')} Сплава
+                                    <Wrench className="h-3 w-3 shrink-0 text-amber-400" />
+                                    {cost.alloy.toLocaleString('ru-RU')} Сплава
                                   </span>
                                 )}
                                 {cost.plasma > 0 && (
                                   <span
-                                    className={
+                                    className={`inline-flex items-center gap-1 ${
                                       (progress.plasma || 0) >= cost.plasma
                                         ? 'text-purple-300'
                                         : 'font-bold text-rose-400'
-                                    }
+                                    }`}
                                   >
-                                    ⚡ {cost.plasma.toLocaleString('ru-RU')} Плазмы
+                                    <Zap className="h-3 w-3 shrink-0 text-purple-400" />
+                                    {cost.plasma.toLocaleString('ru-RU')} Плазмы
                                   </span>
                                 )}
                                 {cost.techData > 0 && (
                                   <span
-                                    className={
+                                    className={`inline-flex items-center gap-1 ${
                                       progress.techData >= cost.techData
-                                        ? 'text-sky-300'
+                                        ? 'text-violet-300'
                                         : 'font-bold text-rose-400'
-                                    }
+                                    }`}
                                   >
-                                    🔷 {cost.techData.toLocaleString('ru-RU')} Техноданных
+                                    <Database className="h-3 w-3 shrink-0 text-violet-400" />
+                                    {cost.techData.toLocaleString('ru-RU')} Техноданных
                                   </span>
                                 )}
                                 {cost.nanites > 0 && (
                                   <span
-                                    className={
+                                    className={`inline-flex items-center gap-1 ${
                                       (progress.nanites || 0) >= cost.nanites
                                         ? 'text-emerald-300'
                                         : 'font-bold text-rose-400'
-                                    }
+                                    }`}
                                   >
-                                    🧬 {cost.nanites.toLocaleString('ru-RU')} Нанитов
+                                    <Cpu className="h-3 w-3 shrink-0 text-emerald-400" />
+                                    {cost.nanites.toLocaleString('ru-RU')} Нанитов
                                   </span>
                                 )}
                               </div>

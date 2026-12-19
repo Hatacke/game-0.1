@@ -27,6 +27,11 @@ import {
   BaseDefenseActionHud,
 } from '../game/BaseDefenseActionEngine';
 import { BaseDefenseOutcome, PlayerProgress } from '../types/game';
+import { OnboardingTipModal } from './OnboardingTipModal';
+import {
+  OnboardingGuideId,
+  shouldShowOnboardingGuide,
+} from '../data/onboardingGuides';
 
 interface BaseDefenseViewProps {
   progress: PlayerProgress;
@@ -67,6 +72,9 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
   const [isAimingTrap, setIsAimingTrap] = useState(false);
 
   const [paused, setPaused] = useState(false);
+  const [activeGuideId, setActiveGuideId] = useState<OnboardingGuideId | null>(() =>
+    shouldShowOnboardingGuide('base_defense_2d') ? 'base_defense_2d' : null
+  );
   const [speedMult, setSpeedMult] = useState<1 | 2>(1);
   const [outcome, setOutcome] = useState<BaseDefenseOutcome | null>(null);
   const [hud, setHud] = useState<BaseDefenseActionHud>({
@@ -118,6 +126,9 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
     engineRef.current = engine;
     engine.resize();
     engine.start();
+    if (shouldShowOnboardingGuide('base_defense_2d')) {
+      engine.setPaused(true);
+    }
 
     const syncSize = () => {
       const rect = wrapper.getBoundingClientRect();
@@ -641,6 +652,14 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
           </div>
         </div>
       </footer>
+
+      <OnboardingTipModal
+        guideId={activeGuideId}
+        onClose={() => {
+          setActiveGuideId(null);
+          engineRef.current?.setPaused(false);
+        }}
+      />
 
       {/* ==================== PAUSE OVERLAY ==================== */}
       {paused && !outcome && (

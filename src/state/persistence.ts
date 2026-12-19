@@ -150,10 +150,13 @@ export const DEFAULT_PROGRESS: PlayerProgress = {
     drone_logistics: 0,
     skill_sync: 0,
     crit_calibration: 0,
+    combo_resonator: 0,
+    module_breaker: 0,
     bastion_nano_regen: 0,
     perimeter_self_repair: 0,
     hero_nano_revive: 0,
     consumable_trap_amp: 0,
+    quantum_collector: 0,
   },
   base: createDefaultBaseState(),
   metaUpgrades: {
@@ -1316,6 +1319,21 @@ export function loadProgress(): PlayerProgress {
           typeof parsed.techProtocols?.crit_calibration === 'number' &&
           Number.isFinite(parsed.techProtocols.crit_calibration)
             ? Math.max(0, Math.min(15, Math.floor(parsed.techProtocols.crit_calibration)))
+            : 0,
+        combo_resonator:
+          typeof parsed.techProtocols?.combo_resonator === 'number' &&
+          Number.isFinite(parsed.techProtocols.combo_resonator)
+            ? Math.max(0, Math.min(10, Math.floor(parsed.techProtocols.combo_resonator)))
+            : 0,
+        module_breaker:
+          typeof parsed.techProtocols?.module_breaker === 'number' &&
+          Number.isFinite(parsed.techProtocols.module_breaker)
+            ? Math.max(0, Math.min(10, Math.floor(parsed.techProtocols.module_breaker)))
+            : 0,
+        quantum_collector:
+          typeof parsed.techProtocols?.quantum_collector === 'number' &&
+          Number.isFinite(parsed.techProtocols.quantum_collector)
+            ? Math.max(0, Math.min(10, Math.floor(parsed.techProtocols.quantum_collector)))
             : 0,
         bastion_nano_regen:
           typeof parsed.techProtocols?.bastion_nano_regen === 'number' &&
