@@ -1,5 +1,10 @@
 @import "tailwindcss";
 
+@theme {
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.4;
+}
+
 @layer base {
   :root {
     color-scheme: dark;
@@ -172,5 +177,39 @@
 
 .animate-victory-modal-in {
   animation: victory-modal-in 0.42s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* Global mobile-friendly readable typography floor for micro UI labels & hints */
+.text-\[7\.5px\],
+.text-\[8px\] {
+  font-size: 10.5px;
+  line-height: 1.3;
+}
+
+.text-\[8\.5px\],
+.text-\[9px\] {
+  font-size: 11px;
+  line-height: 1.3;
+}
+
+.text-\[9\.5px\],
+.text-\[10px\] {
+  font-size: 11.5px;
+  line-height: 1.35;
+}
+
+.text-\[10\.5px\] {
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.text-\[11px\] {
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+
+.text-\[11\.5px\] {
+  font-size: 13px;
+  line-height: 1.4;
 }
 

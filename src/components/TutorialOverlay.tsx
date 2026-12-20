@@ -212,10 +212,10 @@ export const TutorialOverlay: React.FC<TutorialOverlayProps> = ({
             <div className="min-w-0 flex-1">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex min-w-0 items-center gap-1.5">
-                  <span className="shrink-0 rounded bg-teal-400/20 px-1.5 py-0.5 font-mono-num text-[9.5px] font-bold text-teal-300">
+                  <span className="shrink-0 rounded bg-teal-400/20 px-1.5 py-0.5 font-mono-num text-xs font-bold text-teal-300">
                     {hint.stepNumber}/{hint.totalSteps}
                   </span>
-                  <span className="truncate font-display text-[11px] font-bold tracking-tight text-teal-200">
+                  <span className="truncate font-display text-[13px] font-bold tracking-tight text-teal-200">
                     {hint.title}
                   </span>
                 </div>
@@ -226,24 +226,24 @@ export const TutorialOverlay: React.FC<TutorialOverlayProps> = ({
                     soundEngine.uiClick();
                     onSkip();
                   }}
-                  className="flex shrink-0 items-center gap-1 rounded-md border border-slate-700/80 bg-slate-900/90 px-2 py-0.5 text-[10px] font-semibold text-slate-300 transition-colors hover:border-slate-500 hover:text-white active:scale-95"
+                  className="flex shrink-0 items-center gap-1 rounded-md border border-slate-700/80 bg-slate-900/90 px-2 py-1 text-xs font-semibold text-slate-300 transition-colors hover:border-slate-500 hover:text-white active:scale-95"
                 >
-                  <SkipForward className="h-2.5 w-2.5" />
+                  <SkipForward className="h-3 w-3" />
                   <span>Пропустить</span>
                 </button>
               </div>
 
-              <p className="mt-1.5 text-xs leading-snug text-slate-100">{hint.message}</p>
+              <p className="mt-1.5 text-sm leading-snug text-slate-100">{hint.message}</p>
 
               {hint.ackLabel && onAcknowledge && (
-                <div className="mt-2 flex justify-end">
+                <div className="mt-2.5 flex justify-end">
                   <button
                     type="button"
                     onClick={() => {
                       soundEngine.uiClick();
                       onAcknowledge(hint);
                     }}
-                    className="rounded-lg bg-teal-400/20 px-3 py-1 text-[11px] font-semibold text-teal-200 ring-1 ring-teal-400/45 transition-colors hover:bg-teal-400/30 active:scale-95"
+                    className="rounded-lg bg-teal-400/20 px-3.5 py-1.5 text-[13px] font-semibold text-teal-200 ring-1 ring-teal-400/45 transition-colors hover:bg-teal-400/30 active:scale-95"
                   >
                     {hint.ackLabel}
                   </button>
@@ -302,8 +302,8 @@ export const CombatTutorialBanner: React.FC<CombatTutorialBannerProps> = ({
             </div>
             <div className="min-w-0 flex-1">
               <div className="flex items-center justify-between gap-2">
-                <span className="flex items-center gap-1 font-display text-[11px] font-bold text-teal-300">
-                  <Sparkles className="h-3 w-3 shrink-0" />
+                <span className="flex items-center gap-1 font-display text-[13px] font-bold text-teal-300">
+                  <Sparkles className="h-3.5 w-3.5 shrink-0" />
                   <span>{title}</span>
                 </span>
                 <button
@@ -312,12 +312,12 @@ export const CombatTutorialBanner: React.FC<CombatTutorialBannerProps> = ({
                     soundEngine.uiClick();
                     onSkipAll();
                   }}
-                  className="shrink-0 rounded border border-slate-700 bg-slate-900/90 px-1.5 py-0.5 text-[9.5px] font-semibold text-slate-300 hover:text-white"
+                  className="shrink-0 rounded border border-slate-700 bg-slate-900/90 px-2 py-0.5 text-xs font-semibold text-slate-300 hover:text-white"
                 >
                   Пропустить
                 </button>
               </div>
-              <p className="mt-1 text-[11.5px] leading-snug text-slate-100">{message}</p>
+              <p className="mt-1 text-sm leading-snug text-slate-100">{message}</p>
             </div>
           </div>
         </div>
@@ -337,7 +337,7 @@ export const CombatTutorialBanner: React.FC<CombatTutorialBannerProps> = ({
             <IskraAvatar size={28} accentColor="#FBBF24" mood="victory" />
             <div className="min-w-0 flex-1">
               <div className="flex items-center justify-between gap-2">
-                <span className="font-display text-[10.5px] font-bold text-amber-300">
+                <span className="font-display text-[13px] font-bold text-amber-300">
                   {title}
                 </span>
                 <button
@@ -346,12 +346,12 @@ export const CombatTutorialBanner: React.FC<CombatTutorialBannerProps> = ({
                     soundEngine.uiClick();
                     onSkipAll();
                   }}
-                  className="shrink-0 rounded border border-slate-700 bg-slate-900/90 px-1.5 py-0.5 text-[9px] font-semibold text-slate-300 hover:text-white"
+                  className="shrink-0 rounded border border-slate-700 bg-slate-900/90 px-2 py-0.5 text-xs font-semibold text-slate-300 hover:text-white"
                 >
                   Пропустить
                 </button>
               </div>
-              <p className="mt-0.5 text-[11.5px] font-medium leading-snug text-slate-100">
+              <p className="mt-1 text-sm font-medium leading-snug text-slate-100">
                 {message}
               </p>
             </div>
@@ -391,8 +391,8 @@ export const CombatTutorialBanner: React.FC<CombatTutorialBannerProps> = ({
           </div>
           <div className="min-w-0 flex-1">
             <div className="flex items-center justify-between gap-2">
-              <span className="flex items-center gap-1 font-display text-xs font-bold text-rose-300">
-                <ShieldAlert className="h-3.5 w-3.5 shrink-0" />
+              <span className="flex items-center gap-1 font-display text-sm font-bold text-rose-300">
+                <ShieldAlert className="h-4 w-4 shrink-0" />
                 <span>{title}</span>
               </span>
               <button
@@ -401,12 +401,12 @@ export const CombatTutorialBanner: React.FC<CombatTutorialBannerProps> = ({
                   soundEngine.uiClick();
                   onSkipAll();
                 }}
-                className="shrink-0 rounded border border-slate-700 bg-slate-900/90 px-2 py-0.5 text-[9.5px] font-semibold text-slate-300 hover:text-white"
+                className="shrink-0 rounded border border-slate-700 bg-slate-900/90 px-2 py-0.5 text-xs font-semibold text-slate-300 hover:text-white"
               >
                 Пропустить
               </button>
             </div>
-            <p className="mt-1.5 text-xs leading-snug text-slate-100">{message}</p>
+            <p className="mt-1.5 text-sm leading-snug text-slate-100">{message}</p>
           </div>
         </div>
 
@@ -419,7 +419,7 @@ export const CombatTutorialBanner: React.FC<CombatTutorialBannerProps> = ({
         </div>
 
         <div className="mt-2.5 flex items-center justify-between gap-2">
-          <span className="font-mono-num text-[10.5px] text-slate-400">
+          <span className="font-mono-num text-xs text-slate-300">
             Бой продолжится через {(remainingSeconds ?? 0).toFixed(1)}с
           </span>
           <button
@@ -428,7 +428,7 @@ export const CombatTutorialBanner: React.FC<CombatTutorialBannerProps> = ({
               soundEngine.uiClick();
               onDismiss();
             }}
-            className="rounded-lg bg-teal-400 px-3 py-1.5 text-xs font-bold text-slate-950 transition-transform active:scale-95"
+            className="rounded-lg bg-teal-400 px-3.5 py-1.5 text-sm font-bold text-slate-950 transition-transform active:scale-95"
           >
             В бой!
           </button>
