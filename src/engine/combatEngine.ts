@@ -6069,7 +6069,11 @@ export class CombatEngine {
             .filter((e) => !e.isBoss && e.lane === bt.lane && e.y > 0)
             .sort((a, b) => b.y - a.y)[0];
           const activeBoss = !laneEnemy ? this.enemies.find((e) => e.isBoss && e.y > 10) : undefined;
-          if (laneEnemy || activeBoss) {
+          const bossMod = activeBoss?.bossModules.find((m) => !m.destroyed && m.lane === bt.lane);
+          const bossOnLane = Boolean(
+            bossMod || (activeBoss && this.getBossHullLanes(activeBoss).includes(bt.lane))
+          );
+          if (laneEnemy || bossOnLane) {
             bt.timer = 1 / turretStats.fireRate;
             const btSpawnY = laneEnemy
               ? Math.min(BASTION_Y - 6, Math.max(bt.y - 10, laneEnemy.y + 20))
@@ -6084,7 +6088,7 @@ export class CombatEngine {
               isCrit: false,
               isIntercept: false,
               targetId: laneEnemy ? laneEnemy.id : activeBoss!.id,
-              targetKind: 'enemy',
+              targetKind: bossMod ? 'boss_module' : 'enemy',
               lane: bt.lane,
               isRicochet: false,
               ricochetsLeft: 0,
@@ -7239,8 +7243,11 @@ export class CombatEngine {
       .sort((a, b) => b.y - a.y)[0];
     const activeBoss = !laneEnemy ? this.enemies.find((e) => e.isBoss && e.y > 10) : undefined;
     const bossMod = activeBoss?.bossModules.find((m) => !m.destroyed && m.lane === lane);
+    const bossOnLane = Boolean(
+      bossMod || (activeBoss && this.getBossHullLanes(activeBoss).includes(lane))
+    );
 
-    if (!laneEnemy && !activeBoss) return false;
+    if (!laneEnemy && !bossOnLane) return false;
 
     const startX = this.getLaneCenters()[lane];
     const startY = laneEnemy
@@ -10881,21 +10888,58 @@ export class CombatEngine {
   }
 
   private updateProjectiles(dt: number) {
+    const laneCenters = this.getLaneCenters();
     for (let i = this.projectiles.length - 1; i >= 0; i--) {
       const p = this.projectiles[i];
       if (p.homing) {
-        const tgt =
-          p.targetKind === 'field_object'
-            ? this.fieldObjects.find((f) => f.id === p.targetId)
-            : this.enemies.find((e) => e.id === p.targetId) ||
-              this.enemies.filter((e) => e.y > 10 && e.lane === p.lane).sort((a, b) => b.y - a.y)[0];
-        if (tgt) {
-          const dx = tgt.x - p.x;
-          const dy = tgt.y - p.y;
+        const laneCenterX = laneCenters[p.lane];
+        let aimX: number | null = null;
+        let aimY: number | null = null;
+
+        if (p.targetKind === 'field_object') {
+          const fo = this.fieldObjects.find((f) => f.id === p.targetId);
+          if (fo) {
+            aimX = fo.x;
+            aimY = fo.y;
+          }
+        } else if (p.targetKind === 'boss_module') {
+          const boss = this.enemies.find((e) => e.id === p.targetId && e.isBoss);
+          const mod = boss?.bossModules.find((m) => !m.destroyed && m.lane === p.lane);
+          if (boss && mod) {
+            // Fly strictly straight along the module's lane instead of curving to the boss center
+            aimX = laneCenterX;
+            aimY = boss.y + 18;
+          }
+        } else {
+          const tgt =
+            this.enemies.find((e) => e.id === p.targetId) ||
+            this.enemies
+              .filter((e) => !e.isBoss && e.y > 10 && e.lane === p.lane)
+              .sort((a, b) => b.y - a.y)[0];
+          if (tgt) {
+            if (tgt.isBoss) {
+              // Never curve shots across lanes into the boss center — keep them on p.lane
+              aimX = laneCenterX;
+              aimY = tgt.y;
+            } else if (p.isRicochet || tgt.lane === p.lane) {
+              aimX = tgt.x;
+              aimY = tgt.y;
+            }
+          }
+        }
+
+        if (aimX !== null && aimY !== null) {
+          const dx = aimX - p.x;
+          const dy = aimY - p.y;
           const dist = Math.hypot(dx, dy) || 1;
           const spd = Math.hypot(p.vx, p.vy) || 640;
           p.vx += ((dx / dist) * spd - p.vx) * Math.min(1, dt * 11);
           p.vy += ((dy / dist) * spd - p.vy) * Math.min(1, dt * 11);
+        } else {
+          // No valid target on this lane — straighten flight vertically along p.lane
+          const spd = Math.hypot(p.vx, p.vy) || 640;
+          p.vx += (0 - p.vx) * Math.min(1, dt * 11);
+          p.vy += (-spd - p.vy) * Math.min(1, dt * 11);
         }
       }
 
