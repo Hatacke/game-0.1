@@ -1862,24 +1862,22 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
                   />
                 )}
 
-                <span
-                  className="pointer-events-none absolute right-1.5 top-0.5 z-10 font-mono-num text-[8px] font-semibold"
-                  style={{ color: ready ? def.accent : '#94A3B8' }}
-                >
-                  Ур.{level}
-                </span>
-
-                <div className="relative z-10 flex items-center gap-1.5">
-                  <SkillEmblem skill={def} size={20} />
-                  <span
-                    className="font-mono-num text-[11px] font-bold"
-                    style={{ color: isEffectRunning ? def.accent : ready ? '#F8FAFC' : '#94A3B8' }}
-                  >
-                    {isEffectRunning
-                      ? `${activeTimer.toFixed(1)}с`
-                      : ready
-                        ? 'Готов'
-                        : `${cd.toFixed(1)}с`}
+                <div className="relative z-10 flex w-full items-center justify-between gap-1">
+                  <div className="flex min-w-0 items-center gap-1">
+                    <SkillEmblem skill={def} size={18} />
+                    <span
+                      className="font-mono-num text-[11px] font-bold tabular-nums whitespace-nowrap"
+                      style={{ color: isEffectRunning ? def.accent : ready ? '#F8FAFC' : '#94A3B8' }}
+                    >
+                      {isEffectRunning
+                        ? `${activeTimer.toFixed(1)}с`
+                        : ready
+                          ? 'Готов'
+                          : `${cd.toFixed(1)}с`}
+                    </span>
+                  </div>
+                  <span className="shrink-0 font-mono-num text-[10px] font-semibold leading-none text-slate-400 tabular-nums">
+                    Ур.{level}
                   </span>
                 </div>
                 <span className="relative z-10 mt-0.5 max-w-full truncate text-[10px] font-semibold text-slate-100">

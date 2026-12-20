@@ -342,18 +342,13 @@ export const BaseView: React.FC<BaseViewProps> = ({
     <div className="relative flex flex-1 min-h-0 flex-col overflow-hidden bg-[#060A13]">
       {/* Compact Glassmorphic Tactical Top HUD */}
       <div className="relative z-20 shrink-0 border-b border-white/10 bg-slate-900/85 px-2.5 pb-2 pt-2 shadow-[0_6px_24px_rgba(2,6,23,0.45)] backdrop-blur-md">
-        {/* Row 1: HQ Level + Grid Size on left; Builders & Bonuses pills on right (zero overlap on 360px+) */}
+        {/* Row 1: HQ Level on left; Builders & Bonuses pills on right (zero overlap on 360px+) */}
         <div className="flex items-center justify-between gap-2">
-          <div className="flex min-w-0 items-center gap-1.5">
-            <span className="font-display text-xs font-semibold tracking-tight text-slate-100 whitespace-nowrap">
-              Штаб Ур. {ccLv}
-            </span>
-            <span className="rounded-md border border-white/10 bg-slate-950/70 px-1.5 py-0.5 font-mono-num text-[10px] font-medium tabular-nums text-slate-400 whitespace-nowrap">
-              {perimeterLabel}
-            </span>
-          </div>
+          <span className="font-display shrink-0 text-xs font-semibold tracking-tight text-slate-100 whitespace-nowrap">
+            Штаб Ур. {ccLv}
+          </span>
 
-          <div className="flex shrink-0 items-center gap-1.5">
+          <div className="flex shrink-0 items-center gap-2">
             <button
               type="button"
               onClick={() => {

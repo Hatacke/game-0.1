@@ -3549,8 +3549,8 @@ export default function App() {
         ) : (
           <>
             {/* Main Menu Top Bar */}
-            <header className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-800/90 bg-[#0B1220] px-3 py-2.5">
-              <div className="flex min-w-0 items-center gap-2">
+            <header className="flex shrink-0 items-center justify-between gap-2.5 border-b border-slate-800/90 bg-[#0B1220] px-2.5 py-2.5">
+              <div className="flex min-w-10 items-center gap-2 overflow-hidden">
                 <button
                   type="button"
                   onClick={() => {
@@ -3567,19 +3567,19 @@ export default function App() {
                     className="h-full w-full object-cover"
                   />
                 </button>
-                <h1 className="font-display truncate text-xs font-bold tracking-tight text-slate-100">
+                <h1 className="font-display hidden min-[410px]:block truncate text-xs font-bold tracking-tight text-slate-100">
                   Рубеж: Хроники Разлома
                 </h1>
               </div>
 
-              <div className="relative flex shrink-0 items-center gap-1.5">
-                <div className="flex items-center gap-1.5 font-mono-num text-[11.5px] font-semibold">
-                  <span className="flex items-center gap-0.5 text-amber-300" title="Сплав">
-                    <Wrench className="h-3 w-3" />
+              <div className="relative flex min-w-0 shrink-0 items-center gap-1">
+                <div className="flex items-center gap-1.5 font-mono-num text-[11px] font-semibold tabular-nums">
+                  <span className="flex items-center gap-0.5 whitespace-nowrap text-amber-300" title="Сплав">
+                    <Wrench className="h-3 w-3 shrink-0" />
                     {progress.alloy}
                   </span>
-                  <span className="flex items-center gap-0.5 text-cyan-300" title="Кристаллы">
-                    <Gem className="h-3 w-3 text-cyan-400" />
+                  <span className="flex items-center gap-0.5 whitespace-nowrap text-cyan-300" title="Кристаллы">
+                    <Gem className="h-3 w-3 shrink-0 text-cyan-400" />
                     {progress.crystals}
                   </span>
                   <button
@@ -3589,10 +3589,10 @@ export default function App() {
                       setShowDiamondShop(true);
                     }}
                     title="Алмазы · Открыть Алмазный магазин"
-                    className="flex items-center gap-0.5 rounded-md border border-sky-400/45 bg-gradient-to-r from-sky-500/20 to-violet-500/20 px-1.5 py-0.5 text-sky-200 whitespace-nowrap transition-transform hover:border-sky-300 active:scale-95"
+                    className="flex shrink-0 items-center gap-0.5 rounded-md border border-sky-400/45 bg-gradient-to-r from-sky-500/20 to-violet-500/20 px-1.5 py-0.5 text-sky-200 whitespace-nowrap transition-transform hover:border-sky-300 active:scale-95"
                   >
                     <span className="text-[11px] leading-none">💎</span>
-                    <span>{progress.diamonds || 0}</span>
+                    <span className="tabular-nums">{progress.diamonds || 0}</span>
                   </button>
                   <button
                     type="button"
@@ -3602,13 +3602,13 @@ export default function App() {
                     }}
                     title="Склад редких ресурсов"
                     aria-label="Открыть склад ресурсов"
-                    className={`flex items-center gap-0.5 rounded-md border px-1.5 py-0.5 text-[10.5px] font-bold transition-colors active:scale-95 ${
+                    className={`flex shrink-0 items-center gap-0.5 rounded-md border px-1.5 py-0.5 text-[10.5px] font-bold transition-colors active:scale-95 ${
                       showResourceVault
                         ? 'border-teal-400/70 bg-teal-500/20 text-teal-200'
                         : 'border-slate-700/90 bg-slate-900/90 text-slate-300 hover:border-slate-600'
                     }`}
                   >
-                    <Database className="h-3 w-3 text-violet-300" />
+                    <Database className="h-3 w-3 shrink-0 text-violet-300" />
                     <span>▾</span>
                   </button>
                   <button
@@ -3623,7 +3623,7 @@ export default function App() {
                         ? 'Серия входов · Доступна награда!'
                         : `Серия входов: ${loginStreakStatus.effectiveDisplayStreak} дн.`
                     }
-                    className={`relative flex items-center gap-0.5 rounded-md border px-1.5 py-0.5 whitespace-nowrap transition-transform active:scale-95 ${
+                    className={`relative flex shrink-0 items-center gap-0.5 rounded-md border px-1.5 py-0.5 whitespace-nowrap transition-transform active:scale-95 ${
                       loginStreakStatus.hasAnyUnclaimed
                         ? 'border-amber-400/65 bg-amber-500/20 text-amber-200 hover:border-amber-300'
                         : 'border-slate-700/90 bg-slate-900/90 text-amber-300 hover:border-slate-600'
