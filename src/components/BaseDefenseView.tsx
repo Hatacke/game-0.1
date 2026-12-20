@@ -57,14 +57,11 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
   const onCompleteRef = useRef(onComplete);
   onCompleteRef.current = onComplete;
 
-  // Virtual joystick state
+  // Virtual joystick state (knob transform driven directly via ref for 0-lag 60fps touch response)
   const joyPadRef = useRef<HTMLDivElement | null>(null);
+  const joyKnobRef = useRef<HTMLDivElement | null>(null);
   const joyPointerIdRef = useRef<number | null>(null);
-  const [joyKnob, setJoyKnob] = useState<{ x: number; y: number; active: boolean }>({
-    x: 0,
-    y: 0,
-    active: false,
-  });
+  const [joyActive, setJoyActive] = useState(false);
 
   // Trap & Bomb swipe-aiming states (independent pointerIds for full multitouch with joystick)
   const trapPointerIdRef = useRef<number | null>(null);
@@ -76,7 +73,6 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
   const bombStartRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const bombDragRef = useRef<{ dx: number; dy: number }>({ dx: 0, dy: 0 });
   const [isAimingBomb, setIsAimingBomb] = useState(false);
-  const joyOriginRef = useRef<{ x: number; y: number } | null>(null);
 
   const [paused, setPaused] = useState(false);
   const [activeGuideId, setActiveGuideId] = useState<OnboardingGuideId | null>(() =>
@@ -223,27 +219,35 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
   };
 
   // Virtual Joystick pointer handlers (strict pointerId isolation for true 2-finger multitouch)
+  // Uses fixed pad center + direct DOM transform (no React re-render per move) for instant 0ms response
+  const setJoyKnobTransform = (x: number, y: number) => {
+    if (joyKnobRef.current) {
+      joyKnobRef.current.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+    }
+  };
+
   const updateJoystickFromClient = (clientX: number, clientY: number) => {
     const pad = joyPadRef.current;
     if (!pad) return;
     const rect = pad.getBoundingClientRect();
-    const cx = joyOriginRef.current ? joyOriginRef.current.x : rect.left + rect.width / 2;
-    const cy = joyOriginRef.current ? joyOriginRef.current.y : rect.top + rect.height / 2;
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
     const maxR = rect.width * 0.42;
     const rawDx = clientX - cx;
     const rawDy = clientY - cy;
     const dist = Math.hypot(rawDx, rawDy);
-    // Tiny 3px deadzone for instant ultra-responsive direction changes
-    if (dist < 3) {
-      setJoyKnob({ x: 0, y: 0, active: true });
+    // Minimal 2px deadzone for immediate twitch-dodging
+    if (dist < 2) {
+      setJoyKnobTransform(0, 0);
       engineRef.current?.setJoystick(0, 0);
       return;
     }
     const clampedDist = Math.min(maxR, dist);
     const nx = rawDx / dist;
     const ny = rawDy / dist;
-    const ratio = maxR > 0 ? Math.min(1, clampedDist / (maxR * 0.72)) : 0;
-    setJoyKnob({ x: nx * clampedDist, y: ny * clampedDist, active: true });
+    // Reach 100% speed at 45% ring tilt for crisp, ultra-fast dodging
+    const ratio = maxR > 0 ? Math.min(1, clampedDist / (maxR * 0.45)) : 0;
+    setJoyKnobTransform(nx * clampedDist, ny * clampedDist);
     engineRef.current?.setJoystick(nx * ratio, ny * ratio);
   };
 
@@ -256,7 +260,7 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
       // ignore
     }
     joyPointerIdRef.current = e.pointerId;
-    joyOriginRef.current = { x: e.clientX, y: e.clientY };
+    setJoyActive(true);
     updateJoystickFromClient(e.clientX, e.clientY);
   };
 
@@ -277,8 +281,8 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
       // ignore
     }
     joyPointerIdRef.current = null;
-    joyOriginRef.current = null;
-    setJoyKnob({ x: 0, y: 0, active: false });
+    setJoyActive(false);
+    setJoyKnobTransform(0, 0);
     engineRef.current?.setJoystick(0, 0);
   };
 
@@ -562,13 +566,14 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
           >
             <div className="pointer-events-none absolute inset-4 rounded-full border border-dashed border-white/15" />
             <div
-              className={`pointer-events-none flex h-14 w-14 items-center justify-center rounded-full border-2 transition-colors ${
-                joyKnob.active
+              ref={joyKnobRef}
+              className={`pointer-events-none flex h-14 w-14 items-center justify-center rounded-full border-2 transition-colors will-change-transform ${
+                joyActive
                   ? 'border-sky-200 bg-sky-500/75 shadow-[0_0_16px_rgba(56,189,248,0.55)]'
                   : 'border-slate-300/60 bg-slate-800/65'
               }`}
               style={{
-                transform: `translate(${joyKnob.x}px, ${joyKnob.y}px)`,
+                transform: 'translate3d(0px, 0px, 0)',
               }}
             >
               <div className="h-3.5 w-3.5 rounded-full bg-white/80" />

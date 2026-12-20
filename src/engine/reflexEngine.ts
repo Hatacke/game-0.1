@@ -186,7 +186,9 @@ const LOGICAL_HEIGHT = 1000;
 const HERO_Y = 898;
 const BREACH_Y = 930;
 const MAX_LIVES = 3;
-const OVERHEAT_DURATION = 0.25;
+const TAP_SHOT_COOLDOWN = 0.095;
+const VICTORY_OUTRO_SEC = 1.15;
+const DEFEAT_OUTRO_SEC = 0.85;
 const WAVE_INTERMISSION_SEC = 1.2;
 const CHRONO_DURATION = 3.5;
 const CHRONO_SLOW_FACTOR = 0.55; // -45% speed
@@ -242,6 +244,7 @@ export class ReflexEngine {
 
   // Game state
   private status: 'playing' | 'paused' | 'victory' | 'defeat' = 'playing';
+  private pendingFinish: { victory: boolean; timer: number; duration: number } | null = null;
   private heroLane: number;
   private heroVisualLane: number;
   private muzzleFlash = 0;
@@ -435,7 +438,7 @@ export class ReflexEngine {
   }
 
   public tapLane(laneIndex: number) {
-    if (this.status !== 'playing') return;
+    if (this.status !== 'playing' || this.pendingFinish) return;
     if (laneIndex < 0 || laneIndex >= this.config.laneCount) return;
 
     const switched = laneIndex !== this.heroLane;
@@ -447,7 +450,9 @@ export class ReflexEngine {
     }
 
     // Free lane switching for dodging Boss/enemy attacks — NO overheat penalty!
-    this.autoFireCooldown = 0;
+    // Respect short shot delay between taps; 1 tap = 1 shot against the frontmost target.
+    if (this.autoFireCooldown > 0) return;
+
     const fired = this.attemptShotOnLane(laneIndex, true);
     if (!fired) {
       this.emptyTaps += 1;
@@ -487,7 +492,7 @@ export class ReflexEngine {
     this.shotsFired += 1;
     this.muzzleFlash = 0.09;
     this.heroRecoil = 10;
-    this.autoFireCooldown = 0.14;
+    this.autoFireCooldown = TAP_SHOT_COOLDOWN;
 
     const isOverload = this.overloadTimer > 0;
     const beamColor = isOverload ? '#f59e0b' : '#38bdf8';
@@ -832,20 +837,45 @@ export class ReflexEngine {
   }
 
   private finishRun(victory: boolean) {
-    if (this.status === 'victory' || this.status === 'defeat') return;
-    this.status = victory ? 'victory' : 'defeat';
+    if (this.status === 'victory' || this.status === 'defeat' || this.pendingFinish) return;
+    const duration = victory ? VICTORY_OUTRO_SEC : DEFEAT_OUTRO_SEC;
+    this.pendingFinish = { victory, timer: 0, duration };
+
     if (victory) {
       soundEngine.victory();
+      this.enemyBolts = [];
+      this.laneLasers = [];
+      this.laneMines = [];
       // Clear leftover enemies cleanly with celebratory sparks
       for (const e of this.entities) {
         if (isHostileKind(e.kind)) {
-          this.spawnBurst(this.getLaneCenterNorm(e.visualLane), e.y, '#2dd4bf', 8);
+          this.spawnBurst(this.getLaneCenterNorm(e.visualLane), e.y, '#2dd4bf', 10);
         }
       }
       this.entities = [];
+      this.rings.push({
+        x: 0.5,
+        y: LOGICAL_HEIGHT * 0.48,
+        radius: 18,
+        maxRadius: 210,
+        color: '#2dd4bf',
+        life: 0.7,
+        maxLife: 0.7,
+      });
+      this.waveBannerText = this.config.isBossLevel ? 'БОСС ПОВЕРЖЕН!' : 'УРОВЕНЬ ЗАЧИЩЕН!';
+      this.waveBannerTimer = duration + 0.1;
     } else {
       soundEngine.enemyExplode(true);
+      this.waveBannerText = 'ПОРАЖЕНИЕ';
+      this.waveBannerTimer = duration + 0.1;
     }
+    this.pushHud(true);
+  }
+
+  private commitFinish(victory: boolean) {
+    if (this.status === 'victory' || this.status === 'defeat') return;
+    this.pendingFinish = null;
+    this.status = victory ? 'victory' : 'defeat';
     this.pushHud(true);
     this.onFinish({
       victory,
@@ -873,6 +903,21 @@ export class ReflexEngine {
   }
 
   private update(dt: number) {
+    // Smooth slow-mo outro before showing Victory / Defeat modal so the final kill registers clearly
+    if (this.pendingFinish) {
+      this.pendingFinish.timer += dt;
+      const glide = Math.min(1, dt * 16);
+      this.heroVisualLane += (this.heroLane - this.heroVisualLane) * glide;
+      if (this.waveBannerTimer > 0) {
+        this.waveBannerTimer = Math.max(0, this.waveBannerTimer - dt);
+      }
+      this.updateVisualOnly(dt * 0.45);
+      if (this.pendingFinish.timer >= this.pendingFinish.duration) {
+        this.commitFinish(this.pendingFinish.victory);
+      }
+      return;
+    }
+
     this.elapsedTime += dt;
     this.overheatTimer = Math.max(0, this.overheatTimer - dt);
     this.autoFireCooldown = Math.max(0, this.autoFireCooldown - dt);
@@ -1171,19 +1216,18 @@ export class ReflexEngine {
       }
     }
 
-    // Passive auto-fire when Hero is standing on a lane with a target or Boss (no overheat lock)
-    if (this.autoFireCooldown <= 0) {
-      const target = this.findFrontTargetOnLane(this.heroLane);
-      if (target) {
-        this.attemptShotOnLane(this.heroLane, false);
-        if (this.status !== 'playing') return;
-      } else if (
-        this.boss &&
-        (this.boss.lane === this.heroLane || this.boss.exposedLanes.includes(this.heroLane)) &&
-        this.bossAutoFireCd <= 0
-      ) {
+    // Regular mobs require 1 tap per target (no passive auto-fire sweep).
+    // Keep rhythmic auto-fire only against high-HP Bosses when aligned with their lane.
+    if (
+      this.boss &&
+      this.autoFireCooldown <= 0 &&
+      this.bossAutoFireCd <= 0 &&
+      (this.boss.lane === this.heroLane || this.boss.exposedLanes.includes(this.heroLane))
+    ) {
+      const blockingMob = this.findFrontTargetOnLane(this.heroLane);
+      if (!blockingMob) {
         this.shootBossOnLane(this.heroLane);
-        if (this.status !== 'playing') return;
+        if (this.status !== 'playing' || this.pendingFinish) return;
       }
     }
 

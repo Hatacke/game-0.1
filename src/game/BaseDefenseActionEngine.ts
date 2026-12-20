@@ -1586,11 +1586,17 @@ export class BaseDefenseActionEngine {
     } else {
       const targetVx = this.joyX * moveSpeed;
       const targetVy = this.joyY * moveSpeed;
-      const hasInput = Math.hypot(this.joyX, this.joyY) > 0.02;
-      // Snappy ultra-responsive joystick feel (near-instant direction flip, zero muddy lag)
-      const smoothRate = 1 - Math.exp(-(hasInput ? 38 : 26) * dt);
-      this.heroVelX += (targetVx - this.heroVelX) * smoothRate;
-      this.heroVelY += (targetVy - this.heroVelY) * smoothRate;
+      const hasInput = Math.hypot(this.joyX, this.joyY) > 0.01;
+      if (hasInput) {
+        // Direct instant velocity lock on joystick input for zero-lag arcade dodging
+        this.heroVelX = targetVx;
+        this.heroVelY = targetVy;
+      } else {
+        // Ultra-crisp stop when releasing the stick
+        const stopRate = 1 - Math.exp(-48 * dt);
+        this.heroVelX += (0 - this.heroVelX) * stopRate;
+        this.heroVelY += (0 - this.heroVelY) * stopRate;
+      }
       if (Math.hypot(this.heroVelX, this.heroVelY) > 1.5) {
         this.moveHeroWithSliding(this.heroVelX * dt, this.heroVelY * dt);
       }
