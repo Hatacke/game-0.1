@@ -43,6 +43,7 @@ import { DEFAULT_REFLEX_MODE, sanitizeReflexMode } from '../config/reflexMode';
 import { evaluateUnlockedSkins, HERO_SKINS } from '../data/exoticWeaponsAndSkins';
 import { isBuildingEligibleForMastery } from '../data/buildingMasteryBuffs';
 import { clampDiamondWeaponLevel, isDiamondWeaponId } from '../data/diamondWeaponUpgrades';
+import { isValidBaseDefenseUltId } from '../data/baseDefenseUlts';
 import {
   AchievementId,
   ActiveExpedition,
@@ -549,6 +550,10 @@ function sanitizeBaseState(rawBase: Partial<BaseState> | undefined, now = Date.n
       ? rawBase.lastDiamondsCollectAt
       : Date.now();
 
+  const selectedBaseDefenseUlt = isValidBaseDefenseUltId(rawBase?.selectedBaseDefenseUlt)
+    ? rawBase.selectedBaseDefenseUlt
+    : undefined;
+
   return {
     buildings: syncedBuildings,
     lastAlloyCollectAt,
@@ -559,6 +564,7 @@ function sanitizeBaseState(rawBase: Partial<BaseState> | undefined, now = Date.n
     gridItems,
     expeditions,
     consumables,
+    ...(selectedBaseDefenseUlt ? { selectedBaseDefenseUlt } : {}),
     expansionStage: Math.max(0, Math.min(4, expansionStage)) as 0 | 1 | 2 | 3 | 4,
     onboardingClaimed,
     migratedTo16: true,

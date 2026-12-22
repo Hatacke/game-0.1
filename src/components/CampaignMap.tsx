@@ -470,9 +470,19 @@ export const CampaignMap: React.FC<CampaignMapProps> = ({
                 ) : null}
               </div>
 
-              {/* Location modifier summary */}
+              {/* Location debuff summary */}
               <div className="mb-3.5 border-y border-slate-800/80 py-2 text-xs leading-relaxed text-slate-300">
-                <span className="font-semibold" style={{ color: sector.palette.accentHex }}>
+                {sector.modifierType !== 'none' && (
+                  <span className="mr-1.5 inline-flex items-center rounded border border-rose-500/35 bg-rose-500/12 px-1 py-px text-[9.5px] font-bold uppercase tracking-wide text-rose-300">
+                    Дебафф
+                  </span>
+                )}
+                <span
+                  className="font-semibold"
+                  style={{
+                    color: sector.modifierType === 'none' ? '#94A3B8' : '#FDA4AF',
+                  }}
+                >
                   {sector.modifierName}:{' '}
                 </span>
                 <span className="text-slate-400">{sector.modifierDescription}</span>
@@ -493,6 +503,9 @@ export const CampaignMap: React.FC<CampaignMapProps> = ({
                     (mission.index === progress.unlockedMissionIndex && stars === 0) ||
                     mission.id === resolvedFocusId;
                   const isBoss = mission.objectiveType === 'defeat_boss';
+                  const isBlitz =
+                    !isBoss &&
+                    (Boolean(mission.isBlitz) || mission.objectiveType === 'blitz_breakthrough');
                   const miniBoss = !isBoss ? mission.miniBoss : undefined;
                   const romanLevel = getRomanLevelInAct(mission);
                   const bossDiamondKey = isBoss ? getBossDiamondKey(mission.sectorId) : null;
@@ -531,9 +544,13 @@ export const CampaignMap: React.FC<CampaignMapProps> = ({
                               ? isCurrent
                                 ? 'border-purple-400/65 bg-gradient-to-r from-purple-950/35 via-slate-900/95 to-amber-950/20 shadow-[0_0_16px_rgba(168,85,247,0.14)] hover:border-purple-300/80 active:scale-[0.99]'
                                 : 'border-purple-500/35 bg-gradient-to-r from-purple-950/20 via-slate-950/75 to-amber-950/15 hover:border-purple-400/60 active:scale-[0.99]'
-                              : isCurrent
-                                ? 'border-teal-400/55 bg-slate-900/95 shadow-[0_0_16px_rgba(45,212,191,0.1)] hover:border-teal-300/80 active:scale-[0.99]'
-                                : 'border-slate-800/90 bg-slate-950/65 hover:border-slate-600/80 active:scale-[0.99]'
+                              : isBlitz
+                                ? isCurrent
+                                  ? 'border-amber-400/65 bg-gradient-to-r from-amber-950/30 via-slate-900/95 to-cyan-950/25 shadow-[0_0_16px_rgba(251,191,36,0.14)] hover:border-amber-300/80 active:scale-[0.99]'
+                                  : 'border-amber-500/30 bg-gradient-to-r from-amber-950/15 via-slate-950/75 to-cyan-950/15 hover:border-amber-400/55 active:scale-[0.99]'
+                                : isCurrent
+                                  ? 'border-teal-400/55 bg-slate-900/95 shadow-[0_0_16px_rgba(45,212,191,0.1)] hover:border-teal-300/80 active:scale-[0.99]'
+                                  : 'border-slate-800/90 bg-slate-950/65 hover:border-slate-600/80 active:scale-[0.99]'
                           : isBoss
                             ? 'cursor-not-allowed border-amber-500/20 bg-amber-950/10 opacity-65'
                             : 'cursor-not-allowed border-slate-800/40 bg-slate-950/35 opacity-55'
@@ -588,6 +605,8 @@ export const CampaignMap: React.FC<CampaignMapProps> = ({
                           <Skull className="h-5 w-5" />
                         ) : mission.objectiveType === 'defeat_miniboss' || Boolean(miniBoss) ? (
                           <Crosshair className="h-4 w-4 text-purple-300" />
+                        ) : isBlitz ? (
+                          <Zap className="h-4 w-4 text-amber-300" />
                         ) : mission.objectiveType === 'collect_crystals' ? (
                           <Sparkles className="h-4 w-4" />
                         ) : mission.objectiveType === 'destroy_shieldbearers' ? (
@@ -644,6 +663,11 @@ export const CampaignMap: React.FC<CampaignMapProps> = ({
                             <span style={{ color: sector.palette.accentHex }}>
                               {activeAct.shortLabel} • Уровень {romanLevel}
                             </span>
+                            {isBlitz && (
+                              <span className="inline-flex items-center gap-0.5 rounded border border-amber-400/50 bg-gradient-to-r from-amber-500/20 to-cyan-500/15 px-1.5 py-px text-[9.5px] font-bold text-amber-200">
+                                ⚡ Блиц
+                              </span>
+                            )}
                             {miniBoss && (
                               <span className="inline-flex items-center gap-1 rounded border border-purple-400/45 bg-gradient-to-r from-purple-500/25 via-fuchsia-500/15 to-amber-500/20 px-1.5 py-px text-[9px] font-bold text-amber-200">
                                 <Crosshair className="h-2.5 w-2.5 text-purple-300" />

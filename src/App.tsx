@@ -60,6 +60,10 @@ import {
   resetAllOnboardingGuides,
   shouldShowOnboardingGuide,
 } from './data/onboardingGuides';
+import {
+  isUltLabTutorialSeen,
+  markUltLabTutorialSeen,
+} from './data/baseDefenseUlts';
 
 // Lazy-loaded heavy screens for faster Android cold start (code-splitting)
 const BaseDefenseView = lazy(() =>
@@ -2385,6 +2389,17 @@ export default function App() {
     });
   };
 
+  const handleSelectBaseDefenseUlt = (ultId: import('./types/game').BaseDefenseUltId) => {
+    setProgress((prev) => ({
+      ...prev,
+      base: {
+        ...prev.base,
+        selectedBaseDefenseUlt: ultId,
+      },
+    }));
+    triggerImportantCloudSync();
+  };
+
   const handleUpgradeAllWallsOfLevel = (wallLevel: number) => {
     setProgress((prev) => {
       const ccItem = prev.base.gridItems.find((i) => i.defId === 'command_center');
@@ -3441,8 +3456,13 @@ export default function App() {
     if (showDailyRiftBriefing) {
       candidate = 'daily_rift';
     } else if (activeTab === 'base') {
-      if (baseSubTab === 'grid') candidate = 'base_grid';
-      else if (baseSubTab === 'lab') candidate = 'base_synthesis';
+      if (baseSubTab === 'grid') {
+        if (shouldShowOnboardingGuide('base_grid')) {
+          candidate = 'base_grid';
+        } else if (!isUltLabTutorialSeen() && shouldShowOnboardingGuide('base_ult_lab')) {
+          candidate = 'base_ult_lab';
+        }
+      } else if (baseSubTab === 'lab') candidate = 'base_synthesis';
       else if (baseSubTab === 'ops') candidate = 'base_drones';
     } else if (activeTab === 'hero') {
       candidate = 'hero_arsenal';
@@ -3936,6 +3956,7 @@ export default function App() {
                 onClaimExpedition={handleClaimExpedition}
                 onClaimAllExpeditions={handleClaimAllExpeditions}
                 onCraftConsumable={handleCraftConsumable}
+                onSelectBaseDefenseUlt={handleSelectBaseDefenseUlt}
                 onSynthesizeSkill={handleSynthesizeSkill}
                 onUpgradeSkill={handleUpgradeSkill}
                 onEquipSkill={handleEquipSkill}
@@ -4526,7 +4547,12 @@ export default function App() {
         )}
         <OnboardingTipModal
           guideId={activeMenuGuide}
-          onClose={() => setActiveMenuGuide(null)}
+          onClose={() => {
+            if (activeMenuGuide === 'base_ult_lab') {
+              markUltLabTutorialSeen();
+            }
+            setActiveMenuGuide(null);
+          }}
         />
         </Suspense>
       </main>

@@ -25,7 +25,6 @@ import {
 } from '../data/tutorialConfig';
 import {
   BaseHeaderResourceId,
-  CONSUMABLES,
   EXPANSION_STAGES,
   EXPEDITIONS,
   EXPEDITION_HANGAR_MAX_LEVEL,
@@ -72,6 +71,13 @@ import {
 } from '../data/buildingMasteryBuffs';
 import { BaseGridView } from './BaseGridView';
 import { LabTechTreeView } from './LabTechTreeView';
+import { UltIcon, UltLabSelector } from './UltLabSelector';
+import {
+  BaseDefenseUltId,
+  getBaseDefenseUltById,
+  getUltLabOmegaBonuses,
+  resolveSelectedBaseDefenseUlt,
+} from '../data/baseDefenseUlts';
 
 interface BaseViewProps {
   progress: PlayerProgress;
@@ -98,6 +104,7 @@ interface BaseViewProps {
   onClaimExpedition: (uid: string) => void;
   onClaimAllExpeditions: () => void;
   onCraftConsumable: (consumableId: ConsumableId) => void;
+  onSelectBaseDefenseUlt?: (ultId: BaseDefenseUltId) => void;
   onSynthesizeSkill: (skillId: SkillId) => void;
   onUpgradeSkill: (skillId: SkillId) => void;
   onEquipSkill: (skillId: SkillId, targetSlotIndex?: number) => void;
@@ -134,7 +141,8 @@ export const BaseView: React.FC<BaseViewProps> = ({
   onStartExpedition,
   onClaimExpedition,
   onClaimAllExpeditions,
-  onCraftConsumable,
+  onCraftConsumable: _onCraftConsumable,
+  onSelectBaseDefenseUlt,
   onSynthesizeSkill,
   onUpgradeSkill,
   onEquipSkill,
@@ -150,6 +158,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
   const [labSection, setLabSection] = useState<'convert' | 'protocols' | 'garrison' | 'skills'>('convert');
   const [activeHintId, setActiveHintId] = useState<BaseHeaderResourceId | 'builders' | null>(null);
   const [masteryModalOpen, setMasteryModalOpen] = useState(false);
+  const [siegeUltPickerOpen, setSiegeUltPickerOpen] = useState(false);
   const [now, setNow] = useState<number>(() => Date.now());
   const unlocks = useMemo(() => getFeatureUnlocks(progress), [progress]);
 
@@ -216,8 +225,6 @@ export const BaseView: React.FC<BaseViewProps> = ({
 
   const workshopItem = gridItems.find((i) => i.defId === 'consumables_workshop' && i.level >= 1);
   const workshopLv = workshopItem?.level || 0;
-  const workshopDiscount =
-    (workshopItem?.specId === 'a' ? 0.75 : 1.0) * (1 - masteryBonuses.baseConsumableCraftDiscount);
 
   const readyExpeditionsCount = (base.expeditions || []).filter((e) => e.endsAt <= now).length;
 
@@ -767,6 +774,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
               }
               setSubTab('ops');
             }}
+            onSelectBaseDefenseUlt={onSelectBaseDefenseUlt}
             onSelectSupportHero={onSelectSupportHero}
             onStartBaseSiege={() => {
               if (!unlocks.citadelDefenseUnlocked) {
@@ -1719,99 +1727,38 @@ export const BaseView: React.FC<BaseViewProps> = ({
               )}
             </section>
 
-          {/* Consumables Workshop Section */}
-          <section className="rounded-xl border border-slate-800 bg-slate-900/60 p-3.5">
-            <div className="flex items-center justify-between gap-2">
-              <div>
-                <h3 className="font-display text-sm font-bold text-slate-100">
-                  Цех Расходников
-                </h3>
-                <p className="text-[11px] text-slate-400">
-                  {workshopLv > 0
-                    ? `Ур. ${workshopLv} · Тактические заряды для Обороны Базы`
-                    : 'Постройте «Цех Расходников» на сетке Цитадели (вкладка Технологии и Герои)'}
-                </p>
-              </div>
-              <Sparkles className="h-4 w-4 text-amber-300" />
-            </div>
-
+          {/* Ult Lab Section (replaces old Consumables Workshop) */}
+          <section className="rounded-xl border border-purple-500/30 bg-slate-900/70 p-3.5">
             {workshopLv <= 0 ? (
-              <button
-                type="button"
-                onClick={() => setSubTab('grid')}
-                className="mt-3 w-full rounded-lg border border-amber-500/40 bg-amber-500/10 py-2 text-xs font-semibold text-amber-300"
-              >
-                Перейти к постройке на сетке
-              </button>
-            ) : (
-              <div className="mt-3 space-y-2">
-                {CONSUMABLES.map((c) => {
-                  const stock = base.consumables[c.id] || 0;
-                  const locked = workshopLv < c.workshopLevelReq;
-                  const full = stock >= c.maxStack;
-                  const naniteCost = Math.max(1, Math.round(c.naniteCost * workshopDiscount));
-                  const plasmaCost = Math.max(1, Math.round(c.plasmaCost * workshopDiscount));
-                  const canCraft =
-                    !locked &&
-                    !full &&
-                    (progress.nanites || 0) >= naniteCost &&
-                    (progress.plasma || 0) >= plasmaCost;
-
-                  return (
-                    <div
-                      key={c.id}
-                      className="flex items-start justify-between gap-2 rounded-lg border border-slate-800/90 bg-slate-950/60 p-2.5"
-                    >
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                          <span className="text-xs font-semibold" style={{ color: c.accent }}>
-                            {c.name}
-                          </span>
-                          <span className="font-mono-num text-[10.5px] text-slate-400">
-                            {stock}/{c.maxStack}
-                          </span>
-                        </div>
-                        <p className="mt-0.5 text-[11px] text-slate-400">{c.description}</p>
-                        <div className="mt-1 flex items-center gap-2.5 font-mono-num text-[10.5px]">
-                          <span
-                            className={
-                              (progress.nanites || 0) >= naniteCost ? 'text-emerald-300' : 'text-rose-400'
-                            }
-                          >
-                            Наниты {naniteCost}
-                          </span>
-                          <span
-                            className={
-                              (progress.plasma || 0) >= plasmaCost ? 'text-sky-300' : 'text-rose-400'
-                            }
-                          >
-                            Плазма {plasmaCost}
-                          </span>
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        disabled={!canCraft}
-                        onClick={() => {
-                          soundEngine.upgradePick();
-                          onCraftConsumable(c.id);
-                        }}
-                        className={`shrink-0 rounded-lg px-3 py-1.5 text-xs font-bold whitespace-nowrap ${
-                          canCraft
-                            ? 'bg-amber-400 text-slate-950 active:scale-95'
-                            : 'bg-slate-800 text-slate-500 cursor-not-allowed'
-                        }`}
-                      >
-                        {locked
-                          ? `Цех ур.${c.workshopLevelReq}`
-                          : full
-                            ? 'Макс.'
-                            : 'Собрать'}
-                      </button>
-                    </div>
-                  );
-                })}
+              <div>
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <h3 className="font-display text-sm font-bold text-purple-100">
+                      Лаборатория Ульт
+                    </h3>
+                    <p className="text-[11px] text-slate-400">
+                      Постройте «Лабораторию Ульт» на сетке Цитадели (вкладка «Технологии и Герои») — каждый уровень открывает новую Ульту для Обороны базы.
+                    </p>
+                  </div>
+                  <Sparkles className="h-4 w-4 text-purple-300 shrink-0" />
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSubTab('grid')}
+                  className="mt-3 w-full rounded-lg border border-purple-400/45 bg-purple-500/15 py-2 text-xs font-semibold text-purple-200 hover:bg-purple-500/25"
+                >
+                  Перейти к постройке на сетке
+                </button>
               </div>
+            ) : (
+              <UltLabSelector
+                labLevel={workshopLv}
+                selectedUltId={base.selectedBaseDefenseUlt}
+                onSelectUlt={(ultId) => {
+                  soundEngine.uiClick();
+                  onSelectBaseDefenseUlt?.(ultId);
+                }}
+              />
             )}
           </section>
         </div>
@@ -1934,6 +1881,74 @@ export const BaseView: React.FC<BaseViewProps> = ({
                   </span>
                 </div>
               </div>
+
+              {/* Active Hero Ult selector directly on Citadel Defense prep screen */}
+              {(() => {
+                const activeUltId = resolveSelectedBaseDefenseUlt(base.selectedBaseDefenseUlt, workshopLv);
+                const activeUlt = getBaseDefenseUltById(activeUltId);
+                const omega = getUltLabOmegaBonuses(workshopLv);
+                const unlockedCount = Math.min(10, Math.max(1, workshopLv));
+                const effectivePower = Math.round(activeUlt.powerIndexPct * omega.powerMult);
+
+                return (
+                  <div className="mt-3 rounded-xl border border-purple-400/35 bg-purple-950/25 p-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <div
+                          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border"
+                          style={{
+                            backgroundColor: `${activeUlt.color}22`,
+                            borderColor: `${activeUlt.color}66`,
+                            color: activeUlt.color,
+                          }}
+                        >
+                          <UltIcon icon={activeUlt.icon} className="h-4 w-4" />
+                        </div>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-[10px] font-bold uppercase tracking-wide text-purple-300">
+                              Ульта Героя
+                            </span>
+                            <span className="rounded bg-slate-900 px-1.5 py-0.5 font-mono-num text-[9.5px] font-bold text-slate-300">
+                              Индекс {effectivePower}%
+                            </span>
+                          </div>
+                          <div className="truncate text-xs font-extrabold text-slate-100">
+                            {activeUlt.name}
+                          </div>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          soundEngine.uiClick();
+                          setSiegeUltPickerOpen((v) => !v);
+                        }}
+                        className="shrink-0 rounded-lg border border-purple-400/50 bg-purple-500/20 px-2.5 py-1.5 text-[11px] font-bold text-purple-100 hover:bg-purple-500/30 active:scale-95"
+                      >
+                        {siegeUltPickerOpen ? 'Скрыть' : `Сменить (${unlockedCount}/10)`}
+                      </button>
+                    </div>
+                    <p className="mt-1 text-[10.5px] leading-snug text-slate-300">
+                      {activeUlt.summary}
+                    </p>
+                    {siegeUltPickerOpen && (
+                      <div className="mt-2.5 border-t border-purple-400/20 pt-2.5">
+                        <UltLabSelector
+                          labLevel={workshopLv}
+                          selectedUltId={base.selectedBaseDefenseUlt}
+                          compact
+                          onSelectUlt={(ultId) => {
+                            soundEngine.uiClick();
+                            onSelectBaseDefenseUlt?.(ultId);
+                            setSiegeUltPickerOpen(false);
+                          }}
+                        />
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
 
               <button
                 type="button"

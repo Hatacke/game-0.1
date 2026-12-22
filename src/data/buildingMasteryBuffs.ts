@@ -331,17 +331,17 @@ export const BUILDING_MASTERY_CATALOG: BuildingMasteryDef[] = [
   {
     buildingId: 'consumables_workshop',
     category: 'infrastructure',
-    name: 'Цех Расходников',
+    name: 'Лаборатория Ульт',
     lv10: {
       cost: MASTERY_LV10_CORE_COST,
-      title: 'Безотходная сборка',
-      baseSummary: '-10% стоимости крафта расходников',
+      title: 'Реакторный резонанс',
+      baseSummary: '−10% к требуемому заряду Ульт Обороны',
       campaignSummary: '+10% лечения и щита от контейнеров и кнопки «Ремонт»',
     },
     lv15: {
       cost: MASTERY_LV15_CORE_COST,
-      title: 'Омега-катализатор',
-      baseSummary: '-15% стоимости крафта и +20% мощи расходников',
+      title: 'Омега-ядро Ульты',
+      baseSummary: '−15% заряда и +20% силы всех Ульт Обороны',
       campaignSummary: '+15% силы «Ремонта/Барьера» и +20% урона объектов на поле',
     },
   },

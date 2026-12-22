@@ -497,12 +497,55 @@ class SoundEngine {
         this.playFilteredNoise(0.13, 0.09 * intensity, 'bandpass', 2600, 900, 0, 2.6);
         this.playTone(arcFreq, 240, 0.1, 'sawtooth', 0.065 * intensity, 0);
         this.playTone(arcFreq * 1.35, 420, 0.09, 'square', 0.04 * intensity, 0.015);
-      } else if (animType === 'solar_meltdown') {
-        // Accelerating solar plasma turbine roar rising in pitch
+      } else if (animType === 'solar_meltdown' || animType === 'fusion_corona') {
+        // Accelerating solar plasma turbine / fusion corona roar rising in pitch
         const turbFreq = 180 + stepIndex * 95;
         this.playTone(turbFreq, turbFreq * 1.35, 0.24, 'sawtooth', 0.072 * intensity, 0);
         this.playTone(turbFreq * 0.5, turbFreq * 0.75, 0.26, 'sine', 0.08 * intensity, 0);
         this.playFilteredNoise(0.22, 0.08 * intensity, 'bandpass', 700 + stepIndex * 260, 1600, 0, 1.4);
+      } else if (animType === 'gravity_crush') {
+        // Heavy metallic hydraulic grind & pressure stress groans
+        const pressFreq = 155 - stepIndex * 14;
+        this.playTone(Math.max(58, pressFreq), Math.max(42, pressFreq * 0.72), 0.26, 'sawtooth', 0.085 * intensity, 0);
+        this.playTone(420 + stepIndex * 90, 260 + stepIndex * 70, 0.16, 'triangle', 0.055 * intensity, 0.02);
+        this.playFilteredNoise(0.22, 0.09 * intensity, 'bandpass', 520 + stepIndex * 110, 280, 0, 2.2);
+      } else if (animType === 'sonic_shatter') {
+        // Rapidly pulsing high-Q ultrasonic resonance rings
+        const resFreq = 860 + stepIndex * 220;
+        this.playTone(resFreq, resFreq * 1.12, 0.16, 'sine', 0.078 * intensity, 0);
+        this.playTone(resFreq * 1.5, resFreq * 1.62, 0.14, 'triangle', 0.048 * intensity, 0.02);
+        this.playFilteredNoise(0.12, 0.06 * intensity, 'highpass', 2400, 3600, 0, 2.4);
+      } else if (animType === 'nano_swarm_consume') {
+        // Crystalline buzzing swarm ticks eating hull edges
+        const buzz = 540 + (stepIndex % 3) * 190 + stepIndex * 45;
+        this.playTone(buzz, buzz * 1.24, 0.12, 'triangle', 0.062 * intensity, 0);
+        this.playTone(buzz * 0.5, buzz * 0.68, 0.14, 'sawtooth', 0.04 * intensity, 0.015);
+        this.playFilteredNoise(0.14, 0.072 * intensity, 'bandpass', 1900 + stepIndex * 160, 2800, 0, 2.8);
+      } else if (animType === 'hyperdrive_overload') {
+        // Rising FTL turbine spool-up whine
+        const warpF = 240 + stepIndex * 145;
+        this.playTone(warpF, warpF * 1.65, 0.22, 'sine', 0.075 * intensity, 0);
+        this.playTone(warpF * 2, warpF * 2.8, 0.18, 'triangle', 0.048 * intensity, 0.02);
+        this.playFilteredNoise(0.18, 0.068 * intensity, 'bandpass', 1100 + stepIndex * 320, 2400, 0, 1.9);
+      } else if (animType === 'laser_grid_slice') {
+        // Crisp rapid laser-cutter zip slashes
+        const cutF = 1650 + (stepIndex % 2) * 420;
+        this.playTone(cutF, 420, 0.11, 'sawtooth', 0.072 * intensity, 0);
+        this.playFilteredNoise(0.1, 0.078 * intensity, 'highpass', 2600, 1200, 0, 2.1);
+      } else if (animType === 'orbital_barrage') {
+        // Fast staccato sky-strike beam hits
+        const strikeF = 780 + (stepIndex % 4) * 180;
+        this.playTone(strikeF, 160, 0.13, 'sawtooth', 0.075 * intensity, 0);
+        this.playFilteredNoise(0.14, 0.085 * intensity, 'bandpass', 1500, 420, 0, 1.5);
+      } else if (animType === 'acid_dissolve') {
+        // Bubbling corrosive sizzle
+        this.playFilteredNoise(0.2, 0.082 * intensity, 'bandpass', 1400 + stepIndex * 140, 2400, 0, 2.5);
+        this.playTone(260 + stepIndex * 35, 190, 0.16, 'triangle', 0.052 * intensity, 0.01);
+      } else if (animType === 'chrono_fracture' || animType === 'quantum_vaporize' || animType === 'antimatter_collapse') {
+        // Phase-shifted crystalline echo / quantum scan hum
+        const qFreq = 520 + stepIndex * 130;
+        this.playTone(qFreq, qFreq * 1.32, 0.16, 'sine', 0.068 * intensity, 0);
+        this.playTone(qFreq * 1.5, qFreq * 0.85, 0.14, 'triangle', 0.05 * intensity, 0.02);
       } else {
         // Cryo / armor overload crystalline cracking snaps
         const f = 780 + stepIndex * 145;
@@ -539,17 +582,19 @@ class SoundEngine {
       } else if (animType === 'rift_collapse') {
         this.playTone(680, 58, 0.42, 'sawtooth', 0.08, 0);
         this.playTone(1320, 240, 0.3, 'sine', 0.06, 0.05);
-      } else if (animType === 'cryo_shatter') {
-        const shards = [1174.66, 1567.98, 2093.0, 1396.91, 1760.0];
+      } else if (animType === 'cryo_shatter' || animType === 'sonic_shatter') {
+        const shards = animType === 'sonic_shatter'
+          ? [1318.5, 1760.0, 2349.3, 1567.98, 2093.0, 2637.0]
+          : [1174.66, 1567.98, 2093.0, 1396.91, 1760.0];
         shards.forEach((freq, idx) => {
-          this.playTone(freq, freq * 0.72, 0.28, 'triangle', 0.052, idx * 0.045);
+          this.playTone(freq, freq * 0.72, 0.28, 'triangle', 0.052, idx * 0.04);
         });
-      } else if (animType === 'orbital_annihilation') {
+      } else if (animType === 'orbital_annihilation' || animType === 'orbital_barrage') {
         // Colossal orbital laser beam discharge & ground impact hum
         this.playTone(1480, 190, 0.85, 'sawtooth', 0.095, 0);
         this.playTone(740, 95, 0.95, 'triangle', 0.1, 0.02);
         this.playFilteredNoise(0.95, 0.14, 'bandpass', 1200, 320, 0, 1.1);
-      } else if (animType === 'singularity_implosion') {
+      } else if (animType === 'singularity_implosion' || animType === 'antimatter_collapse') {
         // Vacuum snap followed by resonant gravitational rupture wave
         this.playTone(95, 360, 0.16, 'sine', 0.09, 0);
         this.playTone(540, 38, 0.88, 'sawtooth', 0.095, 0.06);
@@ -559,11 +604,36 @@ class SoundEngine {
         this.playTone(1680, 140, 0.65, 'square', 0.065, 0);
         this.playTone(840, 88, 0.78, 'sawtooth', 0.085, 0.03);
         this.playFilteredNoise(0.62, 0.14, 'bandpass', 2800, 480, 0, 1.8);
-      } else if (animType === 'solar_meltdown') {
-        // Roaring incandescent solar flare & bright harmonic wash
+      } else if (animType === 'solar_meltdown' || animType === 'fusion_corona') {
+        // Roaring incandescent solar flare & double supernova harmonic wash
         this.playTone(320, 740, 0.25, 'triangle', 0.08, 0);
         this.playTone(640, 92, 0.9, 'sawtooth', 0.095, 0.06);
         this.playFilteredNoise(0.95, 0.15, 'lowpass', 1500, 160, 0, 0.7);
+      } else if (animType === 'gravity_crush') {
+        // High-tension horizontal filament snap & crushing shockwave
+        this.playTone(880, 72, 0.55, 'sawtooth', 0.095, 0);
+        this.playTone(1640, 280, 0.32, 'triangle', 0.07, 0.02);
+        this.playFilteredNoise(0.65, 0.15, 'bandpass', 960, 180, 0, 1.2);
+      } else if (animType === 'nano_swarm_consume') {
+        // Shimmering ascending emerald nanite release chord
+        const swarmNotes = [659.25, 880.0, 1174.66, 1567.98];
+        swarmNotes.forEach((f, idx) => {
+          this.playTone(f, f * 1.18, 0.42, 'sine', 0.055, idx * 0.05);
+        });
+      } else if (animType === 'hyperdrive_overload') {
+        // Iconic spatial jump BOOM-SNAP into hyperspace
+        this.playTone(2200, 120, 0.34, 'sine', 0.11, 0);
+        this.playTone(420, 1850, 0.16, 'triangle', 0.085, 0);
+        this.playFilteredNoise(0.45, 0.14, 'highpass', 1800, 320, 0.02, 1.4);
+      } else if (animType === 'laser_grid_slice') {
+        // Rapid staccato cascade of micro-detonations
+        [0, 0.09, 0.18, 0.28, 0.4].forEach((d, idx) => {
+          this.playTone(320 + idx * 65, 65, 0.22, 'sawtooth', 0.075, d);
+          this.playFilteredNoise(0.18, 0.1, 'bandpass', 1400 + idx * 200, 360, d, 1.4);
+        });
+      } else if (animType === 'chrono_fracture' || animType === 'quantum_vaporize' || animType === 'acid_dissolve') {
+        this.playTone(980, 180, 0.55, 'triangle', 0.08, 0);
+        this.playFilteredNoise(0.6, 0.12, 'bandpass', 1600, 380, 0.02, 1.5);
       }
     } catch {
       // ignore Web Audio failures

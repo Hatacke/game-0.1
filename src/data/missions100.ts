@@ -1246,7 +1246,7 @@ export const MISSIONS_100: Mission100Def[] = [
   ...[
     { id: 'm150_m01', title: 'Коллекционер Фаталити (5)', desc: 'Увидьте 5 разных анимаций фаталити Боссов.', target: 5, diamonds: 6 },
     { id: 'm150_m02', title: 'Мастер Фаталити (10)', desc: 'Увидьте 10 разных анимаций фаталити Боссов.', target: 10, diamonds: 14 },
-    { id: 'm150_m03', title: 'Все 14 Фаталити!', desc: 'Увидьте все 14 уникальных анимаций фаталити Боссов.', target: 14, diamonds: 25 },
+    { id: 'm150_m03', title: 'Легенда Фаталити (14)', desc: 'Увидьте 14 разных анимаций фаталити Боссов.', target: 14, diamonds: 25 },
   ].map((x): Mission100Def => ({
     id: x.id,
     category: 'campaign',

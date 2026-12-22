@@ -1292,6 +1292,579 @@ export function renderBossFatalityCanvas(
     }
   }
 
+  // ==================== 15. GRAVITY CRUSH («Гравитационный пресс») ====================
+  else if (state.animType === 'gravity_crush') {
+    const crushEnd = 1.4;
+    const snapTime = state.climaxTime; // 2.1s
+
+    if (t < crushEnd) {
+      const p = Math.min(1, t / crushEnd);
+      const ease = p * p * (3 - 2 * p);
+      const scaleX = Math.max(0.08, 1 - ease * 0.92);
+      const scaleY = 1 + ease * 0.24;
+      const planeOffset = Math.max(8, state.radius * 2.15 * (1 - ease) + state.radius * 0.14);
+      const planeH = state.radius * 2.65;
+      const jx = (Math.random() - 0.5) * (1.8 + p * 5);
+
+      // Squashing Boss silhouette between the two force planes
+      ctx.save();
+      ctx.translate(state.x + jx, state.y);
+      ctx.scale(scaleX, scaleY);
+      drawBossSnapshotSilhouette(ctx, state, inHitStop || p > 0.78);
+      ctx.restore();
+
+      // Left & right glowing violet-gold force press planes
+      for (const side of [-1, 1] as const) {
+        const px = state.x + side * planeOffset;
+        ctx.save();
+        // Outer violet pressure aura
+        ctx.globalAlpha = 0.28 + p * 0.28;
+        ctx.fillStyle = '#A855F7';
+        ctx.fillRect(px - 10, state.y - planeH / 2, 20, planeH);
+
+        // Mid gold-violet energy wall
+        ctx.globalAlpha = 0.65 + p * 0.25;
+        ctx.fillStyle = '#FBBF24';
+        ctx.fillRect(px - 3.5, state.y - planeH * 0.48, 7, planeH * 0.96);
+
+        // Crisp white contact edge
+        ctx.globalAlpha = 0.95;
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(px - 1.2, state.y - planeH * 0.46, 2.4, planeH * 0.92);
+
+        // Inward chevron pressure indicators
+        ctx.strokeStyle = '#FDE047';
+        ctx.globalAlpha = 0.55 + p * 0.4;
+        ctx.lineWidth = 2;
+        for (let c = -1; c <= 1; c++) {
+          const cy = state.y + c * (planeH * 0.26);
+          ctx.beginPath();
+          ctx.moveTo(px + side * 14, cy - 8);
+          ctx.lineTo(px + side * 5, cy);
+          ctx.lineTo(px + side * 14, cy + 8);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+    } else if (t < snapTime) {
+      // 1.4–2.1s: Compressed Boss becomes a blinding vertical energy filament
+      const fp = Math.min(1, (t - crushEnd) / (snapTime - crushEnd));
+      const vib = 1 + Math.sin(t * 62) * 0.28;
+      const filH = state.radius * (2.5 + fp * 1.15);
+      const filW = Math.max(2, (10 - fp * 5.5) * vib);
+
+      ctx.save();
+      // Violet outer plasma column
+      ctx.globalAlpha = 0.35 + fp * 0.35;
+      ctx.fillStyle = '#C084FC';
+      ctx.fillRect(state.x - filW * 2.4, state.y - filH / 2, filW * 4.8, filH);
+
+      // Gold mid energy thread
+      ctx.globalAlpha = 0.72 + fp * 0.25;
+      ctx.fillStyle = '#FBBF24';
+      ctx.fillRect(state.x - filW, state.y - filH * 0.48, filW * 2, filH * 0.96);
+
+      // Blinding white core filament
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(state.x - Math.max(1.2, filW * 0.45), state.y - filH * 0.5, Math.max(2.4, filW * 0.9), filH);
+
+      drawStarFlare(ctx, state.x, state.y, 44 + fp * 48, 8 + fp * 8, '#FFFFFF', 0.92, t * 4);
+      ctx.restore();
+    } else {
+      // 2.1–3.0s: Filament snaps with a powerful horizontal rupture beam
+      const post = Math.min(1, (t - snapTime) / 0.9);
+      const fade = Math.max(0, 1 - post);
+      const beamH = Math.max(1.5, (38 * (1 - post * 0.85)) * fade);
+
+      ctx.save();
+      // Horizontal violet rupture wave across full screen
+      ctx.globalAlpha = fade * 0.32;
+      ctx.fillStyle = '#A855F7';
+      ctx.fillRect(0, state.y - beamH * 1.8, worldW, beamH * 3.6);
+
+      // Horizontal golden blast ribbon
+      ctx.globalAlpha = fade * 0.7;
+      ctx.fillStyle = '#FBBF24';
+      ctx.fillRect(0, state.y - beamH * 0.7, worldW, beamH * 1.4);
+
+      // Blinding white horizontal tear line
+      ctx.globalAlpha = fade;
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(0, state.y - Math.max(1, beamH * 0.26), worldW, Math.max(2, beamH * 0.52));
+
+      drawStarFlare(ctx, state.x, state.y, 125 * fade, 18 * fade, '#F5D0FE', fade * 0.95, t * 2.5);
+      ctx.restore();
+    }
+  }
+
+  // ==================== 16. SONIC SHATTER («Резонансный распад») ====================
+  else if (state.animType === 'sonic_shatter') {
+    const shatterTime = state.climaxTime; // 1.5s
+
+    if (t < shatterTime) {
+      const p = Math.min(1, t / shatterTime);
+      const vibAmp = 2.5 + p * p * 12;
+      const jx = Math.sin(t * 95) * vibAmp;
+      const jy = Math.cos(t * 82) * vibAmp * 0.65;
+
+      // 5 rapid turquoise-white ultrasonic rings pulsing outward from Boss center
+      for (let ring = 0; ring < 5; ring++) {
+        const ringPhase = (t * 2.45 + ring * 0.2) % 1;
+        const ringR = state.radius * (0.28 + ringPhase * 2.35);
+        const ringAlpha = (1 - ringPhase) * (0.45 + p * 0.45);
+        ctx.save();
+        ctx.strokeStyle = '#2DD4BF';
+        ctx.globalAlpha = ringAlpha * 0.38;
+        ctx.lineWidth = 6 * (1 - ringPhase) + 2;
+        ctx.beginPath();
+        ctx.arc(state.x, state.y, ringR, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.strokeStyle = '#F0FDFA';
+        ctx.globalAlpha = ringAlpha;
+        ctx.lineWidth = 2.1 * (1 - ringPhase) + 0.8;
+        ctx.beginPath();
+        ctx.arc(state.x, state.y, ringR, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Resonating Boss hull + white triangulated stress mesh
+      ctx.save();
+      ctx.translate(state.x + jx, state.y + jy);
+      drawBossSnapshotSilhouette(ctx, state, inHitStop || (p > 0.78 && Math.sin(t * 60) > 0));
+
+      // White stress mesh tightening over hull
+      const meshAlpha = Math.min(0.95, p * 1.15);
+      const r = state.radius * 0.98;
+      ctx.strokeStyle = '#FFFFFF';
+      ctx.globalAlpha = meshAlpha;
+      ctx.lineWidth = 1.4 + p * 1.1;
+      ctx.beginPath();
+      for (let i = 0; i < 8; i++) {
+        const a1 = (Math.PI * 2 * i) / 8 + 0.2;
+        const a2 = (Math.PI * 2 * ((i + 3) % 8)) / 8 + 0.2;
+        const rad1 = r * (0.45 + (i % 2) * 0.48);
+        const rad2 = r * (0.55 + ((i + 1) % 2) * 0.4);
+        ctx.moveTo(0, 0);
+        ctx.lineTo(Math.cos(a1) * rad1, Math.sin(a1) * rad1 * 0.85);
+        if (p > 0.35) {
+          ctx.lineTo(Math.cos(a2) * rad2, Math.sin(a2) * rad2 * 0.85);
+        }
+      }
+      ctx.stroke();
+
+      // Inner turquoise resonance glow
+      const resGrad = ctx.createRadialGradient(0, 0, 2, 0, 0, r * 1.1);
+      resGrad.addColorStop(0, `rgba(240, 253, 250, ${(0.18 + p * 0.65).toFixed(2)})`);
+      resGrad.addColorStop(0.6, `rgba(45, 212, 191, ${(0.12 + p * 0.4).toFixed(2)})`);
+      resGrad.addColorStop(1, 'rgba(45, 212, 191, 0)');
+      ctx.fillStyle = resGrad;
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 1.15, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    } else {
+      // 1.5–3.0s: Shatter burst glow (22 shards fly outward via shared debris renderer!)
+      const post = Math.min(1, (t - shatterTime) / 1.1);
+      const alpha = Math.max(0, 1 - post);
+      ctx.save();
+      drawStarFlare(ctx, state.x, state.y, 115 * alpha, 16 * alpha, '#5EEAD4', alpha * 0.9, t * 2.2);
+      ctx.restore();
+    }
+  }
+
+  // ==================== 17. NANO SWARM CONSUME («Нано-поглощение») ====================
+  else if (state.animType === 'nano_swarm_consume') {
+    const consumeEnd = state.climaxTime; // 1.8s
+    const nanoCount = 40;
+
+    if (t < consumeEnd) {
+      const p = Math.min(1, t / consumeEnd);
+      // Boss silhouette progressively eaten from edges toward center using a shrinking circular clip
+      const eatRadius = Math.max(4, state.radius * 1.32 * (1 - Math.pow(p, 1.18)));
+      if (p < 0.96) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(state.x, state.y, eatRadius, 0, Math.PI * 2);
+        ctx.clip();
+        ctx.translate(state.x + (Math.random() - 0.5) * 2.5, state.y + (Math.random() - 0.5) * 2.5);
+        drawBossSnapshotSilhouette(ctx, state, inHitStop || p > 0.85);
+        ctx.restore();
+
+        // Glowing emerald erosion rim along the shrinking perimeter
+        ctx.save();
+        ctx.strokeStyle = '#10B981';
+        ctx.globalAlpha = 0.42;
+        ctx.lineWidth = 7;
+        ctx.beginPath();
+        ctx.arc(state.x, state.y, eatRadius, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.strokeStyle = '#A7F3D0';
+        ctx.globalAlpha = 0.92;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(state.x, state.y, eatRadius, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // 40 emerald-turquoise nano-particles swarming in from screen edges & orbiting the Boss
+      ctx.save();
+      for (let i = 0; i < nanoCount; i++) {
+        const seedA = (Math.PI * 2 * i) / nanoCount + (i % 5) * 0.17;
+        const arriveP = Math.min(1, Math.max(0, (p - (i % 7) * 0.045) / 0.42));
+        const startDist = Math.max(worldW, worldH) * 0.48 + (i % 4) * 32;
+        const orbitR = Math.max(6, eatRadius * (0.85 + (i % 3) * 0.22));
+        const curR = startDist + (orbitR - startDist) * (1 - Math.pow(1 - arriveP, 3));
+        const angle = seedA + t * (3.2 + (i % 3) * 1.15) * (i % 2 === 0 ? 1 : -1);
+        const nx = state.x + Math.cos(angle) * curR;
+        const ny = state.y + Math.sin(angle) * curR * 0.88;
+        const sz = 2.2 + (i % 3) * 1.1;
+
+        ctx.globalAlpha = 0.32;
+        ctx.fillStyle = '#10B981';
+        ctx.beginPath();
+        ctx.arc(nx, ny, sz * 2.1, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.globalAlpha = 0.95;
+        ctx.fillStyle = i % 3 === 0 ? '#FFFFFF' : i % 3 === 1 ? '#34D399' : '#2DD4BF';
+        ctx.fillRect(nx - sz * 0.65, ny - sz * 0.65, sz * 1.3, sz * 1.3);
+      }
+      ctx.restore();
+    } else {
+      // 1.8–3.0s: Final core flash + nano-swarm gracefully fanning upward
+      const post = Math.min(1, (t - consumeEnd) / 1.2);
+      const flashAlpha = Math.max(0, 1 - post * 2.2);
+      if (flashAlpha > 0.01) {
+        drawStarFlare(ctx, state.x, state.y, 92 * flashAlpha, 16 * flashAlpha, '#A7F3D0', flashAlpha, t * 2);
+      }
+
+      ctx.save();
+      const swarmAlpha = Math.max(0, 1 - Math.pow(post, 1.5));
+      for (let i = 0; i < nanoCount; i++) {
+        const fanNorm = (i / (nanoCount - 1)) * 2 - 1; // -1..1
+        const fanAngle = -Math.PI / 2 + fanNorm * 0.95;
+        const spd = 165 + (i % 5) * 48;
+        const dist = post * spd * 1.35;
+        const sway = Math.sin(t * 7 + i) * 14 * post;
+        const nx = state.x + Math.cos(fanAngle) * dist + sway;
+        const ny = state.y + Math.sin(fanAngle) * dist;
+        const sz = (2.4 + (i % 3) * 1.0) * (1 - post * 0.35);
+
+        ctx.globalAlpha = swarmAlpha * 0.3;
+        ctx.fillStyle = '#10B981';
+        ctx.beginPath();
+        ctx.arc(nx, ny, sz * 2.2, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.globalAlpha = swarmAlpha * 0.95;
+        ctx.fillStyle = i % 3 === 0 ? '#ECFDF5' : i % 3 === 1 ? '#34D399' : '#2DD4BF';
+        ctx.fillRect(nx - sz * 0.6, ny - sz * 0.6, sz * 1.2, sz * 1.2);
+      }
+      ctx.restore();
+    }
+  }
+
+  // ==================== 18. HYPERDRIVE OVERLOAD («Гипер-перегрузка») ====================
+  else if (state.animType === 'hyperdrive_overload') {
+    const jumpTime = state.climaxTime; // 1.4s
+
+    if (t < jumpTime) {
+      const p = Math.min(1, t / jumpTime);
+      const stretchEase = Math.pow(p, 1.85);
+      const scaleY = 1 + stretchEase * 2.5; // 1 -> 3.5
+      const scaleX = Math.max(0.25, 1 - stretchEase * 0.75); // 1 -> 0.25
+
+      // Vertical star-jump warp streaks elongating around Boss
+      ctx.save();
+      for (let i = 0; i < 18; i++) {
+        const ox = ((i * 53) % Math.round(state.radius * 3.4)) - state.radius * 1.7;
+        const oy = ((i * 71) % Math.round(state.radius * 2.4)) - state.radius * 1.2;
+        const lineLen = 14 + stretchEase * (135 + (i % 4) * 35);
+        ctx.globalAlpha = 0.28 + p * 0.62;
+        ctx.fillStyle = i % 3 === 0 ? '#FFFFFF' : '#38BDF8';
+        ctx.fillRect(state.x + ox, state.y + oy - lineLen * 0.65, i % 2 === 0 ? 2 : 1.3, lineLen);
+      }
+      ctx.restore();
+
+      // Vertically stretching Boss silhouette pulling upward into FTL
+      ctx.save();
+      ctx.translate(state.x, state.y - stretchEase * 28);
+      ctx.scale(scaleX, scaleY);
+      drawBossSnapshotSilhouette(ctx, state, inHitStop || p > 0.65);
+      ctx.restore();
+
+      // Blinding blue-white overcharging hyperdrive reactor core
+      const coreR = state.radius * (0.45 + p * 0.85);
+      ctx.save();
+      const grad = ctx.createRadialGradient(state.x, state.y, 2, state.x, state.y, coreR);
+      grad.addColorStop(0, '#FFFFFF');
+      grad.addColorStop(0.35, `rgba(186, 230, 253, ${(0.55 + p * 0.45).toFixed(2)})`);
+      grad.addColorStop(0.7, `rgba(56, 189, 248, ${(0.25 + p * 0.45).toFixed(2)})`);
+      grad.addColorStop(1, 'rgba(56, 189, 248, 0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(state.x, state.y, coreR, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    } else {
+      // 1.4–3.0s: Boss gone into hyperspace -> bright oval warp ring + fading blue flare
+      const post = Math.min(1, (t - jumpTime) / 1.4);
+      const fade = Math.max(0, 1 - post);
+      const ease = 1 - Math.pow(1 - post, 2.5);
+      const rx = state.radius * (0.55 + ease * 2.4);
+      const ry = state.radius * (0.28 + ease * 1.05);
+
+      ctx.save();
+      // Vertical vanishing jump streak
+      if (post < 0.35) {
+        const streakA = 1 - post / 0.35;
+        ctx.globalAlpha = streakA * 0.45;
+        ctx.fillStyle = '#38BDF8';
+        ctx.fillRect(state.x - 10 * streakA, 0, 20 * streakA, state.y + 40);
+        ctx.globalAlpha = streakA;
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(state.x - 3 * streakA, 0, 6 * streakA, state.y + 40);
+      }
+
+      // Bright oval spatial distortion ring
+      ctx.strokeStyle = '#38BDF8';
+      ctx.globalAlpha = fade * 0.35;
+      ctx.lineWidth = 10 * fade + 2;
+      ctx.beginPath();
+      ctx.ellipse(state.x, state.y, rx, ry, 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#FFFFFF';
+      ctx.globalAlpha = fade * 0.95;
+      ctx.lineWidth = 3 * fade + 0.8;
+      ctx.beginPath();
+      ctx.ellipse(state.x, state.y, rx, ry, 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      drawStarFlare(ctx, state.x, state.y, 115 * fade, 14 * fade, '#E0F2FE', fade * 0.9, t * 1.5);
+      ctx.restore();
+    }
+  }
+
+  // ==================== 19. LASER GRID SLICE («Лазерная решётка») ====================
+  else if (state.animType === 'laser_grid_slice') {
+    const sliceEnd = 1.0;
+    const cascadeStart = state.climaxTime; // 1.6s
+    const r = state.radius;
+
+    // 6 criss-cross diagonal lasers (3 left-to-right, 3 right-to-left)
+    const gridLines: Array<{ x1: number; y1: number; x2: number; y2: number; startT: number }> = [
+      { x1: state.x - r * 1.5, y1: state.y - r * 1.25, x2: state.x + r * 1.5, y2: state.y + r * 0.35, startT: 0.1 },
+      { x1: state.x - r * 1.5, y1: state.y - r * 0.65, x2: state.x + r * 1.5, y2: state.y + r * 0.95, startT: 0.24 },
+      { x1: state.x - r * 1.5, y1: state.y - r * 0.05, x2: state.x + r * 1.5, y2: state.y + r * 1.45, startT: 0.38 },
+      { x1: state.x + r * 1.5, y1: state.y - r * 1.25, x2: state.x - r * 1.5, y2: state.y + r * 0.35, startT: 0.52 },
+      { x1: state.x + r * 1.5, y1: state.y - r * 0.65, x2: state.x - r * 1.5, y2: state.y + r * 0.95, startT: 0.66 },
+      { x1: state.x + r * 1.5, y1: state.y - r * 0.05, x2: state.x - r * 1.5, y2: state.y + r * 1.45, startT: 0.8 },
+    ];
+
+    if (t < sliceEnd) {
+      // Boss intact while 6 lasers carve the criss-cross grid
+      ctx.save();
+      ctx.translate(state.x, state.y);
+      drawBossSnapshotSilhouette(ctx, state, inHitStop);
+      ctx.restore();
+    } else if (t < cascadeStart + 0.72) {
+      // 1.0–1.6s pause + 1.6–2.32s cascading fragment destruction: 4 slightly shifted quadrant fragments
+      const pauseP = Math.min(1, (t - sliceEnd) / (cascadeStart - sliceEnd));
+      const shift = pauseP * 7;
+      const quads: Array<{ qx: number; qy: number; ox: number; oy: number; blastT: number }> = [
+        { qx: -r * 1.6, qy: -r * 1.6, ox: -shift, oy: -shift * 0.8, blastT: 1.66 },
+        { qx: 0, qy: -r * 1.6, ox: shift, oy: -shift * 0.7, blastT: 1.82 },
+        { qx: -r * 1.6, qy: 0, ox: -shift * 0.9, oy: shift, blastT: 1.98 },
+        { qx: 0, qy: 0, ox: shift * 0.9, oy: shift * 0.9, blastT: 2.14 },
+      ];
+      for (const q of quads) {
+        if (t >= q.blastT + 0.08) continue;
+        ctx.save();
+        ctx.translate(state.x + q.ox, state.y + q.oy);
+        ctx.beginPath();
+        ctx.rect(q.qx, q.qy, r * 1.6, r * 1.6);
+        ctx.clip();
+        drawBossSnapshotSilhouette(ctx, state, t >= q.blastT - 0.06);
+        ctx.restore();
+      }
+    }
+
+    // Render laser cut lines (0.1 -> 1.85s) + racing white sparks along seams during 1.0 -> 1.6s
+    if (t < 1.88) {
+      const lineFade = t < cascadeStart ? 1 : Math.max(0, 1 - (t - cascadeStart) / 0.28);
+      for (let i = 0; i < gridLines.length; i++) {
+        const gl = gridLines[i];
+        if (t < gl.startT) continue;
+        const drawP = Math.min(1, (t - gl.startT) / 0.16);
+        const ex = gl.x1 + (gl.x2 - gl.x1) * drawP;
+        const ey = gl.y1 + (gl.y2 - gl.y1) * drawP;
+
+        ctx.save();
+        ctx.lineCap = 'round';
+        ctx.globalAlpha = lineFade * 0.36;
+        ctx.strokeStyle = '#F43F5E';
+        ctx.lineWidth = 7;
+        ctx.beginPath();
+        ctx.moveTo(gl.x1, gl.y1);
+        ctx.lineTo(ex, ey);
+        ctx.stroke();
+
+        ctx.globalAlpha = lineFade * 0.95;
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.lineWidth = 1.9;
+        ctx.stroke();
+
+        // Racing white spark dot along each seam during dramatic pause (1.0 -> 1.6s)
+        if (t >= sliceEnd && t < cascadeStart) {
+          const sp = ((t - sliceEnd) * 2.2 + i * 0.19) % 1;
+          const sx = gl.x1 + (gl.x2 - gl.x1) * sp;
+          const sy = gl.y1 + (gl.y2 - gl.y1) * sp;
+          ctx.fillStyle = '#FFFFFF';
+          ctx.globalAlpha = 0.95;
+          ctx.beginPath();
+          ctx.arc(sx, sy, 3.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+    }
+
+    // Cascading micro-explosion fireballs (1.66 -> 2.75s)
+    for (const sb of state.subBlasts) {
+      if (sb.triggerTime < 1.6 || !sb.triggered || sb.age >= sb.duration) continue;
+      const sp = sb.age / sb.duration;
+      const rad = sb.radius * (0.45 + sp * 1.45);
+      const alpha = Math.max(0, 1 - sp);
+      const bx = state.x + sb.dx;
+      const by = state.y + sb.dy;
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      const g = ctx.createRadialGradient(bx, by, 1, bx, by, rad);
+      g.addColorStop(0, '#FFFFFF');
+      g.addColorStop(0.35, '#FDA4AF');
+      g.addColorStop(0.75, 'rgba(244, 63, 94, 0.55)');
+      g.addColorStop(1, 'rgba(244, 63, 94, 0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(bx, by, rad, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Final bright flash star after cascade (2.25 -> 3.0s)
+    if (t >= 2.25) {
+      const fp = Math.min(1, (t - 2.25) / 0.72);
+      const alpha = Math.max(0, 1 - fp);
+      drawStarFlare(ctx, state.x, state.y, 130 * alpha, 18 * alpha, '#FFF1F2', alpha, t * 2);
+    }
+  }
+
+  // ==================== 20. FUSION CORONA («Термоядерная корона») ====================
+  else if (state.animType === 'fusion_corona') {
+    const novaTime = state.climaxTime; // 1.5s
+
+    if (t < novaTime) {
+      const p = Math.min(1, t / novaTime);
+      const ringR = state.radius * (1.75 - Math.pow(p, 1.35) * 1.45);
+      const rot = t * (3.2 + p * 6.5);
+      const jx = (Math.random() - 0.5) * (2 + p * 7);
+      const jy = (Math.random() - 0.5) * (2 + p * 7);
+
+      // Boss heating inside the contracting fusion ring
+      ctx.save();
+      ctx.translate(state.x + jx, state.y + jy);
+      ctx.scale(1 - p * 0.2, 1 - p * 0.2);
+      drawBossSnapshotSilhouette(ctx, state, inHitStop || p > 0.72);
+      ctx.restore();
+
+      // Rotating golden-orange ring of plasma fire + 6 spiral prominences pulling inward
+      ctx.save();
+      ctx.translate(state.x, state.y);
+      ctx.rotate(rot);
+
+      // Outer crimson-orange halo ring
+      ctx.strokeStyle = '#EA580C';
+      ctx.globalAlpha = 0.36 + p * 0.35;
+      ctx.lineWidth = 14 + p * 6;
+      ctx.beginPath();
+      ctx.arc(0, 0, ringR, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Mid golden plasma fire ring
+      ctx.strokeStyle = '#F59E0B';
+      ctx.globalAlpha = 0.8;
+      ctx.lineWidth = 6 + p * 3;
+      ctx.beginPath();
+      ctx.arc(0, 0, ringR, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // White-hot inner fire filament
+      ctx.strokeStyle = '#FEF08A';
+      ctx.globalAlpha = 0.95;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(0, 0, ringR, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // 6 curved spiral prominences reaching from ring inward toward core
+      for (let i = 0; i < 6; i++) {
+        const a = (Math.PI * 2 * i) / 6;
+        const sx = Math.cos(a) * ringR;
+        const sy = Math.sin(a) * ringR;
+        const cx = Math.cos(a + 0.55) * (ringR * 0.55);
+        const cy = Math.sin(a + 0.55) * (ringR * 0.55);
+        ctx.strokeStyle = i % 2 === 0 ? '#FBBF24' : '#FB923C';
+        ctx.globalAlpha = 0.55 + p * 0.4;
+        ctx.lineWidth = 3.2;
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.quadraticCurveTo(cx, cy, 0, 0);
+        ctx.stroke();
+      }
+      ctx.restore();
+    } else {
+      // 1.5–3.0s: Powerful double supernova flash (white core + wide golden & crimson coronas)
+      const post = Math.min(1, (t - novaTime) / 1.35);
+      const alpha = Math.max(0, 1 - post);
+      const crimsonR = 135 + post * 210;
+      const goldR = 95 + post * 155;
+
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      // Wide crimson outer corona
+      const crimsonGrad = ctx.createRadialGradient(state.x, state.y, 6, state.x, state.y, crimsonR);
+      crimsonGrad.addColorStop(0, '#FFFFFF');
+      crimsonGrad.addColorStop(0.24, '#FEF08A');
+      crimsonGrad.addColorStop(0.52, 'rgba(245, 158, 11, 0.72)');
+      crimsonGrad.addColorStop(0.78, 'rgba(220, 38, 38, 0.42)');
+      crimsonGrad.addColorStop(1, 'rgba(220, 38, 38, 0)');
+      ctx.fillStyle = crimsonGrad;
+      ctx.beginPath();
+      ctx.arc(state.x, state.y, crimsonR, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Secondary golden pulse corona
+      const goldGrad = ctx.createRadialGradient(state.x, state.y, 4, state.x, state.y, goldR);
+      goldGrad.addColorStop(0, '#FFFFFF');
+      goldGrad.addColorStop(0.45, 'rgba(253, 224, 71, 0.75)');
+      goldGrad.addColorStop(1, 'rgba(249, 115, 22, 0)');
+      ctx.fillStyle = goldGrad;
+      ctx.beginPath();
+      ctx.arc(state.x, state.y, goldR, 0, Math.PI * 2);
+      ctx.fill();
+
+      drawStarFlare(ctx, state.x, state.y, 155 * alpha, 24 * alpha, '#FEF08A', alpha * 0.95, t * 1.4);
+      drawStarFlare(ctx, state.x, state.y, 110 * alpha, 16 * alpha, '#FFFFFF', alpha, -t * 2.1);
+      ctx.restore();
+    }
+  }
+
   // ==================== SHARED SHOCKWAVE RINGS (strictly zero shadowBlur) ====================
   for (const sw of state.shockwaves) {
     const p = sw.age / sw.duration;

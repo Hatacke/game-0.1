@@ -614,37 +614,37 @@ export const GRID_STRUCTURES: GridStructureDef[] = [
   {
     id: 'consumables_workshop',
     category: 'infrastructure',
-    name: 'Цех Расходников',
-    shortName: 'Цех',
-    role: 'Крафт тактических зарядов',
+    name: 'Лаборатория Ульт',
+    shortName: 'Лаб. Ульт',
+    role: '10 Ульт Обороны Базы (Ур. 1–10) и Тир «Омега» (Ур. 11–15)',
     description:
-      'Позволяет собирать одноразовые боевые предметы за Наниты и Плазму для применения в Обороне Базы.',
-    bonusPerLevelLabel: '4 типа расходников · скидка крафта',
-    accent: '#FBBF24',
+      'Разрабатывает и калибрует 10 нарастающих по силе Ульт для Героя в режиме «Оборона базы». Каждый уровень 1–10 открывает новую Ульту; уровни 11–15 (Тир «Омега») дают +5% к силе всех Ульт и −3% к требуемому заряду за уровень.',
+    bonusPerLevelLabel: 'Ур.1–10: новая Ульта · Ур.11–15: +5% силы, −3% заряда',
+    accent: '#A855F7',
     size: 2,
     maxLevel: 15,
-    baseAlloyCost: 22,
-    alloyCostStep: 16,
-    baseCrystalCost: 14,
-    crystalCostStep: 10,
-    plasmaCostFromLevel: 6,
-    basePlasmaCost: 5,
-    plasmaCostStep: 4,
+    baseAlloyCost: 45,
+    alloyCostStep: 20,
+    baseCrystalCost: 0,
+    crystalCostStep: 0,
+    plasmaCostFromLevel: 1,
+    basePlasmaCost: 12,
+    plasmaCostStep: 12,
     energyPerLevel: 1,
-    hpBase: 200,
-    hpPerLevel: 44,
-    overclockPlasmaCost: 8,
+    hpBase: 240,
+    hpPerLevel: 54,
+    overclockPlasmaCost: 10,
     specializations: [
       {
         id: 'a',
-        name: 'Эконом-линия',
-        effectSummary: '-25% стоимости крафта расходников',
+        name: 'Ускоритель заряда',
+        effectSummary: '−12% к требуемому заряду всех Ульт Обороны',
         coreCost: 1,
       },
       {
         id: 'b',
-        name: 'Боевой катализатор',
-        effectSummary: '+35% к длительности и мощи расходников',
+        name: 'Резонатор ядра',
+        effectSummary: '+15% к урону и мощности всех Ульт Обороны',
         coreCost: 1,
       },
     ],
@@ -1722,21 +1722,48 @@ const WEAPON_FORGE_UPGRADE_COSTS: Record<number, TieredKeyBuildingCost> = {
   15: { alloy: 14400, plasma: 5400, techData: 5500, swarmCores: 90 },
 };
 
+/**
+ * Сбалансированная таблица стоимости «Лаборатории Ульт» (id: consumables_workshop), Ур. 1 (постройка) .. Ур. 15.
+ * Ур. 1–4: Сплав + Квантовая плазма.
+ * Ур. 5–7: Сплав + Плазма + Техноданные.
+ * Ур. 8–10: Сплав + Плазма + Техноданные + Ядра Роя (5 → 10 → 16), строго <= 70% макс. складов на этом уровне Штаба.
+ * Ур. 11–15 (Тир «Омега»): усиление всех Ульт (+5% силы и -3% к заряду за каждый уровень).
+ */
+const ULT_LAB_UPGRADE_COSTS: Record<number, TieredKeyBuildingCost> = {
+  1: { alloy: 45, plasma: 12 },
+  2: { alloy: 90, plasma: 35 },
+  3: { alloy: 160, plasma: 85 },
+  4: { alloy: 270, plasma: 180 },
+  5: { alloy: 440, plasma: 340, techData: 120 },
+  6: { alloy: 700, plasma: 560, techData: 260 },
+  7: { alloy: 1050, plasma: 850, techData: 450 },
+  8: { alloy: 1480, plasma: 1200, techData: 700, swarmCores: 5 },
+  9: { alloy: 2050, plasma: 1620, techData: 1000, swarmCores: 10 },
+  10: { alloy: 2750, plasma: 2100, techData: 1380, swarmCores: 16 },
+  11: { alloy: 3700, plasma: 2650, techData: 1850, swarmCores: 22 },
+  12: { alloy: 4850, plasma: 3150, techData: 2350, swarmCores: 30 },
+  13: { alloy: 6200, plasma: 3650, techData: 2950, swarmCores: 40 },
+  14: { alloy: 7800, plasma: 4150, techData: 3600, swarmCores: 52 },
+  15: { alloy: 9600, plasma: 4650, techData: 4300, swarmCores: 65 },
+};
+
 const STORAGE_CAP_SAFETY_RATIO = 0.85;
+const STANDARD_BUILDING_UPGRADE_COST_MULT = 1.25;
 
 /**
  * Железная защита от софтлока по лимиту складов:
- * стоимость Сплава, Плазмы и Нанитов никогда не превышает 85% от макс. склада
+ * стоимость Сплава, Плазмы и Нанитов никогда не превышает лимит безопасности от макс. склада
  * на доступном уровне Штаба. Излишек автоматически переносится в Техноданные.
  */
 function clampCostToHqStorageCap(
   raw: GridStructureCost,
-  requiredHqLevel: number
+  requiredHqLevel: number,
+  safetyRatio = STORAGE_CAP_SAFETY_RATIO
 ): GridStructureCost {
   const caps = getTheoreticalMaxStorageCapsForHq(requiredHqLevel);
-  const maxAlloy = Math.floor(caps.alloy * STORAGE_CAP_SAFETY_RATIO);
-  const maxPlasma = Math.floor(caps.plasma * STORAGE_CAP_SAFETY_RATIO);
-  const maxNanites = Math.floor(caps.nanites * STORAGE_CAP_SAFETY_RATIO);
+  const maxAlloy = Math.floor(caps.alloy * safetyRatio);
+  const maxPlasma = Math.floor(caps.plasma * safetyRatio);
+  const maxNanites = Math.floor(caps.nanites * safetyRatio);
 
   let alloy = raw.alloy;
   let plasma = raw.plasma;
@@ -1779,6 +1806,21 @@ export function getGridBuildCost(def: GridStructureDef): GridStructureCost {
         swarmCores: entry.swarmCores ?? 0,
       },
       1
+    );
+  }
+  if (def.id === 'consumables_workshop') {
+    const entry = ULT_LAB_UPGRADE_COSTS[1];
+    return clampCostToHqStorageCap(
+      {
+        alloy: entry.alloy,
+        crystals: 0,
+        plasma: entry.plasma ?? 0,
+        nanites: entry.nanites ?? 0,
+        techData: entry.techData ?? 0,
+        swarmCores: entry.swarmCores ?? 0,
+      },
+      1,
+      0.7
     );
   }
   return {
@@ -1830,21 +1872,51 @@ export function getGridUpgradeCost(
     );
   }
 
-  if (def.isWall && nextLv >= 5) {
-    // Прогрессивная цена стен на Ур. 5–15: главный слив Сплава и Квантовой плазмы без траты кристаллов
-    const tier = nextLv - 5; // 0..10
-    const alloy = Math.round(45 * Math.pow(1.25, tier));
-    const plasma = Math.round(15 * Math.pow(1.25, tier));
-    return { alloy, crystals: 0, plasma, nanites: 0, techData: 0, swarmCores: 0 };
+  if (def.id === 'consumables_workshop') {
+    const entry = ULT_LAB_UPGRADE_COSTS[nextLv] || ULT_LAB_UPGRADE_COSTS[15];
+    const safety = nextLv <= 10 ? 0.7 : 0.8;
+    return clampCostToHqStorageCap(
+      {
+        alloy: entry.alloy,
+        crystals: 0,
+        plasma: entry.plasma ?? 0,
+        nanites: entry.nanites ?? 0,
+        techData: entry.techData ?? 0,
+        swarmCores: entry.swarmCores ?? 0,
+      },
+      nextLv,
+      safety
+    );
   }
-  const alloy = def.baseAlloyCost + currentLevel * def.alloyCostStep;
+
+  if (def.id === 'diamond_mine') {
+    return { alloy: 0, crystals: 0, plasma: 0, nanites: 0, techData: 0, swarmCores: 0 };
+  }
+
+  if (def.isWall && nextLv >= 5) {
+    // Прогрессивная цена стен на Ур. 5–15 (+25% к обычным зданиям, с защитой от лимита складов)
+    const tier = nextLv - 5; // 0..10
+    const alloy = Math.round(Math.round(45 * Math.pow(1.25, tier)) * STANDARD_BUILDING_UPGRADE_COST_MULT);
+    const plasma = Math.round(Math.round(15 * Math.pow(1.25, tier)) * STANDARD_BUILDING_UPGRADE_COST_MULT);
+    return clampCostToHqStorageCap(
+      { alloy, crystals: 0, plasma, nanites: 0, techData: 0, swarmCores: 0 },
+      nextLv
+    );
+  }
+
+  const rawAlloy = def.baseAlloyCost + currentLevel * def.alloyCostStep;
+  const alloy = Math.round(rawAlloy * STANDARD_BUILDING_UPGRADE_COST_MULT);
   const crystals = def.baseCrystalCost + currentLevel * def.crystalCostStep;
   const plasmaFrom = def.plasmaCostFromLevel ?? 99;
-  const plasma =
+  const rawPlasma =
     nextLv >= plasmaFrom
       ? (def.basePlasmaCost ?? 4) + (nextLv - plasmaFrom) * (def.plasmaCostStep ?? 3)
       : 0;
-  return { alloy, crystals, plasma, nanites: 0, techData: 0, swarmCores: 0 };
+  const plasma = Math.round(rawPlasma * STANDARD_BUILDING_UPGRADE_COST_MULT);
+  return clampCostToHqStorageCap(
+    { alloy, crystals, plasma, nanites: 0, techData: 0, swarmCores: 0 },
+    nextLv
+  );
 }
 
 export function isAreaFree(

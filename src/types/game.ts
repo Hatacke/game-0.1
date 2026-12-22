@@ -514,6 +514,18 @@ export interface BuildingDef {
   padCoords: { x: number; y: number }; // schematic position in SVG 0..360 x 0..300
 }
 
+export type BaseDefenseUltId =
+  | 'circular_barrage'
+  | 'stasis_dome'
+  | 'aegis_ward'
+  | 'orbital_burn'
+  | 'tesla_storm'
+  | 'carpet_salvo'
+  | 'gravity_singularity'
+  | 'intercept_squadron'
+  | 'annihilation_beam'
+  | 'supernova_collapse';
+
 export interface BaseState {
   buildings: Record<BuildingId, number>;
   lastAlloyCollectAt: number;
@@ -524,6 +536,7 @@ export interface BaseState {
   gridItems: BaseGridItem[];
   expeditions: ActiveExpedition[];
   consumables: Record<ConsumableId, number>;
+  selectedBaseDefenseUlt?: BaseDefenseUltId;
   expansionStage?: 0 | 1 | 2 | 3 | 4;
   onboardingClaimed?: string[];
   migratedTo16?: boolean;
@@ -768,6 +781,7 @@ export type FieldObjectKind =
 
 export type MissionObjectiveType =
   | 'survive_waves'
+  | 'blitz_breakthrough'
   | 'collect_crystals'
   | 'destroy_shieldbearers'
   | 'destroy_medics'
@@ -970,6 +984,8 @@ export interface MissionConfig {
   deepRaidRewardMult?: number;
   deepRaidSectorName?: string;
   laneCount?: 3 | 4;
+  isBlitz?: boolean;
+  blitzTotalEnemies?: number;
   isDailyRift?: boolean;
   dailyRift?: DailyRiftMissionData;
 }
@@ -1134,6 +1150,7 @@ export interface WaveBannerEvent {
   threatPercent: number;
   eliteChancePercent: number;
   isFinaleAssault: boolean;
+  customTitle?: string;
   subtitle?: string;
   isBossWave?: boolean;
 }
@@ -1471,6 +1488,11 @@ export interface HudSnapshot {
     totalSec: number;
   } | null;
   dailyRift?: DailyRiftHudState | null;
+  blitz?: {
+    defeated: number;
+    total: number;
+    phase: 1 | 2 | 3;
+  } | null;
 }
 
 export type BossDefeatAnimType =
@@ -1488,7 +1510,14 @@ export type BossDefeatAnimType =
   | 'antimatter_collapse'
   | 'orbital_barrage'
   | 'acid_dissolve'
-  | 'quantum_vaporize';
+  | 'quantum_vaporize'
+  // 6 new sci-fi fatalities (total 20, shuffled across Acts 1–10)
+  | 'gravity_crush'
+  | 'sonic_shatter'
+  | 'nano_swarm_consume'
+  | 'hyperdrive_overload'
+  | 'laser_grid_slice'
+  | 'fusion_corona';
 
 export interface BossDefeatCinematicHud {
   active: boolean;

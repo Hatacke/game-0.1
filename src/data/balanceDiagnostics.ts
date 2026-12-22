@@ -217,12 +217,18 @@ export function runBalanceDiagnostics(): DiagnosticCheckResult[] {
     return totalSpawned < m.targetCount || (m.timeLimitSec || 0) < 40;
   });
 
-  // Verify all 60 boss missions strictly use 2 short warm-up waves (~25-35 enemies) + 1 Boss wave (<=4 escorts)
+  // Verify all boss missions strictly use 2-3 dense pre-boss waves (42-55 enemies) + 1 Boss wave (<=4 escorts)
   const bossMissions = MISSIONS.filter((m) => m.objectiveType === 'defeat_boss');
   const invalidBossPacing = bossMissions.filter((m) => {
-    if (m.waves.length !== PRE_BOSS_WAVE_CONFIG.warmUpWaves + 1) return true;
+    const preWaveCount = m.waves.length - 1;
+    if (
+      preWaveCount < PRE_BOSS_WAVE_CONFIG.minWarmUpWaves ||
+      preWaveCount > PRE_BOSS_WAVE_CONFIG.maxWarmUpWaves
+    ) {
+      return true;
+    }
     const warmUpEnemies = m.waves
-      .slice(0, PRE_BOSS_WAVE_CONFIG.warmUpWaves)
+      .slice(0, preWaveCount)
       .reduce((acc, w) => acc + w.spawns.reduce((wa, s) => wa + s.count, 0), 0);
     const bossWave = m.waves[m.waves.length - 1];
     const hasBoss = bossWave.spawns.some((s) => s.type.startsWith('boss_'));
@@ -239,7 +245,9 @@ export function runBalanceDiagnostics(): DiagnosticCheckResult[] {
 
   const s8Boss = bossMissions.find((m) => m.id === '8-4');
   const s8WarmUpCount = s8Boss
-    ? s8Boss.waves.slice(0, 2).reduce((acc, w) => acc + w.spawns.reduce((wa, s) => wa + s.count, 0), 0)
+    ? s8Boss.waves
+        .slice(0, Math.max(0, s8Boss.waves.length - 1))
+        .reduce((acc, w) => acc + w.spawns.reduce((wa, s) => wa + s.count, 0), 0)
     : 0;
   const boss7Hp = Math.round(7800 * getCampaignBossHpMult(7));
   const boss8Hp = Math.round(8800 * getCampaignBossHpMult(8));
@@ -304,13 +312,13 @@ export function runBalanceDiagnostics(): DiagnosticCheckResult[] {
     status: smoothTransitions && brokenTimed.length === 0 ? 'ok' : 'fail',
     summary:
       smoothTransitions && brokenTimed.length === 0
-        ? 'Обычные уровни: 4–5 волн (16–28 врагов, 3–4 эшелона, ~1.4–1.9 мин, передышка 2с); Боссы: строго 2 разогревочные волны +20% ОЗ.'
+        ? 'Обычные уровни: 4–5 волн (16–28 врагов, 3–4 эшелона, ~1.4–1.9 мин, передышка 2с); Боссы: 2–3 плотные предбоссовые волны (42–55 врагов) +20% ОЗ.'
         : 'Обнаружен скачок сложности, нарушение темпа обычных/предбоссовых волн или невыполнимая timed-миссия.',
     metrics: [
       `Стыки Актов I–III: 10→11 (×${boundaryChecks[0].endScale}→×${boundaryChecks[0].startScale}) | 20→21 (×${boundaryChecks[1].endScale}→×${boundaryChecks[1].startScale})`,
       `Стыки Актов IV–VI: 30→31 (×${boundaryChecks[2].endScale}→×${boundaryChecks[2].startScale}) | 40→41 (×${boundaryChecks[3].endScale}→×${boundaryChecks[3].startScale}) | 50→51 (×${boundaryChecks[4].endScale}→×${boundaryChecks[4].startScale})`,
       `Обычные уровни (${regularMissions.length}): 4–5 волн, ${minRegularWaveEnemies}–${maxRegularWaveEnemies} врагов/волну, макс. на экране ${REGULAR_WAVE_PACING.maxConcurrent3Lane}/${REGULAR_WAVE_PACING.maxConcurrent4Lane}, длит. ${Math.round(minProjMissionSec)}–${Math.round(maxProjMissionSec)}с, нарушений: ${invalidRegularPacing.length}`,
-      `Предбоссовые волны (60 боссов): строго 2 волны (8-4: ${s8WarmUpCount} врагов), нарушений: ${invalidBossPacing.length} · перегруппировка +${Math.round(FOUR_LANE_BALANCE.preBossRegroupHealPct * 100)}% ОЗ`,
+      `Предбоссовые волны (${bossMissions.length} боссов): 2–3 плотные волны, 42–55 врагов (8-4: ${s8WarmUpCount} врагов), нарушений: ${invalidBossPacing.length} · перегруппировка +${Math.round(FOUR_LANE_BALANCE.preBossRegroupHealPct * 100)}% ОЗ`,
       `Вход в 4 линии (Боссы 7→8→9→10): ${boss7Hp} → ${boss8Hp} → ${boss9Hp} → ${boss10Hp} ОЗ (плавный шаг +13%–14%)`,
       `Калибровка 4 линий: ОЗ врагов ×${FOUR_LANE_BALANCE.enemyHpMult}, урон ×${FOUR_LANE_BALANCE.enemyDmgMult}, скорость ×${FOUR_LANE_BALANCE.enemySpeedMult}, спавн ×${FOUR_LANE_BALANCE.spawnIntervalMult}, края ≥${FOUR_LANE_BALANCE.edgeFastSpawnMinGapSec}с, миньоны босса ×${FOUR_LANE_BALANCE.bossMinionHpMult} (макс. ${FOUR_LANE_BALANCE.maxActiveBossMinions})`,
       `Финал Сектора LX (60.5): враги ×${s60End} · босс-множитель ×${getCampaignBossHpMult(60)} · Timed (${timedMissions.length}): ошибок ${brokenTimed.length}`,

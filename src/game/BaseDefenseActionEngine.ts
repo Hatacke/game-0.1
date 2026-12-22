@@ -19,6 +19,15 @@ import {
   drawEnemyShip,
 } from '../render/enemyShipsRenderer';
 import {
+  BASE_DEFENSE_ULTS,
+  BaseDefenseUltId,
+  getBaseDefenseUltById,
+  getUltLabOmegaBonuses,
+  getUnlockedBaseDefenseUlts,
+  resolveSelectedBaseDefenseUlt,
+} from '../data/baseDefenseUlts';
+import { computeBuildingMasteryBonuses } from '../data/buildingMasteryBuffs';
+import {
   BaseDefenseOutcome,
   EnemyType,
   GridStructureId,
@@ -41,18 +50,107 @@ export type ActionEnemyKind =
   | 'miniboss'
   | 'boss';
 
-export type ActionUltimateId =
-  | 'vortex_barrage'
-  | 'orbital_burn'
-  | 'stasis_dome'
-  | 'aegis_ward';
+export type ActionUltimateId = BaseDefenseUltId;
 
-export const ACTION_ULTIMATES: Array<{ id: ActionUltimateId; name: string; short: string; color: string }> = [
-  { id: 'vortex_barrage', name: 'Круговой шквал', short: 'Шквал', color: '#F59E0B' },
-  { id: 'orbital_burn', name: 'Орбитальный прожиг', short: 'Прожиг', color: '#F43F5E' },
-  { id: 'stasis_dome', name: 'Стазис-купол', short: 'Стазис', color: '#38BDF8' },
-  { id: 'aegis_ward', name: 'Защитная эгида', short: 'Эгида', color: '#2DD4BF' },
-];
+export const ACTION_ULTIMATES = BASE_DEFENSE_ULTS;
+
+interface HeroUltState {
+  activeUltId: BaseDefenseUltId | null;
+  phase: 'charge' | 'active' | 'cooldown_vent';
+  elapsed: number;
+  duration: number;
+  aimAngle: number;
+  recoilOffset: number;
+  absorbedBullets: number;
+  anchorX: number;
+  anchorY: number;
+  spinAngle: number;
+  podOpenRatio: number;
+}
+
+interface UltTether {
+  targetX: number;
+  targetY: number;
+  life: number;
+  maxLife: number;
+  color: string;
+  accent: string;
+}
+
+interface UltBeaconState {
+  phase: 'flying' | 'burning';
+  startX: number;
+  startY: number;
+  x: number;
+  y: number;
+  targetX: number;
+  targetY: number;
+  flightElapsed: number;
+  flightDuration: number;
+  tickCd: number;
+}
+
+interface UltLightningArc {
+  points: Array<{ x: number; y: number }>;
+  life: number;
+  maxLife: number;
+  color: string;
+}
+
+interface UltMissile {
+  id: number;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  age: number;
+  fanDuration: number;
+  life: number;
+  damage: number;
+  splashRadius: number;
+  trail: Array<{ x: number; y: number }>;
+}
+
+interface UltSingularityState {
+  phase: 'flying' | 'active';
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  flightTime: number;
+  radius: number;
+  tickCd: number;
+}
+
+interface UltDrone {
+  id: number;
+  orbitIndex: number;
+  x: number;
+  y: number;
+  angle: number;
+  fireCd: number;
+  interceptCd: number;
+  zapTarget?: { x: number; y: number; life: number } | null;
+}
+
+interface UltSteamPuff {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  r: number;
+  life: number;
+  maxLife: number;
+  color: string;
+}
+
+interface UltFrostMark {
+  x: number;
+  y: number;
+  r: number;
+  life: number;
+  maxLife: number;
+}
 
 interface CoverBuilding {
   uid: string;
@@ -168,6 +266,7 @@ interface Projectile {
   clusterShards?: number;
   isPoisonCapsule?: boolean;
   poisonRadius?: number;
+  slowedByStasis?: boolean;
   poisonDuration?: number;
   hitIds: Set<number>;
 }
@@ -278,6 +377,10 @@ export interface BaseDefenseActionHud {
   overdriveCharge: number;
   overdriveActiveTimer: number;
   ultimateId: ActionUltimateId;
+  unlockedUltimateIds: ActionUltimateId[];
+  ultLabLevel: number;
+  ultPhase: 'idle' | 'charge' | 'active' | 'cooldown_vent';
+  ultAbsorbedBullets: number;
   boss: {
     name: string;
     hp: number;
@@ -377,12 +480,45 @@ export class BaseDefenseActionEngine {
   private activeBombs: ThrownBomb[] = [];
   private blastWaves: Array<{ x: number; y: number; r: number; maxR: number; life: number; maxLife: number; color: string }> = [];
 
-  private ultimateId: ActionUltimateId = 'vortex_barrage';
-  private vortexTimer = 0;
-  private vortexAngle = 0;
-  private vortexTickCd = 0;
-  private stasisWaveTimer = 0;
-  private orbitalBeamEffect: { x: number; y: number; timer: number } | null = null;
+  private ultimateId: ActionUltimateId = 'circular_barrage';
+  private unlockedUltimateIds: ActionUltimateId[] = ['circular_barrage'];
+  private ultLabLevel = 1;
+  private ultPowerMult = 1.0;
+  private ultChargeReqMult = 1.0;
+
+  private heroUltState: HeroUltState = {
+    activeUltId: null,
+    phase: 'active',
+    elapsed: 0,
+    duration: 0,
+    aimAngle: -Math.PI / 2,
+    recoilOffset: 0,
+    absorbedBullets: 0,
+    anchorX: BDA_WORLD_W / 2,
+    anchorY: BDA_WORLD_H - 190,
+    spinAngle: 0,
+    podOpenRatio: 0,
+  };
+
+  // Hero-coupled Ultimate transient states (zero shadowBlur)
+  private ultTickCd = 0;
+  private ultSubCount = 0;
+  private ultShieldRestoredAcc = 0;
+  private ultAegisShieldTimer = 0;
+  private ultAegisShieldHp = 0;
+  private ultAegisShieldFlash = 0;
+  private ultSupernovaTrailTimer = 0;
+  private ultShatteredIds = new Set<number>();
+  private ultTethers: UltTether[] = [];
+  private ultBeacon: UltBeaconState | null = null;
+  private ultLightningArcs: UltLightningArc[] = [];
+  private ultMissiles: UltMissile[] = [];
+  private ultSingularity: UltSingularityState | null = null;
+  private ultDrones: UltDrone[] = [];
+  private ultSteamPuffs: UltSteamPuff[] = [];
+  private ultFrostMarks: UltFrostMark[] = [];
+  private ultSyncPulseTimer = 0;
+  private ultBeamTickCd = 0;
   private groundHazards: GroundHazard[] = [];
   private pendingBursts: PendingEnemyBurst[] = [];
 
@@ -466,6 +602,22 @@ export class BaseDefenseActionEngine {
       this.skillMaxCooldowns[sid] = Number(cd.toFixed(1));
       this.skillCooldowns[sid] = 0;
     }
+
+    // Resolve Ult Lab (consumables_workshop) level, unlocked Ults, Omega & Mastery bonuses
+    const ultLabItem = (progress.base?.gridItems || []).find((i) => i.defId === 'consumables_workshop');
+    this.ultLabLevel = Math.max(0, ultLabItem?.level || 0);
+    const unlockedDefs = getUnlockedBaseDefenseUlts(this.ultLabLevel);
+    this.unlockedUltimateIds = unlockedDefs.map((u) => u.id);
+    this.ultimateId = resolveSelectedBaseDefenseUlt(progress.base?.selectedBaseDefenseUlt, this.ultLabLevel);
+
+    const omega = getUltLabOmegaBonuses(this.ultLabLevel);
+    const mastery = computeBuildingMasteryBonuses(progress.buildingMasteryBuffs);
+    const specPower = ultLabItem?.specId === 'b' ? 1.15 : 1.0;
+    const specCharge = ultLabItem?.specId === 'a' ? 0.88 : 1.0;
+    const masteryPower = mastery.baseConsumablePowerMult || 1.0;
+    const masteryCharge = Math.max(0.75, 1 - (mastery.baseConsumableCraftDiscount || 0));
+    this.ultPowerMult = omega.powerMult * specPower * masteryPower;
+    this.ultChargeReqMult = Math.max(0.62, omega.chargeReqMult * specCharge * masteryCharge);
 
     this.buildAdaptiveArena();
     this.emitHud();
@@ -987,96 +1139,979 @@ export class BaseDefenseActionEngine {
   }
 
   public setUltimate(id: ActionUltimateId) {
+    if (!this.unlockedUltimateIds.includes(id)) return;
     this.ultimateId = id;
     this.emitHud();
   }
 
   public cycleUltimate() {
-    const idx = ACTION_ULTIMATES.findIndex((u) => u.id === this.ultimateId);
-    this.ultimateId = ACTION_ULTIMATES[(idx + 1) % ACTION_ULTIMATES.length].id;
+    if (this.unlockedUltimateIds.length <= 1) return;
+    const idx = this.unlockedUltimateIds.indexOf(this.ultimateId);
+    this.ultimateId = this.unlockedUltimateIds[(idx + 1) % this.unlockedUltimateIds.length];
     this.emitHud();
   }
 
+  private addOverdriveCharge(baseGain: number) {
+    const scaled = baseGain / Math.max(0.62, this.ultChargeReqMult);
+    this.overdriveCharge = Math.min(100, this.overdriveCharge + scaled);
+  }
+
+  private getActiveUltScale(ultId: BaseDefenseUltId): number {
+    const def = getBaseDefenseUltById(ultId);
+    return (def.powerIndexPct / 100) * this.ultPowerMult;
+  }
+
+  private findNearestEnemy(fromX: number, fromY: number, maxDist = Infinity): ActionEnemy | null {
+    let best: ActionEnemy | null = null;
+    let bestD = maxDist;
+    for (const e of this.enemies) {
+      const d = Math.hypot(e.x - fromX, e.y - fromY);
+      if (d < bestD) {
+        bestD = d;
+        best = e;
+      }
+    }
+    return best;
+  }
+
+  private findPriorityClusterTarget(): { x: number; y: number } {
+    const boss = this.enemies.find((e) => e.isBoss || e.isMiniBoss);
+    if (boss) return { x: boss.x, y: boss.y };
+    if (this.enemies.length > 0) {
+      let bestE = this.enemies[0];
+      let bestScore = -1;
+      for (const e of this.enemies) {
+        let neighbors = 0;
+        for (const o of this.enemies) {
+          if (Math.hypot(o.x - e.x, o.y - e.y) <= 135) neighbors++;
+        }
+        const distPenalty = Math.hypot(e.x - this.heroX, e.y - this.heroY) * 0.0025;
+        const score = neighbors - distPenalty;
+        if (score > bestScore) {
+          bestScore = score;
+          bestE = e;
+        }
+      }
+      return { x: bestE.x, y: bestE.y };
+    }
+    return {
+      x: Math.max(48, Math.min(BDA_WORLD_W - 48, this.heroX + Math.cos(this.heroAimAngle) * 185)),
+      y: Math.max(64, Math.min(BDA_WORLD_H - 64, this.heroY + Math.sin(this.heroAimAngle) * 185)),
+    };
+  }
+
   public triggerOverdrive() {
-    if (this.paused || this.finished || this.overdriveCharge < 100 || this.overdriveActiveTimer > 0) {
+    if (
+      this.paused ||
+      this.finished ||
+      this.heroRespawnTimer > 0 ||
+      this.overdriveCharge < 100 ||
+      this.heroUltState.activeUltId !== null
+    ) {
       return;
     }
+
+    const def = getBaseDefenseUltById(this.ultimateId);
     this.overdriveCharge = 0;
-    this.heroShield = this.heroMaxShield;
+    this.heroShield = Math.min(this.heroMaxShield, this.heroShield + Math.round(this.heroMaxShield * 0.45));
     soundEngine.overdriveActivate();
 
-    if (this.ultimateId === 'vortex_barrage') {
-      // 1. «Круговой шквал»: 3.5s 360° rotating plasma barrage
-      this.overdriveActiveTimer = 3.5;
-      this.vortexTimer = 3.5;
-      this.vortexTickCd = 0;
-      this.spawnFloatingText(this.heroX, this.heroY - 30, 'КРУГОВОЙ ШКВАЛ!', '#F59E0B');
-      this.spawnBurst(this.heroX, this.heroY, '#F59E0B', 22);
-    } else if (this.ultimateId === 'orbital_burn') {
-      // 2. «Орбитальный прожиг»: massive orbital strike on nearest Boss / enemy cluster
-      this.overdriveActiveTimer = 1.6;
-      const target =
-        this.enemies.find((e) => e.isBoss || e.isMiniBoss) ||
-        this.enemies[0] ||
-        { x: this.heroX, y: Math.max(120, this.heroY - 180) };
-      this.orbitalBeamEffect = { x: target.x, y: target.y, timer: 1.1 };
-      const strikeDmg = Math.round(this.heroEffectiveDps * 4.5);
-      for (let i = this.enemies.length - 1; i >= 0; i--) {
-        const e = this.enemies[i];
-        if (Math.hypot(e.x - target.x, e.y - target.y) <= 170) {
-          e.hp -= strikeDmg;
-          e.hitFlash = 1;
-          if (e.hp <= 0) {
-            this.spawnBurst(e.x, e.y, '#F43F5E', 14);
-            this.enemies.splice(i, 1);
-          }
-        }
+    this.ultTickCd = 0;
+    this.ultSubCount = 0;
+    this.ultShieldRestoredAcc = 0;
+    this.ultShatteredIds.clear();
+    this.ultBeacon = null;
+    this.ultSingularity = null;
+    this.ultDrones = [];
+    this.ultBeamTickCd = 0;
+
+    this.heroUltState = {
+      activeUltId: def.id,
+      phase: 'charge',
+      elapsed: 0,
+      duration: def.chargeSec,
+      aimAngle: this.heroAimAngle,
+      recoilOffset: 0,
+      absorbedBullets: 0,
+      anchorX: this.heroX,
+      anchorY: this.heroY,
+      spinAngle: this.heroAimAngle,
+      podOpenRatio: 0,
+    };
+
+    this.overdriveActiveTimer = Number((def.chargeSec + def.durationSec).toFixed(2));
+    this.spawnFloatingText(this.heroX, this.heroY - 32, `${def.name.toUpperCase()}!`, def.color);
+    this.spawnBurst(this.heroX, this.heroY, def.color, 16);
+
+    // Immediate launch setup for Ults whose charge phase fires or ejects something from Hero
+    if (def.id === 'orbital_burn') {
+      const tgt = this.findPriorityClusterTarget();
+      this.heroUltState.aimAngle = Math.atan2(tgt.y - this.heroY, tgt.x - this.heroX);
+      this.heroAimAngle = this.heroUltState.aimAngle;
+      this.heroUltState.recoilOffset = 4.0;
+      this.ultBeacon = {
+        phase: 'flying',
+        startX: this.heroX + Math.cos(this.heroUltState.aimAngle) * 16,
+        startY: this.heroY + Math.sin(this.heroUltState.aimAngle) * 16,
+        x: this.heroX,
+        y: this.heroY,
+        targetX: tgt.x,
+        targetY: tgt.y,
+        flightElapsed: 0,
+        flightDuration: def.chargeSec,
+        tickCd: 0,
+      };
+    } else if (def.id === 'intercept_squadron') {
+      // 4 drones eject straight out of Hero's back hangar pack
+      this.ultDrones = [];
+      for (let k = 0; k < 4; k++) {
+        this.ultDrones.push({
+          id: this.idCounter++,
+          orbitIndex: k,
+          x: this.heroX,
+          y: this.heroY,
+          angle: (Math.PI / 2) * k,
+          fireCd: 0.2 + k * 0.08,
+          interceptCd: 0,
+          zapTarget: null,
+        });
       }
-      this.screenShake = Math.max(this.screenShake, 10);
-      this.spawnFloatingText(target.x, target.y - 36, 'ОРБИТАЛЬНЫЙ ПРОЖИГ!', '#FB7185');
-      this.spawnBurst(target.x, target.y, '#F43F5E', 28);
-    } else if (this.ultimateId === 'stasis_dome') {
-      // 3. «Стазис-купол»: freeze enemies for 4s & slow enemy projectiles
-      this.overdriveActiveTimer = 4.0;
-      this.stasisWaveTimer = 1.0;
-      for (const e of this.enemies) {
-        e.stunTimer = Math.max(e.stunTimer, e.isBoss ? 1.8 : 4.0);
-        e.slowTimer = Math.max(e.slowTimer, 5.0);
-      }
-      for (const p of this.projectiles) {
-        if (!p.fromPlayer) {
-          p.vx *= 0.35;
-          p.vy *= 0.35;
-        }
-      }
-      this.spawnFloatingText(this.heroX, this.heroY - 30, 'СТАЗИС-КУПОЛ!', '#38BDF8');
-      this.spawnBurst(this.heroX, this.heroY, '#38BDF8', 24);
-    } else {
-      // 4. «Защитная эгида»: full Hero shield + repair 15% HP of living buildings + knockback from CC
-      this.overdriveActiveTimer = 3.0;
-      const cc = this.buildings.find((b) => b.isCommandCenter);
-      for (const b of this.buildings) {
-        if (b.alive) {
-          b.hp = Math.min(b.maxHp, b.hp + Math.round(b.maxHp * 0.15));
-        }
-      }
-      if (cc) {
-        for (const e of this.enemies) {
-          const dx = e.x - cc.x;
-          const dy = e.y - cc.y;
-          const d = Math.max(1, Math.hypot(dx, dy));
-          if (d < 340) {
-            e.x = Math.max(30, Math.min(BDA_WORLD_W - 30, e.x + (dx / d) * 120));
-            e.y = Math.max(30, Math.min(BDA_WORLD_H - 30, e.y + (dy / d) * 120));
-            e.stunTimer = Math.max(e.stunTimer, 1.0);
-          }
-        }
-      }
-      this.spawnFloatingText(this.heroX, this.heroY - 30, 'ЗАЩИТНАЯ ЭГИДА!', '#2DD4BF');
-      this.spawnBurst(this.heroX, this.heroY, '#2DD4BF', 24);
+      this.ultSyncPulseTimer = 0.6;
+    } else if (def.id === 'supernova_collapse') {
+      // Hero becomes invulnerable for the entire 1.0s levitation charge
+      this.heroInvulnTimer = Math.max(this.heroInvulnTimer, def.chargeSec + 0.35);
+      this.screenShake = Math.max(this.screenShake, 4);
     }
 
     this.emitHud();
+  }
+
+  private enterUltActivePhase(ultId: BaseDefenseUltId) {
+    const def = getBaseDefenseUltById(ultId);
+    const scale = this.getActiveUltScale(ultId);
+    this.heroUltState.phase = 'active';
+    this.heroUltState.elapsed = 0;
+    this.heroUltState.duration = def.durationSec;
+    this.ultTickCd = 0;
+
+    if (ultId === 'stasis_dome') {
+      this.blastWaves.push({
+        x: this.heroX,
+        y: this.heroY,
+        r: 16,
+        maxR: 178,
+        life: 0.35,
+        maxLife: 0.35,
+        color: '#22D3EE',
+      });
+      this.spawnBurst(this.heroX, this.heroY, '#22D3EE', 18);
+    } else if (ultId === 'aegis_ward') {
+      // Golden crouch-slam shockwave from Hero + knockback away from CC + repair tethers + Hero hex shield
+      this.heroShield = this.heroMaxShield;
+      this.ultAegisShieldTimer = def.durationSec;
+      this.ultAegisShieldHp = Math.round(this.heroMaxShield * 1.45 * Math.sqrt(scale));
+      this.ultAegisShieldFlash = 1.0;
+      this.screenShake = Math.max(this.screenShake, 8);
+      this.blastWaves.push({
+        x: this.heroX,
+        y: this.heroY,
+        r: 18,
+        maxR: 250,
+        life: 0.42,
+        maxLife: 0.42,
+        color: '#F59E0B',
+      });
+      this.spawnBurst(this.heroX, this.heroY, '#F59E0B', 24);
+
+      const cc = this.buildings.find((b) => b.isCommandCenter);
+      const knockOriginX = cc ? cc.x : this.heroX;
+      const knockOriginY = cc ? cc.y : this.heroY;
+      const slamDmg = Math.round(this.heroEffectiveDps * 1.25 * scale);
+      for (let i = this.enemies.length - 1; i >= 0; i--) {
+        const e = this.enemies[i];
+        const dHero = Math.hypot(e.x - this.heroX, e.y - this.heroY);
+        const dCc = Math.hypot(e.x - knockOriginX, e.y - knockOriginY);
+        if (dHero <= 270 || dCc <= 340) {
+          const ang = Math.atan2(e.y - knockOriginY, e.x - knockOriginX);
+          const push = e.isBoss ? 48 : 128;
+          e.x = Math.max(26, Math.min(BDA_WORLD_W - 26, e.x + Math.cos(ang) * push));
+          e.y = Math.max(26, Math.min(BDA_WORLD_H - 26, e.y + Math.sin(ang) * push));
+          e.stunTimer = Math.max(e.stunTimer, e.isBoss ? 0.8 : 1.25);
+          this.damageEnemy(e, slamDmg, '#F59E0B');
+        }
+      }
+
+      // Repair +18% HP to up to 6 nearest damaged turrets/buildings via visible golden tethers from Hero
+      const damaged = this.buildings
+        .filter((b) => b.alive)
+        .sort((a, b) => {
+          const aDmg = a.hp < a.maxHp ? 0 : 1;
+          const bDmg = b.hp < b.maxHp ? 0 : 1;
+          if (aDmg !== bDmg) return aDmg - bDmg;
+          return Math.hypot(a.x - this.heroX, a.y - this.heroY) - Math.hypot(b.x - this.heroX, b.y - this.heroY);
+        })
+        .slice(0, 6);
+      for (const b of damaged) {
+        const healAmt = Math.round(b.maxHp * 0.18 * Math.min(1.5, Math.sqrt(scale)));
+        b.hp = Math.min(b.maxHp, b.hp + healAmt);
+        this.ultTethers.push({
+          targetX: b.x,
+          targetY: b.y,
+          life: 0.9,
+          maxLife: 0.9,
+          color: '#F59E0B',
+          accent: '#FEF3C7',
+        });
+        this.spawnBurst(b.x, b.y, '#FDE047', 8);
+      }
+      this.spawnFloatingText(this.heroX, this.heroY - 26, '+18% РЕМОНТ + ЩИТ', '#FDE047');
+    } else if (ultId === 'orbital_burn') {
+      if (this.ultBeacon) {
+        this.ultBeacon.phase = 'burning';
+        this.ultBeacon.x = this.ultBeacon.targetX;
+        this.ultBeacon.y = this.ultBeacon.targetY;
+        this.ultBeacon.tickCd = 0;
+        this.screenShake = Math.max(this.screenShake, 7);
+        this.blastWaves.push({
+          x: this.ultBeacon.x,
+          y: this.ultBeacon.y,
+          r: 14,
+          maxR: 112,
+          life: 0.32,
+          maxLife: 0.32,
+          color: '#FB923C',
+        });
+        this.spawnBurst(this.ultBeacon.x, this.ultBeacon.y, '#FB923C', 20);
+      }
+    } else if (ultId === 'carpet_salvo') {
+      this.heroUltState.podOpenRatio = 1;
+      this.ultSubCount = 0;
+      this.ultTickCd = 0;
+    } else if (ultId === 'gravity_singularity') {
+      const tgt = this.findPriorityClusterTarget();
+      const ang = Math.atan2(tgt.y - this.heroY, tgt.x - this.heroX);
+      const dist = Math.min(230, Math.max(95, Math.hypot(tgt.x - this.heroX, tgt.y - this.heroY)));
+      this.heroUltState.aimAngle = ang;
+      this.heroUltState.recoilOffset = 4.5;
+      this.ultSingularity = {
+        phase: 'flying',
+        x: this.heroX + Math.cos(ang) * 18,
+        y: this.heroY + Math.sin(ang) * 18,
+        vx: Math.cos(ang) * (dist / 0.24),
+        vy: Math.sin(ang) * (dist / 0.24),
+        flightTime: 0.24,
+        radius: 195,
+        tickCd: 0,
+      };
+      this.spawnBurst(this.heroX + Math.cos(ang) * 18, this.heroY + Math.sin(ang) * 18, '#A855F7', 14);
+    } else if (ultId === 'annihilation_beam') {
+      this.heroUltState.podOpenRatio = 1;
+      this.heroUltState.aimAngle = this.heroAimAngle;
+      this.screenShake = Math.max(this.screenShake, 8);
+      this.spawnBurst(
+        this.heroX + Math.cos(this.heroUltState.aimAngle) * 20,
+        this.heroY + Math.sin(this.heroUltState.aimAngle) * 20,
+        '#EF4444',
+        18
+      );
+    } else if (ultId === 'supernova_collapse') {
+      // Climax of Supernova Collapse: double shockwave strictly from Hero + stun + turret repair tethers + 2s speed trail!
+      const absorbBonus = Math.min(0.4, this.heroUltState.absorbedBullets * 0.05);
+      const totalDmg = Math.round(this.heroEffectiveDps * 4.4 * scale * (1 + absorbBonus));
+      const bossDmg = Math.round(totalDmg * 1.25);
+      const blastRadius = 560;
+
+      this.screenShake = Math.max(this.screenShake, 14);
+      soundEngine.enemyExplode(true);
+      this.blastWaves.push(
+        { x: this.heroX, y: this.heroY, r: 18, maxR: blastRadius, life: 0.52, maxLife: 0.52, color: '#FACC15' },
+        { x: this.heroX, y: this.heroY, r: 10, maxR: blastRadius * 0.72, life: 0.42, maxLife: 0.42, color: '#FB923C' },
+        { x: this.heroX, y: this.heroY, r: 8, maxR: 72, life: 0.3, maxLife: 0.3, color: '#FEF9C3' }
+      );
+      this.spawnBurst(this.heroX, this.heroY, '#FACC15', 34);
+      this.spawnBurst(this.heroX, this.heroY, '#FEF9C3', 20);
+
+      for (let i = this.enemies.length - 1; i >= 0; i--) {
+        const e = this.enemies[i];
+        const d = Math.hypot(e.x - this.heroX, e.y - this.heroY);
+        if (d <= blastRadius) {
+          this.damageEnemy(e, e.isBoss || e.isMiniBoss ? bossDmg : totalDmg, '#FACC15');
+          if (e.hp > 0) {
+            e.stunTimer = Math.max(e.stunTimer, e.isBoss ? 1.8 : 2.5);
+          }
+        }
+      }
+
+      // Golden repair tethers to nearby buildings (+15% HP)
+      const nearBuildings = this.buildings
+        .filter((b) => b.alive && Math.hypot(b.x - this.heroX, b.y - this.heroY) <= 440)
+        .slice(0, 6);
+      for (const b of nearBuildings) {
+        b.hp = Math.min(b.maxHp, b.hp + Math.round(b.maxHp * 0.15));
+        this.ultTethers.push({
+          targetX: b.x,
+          targetY: b.y,
+          life: 0.85,
+          maxLife: 0.85,
+          color: '#FACC15',
+          accent: '#FEF9C3',
+        });
+      }
+
+      this.ultSupernovaTrailTimer = 2.0;
+      const pctText = absorbBonus > 0 ? ` (+${Math.round(absorbBonus * 100)}%)` : '';
+      this.spawnFloatingText(this.heroX, this.heroY - 36, `СВЕРХНОВАЯ!${pctText}`, '#FACC15');
+    }
+  }
+
+  private enterUltVentPhase(ultId: BaseDefenseUltId) {
+    const def = getBaseDefenseUltById(ultId);
+
+    // Final detonation for Gravity Singularity + return pulse into Hero
+    if (ultId === 'gravity_singularity' && this.ultSingularity) {
+      const sx = this.ultSingularity.x;
+      const sy = this.ultSingularity.y;
+      const scale = this.getActiveUltScale(ultId);
+      const implosionDmg = Math.round(this.heroEffectiveDps * 2.6 * scale);
+      for (let i = this.enemies.length - 1; i >= 0; i--) {
+        const e = this.enemies[i];
+        if (Math.hypot(e.x - sx, e.y - sy) <= 190) {
+          this.damageEnemy(e, implosionDmg, '#A855F7');
+        }
+      }
+      this.blastWaves.push({
+        x: sx,
+        y: sy,
+        r: 18,
+        maxR: 190,
+        life: 0.36,
+        maxLife: 0.36,
+        color: '#A855F7',
+      });
+      this.spawnBurst(sx, sy, '#C084FC', 26);
+      this.screenShake = Math.max(this.screenShake, 8);
+      soundEngine.enemyExplode(true);
+
+      // Energy return pulse along tether into Hero: +12% shield & -2s to Dash & Bomb CD
+      this.ultTethers.push({
+        targetX: sx,
+        targetY: sy,
+        life: 0.45,
+        maxLife: 0.45,
+        color: '#C084FC',
+        accent: '#F5D0FE',
+      });
+      this.heroShield = Math.min(this.heroMaxShield, this.heroShield + Math.round(this.heroMaxShield * 0.12));
+      this.dashCooldown = Math.max(0, this.dashCooldown - 2.0);
+      this.bombCooldown = Math.max(0, this.bombCooldown - 2.0);
+      this.spawnFloatingText(this.heroX, this.heroY - 26, '+12% ЩИТ · −2с КД', '#D8B4FE');
+      this.ultSingularity = null;
+    }
+
+    if (ultId === 'orbital_burn') {
+      this.ultBeacon = null;
+    }
+    if (ultId === 'intercept_squadron') {
+      this.ultDrones = [];
+    }
+
+    this.heroUltState.phase = 'cooldown_vent';
+    this.heroUltState.elapsed = 0;
+    this.heroUltState.duration = def.ventSec;
+
+    // Spawn initial vent steam puffs for weapons/shoulders
+    if (ultId === 'circular_barrage' || ultId === 'annihilation_beam' || ultId === 'carpet_salvo' || ultId === 'orbital_burn') {
+      const puffCount = ultId === 'annihilation_beam' ? 12 : 7;
+      const puffColor = ultId === 'annihilation_beam' ? '#FED7AA' : '#E0F2FE';
+      for (let i = 0; i < puffCount; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const spd = 28 + Math.random() * 54;
+        this.ultSteamPuffs.push({
+          x: this.heroX + Math.cos(this.heroUltState.aimAngle) * 14,
+          y: this.heroY + Math.sin(this.heroUltState.aimAngle) * 14,
+          vx: Math.cos(a) * spd,
+          vy: Math.sin(a) * spd - 16,
+          r: 4.5 + Math.random() * 4.5,
+          life: 0.35 + Math.random() * 0.25,
+          maxLife: 0.6,
+          color: puffColor,
+        });
+      }
+    }
+  }
+
+  private getHeroUltSpeedMultiplier(): number {
+    let mult = 1.0;
+    if (this.ultSupernovaTrailTimer > 0) mult *= 1.25;
+    const st = this.heroUltState;
+    if (!st.activeUltId || st.phase !== 'active') return mult;
+    if (st.activeUltId === 'circular_barrage') return mult * 1.25;
+    if (st.activeUltId === 'tesla_storm') return mult * 1.2;
+    if (st.activeUltId === 'carpet_salvo') return mult * 1.12;
+    if (st.activeUltId === 'orbital_burn') return mult * 0.85;
+    if (st.activeUltId === 'annihilation_beam') return mult * 0.8;
+    return mult;
+  }
+
+  private updateHeroUltimate(dt: number) {
+    // Decay auxiliary Ult FX regardless of active phase
+    if (this.ultAegisShieldTimer > 0) {
+      this.ultAegisShieldTimer = Math.max(0, this.ultAegisShieldTimer - dt);
+      if (this.ultAegisShieldTimer <= 0) this.ultAegisShieldHp = 0;
+    }
+    if (this.ultAegisShieldFlash > 0) {
+      this.ultAegisShieldFlash = Math.max(0, this.ultAegisShieldFlash - dt * 5);
+    }
+    if (this.ultSupernovaTrailTimer > 0) {
+      this.ultSupernovaTrailTimer = Math.max(0, this.ultSupernovaTrailTimer - dt);
+      if (Math.hypot(this.heroVelX, this.heroVelY) > 40 && Math.random() < 0.65) {
+        this.particles.push({
+          x: this.heroX + (Math.random() - 0.5) * 10,
+          y: this.heroY + (Math.random() - 0.5) * 10,
+          vx: -this.heroVelX * 0.15,
+          vy: -this.heroVelY * 0.15,
+          life: 0.28,
+          maxLife: 0.28,
+          color: '#FACC15',
+          radius: 3.4,
+        });
+      }
+    }
+
+    for (let i = this.ultTethers.length - 1; i >= 0; i--) {
+      this.ultTethers[i].life -= dt;
+      if (this.ultTethers[i].life <= 0) this.ultTethers.splice(i, 1);
+    }
+    for (let i = this.ultLightningArcs.length - 1; i >= 0; i--) {
+      this.ultLightningArcs[i].life -= dt;
+      if (this.ultLightningArcs[i].life <= 0) this.ultLightningArcs.splice(i, 1);
+    }
+    for (let i = this.ultSteamPuffs.length - 1; i >= 0; i--) {
+      const sp = this.ultSteamPuffs[i];
+      sp.x += sp.vx * dt;
+      sp.y += sp.vy * dt;
+      sp.r += 7 * dt;
+      sp.life -= dt;
+      if (sp.life <= 0) this.ultSteamPuffs.splice(i, 1);
+    }
+    for (let i = this.ultFrostMarks.length - 1; i >= 0; i--) {
+      this.ultFrostMarks[i].life -= dt;
+      if (this.ultFrostMarks[i].life <= 0) this.ultFrostMarks.splice(i, 1);
+    }
+
+    // Update homing Carpet Salvo micro-missiles even after salvo ends
+    for (let i = this.ultMissiles.length - 1; i >= 0; i--) {
+      const m = this.ultMissiles[i];
+      m.age += dt;
+      m.life -= dt;
+      m.trail.push({ x: m.x, y: m.y });
+      if (m.trail.length > 6) m.trail.shift();
+
+      if (m.age >= m.fanDuration) {
+        const tgt = this.findNearestEnemy(m.x, m.y, 620);
+        if (tgt) {
+          const desired = Math.atan2(tgt.y - m.y, tgt.x - m.x);
+          const cur = Math.atan2(m.vy, m.vx);
+          let diff = desired - cur;
+          while (diff > Math.PI) diff -= Math.PI * 2;
+          while (diff < -Math.PI) diff += Math.PI * 2;
+          const turn = Math.max(-9.5 * dt, Math.min(9.5 * dt, diff));
+          const spd = Math.min(540, Math.hypot(m.vx, m.vy) + 360 * dt);
+          const nextAng = cur + turn;
+          m.vx = Math.cos(nextAng) * spd;
+          m.vy = Math.sin(nextAng) * spd;
+        }
+      }
+      m.x += m.vx * dt;
+      m.y += m.vy * dt;
+
+      let hit = false;
+      for (let j = this.enemies.length - 1; j >= 0; j--) {
+        const e = this.enemies[j];
+        if (Math.hypot(e.x - m.x, e.y - m.y) <= e.radius + 9) {
+          hit = true;
+          break;
+        }
+      }
+      if (hit || m.life <= 0) {
+        for (let j = this.enemies.length - 1; j >= 0; j--) {
+          const e = this.enemies[j];
+          if (Math.hypot(e.x - m.x, e.y - m.y) <= m.splashRadius + e.radius) {
+            this.damageEnemy(e, m.damage, '#F43F5E');
+          }
+        }
+        this.blastWaves.push({
+          x: m.x,
+          y: m.y,
+          r: 8,
+          maxR: m.splashRadius,
+          life: 0.22,
+          maxLife: 0.22,
+          color: '#FB7185',
+        });
+        this.spawnBurst(m.x, m.y, '#FB923C', 7);
+        this.ultMissiles.splice(i, 1);
+      }
+    }
+
+    const st = this.heroUltState;
+    if (st.recoilOffset > 0) st.recoilOffset = Math.max(0, st.recoilOffset - dt * 16);
+    if (!st.activeUltId) {
+      if (st.podOpenRatio > 0) st.podOpenRatio = Math.max(0, st.podOpenRatio - dt * 5);
+      return;
+    }
+
+    const ultId = st.activeUltId;
+    st.elapsed += dt;
+    st.anchorX = this.heroX;
+    st.anchorY = this.heroY;
+    const scale = this.getActiveUltScale(ultId);
+
+    // 1. CHARGE PHASE
+    if (st.phase === 'charge') {
+      const p = Math.min(1, st.elapsed / Math.max(0.01, st.duration));
+      if (ultId === 'carpet_salvo' || ultId === 'annihilation_beam') {
+        st.podOpenRatio = p;
+      }
+      if (ultId === 'orbital_burn' && this.ultBeacon && this.ultBeacon.phase === 'flying') {
+        this.ultBeacon.flightElapsed += dt;
+        const bt = Math.min(1, this.ultBeacon.flightElapsed / Math.max(0.01, this.ultBeacon.flightDuration));
+        this.ultBeacon.x = this.ultBeacon.startX + (this.ultBeacon.targetX - this.ultBeacon.startX) * bt;
+        this.ultBeacon.y = this.ultBeacon.startY + (this.ultBeacon.targetY - this.ultBeacon.startY) * bt;
+      }
+      if (ultId === 'intercept_squadron') {
+        for (const d of this.ultDrones) {
+          const orbitAng = d.angle + st.elapsed * 3.2;
+          const r = 12 + p * 44;
+          d.x = this.heroX + Math.cos(orbitAng) * r;
+          d.y = this.heroY + Math.sin(orbitAng) * r;
+        }
+      }
+      if (ultId === 'supernova_collapse') {
+        // Invulnerable levitation: bend ALL enemy bullets on screen into spirals sucked straight into Hero's core!
+        this.heroInvulnTimer = Math.max(this.heroInvulnTimer, 0.25);
+        for (let i = this.projectiles.length - 1; i >= 0; i--) {
+          const pr = this.projectiles[i];
+          if (pr.fromPlayer) continue;
+          const dx = this.heroX - pr.x;
+          const dy = this.heroY - pr.y;
+          const dist = Math.hypot(dx, dy);
+          if (dist <= 470) {
+            if (dist <= 22) {
+              st.absorbedBullets += 1;
+              this.spawnBurst(this.heroX, this.heroY - 12, '#FACC15', 3);
+              this.projectiles.splice(i, 1);
+            } else {
+              const ang = Math.atan2(dy, dx);
+              const spiralAng = ang + 0.55;
+              const pullSpd = 460 + (470 - dist) * 0.7;
+              pr.vx = Math.cos(spiralAng) * pullSpd;
+              pr.vy = Math.sin(spiralAng) * pullSpd;
+              pr.color = '#FACC15';
+            }
+          }
+        }
+      }
+      if (st.elapsed >= st.duration) {
+        this.enterUltActivePhase(ultId);
+      }
+      return;
+    }
+
+    // 2. ACTIVE PHASE
+    if (st.phase === 'active') {
+      if (ultId === 'circular_barrage') {
+        st.spinAngle += dt * 11.5;
+        this.heroAimAngle = st.spinAngle;
+        this.ultTickCd -= dt;
+        if (this.ultTickCd <= 0) {
+          this.ultTickCd = 0.078;
+          st.recoilOffset = 2.6;
+          this.heroMuzzleFlash = 0.9;
+          const dmg = Math.round(this.heroShotDamage * 0.88 * scale);
+          for (let k = 0; k < 2; k++) {
+            const a = st.spinAngle + k * Math.PI;
+            this.projectiles.push({
+              id: this.idCounter++,
+              fromPlayer: true,
+              projKind: 'plasma',
+              x: this.heroX + Math.cos(a) * 18,
+              y: this.heroY + Math.sin(a) * 18,
+              vx: Math.cos(a) * 690,
+              vy: Math.sin(a) * 690,
+              radius: 4.8,
+              damage: dmg,
+              color: '#38BDF8',
+              life: 0.82,
+              pierceLeft: 2,
+              splashRadius: 0,
+              splashMult: 0,
+              hitIds: new Set<number>(),
+            });
+          }
+        }
+      } else if (ultId === 'stasis_dome') {
+        const domeR = 178;
+        // Frost trail under Hero's feet
+        this.ultTickCd -= dt;
+        if (this.ultTickCd <= 0) {
+          this.ultTickCd = 0.14;
+          if (Math.hypot(this.heroVelX, this.heroVelY) > 25) {
+            this.ultFrostMarks.push({
+              x: this.heroX + (Math.random() - 0.5) * 8,
+              y: this.heroY + 9,
+              r: 8.5,
+              life: 0.85,
+              maxLife: 0.85,
+            });
+          }
+          const cryoTickDmg = Math.round(this.heroEffectiveDps * 0.16 * scale);
+          for (let i = this.enemies.length - 1; i >= 0; i--) {
+            const e = this.enemies[i];
+            const d = Math.hypot(e.x - this.heroX, e.y - this.heroY);
+            if (d <= domeR + e.radius) {
+              e.slowTimer = Math.max(e.slowTimer, 1.5);
+              if (!e.isBoss) e.stunTimer = Math.max(e.stunTimer, 0.35);
+              this.damageEnemy(e, cryoTickDmg, '#22D3EE');
+            }
+          }
+        }
+        // Slow enemy bullets crossing the dome boundary by 70%
+        for (const pr of this.projectiles) {
+          if (!pr.fromPlayer && !pr.slowedByStasis) {
+            if (Math.hypot(pr.x - this.heroX, pr.y - this.heroY) <= domeR) {
+              pr.vx *= 0.3;
+              pr.vy *= 0.3;
+              pr.slowedByStasis = true;
+            }
+          }
+        }
+        // Running close to a frozen enemy triggers bonus «РАСКОЛ!» (+35% shatter damage + ice shard burst)
+        for (let i = this.enemies.length - 1; i >= 0; i--) {
+          const e = this.enemies[i];
+          if (this.ultShatteredIds.has(e.id)) continue;
+          const d = Math.hypot(e.x - this.heroX, e.y - this.heroY);
+          if (d <= 48 + e.radius && (e.stunTimer > 0 || e.slowTimer > 0)) {
+            this.ultShatteredIds.add(e.id);
+            const shatterDmg = Math.round(this.heroEffectiveDps * 1.45 * 1.35 * scale);
+            this.damageEnemy(e, shatterDmg, '#CFFAFE');
+            this.spawnBurst(e.x, e.y, '#CFFAFE', 14);
+            this.spawnFloatingText(e.x, e.y - 22, 'РАСКОЛ! +35%', '#67E8F9');
+          }
+        }
+      } else if (ultId === 'orbital_burn' && this.ultBeacon) {
+        // Hero smoothly drags/guides the burning ground column with movement!
+        this.ultBeacon.x = Math.max(40, Math.min(BDA_WORLD_W - 40, this.ultBeacon.x + this.heroVelX * dt * 0.85));
+        this.ultBeacon.y = Math.max(54, Math.min(BDA_WORLD_H - 54, this.ultBeacon.y + this.heroVelY * dt * 0.85));
+        const nearCol = this.findNearestEnemy(this.ultBeacon.x, this.ultBeacon.y, 110);
+        if (nearCol) {
+          this.ultBeacon.x += (nearCol.x - this.ultBeacon.x) * Math.min(1, dt * 1.8);
+          this.ultBeacon.y += (nearCol.y - this.ultBeacon.y) * Math.min(1, dt * 1.8);
+        }
+        st.aimAngle = Math.atan2(this.ultBeacon.y - this.heroY, this.ultBeacon.x - this.heroX);
+        this.ultBeacon.tickCd -= dt;
+        if (this.ultBeacon.tickCd <= 0) {
+          this.ultBeacon.tickCd = 0.2;
+          const tickDmg = Math.round(this.heroEffectiveDps * 0.44 * scale);
+          for (let i = this.enemies.length - 1; i >= 0; i--) {
+            const e = this.enemies[i];
+            if (Math.hypot(e.x - this.ultBeacon.x, e.y - this.ultBeacon.y) <= 108 + e.radius) {
+              const d = e.isBoss || e.isMiniBoss ? Math.round(tickDmg * 1.25) : tickDmg;
+              this.damageEnemy(e, d, '#FB923C');
+            }
+          }
+          if (Math.random() < 0.7) {
+            this.spawnBurst(this.ultBeacon.x, this.ultBeacon.y, '#FDBA74', 4);
+          }
+        }
+      } else if (ultId === 'tesla_storm') {
+        this.ultTickCd -= dt;
+        if (this.ultTickCd <= 0) {
+          this.ultTickCd = 0.4;
+          const first = this.findNearestEnemy(this.heroX, this.heroY, 330);
+          if (first) {
+            const hitSet = new Set<number>();
+            const pts: Array<{ x: number; y: number }> = [{ x: this.heroX, y: this.heroY }];
+            let curX = this.heroX;
+            let curY = this.heroY;
+            let curTarget: ActionEnemy | null = first;
+            const chainDmg = Math.round(this.heroEffectiveDps * 0.62 * scale);
+
+            for (let jump = 0; jump < 5 && curTarget; jump++) {
+              hitSet.add(curTarget.id);
+              // Midpoint jitter for crisp jagged lightning
+              const mx = (curX + curTarget.x) / 2 + (Math.random() - 0.5) * 26;
+              const my = (curY + curTarget.y) / 2 + (Math.random() - 0.5) * 26;
+              pts.push({ x: mx, y: my }, { x: curTarget.x, y: curTarget.y });
+
+              // Interrupt Assassin lunges & enemy telegraphs targeting Hero
+              if (curTarget.kind === 'assassin') {
+                curTarget.stunTimer = Math.max(curTarget.stunTimer, 0.65);
+                curTarget.dashCd = Math.max(curTarget.dashCd ?? 0, 1.4);
+              } else if (curTarget.telegraphTimer > 0 && !curTarget.isBoss) {
+                curTarget.telegraphTimer = 0;
+              }
+              this.damageEnemy(curTarget, chainDmg, '#60A5FA');
+
+              curX = curTarget.x;
+              curY = curTarget.y;
+              let nextTgt: ActionEnemy | null = null;
+              let bestD = 185;
+              for (const cand of this.enemies) {
+                if (hitSet.has(cand.id)) continue;
+                const d = Math.hypot(cand.x - curX, cand.y - curY);
+                if (d < bestD) {
+                  bestD = d;
+                  nextTgt = cand;
+                }
+              }
+              curTarget = nextTgt;
+            }
+
+            this.ultLightningArcs.push({
+              points: pts,
+              life: 0.24,
+              maxLife: 0.24,
+              color: '#60A5FA',
+            });
+
+            // Micro shield recharge per discharge (capped at +30 per cast)
+            if (this.ultShieldRestoredAcc < 30) {
+              const gain = Math.min(4, 30 - this.ultShieldRestoredAcc);
+              this.ultShieldRestoredAcc += gain;
+              this.heroShield = Math.min(this.heroMaxShield, this.heroShield + gain);
+            }
+          }
+        }
+      } else if (ultId === 'carpet_salvo') {
+        this.ultTickCd -= dt;
+        if (this.ultSubCount < 16 && this.ultTickCd <= 0) {
+          this.ultTickCd = 0.15;
+          const side = this.ultSubCount % 2 === 0 ? -1 : 1; // Alternate left & right shoulder pods
+          this.ultSubCount += 1;
+          const perp = this.heroAimAngle + (Math.PI / 2) * side;
+          const podX = this.heroX + Math.cos(perp) * 16;
+          const podY = this.heroY + Math.sin(perp) * 16;
+          const fanAng = perp + (Math.random() - 0.5) * 0.45;
+          const missileDmg = Math.round(this.heroEffectiveDps * 0.54 * scale);
+
+          this.ultMissiles.push({
+            id: this.idCounter++,
+            x: podX,
+            y: podY,
+            vx: Math.cos(fanAng) * 285,
+            vy: Math.sin(fanAng) * 285,
+            age: 0,
+            fanDuration: 0.17,
+            life: 2.2,
+            damage: missileDmg,
+            splashRadius: 64,
+            trail: [{ x: podX, y: podY }],
+          });
+          st.recoilOffset = 3.2;
+          this.spawnBurst(podX, podY, '#FDA4AF', 4);
+        }
+      } else if (ultId === 'gravity_singularity' && this.ultSingularity) {
+        const sg = this.ultSingularity;
+        if (sg.phase === 'flying') {
+          sg.flightTime -= dt;
+          sg.x = Math.max(46, Math.min(BDA_WORLD_W - 46, sg.x + sg.vx * dt));
+          sg.y = Math.max(56, Math.min(BDA_WORLD_H - 56, sg.y + sg.vy * dt));
+          if (sg.flightTime <= 0) {
+            sg.phase = 'active';
+            this.blastWaves.push({
+              x: sg.x,
+              y: sg.y,
+              r: 14,
+              maxR: sg.radius,
+              life: 0.34,
+              maxLife: 0.34,
+              color: '#A855F7',
+            });
+          }
+        } else {
+          // Pull regular enemies & assassins smoothly into gravity well; Hero completely immune
+          sg.tickCd -= dt;
+          const doTick = sg.tickCd <= 0;
+          if (doTick) sg.tickCd = 0.25;
+          const dotDmg = Math.round(this.heroEffectiveDps * 0.34 * scale);
+          for (let i = this.enemies.length - 1; i >= 0; i--) {
+            const e = this.enemies[i];
+            const dx = sg.x - e.x;
+            const dy = sg.y - e.y;
+            const d = Math.hypot(dx, dy);
+            if (d <= sg.radius) {
+              if (!e.isBoss && d > 16) {
+                const pull = (e.isMiniBoss ? 65 : 195) * dt;
+                e.x += (dx / d) * pull;
+                e.y += (dy / d) * pull;
+                e.slowTimer = Math.max(e.slowTimer, 0.35);
+              }
+              if (doTick) {
+                this.damageEnemy(e, dotDmg, '#C084FC');
+              }
+            }
+          }
+        }
+      } else if (ultId === 'intercept_squadron') {
+        this.ultSyncPulseTimer -= dt;
+        if (this.ultSyncPulseTimer <= 0) {
+          this.ultSyncPulseTimer = 1.6;
+        }
+        const heroMoving = Math.hypot(this.heroVelX, this.heroVelY) > 35;
+        const targetOrbitR = heroMoving ? 54 : 38;
+        const droneDmg = Math.round(this.heroShotDamage * 0.62 * scale);
+
+        for (const dr of this.ultDrones) {
+          dr.angle += dt * 2.85;
+          if (dr.zapTarget) {
+            dr.zapTarget.life -= dt;
+            if (dr.zapTarget.life <= 0) dr.zapTarget = null;
+          }
+          const desiredX = this.heroX + Math.cos(dr.angle) * targetOrbitR - this.heroVelX * 0.06;
+          const desiredY = this.heroY + Math.sin(dr.angle) * targetOrbitR - this.heroVelY * 0.06;
+          const follow = 1 - Math.exp(-11 * dt);
+          dr.x += (desiredX - dr.x) * follow;
+          dr.y += (desiredY - dr.y) * follow;
+
+          // Intercept enemy bullets near Hero!
+          if (dr.interceptCd > 0) dr.interceptCd -= dt;
+          if (dr.interceptCd <= 0) {
+            for (let bi = this.projectiles.length - 1; bi >= 0; bi--) {
+              const bp = this.projectiles[bi];
+              if (bp.fromPlayer) continue;
+              if (Math.hypot(bp.x - this.heroX, bp.y - this.heroY) <= 120) {
+                dr.interceptCd = 0.34;
+                dr.zapTarget = { x: bp.x, y: bp.y, life: 0.14 };
+                this.spawnBurst(bp.x, bp.y, '#10B981', 5);
+                this.projectiles.splice(bi, 1);
+                break;
+              }
+            }
+          }
+
+          // Auto-shoot nearby enemies
+          dr.fireCd -= dt;
+          if (dr.fireCd <= 0) {
+            const tgt = this.findNearestEnemy(dr.x, dr.y, 340);
+            if (tgt) {
+              dr.fireCd = 0.36;
+              const a = Math.atan2(tgt.y - dr.y, tgt.x - dr.x);
+              this.projectiles.push({
+                id: this.idCounter++,
+                fromPlayer: true,
+                projKind: 'plasma',
+                x: dr.x,
+                y: dr.y,
+                vx: Math.cos(a) * 650,
+                vy: Math.sin(a) * 650,
+                radius: 3.8,
+                damage: droneDmg,
+                color: '#10B981',
+                life: 0.65,
+                pierceLeft: 1,
+                splashRadius: 0,
+                splashMult: 0,
+                hitIds: new Set<number>(),
+              });
+            }
+          }
+        }
+      } else if (ultId === 'annihilation_beam') {
+        // Smoothly track Hero's aim or movement direction
+        let desiredAng = st.aimAngle;
+        if (Math.hypot(this.joyX, this.joyY) > 0.15) {
+          desiredAng = Math.atan2(this.joyY, this.joyX);
+        } else {
+          const near = this.findNearestEnemy(this.heroX, this.heroY, 540);
+          if (near) desiredAng = Math.atan2(near.y - this.heroY, near.x - this.heroX);
+        }
+        let diff = desiredAng - st.aimAngle;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        st.aimAngle += Math.max(-2.6 * dt, Math.min(2.6 * dt, diff));
+        this.heroAimAngle = st.aimAngle;
+
+        // Live physical recoil pushback opposite the beam
+        const bx = Math.cos(st.aimAngle);
+        const by = Math.sin(st.aimAngle);
+        this.moveHeroWithSliding(-bx * 44 * dt, -by * 44 * dt);
+        st.recoilOffset = 4.2 + Math.sin(this.elapsedSec * 40) * 0.9;
+        this.screenShake = Math.max(this.screenShake, 2.2);
+
+        const beamLen = 540;
+        const halfW = 24;
+        const startX = this.heroX + bx * 18;
+        const startY = this.heroY + by * 18;
+
+        // Vaporize enemy bullets intersecting beam corridor
+        for (let bi = this.projectiles.length - 1; bi >= 0; bi--) {
+          const pr = this.projectiles[bi];
+          if (pr.fromPlayer) continue;
+          const rx = pr.x - startX;
+          const ry = pr.y - startY;
+          const proj = rx * bx + ry * by;
+          if (proj >= 0 && proj <= beamLen) {
+            const perp = Math.abs(rx * -by + ry * bx);
+            if (perp <= halfW + pr.radius) {
+              this.spawnBurst(pr.x, pr.y, '#FED7AA', 3);
+              this.projectiles.splice(bi, 1);
+            }
+          }
+        }
+
+        // Rapid piercing damage to all enemies along the beam
+        this.ultBeamTickCd -= dt;
+        if (this.ultBeamTickCd <= 0) {
+          this.ultBeamTickCd = 0.12;
+          const tickDmg = Math.round(this.heroEffectiveDps * 0.42 * scale);
+          for (let i = this.enemies.length - 1; i >= 0; i--) {
+            const e = this.enemies[i];
+            const rx = e.x - startX;
+            const ry = e.y - startY;
+            const proj = rx * bx + ry * by;
+            if (proj >= -10 && proj <= beamLen) {
+              const perp = Math.abs(rx * -by + ry * bx);
+              if (perp <= halfW + e.radius) {
+                this.damageEnemy(e, tickDmg, '#EF4444');
+              }
+            }
+          }
+        }
+      }
+
+      if (st.elapsed >= st.duration) {
+        this.enterUltVentPhase(ultId);
+      }
+      return;
+    }
+
+    // 3. COOLDOWN_VENT PHASE
+    if (st.phase === 'cooldown_vent') {
+      const p = Math.min(1, st.elapsed / Math.max(0.01, st.duration));
+      st.podOpenRatio = Math.max(0, 1 - p);
+      if (
+        (ultId === 'annihilation_beam' || ultId === 'circular_barrage') &&
+        Math.random() < 0.45
+      ) {
+        const a = st.aimAngle + (Math.random() - 0.5) * 1.4;
+        this.ultSteamPuffs.push({
+          x: this.heroX + Math.cos(st.aimAngle) * 14,
+          y: this.heroY + Math.sin(st.aimAngle) * 14,
+          vx: Math.cos(a) * 35,
+          vy: Math.sin(a) * 35 - 18,
+          r: 4 + Math.random() * 3.5,
+          life: 0.34,
+          maxLife: 0.34,
+          color: ultId === 'annihilation_beam' ? '#FED7AA' : '#E0F2FE',
+        });
+      }
+      if (st.elapsed >= st.duration) {
+        st.activeUltId = null;
+        st.podOpenRatio = 0;
+        st.absorbedBullets = 0;
+      }
+    }
   }
 
   public triggerSkill(skillId: SkillId) {
@@ -1329,7 +2364,8 @@ export class BaseDefenseActionEngine {
     if (this.bannerTimer > 0) this.bannerTimer = Math.max(0, this.bannerTimer - dt);
     if (this.screenShake > 0) this.screenShake = Math.max(0, this.screenShake - dt * 18);
 
-    if (this.dashCooldown > 0) this.dashCooldown = Math.max(0, this.dashCooldown - dt);
+    const dashRate = this.ultAegisShieldTimer > 0 ? 1.3 : 1.0;
+    if (this.dashCooldown > 0) this.dashCooldown = Math.max(0, this.dashCooldown - dt * dashRate);
     if (this.overdriveActiveTimer > 0) {
       this.overdriveActiveTimer = Math.max(0, this.overdriveActiveTimer - dt);
     }
@@ -1568,8 +2604,8 @@ export class BaseDefenseActionEngine {
       this.heroShield = Math.min(this.heroMaxShield, this.heroShield + this.heroMaxShield * 0.24 * dt);
     }
 
-    // Movement / Dash with smooth dt-independent inertia & X/Y axis sliding
-    const moveSpeed = this.overdriveActiveTimer > 0 ? 285 : 235;
+    // Movement / Dash with smooth dt-independent inertia & X/Y axis sliding + per-Ult speed scaling
+    const moveSpeed = 235 * this.getHeroUltSpeedMultiplier();
     if (this.dashTimer > 0) {
       this.dashTimer -= dt;
       const dashSpeed = 740;
@@ -1602,39 +2638,18 @@ export class BaseDefenseActionEngine {
       }
     }
 
-    // Vortex Barrage Ultimate (360° rotating plasma storm)
-    if (this.vortexTimer > 0) {
-      this.vortexTimer = Math.max(0, this.vortexTimer - dt);
-      this.vortexAngle += dt * 7.5;
-      this.vortexTickCd -= dt;
-      if (this.vortexTickCd <= 0) {
-        this.vortexTickCd = 0.11;
-        for (let k = 0; k < 4; k++) {
-          const a = this.vortexAngle + (k * Math.PI) / 2;
-          this.projectiles.push({
-            id: this.idCounter++,
-            fromPlayer: true,
-            projKind: 'plasma',
-            x: this.heroX + Math.cos(a) * 18,
-            y: this.heroY + Math.sin(a) * 18,
-            vx: Math.cos(a) * 660,
-            vy: Math.sin(a) * 660,
-            radius: 4.8,
-            damage: Math.round(this.heroShotDamage * 0.9),
-            color: '#F59E0B',
-            life: 0.85,
-            pierceLeft: 2,
-            splashRadius: 0,
-            splashMult: 0,
-            hitIds: new Set<number>(),
-          });
-        }
-      }
-    }
-    if (this.stasisWaveTimer > 0) this.stasisWaveTimer = Math.max(0, this.stasisWaveTimer - dt);
-    if (this.orbitalBeamEffect) {
-      this.orbitalBeamEffect.timer -= dt;
-      if (this.orbitalBeamEffect.timer <= 0) this.orbitalBeamEffect = null;
+    // Update Hero-coupled Ultimate state machine
+    this.updateHeroUltimate(dt);
+
+    // Pause regular weapon auto-fire during Ults that commandeer the Hero's weapon (Circular Barrage, Annihilation Beam, Supernova Charge)
+    const st = this.heroUltState;
+    const weaponOccupied =
+      (st.activeUltId === 'circular_barrage' && st.phase === 'active') ||
+      (st.activeUltId === 'annihilation_beam' && (st.phase === 'charge' || st.phase === 'active')) ||
+      (st.activeUltId === 'supernova_collapse' && st.phase === 'charge');
+
+    if (weaponOccupied) {
+      return;
     }
 
     // Auto-aim & auto-fire at nearest enemy (+15% faster base fire rate)
@@ -1650,7 +2665,7 @@ export class BaseDefenseActionEngine {
 
     if (nearest) {
       this.heroAimAngle = Math.atan2(nearest.y - this.heroY, nearest.x - this.heroX);
-      this.heroFireCd -= dt * 1.15 * (this.overdriveActiveTimer > 0 ? 1.55 : 1.0);
+      this.heroFireCd -= dt * 1.15 * (this.overdriveActiveTimer > 0 ? 1.25 : 1.0);
       if (this.heroFireCd <= 0) {
         this.heroFireCd = 1 / this.heroFireRate;
         this.fireHeroWeapon(this.heroAimAngle);
@@ -2053,15 +3068,27 @@ export class BaseDefenseActionEngine {
       }
       if (exploded) continue;
 
-      // Sapper / melee contact with Hero
+      // Sapper / melee contact with Hero (Aegis hex shield physically knocks melee foes back!)
       if (heroAlive && Math.hypot(this.heroX - e.x, this.heroY - e.y) < e.radius + this.heroHurtboxRadius + 1) {
-        this.damageHero(e.contactDamage);
-        if (e.kind === 'sapper') {
-          this.spawnBurst(e.x, e.y, '#EF4444', 14);
-          this.enemies.splice(i, 1);
-          continue;
+        if (this.ultAegisShieldTimer > 0 && this.ultAegisShieldHp > 0) {
+          this.ultAegisShieldFlash = 1.0;
+          const pushAng = Math.atan2(e.y - this.heroY, e.x - this.heroX);
+          const pushDist = e.isBoss ? 36 : 92;
+          e.x = Math.max(24, Math.min(BDA_WORLD_W - 24, e.x + Math.cos(pushAng) * pushDist));
+          e.y = Math.max(24, Math.min(BDA_WORLD_H - 24, e.y + Math.sin(pushAng) * pushDist));
+          e.stunTimer = Math.max(e.stunTimer, e.isBoss ? 0.35 : 0.85);
+          this.damageEnemy(e, Math.round(this.heroEffectiveDps * 0.55), '#F59E0B');
+          this.spawnBurst(e.x, e.y, '#FDE047', 10);
+          soundEngine.bastionHit(true);
         } else {
-          e.y -= 22;
+          this.damageHero(e.contactDamage);
+          if (e.kind === 'sapper') {
+            this.spawnBurst(e.x, e.y, '#EF4444', 14);
+            this.enemies.splice(i, 1);
+            continue;
+          } else {
+            e.y -= 22;
+          }
         }
       }
 
@@ -2537,8 +3564,8 @@ export class BaseDefenseActionEngine {
       if (idx >= 0) this.enemies.splice(idx, 1);
       this.enemiesDefeated += 1;
       if (e.isBoss) this.bossDefeated = true;
-      // +40% longer Ultimate charge time (1 / 1.4 = 0.714x gain)
-      this.overdriveCharge = Math.min(100, this.overdriveCharge + (e.isBoss ? 25 : 3.6));
+      // Charge Ult scaled by Omega Lab & Mastery charge requirement multiplier
+      this.addOverdriveCharge(e.isBoss ? 25 : 3.6);
       this.spawnBurst(e.x, e.y, e.color, e.isBoss ? 24 : 10);
       soundEngine.enemyExplode(e.isBoss);
 
@@ -2558,18 +3585,26 @@ export class BaseDefenseActionEngine {
 
   private damageHero(amount: number, isPoison = false) {
     if (this.heroInvulnTimer > 0 || this.heroRespawnTimer > 0) return;
+    if (this.heroUltState.activeUltId === 'supernova_collapse' && this.heroUltState.phase === 'charge') return;
     this.heroHitFlash = 1;
     if (!isPoison) {
       this.heroShieldRegenDelay = this.heroShieldRegenWait;
       this.screenShake = 5;
-      soundEngine.bastionHit(this.heroShield > 0);
+      soundEngine.bastionHit(this.heroShield > 0 || this.ultAegisShieldHp > 0);
     } else {
       this.spawnFloatingText(this.heroX, this.heroY - 18, `-${amount} ЯД`, '#4ADE80');
       this.spawnBurst(this.heroX, this.heroY, '#4ADE80', 4);
     }
 
     let rem = amount;
-    if (!isPoison && this.heroShield > 0) {
+    // Aegis Ward golden hex shield absorbs incoming hits and flashes
+    if (!isPoison && this.ultAegisShieldTimer > 0 && this.ultAegisShieldHp > 0) {
+      const absorbed = Math.min(this.ultAegisShieldHp, rem);
+      this.ultAegisShieldHp -= absorbed;
+      this.ultAegisShieldFlash = 1.0;
+      rem -= absorbed;
+    }
+    if (!isPoison && rem > 0 && this.heroShield > 0) {
       const absorbed = Math.min(this.heroShield, rem);
       this.heroShield -= absorbed;
       rem -= absorbed;
@@ -2633,7 +3668,7 @@ export class BaseDefenseActionEngine {
             if (cc) cc.hp = Math.min(cc.maxHp, cc.hp + Math.round(cc.maxHp * 0.05));
             this.spawnFloatingText(this.heroX, this.heroY - 24, '+HP', '#34D399');
           } else {
-            this.overdriveCharge = Math.min(100, this.overdriveCharge + 13);
+            this.addOverdriveCharge(13);
             this.spawnFloatingText(this.heroX, this.heroY - 24, '+ЗАРЯД', '#FDE047');
           }
           this.pickups.splice(i, 1);
@@ -2751,6 +3786,10 @@ export class BaseDefenseActionEngine {
       overdriveCharge: Math.round(this.overdriveCharge),
       overdriveActiveTimer: Number(this.overdriveActiveTimer.toFixed(1)),
       ultimateId: this.ultimateId,
+      unlockedUltimateIds: this.unlockedUltimateIds,
+      ultLabLevel: this.ultLabLevel,
+      ultPhase: this.heroUltState.activeUltId ? this.heroUltState.phase : 'idle',
+      ultAbsorbedBullets: this.heroUltState.absorbedBullets,
       boss: bossEntity
         ? {
             name: bossEntity.name,
@@ -2978,22 +4017,105 @@ export class BaseDefenseActionEngine {
       ctx.restore();
     }
 
-    // Player Hero (detailed 2.5D exo-fighter with equipped weapon, recoil & muzzle flash)
+    // Frost footprints under Hero during Stasis Dome (zero shadowBlur)
+    for (const fm of this.ultFrostMarks) {
+      const a = Math.max(0, fm.life / fm.maxLife);
+      ctx.save();
+      ctx.globalAlpha = a * 0.45;
+      ctx.fillStyle = '#22D3EE';
+      ctx.beginPath();
+      ctx.arc(fm.x, fm.y, fm.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = a * 0.7;
+      ctx.strokeStyle = '#CFFAFE';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Player Hero (detailed 2.5D exo-fighter with Hero-coupled Ult animations, recoil, levitation, pods & flaps — zero shadowBlur)
     if (this.heroRespawnTimer <= 0) {
       const skin = getHeroSkinById(this.progress.selectedSkin);
+      const st = this.heroUltState;
+      const isSupernovaCharge = st.activeUltId === 'supernova_collapse' && st.phase === 'charge';
+      const levitateP = isSupernovaCharge ? Math.min(1, st.elapsed / Math.max(0.01, st.duration)) : 0;
+      const levitateLift = isSupernovaCharge ? Math.sin(levitateP * Math.PI * 0.5) * 18 : 0;
+      const drawAngle =
+        st.activeUltId === 'circular_barrage' && st.phase === 'active'
+          ? st.spinAngle
+          : st.activeUltId === 'annihilation_beam' && (st.phase === 'charge' || st.phase === 'active')
+            ? st.aimAngle
+            : this.heroAimAngle;
+      const totalRecoil = this.heroRecoil + st.recoilOffset;
+      const recOffX = -Math.cos(drawAngle) * st.recoilOffset * 0.65;
+      const recOffY = -Math.sin(drawAngle) * st.recoilOffset * 0.65;
+
+      // Ground shadow shifts down & shrinks while levitating in Supernova Collapse
+      if (levitateLift > 0.5) {
+        ctx.save();
+        ctx.globalAlpha = 0.42;
+        ctx.fillStyle = '#020617';
+        ctx.beginPath();
+        ctx.ellipse(
+          this.heroX,
+          this.heroY + 14 + levitateLift * 0.35,
+          Math.max(6, 13 - levitateLift * 0.35),
+          Math.max(3, 6.5 - levitateLift * 0.16),
+          0,
+          0,
+          Math.PI * 2
+        );
+        ctx.fill();
+        ctx.restore();
+      }
+
       ctx.save();
-      if (this.heroInvulnTimer > 0 && Math.floor(this.elapsedSec * 20) % 2 === 0) {
+      if (this.heroInvulnTimer > 0 && !isSupernovaCharge && Math.floor(this.elapsedSec * 20) % 2 === 0) {
         ctx.globalAlpha = 0.6;
       }
       if (this.heroShield > 0) {
         ctx.strokeStyle = 'rgba(56, 189, 248, 0.55)';
         ctx.lineWidth = 2.0;
         ctx.beginPath();
-        ctx.arc(this.heroX, this.heroY, this.heroRadius + 7, 0, Math.PI * 2);
+        ctx.arc(this.heroX, this.heroY - levitateLift, this.heroRadius + 7, 0, Math.PI * 2);
         ctx.stroke();
       }
-      ctx.translate(this.heroX, this.heroY);
-      ctx.rotate(this.heroAimAngle + Math.PI / 2);
+
+      ctx.translate(this.heroX + recOffX, this.heroY - levitateLift + recOffY);
+      ctx.rotate(drawAngle + Math.PI / 2);
+
+      // Sliding left/right shoulder missile pods (Carpet Salvo)
+      if (st.activeUltId === 'carpet_salvo' && st.podOpenRatio > 0.02) {
+        const slide = 10 + st.podOpenRatio * 9;
+        for (const side of [-1, 1]) {
+          ctx.fillStyle = '#334155';
+          ctx.strokeStyle = '#F43F5E';
+          ctx.lineWidth = 1.4;
+          ctx.fillRect(side * slide - 4, -5, 8, 12);
+          ctx.strokeRect(side * slide - 4, -5, 8, 12);
+          ctx.fillStyle = '#FFE4E6';
+          ctx.fillRect(side * slide - 2, -6, 4, 3);
+        }
+      }
+
+      // Opening glowing orange cooling flaps on Hero's back (Annihilation Beam)
+      if (st.activeUltId === 'annihilation_beam' && st.podOpenRatio > 0.02) {
+        const flare = st.podOpenRatio;
+        for (const side of [-1, 1]) {
+          ctx.save();
+          ctx.translate(side * 9, 6);
+          ctx.rotate(side * flare * 0.75);
+          ctx.fillStyle = '#1E293B';
+          ctx.strokeStyle = '#FB923C';
+          ctx.lineWidth = 1.4;
+          ctx.fillRect(-3.5, -2, 7, 13);
+          ctx.strokeRect(-3.5, -2, 7, 13);
+          ctx.fillStyle = st.phase === 'active' ? '#FEF08A' : '#FB923C';
+          ctx.fillRect(-1.8, 0, 3.6, 9);
+          ctx.restore();
+        }
+      }
+
       drawGuardianHeroUnit(ctx, {
         skin,
         weaponId: this.weapon.id,
@@ -3001,13 +4123,75 @@ export class BaseDefenseActionEngine {
         y: 0,
         scale: 0.76,
         time: this.elapsedSec,
-        recoil: this.heroRecoil,
+        recoil: totalRecoil,
         muzzleFlash: this.heroMuzzleFlash,
         muzzleColor: this.weapon.projectileColor || '#38BDF8',
-        overdrive: this.overdriveActiveTimer > 0,
+        overdrive: this.overdriveActiveTimer > 0 || st.activeUltId !== null,
         thrusterPower: this.dashTimer > 0 ? 1.4 : Math.hypot(this.joyX, this.joyY),
       });
+
+      // Chest reactor / charge core glow (Stasis, Aegis, Supernova, Orbital Shoulder Emitter)
+      if (st.activeUltId) {
+        const uDef = getBaseDefenseUltById(st.activeUltId);
+        const pulseR = 5.5 + Math.sin(this.elapsedSec * 22) * 1.8;
+        ctx.globalAlpha = 0.45;
+        ctx.fillStyle = uDef.color;
+        ctx.beginPath();
+        ctx.arc(0, -1, pulseR * 1.7, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = 0.9;
+        ctx.fillStyle = uDef.accent;
+        ctx.beginPath();
+        ctx.arc(0, -1, pulseR * 0.75, 0, Math.PI * 2);
+        ctx.fill();
+      }
       ctx.restore();
+
+      // Tesla Storm crackling copper-cyan electric aura around Hero shoulders
+      if (st.activeUltId === 'tesla_storm' && (st.phase === 'charge' || st.phase === 'active')) {
+        ctx.save();
+        ctx.strokeStyle = '#60A5FA';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        for (let k = 0; k <= 8; k++) {
+          const a = (Math.PI * 2 * k) / 8 + this.elapsedSec * 6;
+          const rr = this.heroRadius + 6 + ((k % 2 === 0 ? 1 : -1) * (3 + Math.sin(this.elapsedSec * 25 + k) * 2));
+          const px = this.heroX + Math.cos(a) * rr;
+          const py = this.heroY + Math.sin(a) * rr;
+          if (k === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Supernova Collapse levitation golden absorption charge ring & absorbed counter
+      if (isSupernovaCharge) {
+        const ringR = 26 + levitateP * 12;
+        const bonusPct = Math.min(40, st.absorbedBullets * 5);
+        ctx.save();
+        ctx.translate(this.heroX, this.heroY - levitateLift);
+        ctx.globalAlpha = 0.24;
+        ctx.fillStyle = '#FACC15';
+        ctx.beginPath();
+        ctx.arc(0, 0, ringR, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.globalAlpha = 0.9;
+        ctx.strokeStyle = '#FEF08A';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(0, 0, ringR, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * levitateP);
+        ctx.stroke();
+
+        ctx.font = '800 10px "JetBrains Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#FEF9C3';
+        ctx.fillText(`+${bonusPct}% (${st.absorbedBullets})`, 0, -ringR - 6);
+        ctx.restore();
+      }
+
       // Subtle bullet-hell hurtbox center indicator
       ctx.save();
       ctx.globalAlpha = 0.75;
@@ -3273,27 +4457,8 @@ export class BaseDefenseActionEngine {
       ctx.restore();
     }
 
-    // Ultimate visual effects (zero shadowBlur)
-    if (this.stasisWaveTimer > 0) {
-      const progress = 1 - this.stasisWaveTimer;
-      ctx.strokeStyle = 'rgba(56, 189, 248, 0.7)';
-      ctx.lineWidth = 6 * (1 - progress * 0.6);
-      ctx.beginPath();
-      ctx.arc(this.heroX, this.heroY, 30 + progress * 420, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-    if (this.orbitalBeamEffect) {
-      const a = Math.min(1, this.orbitalBeamEffect.timer * 1.4);
-      const { x: ox, y: oy } = this.orbitalBeamEffect;
-      ctx.fillStyle = `rgba(244, 63, 94, ${0.28 * a})`;
-      ctx.fillRect(ox - 54, 0, 108, oy);
-      ctx.fillStyle = `rgba(255, 255, 255, ${0.75 * a})`;
-      ctx.fillRect(ox - 14, 0, 28, oy);
-      ctx.fillStyle = `rgba(244, 63, 94, ${0.35 * a})`;
-      ctx.beginPath();
-      ctx.arc(ox, oy, 110 * (1.2 - a * 0.3), 0, Math.PI * 2);
-      ctx.fill();
-    }
+    // ==================== HERO-COUPLED 10 ULTIMATE VISUALS (STRICTLY ZERO shadowBlur) ====================
+    this.renderHeroUltEffects(ctx);
 
     ctx.restore();
 
@@ -3589,5 +4754,393 @@ export class BaseDefenseActionEngine {
     ctx.fillRect(-bw / 2, -e.radius - 10, bw * pct, 4.5);
 
     ctx.restore();
+  }
+
+  private renderHeroUltEffects(ctx: CanvasRenderingContext2D) {
+    const st = this.heroUltState;
+
+    // 1. Energy Repair & Containment Tethers from Hero's reactor (Aegis, Supernova, Singularity Return)
+    for (const t of this.ultTethers) {
+      const a = Math.max(0, t.life / t.maxLife);
+      ctx.save();
+      ctx.globalAlpha = a * 0.35;
+      ctx.strokeStyle = t.color;
+      ctx.lineWidth = 7;
+      ctx.beginPath();
+      ctx.moveTo(this.heroX, this.heroY);
+      ctx.lineTo(t.targetX, t.targetY);
+      ctx.stroke();
+
+      ctx.globalAlpha = a * 0.92;
+      ctx.strokeStyle = t.accent;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(this.heroX, this.heroY);
+      ctx.lineTo(t.targetX, t.targetY);
+      ctx.stroke();
+
+      // Traveling energy bead along tether
+      const p = 1 - a;
+      const bx = this.heroX + (t.targetX - this.heroX) * p;
+      const by = this.heroY + (t.targetY - this.heroY) * p;
+      ctx.fillStyle = t.accent;
+      ctx.beginPath();
+      ctx.arc(bx, by, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // 2. Stasis Dome (cryo sphere locked strictly to Hero)
+    if (st.activeUltId === 'stasis_dome' && (st.phase === 'charge' || st.phase === 'active')) {
+      const p = st.phase === 'charge' ? st.elapsed / Math.max(0.01, st.duration) : 1;
+      const domeR = 178 * p;
+      const fade = st.phase === 'active' ? Math.min(1, (st.duration - st.elapsed) * 2.5) : p;
+      ctx.save();
+      ctx.translate(this.heroX, this.heroY);
+      ctx.globalAlpha = 0.14 * fade;
+      ctx.fillStyle = '#22D3EE';
+      ctx.beginPath();
+      ctx.arc(0, 0, domeR, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.globalAlpha = 0.55 * fade;
+      ctx.strokeStyle = '#67E8F9';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.arc(0, 0, domeR, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Inner rotating cryo hex lattice
+      ctx.globalAlpha = 0.32 * fade;
+      ctx.strokeStyle = '#CFFAFE';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      for (let k = 0; k < 6; k++) {
+        const ang = (Math.PI / 3) * k + this.elapsedSec * 0.8;
+        const px = Math.cos(ang) * domeR * 0.72;
+        const py = Math.sin(ang) * domeR * 0.72;
+        if (k === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 3. Aegis Ward Golden Hexagonal Shield around Hero
+    if (this.heroRespawnTimer <= 0 && this.ultAegisShieldTimer > 0 && this.ultAegisShieldHp > 0) {
+      const r = this.heroRadius + 16;
+      const flash = this.ultAegisShieldFlash > 0.15;
+      ctx.save();
+      ctx.translate(this.heroX, this.heroY);
+      ctx.globalAlpha = flash ? 0.34 : 0.2;
+      ctx.fillStyle = flash ? '#FEF08A' : '#F59E0B';
+      ctx.beginPath();
+      for (let k = 0; k < 6; k++) {
+        const ang = (Math.PI / 3) * k - this.elapsedSec * 1.1;
+        const px = Math.cos(ang) * r;
+        const py = Math.sin(ang) * r;
+        if (k === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.globalAlpha = 0.92;
+      ctx.strokeStyle = flash ? '#FFFFFF' : '#FBBF24';
+      ctx.lineWidth = 2.6;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 4. Orbital Burn (Beacon flight + Hero-guided laser tether + burning ground column — NO beams from sky)
+    if (this.ultBeacon) {
+      const bc = this.ultBeacon;
+      ctx.save();
+      if (bc.phase === 'flying') {
+        ctx.globalAlpha = 0.75;
+        ctx.strokeStyle = '#FB923C';
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.moveTo(this.heroX, this.heroY);
+        ctx.lineTo(bc.x, bc.y);
+        ctx.stroke();
+        ctx.fillStyle = '#FEF08A';
+        ctx.beginPath();
+        ctx.arc(bc.x, bc.y, 6, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        // Continuous bright laser guidance tether directly from Hero's shoulder emitter to the burning ground column
+        const ang = Math.atan2(bc.y - this.heroY, bc.x - this.heroX);
+        const sx = this.heroX + Math.cos(ang + 0.35) * 14;
+        const sy = this.heroY + Math.sin(ang + 0.35) * 14;
+        ctx.globalAlpha = 0.35;
+        ctx.strokeStyle = '#FB923C';
+        ctx.lineWidth = 8;
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.lineTo(bc.x, bc.y);
+        ctx.stroke();
+
+        ctx.globalAlpha = 0.92;
+        ctx.strokeStyle = '#FEF08A';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.lineTo(bc.x, bc.y);
+        ctx.stroke();
+
+        // Sparking shoulder emitter ring
+        ctx.fillStyle = '#FFEDD5';
+        ctx.beginPath();
+        ctx.arc(sx, sy, 4.5 + Math.sin(this.elapsedSec * 28) * 1.4, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Burning ground column & reticle
+        const pulse = 1 + Math.sin(this.elapsedSec * 22) * 0.08;
+        ctx.globalAlpha = 0.22;
+        ctx.fillStyle = '#EA580C';
+        ctx.beginPath();
+        ctx.arc(bc.x, bc.y, 108 * pulse, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.globalAlpha = 0.42;
+        ctx.fillStyle = '#FB923C';
+        ctx.beginPath();
+        ctx.arc(bc.x, bc.y, 58 * pulse, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.globalAlpha = 0.85;
+        ctx.fillStyle = '#FEF08A';
+        ctx.beginPath();
+        ctx.arc(bc.x, bc.y, 24 * pulse, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Rotating reticle brackets around burning column
+        ctx.strokeStyle = '#FED7AA';
+        ctx.lineWidth = 2.2;
+        for (let k = 0; k < 4; k++) {
+          const ra = this.elapsedSec * 2.2 + (k * Math.PI) / 2;
+          ctx.beginPath();
+          ctx.arc(bc.x, bc.y, 108, ra, ra + 0.55);
+          ctx.stroke();
+        }
+      }
+      ctx.restore();
+    }
+
+    // 5. Tesla Storm Jagged Lightning Chains (originating strictly from Hero)
+    for (const arc of this.ultLightningArcs) {
+      if (arc.points.length < 2) continue;
+      const a = Math.max(0, arc.life / arc.maxLife);
+      ctx.save();
+      ctx.globalAlpha = a * 0.45;
+      ctx.strokeStyle = arc.color;
+      ctx.lineWidth = 7;
+      ctx.beginPath();
+      ctx.moveTo(arc.points[0].x, arc.points[0].y);
+      for (let i = 1; i < arc.points.length; i++) ctx.lineTo(arc.points[i].x, arc.points[i].y);
+      ctx.stroke();
+
+      ctx.globalAlpha = a * 0.96;
+      ctx.strokeStyle = '#E0F2FE';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(arc.points[0].x, arc.points[0].y);
+      for (let i = 1; i < arc.points.length; i++) ctx.lineTo(arc.points[i].x, arc.points[i].y);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 6. Carpet Salvo Homing Micro-Missiles + Smoke Trails
+    for (const m of this.ultMissiles) {
+      ctx.save();
+      if (m.trail.length >= 2) {
+        ctx.strokeStyle = 'rgba(251, 146, 60, 0.52)';
+        ctx.lineWidth = 2.8;
+        ctx.beginPath();
+        ctx.moveTo(m.trail[0].x, m.trail[0].y);
+        for (let i = 1; i < m.trail.length; i++) ctx.lineTo(m.trail[i].x, m.trail[i].y);
+        ctx.stroke();
+      }
+      const ang = Math.atan2(m.vy, m.vx);
+      ctx.translate(m.x, m.y);
+      ctx.rotate(ang);
+      ctx.fillStyle = '#F43F5E';
+      ctx.fillRect(-6, -2.6, 11, 5.2);
+      ctx.fillStyle = '#FEF08A';
+      ctx.beginPath();
+      ctx.arc(5, 0, 2.4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // 7. Gravity Singularity (muzzle compression during charge + swirling vortex + violet containment tether from Hero)
+    if (st.activeUltId === 'gravity_singularity' && st.phase === 'charge') {
+      const p = Math.min(1, st.elapsed / Math.max(0.01, st.duration));
+      const mx = this.heroX + Math.cos(this.heroAimAngle) * 18;
+      const my = this.heroY + Math.sin(this.heroAimAngle) * 18;
+      ctx.save();
+      ctx.globalAlpha = 0.85;
+      ctx.fillStyle = '#581C87';
+      ctx.beginPath();
+      ctx.arc(mx, my, 4 + p * 8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#D8B4FE';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.restore();
+    }
+    if (this.ultSingularity) {
+      const sg = this.ultSingularity;
+      ctx.save();
+      // Violet containment tether linking Hero's core to Singularity center
+      ctx.globalAlpha = 0.32;
+      ctx.strokeStyle = '#A855F7';
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.moveTo(this.heroX, this.heroY);
+      ctx.lineTo(sg.x, sg.y);
+      ctx.stroke();
+      ctx.globalAlpha = 0.85;
+      ctx.strokeStyle = '#E9D5FF';
+      ctx.lineWidth = 1.8;
+      ctx.setLineDash([8, 6]);
+      ctx.beginPath();
+      ctx.moveTo(this.heroX, this.heroY);
+      ctx.lineTo(sg.x, sg.y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      const wellR = sg.phase === 'flying' ? 18 : sg.radius;
+      if (sg.phase === 'active') {
+        ctx.globalAlpha = 0.16;
+        ctx.fillStyle = '#7E22CE';
+        ctx.beginPath();
+        ctx.arc(sg.x, sg.y, wellR, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Rotating accretion spirals
+        ctx.globalAlpha = 0.6;
+        ctx.strokeStyle = '#C084FC';
+        ctx.lineWidth = 2.2;
+        for (let arm = 0; arm < 3; arm++) {
+          const base = this.elapsedSec * 4.2 + (arm * Math.PI * 2) / 3;
+          ctx.beginPath();
+          ctx.arc(sg.x, sg.y, 44 + arm * 24, base, base + 1.35);
+          ctx.stroke();
+        }
+      }
+      // Dark singularity core
+      ctx.globalAlpha = 0.95;
+      ctx.fillStyle = '#090214';
+      ctx.beginPath();
+      ctx.arc(sg.x, sg.y, sg.phase === 'flying' ? 10 : 22, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#D8B4FE';
+      ctx.lineWidth = 2.6;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 8. Intercept Squadron (4 combat drones orbiting Hero + sync pulses + bullet intercept zaps)
+    if (this.ultDrones.length > 0) {
+      ctx.save();
+      if (this.ultSyncPulseTimer > 1.15) {
+        const sp = (1.6 - this.ultSyncPulseTimer) / 0.45;
+        ctx.globalAlpha = (1 - sp) * 0.45;
+        ctx.strokeStyle = '#34D399';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.arc(this.heroX, this.heroY, 14 + sp * 62, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      for (const dr of this.ultDrones) {
+        if (dr.zapTarget) {
+          ctx.globalAlpha = 0.9;
+          ctx.strokeStyle = '#67E8F9';
+          ctx.lineWidth = 2.4;
+          ctx.beginPath();
+          ctx.moveTo(dr.x, dr.y);
+          ctx.lineTo(dr.zapTarget.x, dr.zapTarget.y);
+          ctx.stroke();
+        }
+        ctx.save();
+        ctx.translate(dr.x, dr.y);
+        ctx.rotate(dr.angle + Math.PI / 2);
+        ctx.globalAlpha = 1;
+        // Spread wings + drone fuselage
+        ctx.fillStyle = '#065F46';
+        ctx.strokeStyle = '#34D399';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(0, -8);
+        ctx.lineTo(9, 4);
+        ctx.lineTo(0, 1);
+        ctx.lineTo(-9, 4);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#D1FAE5';
+        ctx.beginPath();
+        ctx.arc(0, -1, 2.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+      ctx.restore();
+    }
+
+    // 9. Annihilation Beam (wide piercing hyper-laser strictly from Hero's weapon muzzle)
+    if (st.activeUltId === 'annihilation_beam') {
+      const ang = st.aimAngle;
+      const sx = this.heroX + Math.cos(ang) * 18;
+      const sy = this.heroY + Math.sin(ang) * 18;
+      ctx.save();
+      if (st.phase === 'charge') {
+        const p = Math.min(1, st.elapsed / Math.max(0.01, st.duration));
+        ctx.globalAlpha = 0.35 + p * 0.5;
+        ctx.fillStyle = '#EF4444';
+        ctx.beginPath();
+        ctx.arc(sx, sy, 6 + p * 14, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = 0.9;
+        ctx.fillStyle = '#FEF08A';
+        ctx.beginPath();
+        ctx.arc(sx, sy, 3 + p * 6, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (st.phase === 'active') {
+        const len = 540;
+        const pulse = 1 + Math.sin(this.elapsedSec * 36) * 0.1;
+        ctx.translate(sx, sy);
+        ctx.rotate(ang);
+        ctx.globalAlpha = 0.28;
+        ctx.fillStyle = '#EF4444';
+        ctx.fillRect(0, -24 * pulse, len, 48 * pulse);
+        ctx.globalAlpha = 0.62;
+        ctx.fillStyle = '#FB923C';
+        ctx.fillRect(0, -13 * pulse, len, 26 * pulse);
+        ctx.globalAlpha = 0.94;
+        ctx.fillStyle = '#FEF9C3';
+        ctx.fillRect(0, -5.5 * pulse, len, 11 * pulse);
+        // Muzzle flare ring
+        ctx.globalAlpha = 0.85;
+        ctx.fillStyle = '#FFFFFF';
+        ctx.beginPath();
+        ctx.arc(4, 0, 14 * pulse, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // 10. Cooldown Vent Steam Puffs around Hero's weapon & shoulders
+    for (const sp of this.ultSteamPuffs) {
+      const a = Math.max(0, sp.life / sp.maxLife);
+      ctx.save();
+      ctx.globalAlpha = a * 0.55;
+      ctx.fillStyle = sp.color;
+      ctx.beginPath();
+      ctx.arc(sp.x, sp.y, sp.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
   }
 }

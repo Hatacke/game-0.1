@@ -46,8 +46,11 @@ import {
   SKILL_COMBAT_PROFILES,
 } from './skillBalance';
 import {
+  BLITZ_BREAKTHROUGH_CONFIG,
+  getBlitzEnemyCountForSector,
   getCampaignMissionLaneCount,
   getMissionsPerSector,
+  getSectorDebuffDescription,
   PRE_BOSS_WAVE_CONFIG,
   REGULAR_WAVE_PACING,
 } from './campaignActs';
@@ -71,7 +74,7 @@ import {
   WeaponId,
 } from '../types/game';
 
-export const SECTORS: SectorConfig[] = [
+const RAW_SECTORS: SectorConfig[] = [
   {
     id: 1,
     roman: 'I',
@@ -79,7 +82,7 @@ export const SECTORS: SectorConfig[] = [
     subtitle: 'Внешнее кольцо энергосети',
     modifierType: 'none',
     modifierName: 'Стабильный контур',
-    modifierDescription: 'Стандартные условия боя. Идеально для калибровки орудий «Бастиона».',
+    modifierDescription: 'Стабильный сектор без аномальных помех.',
     lore: 'Некогда индустриальный пояс, питавший внешние города. После Обвала Сети пепельные эстакады застыли в тишине, а патрульные узлы Роя превратили периметр в первый рубеж обороны машин.',
     palette: {
       bgTop: '#0B1220',
@@ -104,8 +107,8 @@ export const SECTORS: SectorConfig[] = [
     modifierType: 'ion_storm',
     modifierName: 'Ионная буря',
     modifierDescription:
-      'Каждые 15 сек. по полю проходит импульс на 5 сек.: перезарядка навыков в 2 раза быстрее, но враги движутся на 25% быстрее.',
-    lore: 'Тектонический разлом, где расплавленный кремний застыл в виде исполинских кристаллов. Блуждающие разряды ускоряют сервоприводы Роя, но одновременно насыщают конденсаторы «Бастиона».',
+      'Каждые 15 сек. на 5 сек. ионный импульс ускоряет всех врагов на 25%.',
+    lore: 'Тектонический разлом, где расплавленный кремний застыл в виде исполинских кристаллов. Блуждающие разряды ускоряют сервоприводы Роя и превращают прорыв в проверку реакции.',
     palette: {
       bgTop: '#160D29',
       bgBottom: '#22133D',
@@ -129,8 +132,8 @@ export const SECTORS: SectorConfig[] = [
     modifierType: 'overheat',
     modifierName: 'Перегрев',
     modifierDescription:
-      'Одна из трёх линий периодически раскаляется: враги на ней получают повышенный урон, но и сами наносят усиленный урон.',
-    lore: 'Сердце старого мира — многоуровневая обсидиановая цитадель вокруг Центрального Реактора. Тепловые сбросы раскаляют тактические мосты, но именно здесь проходит путь к верхним шпилям сети.',
+      'Одна из линий периодически раскаляется: враги на ней наносят +45% урона по Бастиону.',
+    lore: 'Сердце старого мира — многоуровневая обсидиановая цитадель вокруг Центрального Реактора. Тепловые сбросы раскаляют тактические мосты и усиливают удары Роя.',
     palette: {
       bgTop: '#190A0E',
       bgBottom: '#291016',
@@ -154,7 +157,7 @@ export const SECTORS: SectorConfig[] = [
     modifierType: 'cryo_storm',
     modifierName: 'Криошторм',
     modifierDescription:
-      'Одна из линий периодически покрывается льдом: враги на ней замедлены на 40% и получают повышенный крит-урон, но темп стрельбы героя на этой линии снижается на 20%.',
+      'Одна из линий периодически покрывается льдом: темп стрельбы Героя на ней снижен на 20%.',
     lore: 'За Реактором скрываются замороженные хранилища данных прежней цивилизации. Системы охлаждения вышли из-под контроля, превратив коридоры в хрупкий ледяной лабиринт под охраной дронов-ремонтников и прыгунов.',
     palette: {
       bgTop: '#071322',
@@ -179,7 +182,7 @@ export const SECTORS: SectorConfig[] = [
     modifierType: 'gravity_shift',
     modifierName: 'Гравитационный сдвиг',
     modifierDescription:
-      'Каждые 14 сек. гравитационная волна смещает врагов на соседние линии, но на 5 сек. усиливает урон всех навыков героя на 40%.',
+      'Каждые 14 сек. гравитационная волна смещает врагов на соседние линии.',
     lore: 'Вершина энергосети, уходящая в стратосферу. Именно отсюда Архитектор Роя транслировал сигнал подчинения, а за куполом Шпиля открылся проход в саму аномалию Разлома.',
     palette: {
       bgTop: '#061614',
@@ -204,7 +207,7 @@ export const SECTORS: SectorConfig[] = [
     modifierType: 'time_anomaly',
     modifierName: 'Аномалия времени',
     modifierDescription:
-      'Каждые 18 сек. на 6 сек. включается искажение: враги ускоряются на 20%, но при их уничтожении вы получаете +25% золота и двойной заряд Овердрайва.',
+      'Каждые 18 сек. на 6 сек. искажение времени ускоряет всех врагов на 20%.',
     lore: 'За пределами орбитального ретранслятора пульсирует древний узел управления, породивший Рой. Здесь законы времени искажены, а на страже стоят носители роя, снайперы и сам Владыка Разлома.',
     palette: {
       bgTop: '#120A1E',
@@ -229,7 +232,7 @@ export const SECTORS: SectorConfig[] = [
     modifierType: 'solar_flare',
     modifierName: 'Солнечная вспышка',
     modifierDescription:
-      'Каждые 16 сек. на 5 сек. вспышка обжигает всех врагов на поле, но временно глушит авто-турели и вдвое замедляет набор Овердрайва.',
+      'Каждые 16 сек. на 5 сек. вспышка глушит авто-турели и вдвое замедляет набор Овердрайва.',
     lore: 'За Горизонтом Пустоты открылся термоядерный коллектор, питающий скрытую сеть Роя. Потоки раскалённой плазмы обжигают всё живое, но путь к истинному Нексусу лежит прямо через звёздную корону.',
     palette: {
       bgTop: '#1A0D06',
@@ -254,7 +257,7 @@ export const SECTORS: SectorConfig[] = [
     modifierType: 'quantum_resonance',
     modifierName: 'Квантовый резонанс',
     modifierDescription:
-      'Каждые 15 сек. на 6 сек. включается резонанс: выстрелы героя получают +1 рикошет и +25% к шансу крита, но враги ускоряются на 15%.',
+      'Каждые 15 сек. на 6 сек. квантовая пульсация ускоряет врагов на 15%.',
     lore: 'Абсолютный центр управления всех ветвей Роя — кристаллический гиперузел за гранью энергосети. Здесь собраны отборные эшелоны машин и сам Омега-Конструкт.',
     palette: {
       bgTop: '#070818',
@@ -277,6 +280,15 @@ export const SECTORS: SectorConfig[] = [
   ...ACT4_SECTORS,
   ...ACT7TO10_SECTORS,
 ];
+
+export const SECTORS: SectorConfig[] = RAW_SECTORS.map((sector) => {
+  const debuffDesc = getSectorDebuffDescription(sector.modifierType, sector.modifierDescription);
+  return {
+    ...sector,
+    lore: sector.lore === sector.modifierDescription ? debuffDesc : sector.lore,
+    modifierDescription: debuffDesc,
+  };
+});
 
 const RAW_MISSIONS: MissionConfig[] = [
   // ==================== SECTOR 1 (4 MISSIONS) ====================
@@ -2333,31 +2345,78 @@ function normalizeBossMissionWaves(mission: MissionConfig): MissionConfig {
   const rawBossWave = mission.waves[resolvedBossIdx];
   const rawPreWaves = mission.waves.slice(0, resolvedBossIdx);
 
-  // Strictly 2 short warm-up waves before the Boss (pick first & last pre-wave if 3+ existed to keep enemy variety)
+  // 2 dense pre-boss waves in early sectors (1–20) and 3 dense pre-boss waves in sectors 21–100
+  const targetWaveCount =
+    mission.sectorId >= 21
+      ? PRE_BOSS_WAVE_CONFIG.maxWarmUpWaves
+      : PRE_BOSS_WAVE_CONFIG.minWarmUpWaves;
+
   let selectedPreWaves: WaveConfig[];
-  if (rawPreWaves.length >= 2) {
-    selectedPreWaves = [rawPreWaves[0], rawPreWaves[rawPreWaves.length - 1]];
+  if (rawPreWaves.length >= targetWaveCount) {
+    if (targetWaveCount === 2) {
+      selectedPreWaves = [rawPreWaves[0], rawPreWaves[rawPreWaves.length - 1]];
+    } else {
+      const midIdx = Math.floor(rawPreWaves.length / 2);
+      selectedPreWaves = [rawPreWaves[0], rawPreWaves[midIdx], rawPreWaves[rawPreWaves.length - 1]];
+    }
+  } else if (rawPreWaves.length === 2 && targetWaveCount === 3) {
+    // Synthesize a rich middle wave combining enemy types from both pre-waves
+    const combinedSpawns: WaveSpawnEntry[] = [
+      ...rawPreWaves[0].spawns.slice(0, 2).map((s) => ({ ...s })),
+      ...rawPreWaves[1].spawns.slice(0, 2).map((s) => ({ ...s })),
+    ];
+    selectedPreWaves = [
+      rawPreWaves[0],
+      {
+        spawns: combinedSpawns.length > 0 ? combinedSpawns : rawPreWaves[1].spawns.map((s) => ({ ...s })),
+        crystals: Math.max(1, rawPreWaves[0].crystals ?? 2),
+        empCells: rawPreWaves[1].empCells ?? 1,
+      },
+      rawPreWaves[1],
+    ];
   } else if (rawPreWaves.length === 1) {
-    selectedPreWaves = [rawPreWaves[0], { ...rawPreWaves[0], spawns: rawPreWaves[0].spawns.map((s) => ({ ...s })) }];
+    selectedPreWaves = Array.from({ length: targetWaveCount }, () => ({
+      ...rawPreWaves[0],
+      spawns: rawPreWaves[0].spawns.map((s) => ({ ...s })),
+    }));
   } else {
     selectedPreWaves = [
-      { spawns: [{ type: 'scout', count: 8, interval: 0.9 }, { type: 'shieldbearer', count: 5, interval: 1.5, delay: 1.5 }], crystals: 2 },
-      { spawns: [{ type: 'phase_jumper', count: 8, interval: 0.9 }, { type: 'sniper', count: 5, interval: 1.6, delay: 1.8 }], crystals: 2, empCells: 1 },
+      { spawns: [{ type: 'scout', count: 12, interval: 0.8 }, { type: 'shieldbearer', count: 8, interval: 1.3, delay: 1.2 }], crystals: 2 },
+      { spawns: [{ type: 'phase_jumper', count: 12, interval: 0.8 }, { type: 'sniper', count: 8, interval: 1.35, delay: 1.4 }], crystals: 2, empCells: 1 },
     ];
+    if (targetWaveCount === 3) {
+      selectedPreWaves.push({
+        spawns: [{ type: 'scout', count: 10, interval: 0.75 }, { type: 'breaker', count: 6, interval: 1.4, delay: 1.4 }],
+        crystals: 2,
+      });
+    }
   }
 
-  // Target total pre-boss warm-up enemies strictly within 26..34 (sweet spot of 25-35)
+  // Target total pre-boss warm-up enemies strictly within 42..55 (+45–55% over previous 26..34)
+  const sectorProgress = Math.max(0, Math.min(1, (mission.sectorId - 1) / 99));
   const targetWarmUpTotal = Math.min(
-    PRE_BOSS_WAVE_CONFIG.maxWarmUpEnemies - 1,
+    PRE_BOSS_WAVE_CONFIG.maxWarmUpEnemies,
     Math.max(
-      PRE_BOSS_WAVE_CONFIG.minWarmUpEnemies + 1,
-      26 + Math.floor((mission.sectorId - 1) / 8)
+      PRE_BOSS_WAVE_CONFIG.minWarmUpEnemies,
+      Math.round(
+        PRE_BOSS_WAVE_CONFIG.minWarmUpEnemies +
+          sectorProgress * (PRE_BOSS_WAVE_CONFIG.maxWarmUpEnemies - PRE_BOSS_WAVE_CONFIG.minWarmUpEnemies)
+      )
     )
   );
-  const waveTargets = [
-    Math.floor(targetWarmUpTotal * 0.46),
-    targetWarmUpTotal - Math.floor(targetWarmUpTotal * 0.46),
-  ];
+  const waveTargets: number[] =
+    selectedPreWaves.length === 3
+      ? (() => {
+          const w1 = Math.floor(targetWarmUpTotal * 0.3);
+          const w2 = Math.floor(targetWarmUpTotal * 0.33);
+          return [w1, w2, targetWarmUpTotal - w1 - w2];
+        })()
+      : (() => {
+          const w1 = Math.floor(targetWarmUpTotal * 0.46);
+          return [w1, targetWarmUpTotal - w1];
+        })();
+
+  const spawnIntervalMult = PRE_BOSS_WAVE_CONFIG.preBossSpawnIntervalMult;
 
   const normalizedPreWaves: WaveConfig[] = selectedPreWaves.map((w, idx) => {
     const nonBossSpawns = w.spawns.filter((s) => !s.type.startsWith('boss_'));
@@ -2367,7 +2426,7 @@ function normalizeBossMissionWaves(mission: MissionConfig): MissionConfig {
     if (nonBossSpawns.length === 0) {
       return {
         ...w,
-        spawns: [{ type: 'scout', count: waveGoal, interval: 0.95, delay: 0.5 }],
+        spawns: [{ type: 'scout', count: waveGoal, interval: 0.78, delay: 0.45 }],
       };
     }
 
@@ -2377,7 +2436,7 @@ function normalizeBossMissionWaves(mission: MissionConfig): MissionConfig {
     let currentSum = scaledCounts.reduce((acc, c) => acc + c, 0);
     // Adjust largest/first buckets so exact sum equals waveGoal
     let guard = 0;
-    while (currentSum !== waveGoal && guard < 60) {
+    while (currentSum !== waveGoal && guard < 80) {
       guard += 1;
       if (currentSum > waveGoal) {
         let maxIdx = 0;
@@ -2399,7 +2458,7 @@ function normalizeBossMissionWaves(mission: MissionConfig): MissionConfig {
       spawns: nonBossSpawns.map((s, si) => ({
         ...s,
         count: scaledCounts[si],
-        interval: Math.max(0.68, Number(s.interval.toFixed(2))),
+        interval: Math.max(0.54, Number((s.interval * spawnIntervalMult).toFixed(2))),
       })),
     };
   });
@@ -2437,7 +2496,7 @@ const BASE_MISSIONS_SCALED: MissionConfig[] = RAW_MISSIONS.map((m) => {
   const scaledReplay = Math.max(8, Math.round(m.crystalRewardReplay * 0.65));
   const briefing =
     m.id === '8-4'
-      ? 'Переломный рубеж Акта I: впервые в кампании поле расширяется до 4 тактических линий! Пробейтесь через две короткие волны охраны, перегруппируйтесь и сокрушите Омега-Конструкт!'
+      ? 'Переломный рубеж Акта I: впервые в кампании поле расширяется до 4 тактических линий! Пробейтесь через плотные волны охраны, перегруппируйтесь и сокрушите Омега-Конструкт!'
       : m.briefing;
 
   if (m.sectorId >= 7 || m.objectiveType === 'defeat_boss') {
@@ -2767,8 +2826,143 @@ const FOUR_LEVEL_MISSIONS: MissionConfig[] = (() => {
 const CRYSTAL_START_REWARD = Math.round(50 * 1.3); // +30% base (65)
 const CRYSTAL_STEP_PER_LEVEL = 3; // +3 crystals per global level
 
+const BLITZ_HEAVY_AND_SAPPER_SET = new Set<EnemyType>([
+  'shieldbearer',
+  'juggernaut',
+  'sniper',
+  'sapper',
+  'carrier',
+  'breaker',
+  'commander',
+  'mortar',
+  'incubator',
+  'volatile',
+  'nexus_guard',
+  'brood_queen',
+  'rift_colossus',
+  'null_paladin',
+  'entropy_sentinel',
+  'cosmic_juggernaut',
+  'mirror',
+  'reflector',
+  'shield_proj',
+  'jammer',
+]);
+
+/**
+ * Превращает каждый 2-й уровень каждого сектора в режим «⚡ Блиц-прорыв»:
+ * - 1 непрерывная быстрая волна на 50–100 мобов со 100% стандартного HP;
+ * - ~75%+ лёгких/средних врагов, тяжёлые и сапёры дозированы (<= 1 на 8–10 мобов);
+ * - ID миссии и индекс сохраняются на 100% для обратной совместимости сохранений.
+ */
+function normalizeBlitzBreakthroughMission(mission: MissionConfig): MissionConfig {
+  const totalEnemies = getBlitzEnemyCountForSector(mission.sectorId);
+  const lightPool: EnemyType[] = [];
+  const heavyPool: EnemyType[] = [];
+  const seenTypes = new Set<EnemyType>();
+  const collectedFieldItems: Partial<Record<FieldObjectKind, number>> = {};
+
+  for (const w of mission.waves) {
+    if (w.fieldItems) {
+      for (const [k, cnt] of Object.entries(w.fieldItems) as [FieldObjectKind, number][]) {
+        if ((cnt || 0) > 0 && !collectedFieldItems[k]) {
+          collectedFieldItems[k] = 1;
+        }
+      }
+    }
+    for (const sp of w.spawns) {
+      if (sp.type.startsWith('boss_') || seenTypes.has(sp.type)) continue;
+      seenTypes.add(sp.type);
+      if (BLITZ_HEAVY_AND_SAPPER_SET.has(sp.type)) {
+        heavyPool.push(sp.type);
+      } else {
+        lightPool.push(sp.type);
+      }
+    }
+  }
+
+  // Ensure a brisk light/medium core pool so Blitz is never a bullet-sponge slog
+  if (lightPool.length === 0) {
+    lightPool.push('scout', 'phase_jumper');
+  } else if (lightPool.length === 1 && mission.sectorId >= 2) {
+    lightPool.push(lightPool[0] === 'scout' ? 'phase_jumper' : 'scout');
+  }
+
+  // Ensure late sectors always have a dosed heavy/sapper accent (1 per 8-10 mobs)
+  if (heavyPool.length === 0 && mission.sectorId >= 3) {
+    if (mission.sectorId >= 61) {
+      heavyPool.push('cosmic_juggernaut', 'entropy_sentinel');
+    } else if (mission.sectorId >= 21) {
+      heavyPool.push('nexus_guard', 'sapper');
+    } else {
+      heavyPool.push('shieldbearer', 'sapper');
+    }
+  }
+
+  // Cap heavies & sappers strictly to <= 1 per 8..10 mobs (~10-12% max, >= 85% light/medium)
+  const heavyGap = Math.max(
+    BLITZ_BREAKTHROUGH_CONFIG.heavyMinGap,
+    Math.min(BLITZ_BREAKTHROUGH_CONFIG.heavyMaxGap, mission.sectorId <= 10 ? 9 : 8)
+  );
+  const heavyTotal =
+    heavyPool.length > 0 ? Math.max(1, Math.floor(totalEnemies / heavyGap)) : 0;
+  const lightTotal = totalEnemies - heavyTotal;
+
+  const spawns: WaveSpawnEntry[] = [];
+  // Distribute light/medium enemies smoothly across the pool
+  for (let i = 0; i < lightPool.length; i++) {
+    const share = Math.floor(lightTotal / lightPool.length) + (i < lightTotal % lightPool.length ? 1 : 0);
+    if (share <= 0) continue;
+    spawns.push({
+      type: lightPool[i],
+      count: share,
+      interval: 0.78,
+      delay: 0.4 + i * 0.3,
+      elite: false,
+    });
+  }
+
+  // Distribute heavy/sapper enemies carefully (dosed in CombatEngine at <= 1 per 8-10 mobs)
+  const activeHeavies = heavyPool.slice(0, Math.min(3, heavyPool.length));
+  for (let i = 0; i < activeHeavies.length; i++) {
+    const share =
+      Math.floor(heavyTotal / activeHeavies.length) +
+      (i < heavyTotal % activeHeavies.length ? 1 : 0);
+    if (share <= 0) continue;
+    spawns.push({
+      type: activeHeavies[i],
+      count: share,
+      interval: 5.5,
+      delay: 6.0 + i * 3.5,
+      elite: false,
+    });
+  }
+
+  const singleWave: WaveConfig = {
+    spawns,
+    crystals: 4,
+    empCells: 2,
+    repairPods: 2,
+    fieldItems: Object.keys(collectedFieldItems).length > 0 ? collectedFieldItems : undefined,
+    iskraHint: `⚡ Блиц-прорыв: одна непрерывная волна из ${totalEnemies} врагов! Используйте Овердрайв и следите за темпом.`,
+  };
+
+  return {
+    ...mission,
+    objectiveType: 'blitz_breakthrough',
+    isBlitz: true,
+    blitzTotalEnemies: totalEnemies,
+    targetCount: totalEnemies,
+    timeLimitSec: undefined,
+    objectiveLabel: `⚡ Блиц-прорыв • 1 волна (${totalEnemies} врагов)`,
+    briefing: `Одна непрерывная быстрая волна (${totalEnemies} врагов). Удержите рубеж, копите боевое золото и выбирайте усиления прямо в бою!`,
+    waves: [singleWave],
+  };
+}
+
 export const MISSIONS: MissionConfig[] = FOUR_LEVEL_MISSIONS.map((mission, idx) => {
   const isBoss = mission.objectiveType === 'defeat_boss' || mission.numberInSector === 4;
+  const isBlitz = !isBoss && mission.numberInSector === 2;
   const isPreBoss = !isBoss && mission.numberInSector === 3;
   const miniBoss = isPreBoss ? getMiniBossForSector(mission.sectorId) : undefined;
 
@@ -2787,6 +2981,9 @@ export const MISSIONS: MissionConfig[] = FOUR_LEVEL_MISSIONS.map((mission, idx) 
   };
   if (withIndexAndLanes.objectiveType === 'defeat_boss') {
     return normalizeBossMissionWaves(withIndexAndLanes);
+  }
+  if (isBlitz) {
+    return normalizeBlitzBreakthroughMission(withIndexAndLanes);
   }
   if (withIndexAndLanes.miniBoss) {
     return normalizeMiniBossMissionWaves(withIndexAndLanes);

@@ -529,6 +529,8 @@ export function drawBaseStructureCanvas(
         drawExpeditionHangar25D(ctx, x, y, w, h, u, time, flash);
         break;
       case 'consumables_workshop':
+        drawUltLab25D(ctx, x, y, w, h, u, time, flash);
+        break;
       case 'repair_dock':
         drawWorkshopOrDock25D(ctx, x, y, w, h, u, time, flash);
         break;
@@ -1441,4 +1443,147 @@ export function drawCollectorResourceBubble(
 
   ctx.restore();
 }
+
+/**
+ * 2.5D sci-fi «Лаборатория Ульт» (2×2): тёмно-титановая платформа, пульсирующий энерго-реактор
+ * и вращающаяся голограмма ядра Ульты (строго без ctx.shadowBlur).
+ */
+function drawUltLab25D(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  u: number,
+  time: number,
+  flash: boolean
+) {
+  const cx = x + w / 2;
+  const cy = y + h / 2;
+  const pulse = 0.5 + 0.5 * Math.sin(time * 3.8);
+  const pad = u * 0.08;
+  const rx = x + pad;
+  const ry = y + pad;
+  const rw = w - pad * 2;
+  const rh = h - pad * 2;
+  const depth = Math.max(4, u * 0.14);
+
+  // Soft purple ambient floor bloom (layered radial gradient, zero shadowBlur)
+  drawRadialBloom(
+    ctx,
+    cx,
+    cy,
+    Math.max(w, h) * 0.52,
+    'rgba(192, 132, 252, 0.36)',
+    'rgba(168, 85, 247, 0.06)',
+    0.85
+  );
+
+  // Extruded dark-titanium 2.5D base plinth
+  ctx.fillStyle = '#0F172A';
+  roundRectPath(ctx, rx, ry + depth * 0.45, rw, rh, u * 0.14);
+  ctx.fill();
+
+  const deckGrad = ctx.createLinearGradient(rx, ry, rx + rw, ry + rh);
+  deckGrad.addColorStop(0, flash ? '#4C1D95' : '#1E1B4B');
+  deckGrad.addColorStop(0.5, '#171C2E');
+  deckGrad.addColorStop(1, '#0B1120');
+  ctx.fillStyle = deckGrad;
+  roundRectPath(ctx, rx, ry, rw, rh - depth * 0.35, u * 0.14);
+  ctx.fill();
+
+  ctx.strokeStyle = flash ? '#F5D0FE' : '#7C3AED';
+  ctx.lineWidth = Math.max(1.2, u * 0.045);
+  ctx.stroke();
+
+  // Four diagonal energy containment pylons
+  const pyOffX = rw * 0.34;
+  const pyOffY = rh * 0.31;
+  const pylons: Array<[number, number]> = [
+    [cx - pyOffX, cy - pyOffY],
+    [cx + pyOffX, cy - pyOffY],
+    [cx - pyOffX, cy + pyOffY],
+    [cx + pyOffX, cy + pyOffY],
+  ];
+  for (const [px, py] of pylons) {
+    ctx.save();
+    ctx.globalAlpha = 0.3 + pulse * 0.35;
+    ctx.strokeStyle = '#38BDF8';
+    ctx.lineWidth = Math.max(1.2, u * 0.04);
+    ctx.beginPath();
+    ctx.moveTo(px, py);
+    ctx.lineTo(cx, cy - u * 0.03);
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.fillStyle = '#334155';
+    ctx.beginPath();
+    ctx.arc(px, py, u * 0.11, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#A855F7';
+    ctx.lineWidth = Math.max(1, u * 0.03);
+    ctx.stroke();
+    ctx.fillStyle = '#E9D5FF';
+    ctx.beginPath();
+    ctx.arc(px, py, u * 0.045, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Central pulsing reactor containment ring
+  const coreY = cy - u * 0.03;
+  const ringR = Math.min(rw, rh) * 0.27;
+  ctx.fillStyle = '#090D1A';
+  ctx.beginPath();
+  ctx.arc(cx, coreY, ringR * 1.15, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.save();
+  ctx.globalAlpha = 0.22 + pulse * 0.22;
+  ctx.fillStyle = '#A855F7';
+  ctx.beginPath();
+  ctx.arc(cx, coreY, ringR * (1.05 + pulse * 0.14), 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  ctx.strokeStyle = '#C084FC';
+  ctx.lineWidth = Math.max(1.6, u * 0.055);
+  ctx.beginPath();
+  ctx.arc(cx, coreY, ringR, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // Rotating dashed cyan inner ring
+  ctx.save();
+  ctx.translate(cx, coreY);
+  ctx.rotate(time * 1.6);
+  ctx.strokeStyle = '#38BDF8';
+  ctx.lineWidth = Math.max(1.2, u * 0.04);
+  for (let k = 0; k < 3; k++) {
+    const a = (k * Math.PI * 2) / 3;
+    ctx.beginPath();
+    ctx.arc(0, 0, ringR * 0.72, a, a + 1.1);
+    ctx.stroke();
+  }
+
+  // Floating rotating Ultimate Core Hologram Prism
+  ctx.rotate(-time * 2.8);
+  const prismR = ringR * (0.46 + pulse * 0.08);
+  ctx.fillStyle = 'rgba(232, 121, 249, 0.85)';
+  ctx.beginPath();
+  ctx.moveTo(0, -prismR);
+  ctx.lineTo(prismR * 0.78, 0);
+  ctx.lineTo(0, prismR);
+  ctx.lineTo(-prismR * 0.78, 0);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = '#FEF9C3';
+  ctx.lineWidth = Math.max(1, u * 0.032);
+  ctx.stroke();
+
+  ctx.fillStyle = '#FFFFFF';
+  ctx.beginPath();
+  ctx.arc(0, 0, prismR * 0.28, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
 

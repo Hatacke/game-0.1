@@ -46,6 +46,13 @@ export const BriefingModal: React.FC<BriefingModalProps> = ({
     bossTrophyWeapon && !progress.unlockedWeapons.includes(bossTrophyWeapon.id)
   );
   const isBoss = mission.objectiveType === 'defeat_boss';
+  const isBlitz =
+    !isBoss && (Boolean(mission.isBlitz) || mission.objectiveType === 'blitz_breakthrough');
+  const blitzEnemyCount = isBlitz
+    ? mission.blitzTotalEnemies ||
+      mission.targetCount ||
+      mission.waves.reduce((sum, w) => sum + w.spawns.reduce((s, sp) => s + sp.count, 0), 0)
+    : 0;
   const bossDiamondReward = isBoss ? getBossDiamondReward(mission.sectorId) : 0;
   const bossDiamondClaimed =
     isBoss && (progress.claimedBossDiamondIds || []).includes(getBossDiamondKey(mission.sectorId));
@@ -100,32 +107,44 @@ export const BriefingModal: React.FC<BriefingModalProps> = ({
 
         {/* Compact Scrollable Body */}
         <div className="custom-scroll flex-1 min-h-0 space-y-2.5 overflow-y-auto px-4 py-3">
-          {/* Compact Objective, Sector Modifier & Rewards Block */}
+          {/* Compact Objective, Sector Debuff & Rewards Block */}
           <div className="space-y-1.5 rounded-xl border border-slate-800/90 bg-slate-900/55 px-3 py-2">
-            <div className="flex flex-wrap items-center gap-1.5 text-[10.5px]">
-              <span
-                className={`rounded-md border px-2 py-0.5 font-semibold ${
-                  mission.objectiveType === 'defeat_miniboss'
-                    ? 'border-amber-500/40 bg-amber-950/35 text-amber-200'
-                    : 'border-slate-700/80 bg-slate-950/80 text-slate-100'
-                }`}
-              >
-                {mission.objectiveLabel}
-              </span>
-              <span
-                className="rounded-md border px-2 py-0.5 font-medium"
-                style={{
-                  borderColor: `${sector.palette.accentHex}55`,
-                  backgroundColor: `${sector.palette.accentHex}14`,
-                  color: sector.palette.accentHex,
-                }}
-              >
-                {sector.modifierName}
-              </span>
-              <span className="ml-auto font-mono-num text-[10px] text-slate-400">
-                {mission.waves.length} волн
-              </span>
-            </div>
+            {isBlitz ? (
+              <div className="space-y-1">
+                <div className="flex flex-wrap items-center gap-1.5 text-[10.5px]">
+                  <span className="rounded-md border border-amber-400/50 bg-gradient-to-r from-amber-500/20 to-cyan-500/15 px-2 py-0.5 font-bold text-amber-200">
+                    ⚡ Блиц-прорыв • 1 волна ({blitzEnemyCount} врагов)
+                  </span>
+                </div>
+                <p className="text-[10.5px] leading-snug text-slate-300">
+                  Одна непрерывная быстрая волна. Удержите рубеж!
+                </p>
+              </div>
+            ) : (
+              <div className="flex flex-wrap items-center gap-1.5 text-[10.5px]">
+                <span
+                  className={`rounded-md border px-2 py-0.5 font-semibold ${
+                    mission.objectiveType === 'defeat_miniboss'
+                      ? 'border-amber-500/40 bg-amber-950/35 text-amber-200'
+                      : 'border-slate-700/80 bg-slate-950/80 text-slate-100'
+                  }`}
+                >
+                  {mission.objectiveLabel}
+                </span>
+                <span className="ml-auto font-mono-num text-[10px] text-slate-400">
+                  {mission.waves.length} волн
+                </span>
+              </div>
+            )}
+
+            {sector.modifierType !== 'none' && (
+              <div className="flex items-start gap-1.5 rounded-lg border border-rose-500/30 bg-rose-950/20 px-2 py-1 text-[10px] leading-snug">
+                <span className="shrink-0 font-bold text-rose-300">
+                  Дебафф · {sector.modifierName}:
+                </span>
+                <span className="min-w-0 text-slate-300">{sector.modifierDescription}</span>
+              </div>
+            )}
 
             <div className="flex items-center justify-between gap-2 border-t border-slate-800/70 pt-1.5 text-[11px]">
               <span className="text-slate-400">Награда</span>

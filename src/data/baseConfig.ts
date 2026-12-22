@@ -211,7 +211,7 @@ export function getBuildingUpgradeCost(
     return getGridUpgradeCost(gridDef, currentLevel);
   }
   return {
-    alloy: def.baseAlloyCost + currentLevel * def.alloyCostStep,
+    alloy: Math.round((def.baseAlloyCost + currentLevel * def.alloyCostStep) * 1.25),
     crystals: def.baseCrystalCost + currentLevel * def.crystalCostStep,
     plasma: 0,
     nanites: 0,

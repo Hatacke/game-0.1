@@ -490,8 +490,11 @@ export const FOUR_LANE_BALANCE = {
 
 export const PRE_BOSS_WAVE_CONFIG = {
   warmUpWaves: 2,
-  minWarmUpEnemies: 25,
-  maxWarmUpEnemies: 35,
+  minWarmUpWaves: 2,
+  maxWarmUpWaves: 3,
+  minWarmUpEnemies: 42,
+  maxWarmUpEnemies: 55,
+  preBossSpawnIntervalMult: 0.85,
   maxBossWaveEscort: 4,
 } as const;
 
@@ -518,6 +521,272 @@ export const REGULAR_WAVE_PACING = {
   interWaveBreatherSec: 2.0,
   timedLimitMultiplier: 1.3,
 } as const;
+
+/**
+ * Конфигурация режима «⚡ Блиц-прорыв» для каждого 2-го уровня каждого сектора:
+ * 1 непрерывная быстрая волна на 50–100 мобов со 100% стандартного HP.
+ */
+export const BLITZ_BREAKTHROUGH_CONFIG = {
+  minEnemies: 50,
+  maxEnemies: 100,
+  /** Мягкий лимит одновременно живых врагов (защита от перегруза экрана) */
+  maxConcurrent3Lane: 9,
+  maxConcurrent4Lane: 11,
+  /** Короткая пауза спавна (0.4–0.6 сек), если поле заполнено до лимита */
+  overflowPauseSec: 0.45,
+  /** Дозировка тяжёлых врагов и сапёров: не чаще 1 на 8–10 мобов */
+  heavyMinGap: 8,
+  heavyMaxGap: 10,
+  maxSimultaneousHeavies3Lane: 1,
+  maxSimultaneousHeavies4Lane: 2,
+  /** Скрытые фазы темпа внутри одной непрерывной волны */
+  phase2Ratio: 0.3,
+  phase3Ratio: 0.75,
+  /** Моменты выдачи 2 рогалик-карточек (на 33% и 66% убитых врагов) */
+  card1Ratio: 0.33,
+  card2Ratio: 0.66,
+} as const;
+
+/**
+ * Плавное масштабирование числа врагов в «⚡ Блиц-прорыв» (50–100):
+ * - Ранние сектора Акта I (1–3, 3 линии, стартовое оружие): 50–60 врагов;
+ * - Середина и финал Акта I (4–10): 65–75 врагов;
+ * - Акт II и выше (11–100, пушки Кузницы/Боссов, навыки Лаборатории, 4 линии): 80–100 врагов.
+ */
+export function getBlitzEnemyCountForSector(sectorId: number): number {
+  const s = Math.max(1, Math.min(TOTAL_CAMPAIGN_SECTORS, Math.floor(sectorId)));
+  if (s <= 3) {
+    return 50 + (s - 1) * 5;
+  }
+  if (s <= 10) {
+    const t = (s - 4) / 6;
+    return Math.round(65 + t * 10);
+  }
+  const t = Math.min(1, (s - 11) / 49);
+  return Math.min(100, Math.max(80, Math.round(80 + t * 20)));
+}
+
+/**
+ * Канонические описания дебаффов секторов (персональные баффы полностью удалены).
+ */
+export const SECTOR_DEBUFF_DESCRIPTIONS: Record<string, string> = {
+  none: 'Стабильный сектор без аномальных помех.',
+  ion_storm: 'Каждые 15 сек. на 5 сек. ионный импульс ускоряет всех врагов на 25%.',
+  overheat: 'Одна из линий периодически раскаляется: враги на ней наносят +45% урона по Бастиону.',
+  cryo_storm: 'Одна из линий периодически покрывается льдом: темп стрельбы Героя на ней снижен на 20%.',
+  gravity_shift: 'Каждые 14 сек. гравитационная волна смещает врагов на соседние линии.',
+  time_anomaly: 'Каждые 18 сек. на 6 сек. искажение времени ускоряет всех врагов на 20%.',
+  solar_flare: 'Каждые 16 сек. на 5 сек. вспышка глушит авто-турели и вдвое замедляет набор Овердрайва.',
+  quantum_resonance: 'Каждые 15 сек. на 6 сек. квантовая пульсация ускоряет врагов на 15%.',
+  prism_overclock: 'Каждые 14 сек. на 6 сек. призматический импульс ускоряет врагов на 20%.',
+  singularity_surge: 'Каждые 15 сек. на 6 сек. выброс сингулярности ускоряет врагов на 15%.',
+  magnetic_pulse: 'Каждые 14 сек. на 6 сек. магнитные помехи замедляют перезарядку навыков на 20%.',
+  nanite_swarm: 'Каждые 15 сек. на 6 сек. рой нанитов восстанавливает прочность врагов на поле.',
+  crimson_overdrive: 'Каждые 14 сек. на 6 сек. враги ускоряются на 22% и наносят на 15% больше урона.',
+  chrono_rift: 'Каждые 15 сек. на 6 сек. хроно-разлом ускоряет движение врагов на 25%.',
+  eternity_collapse: 'Каждые 15 сек. на 6 сек. коллапс ускоряет всех врагов на 20%.',
+  lava_eruptions: 'Каждые 8.5 сек. лавовый выброс обжигает выделенную линию и наносит урон Бастиону, если Герой остался на ней.',
+  tailwind_storm: 'Встречный шторм ускоряет наступление всех врагов на 15%.',
+  digital_fog: 'Враги в верхней трети поля скрыты помехами и получают на 25% меньше урона, пока не спустятся ниже.',
+  corrosion: 'Едкие испарения постепенно разъедают энергощит и корпус Бастиона.',
+  polarity_shift: 'Каждые 9 сек. магнитная инверсия смещает опасную линию и ускоряет врагов на ней.',
+  minefield: 'ЭМИ-помехи полигона периодически перегружают авто-турели на 2.5 сек.',
+  duplication: 'Часть лёгких дронов при выходе на поле клонируется на соседнюю линию.',
+  conveyor: 'Сборочный конвейер на выделенной линии ускоряет движение врагов на 25%.',
+  meteor_shower: 'Периодические падения обломков угрожают Бастиону на случайной линии.',
+  singularity_flux: 'Каждые 14 сек. всплеск сингулярности смещает строй врагов между линиями.',
+  act2_cryo_corona: 'Периодически одна из линий покрывается изморозью: темп огня Героя на ней снижен на 15%.',
+  act2_fleet_wreckage: 'Враги действуют в обломках быстрее и получают +12% скорости движения.',
+  act2_plasma_storm: 'Каждые 13 сек. плазменная перегрузка на 3.5 сек. замедляет набор Овердрайва на 35%.',
+  act2_mirror_prism: 'При выходе на поле враги получают 1.5 сек. отражающего щита (−45% входящего урона).',
+  act2_monolith_shadow: 'Тяжёлая обсидиановая броня увеличивает прочность всех врагов на 15%.',
+  act2_acid_belt: 'Каждые 15 сек. кислотные облака выпускают дополнительных Паразитов или Нестабильных.',
+  act2_resonance_tunnel: 'Каждые 13 сек. на 5 сек. помехи туннеля ускоряют врагов на 15%.',
+  act2_sun_shard: 'Солнечный жар ускоряет Нестабильных и Сапёров на 18%.',
+  act2_cyber_necropolis: 'Некро-сеть ускоряет врагов на 12% и уплотняет их натиск.',
+  act2_gravity_pit: 'Каждые 13 сек. гравитационная воронка стягивает врагов к центральным линиям.',
+  act2_titan_forge: 'Усиленная ковка повышает прочность тяжёлых врагов на 15%.',
+  act2_echo_nebula: 'Враги в верхней трети поля прикрыты фазовым эхом и получают на 20% меньше урона.',
+  act2_inquisition: 'Периодически на одной из линий активируется барьерный щит врагов (−25% входящего урона).',
+  act2_quantum_seam: 'Каждые 13 сек. на 5 сек. квантовый сдвиг ускоряет всех врагов на 15%.',
+  act2_supernova: 'Каждые 14.5 сек. вспышка сверхновой временно перегружает авто-турели.',
+  act2_swarm_bastion: 'Укреплённый строй Роя повышает запас прочности всех врагов на 15%.',
+  act2_shadow_labyrinth: 'Периодически одна из линий уходит в теневой мороз: темп огня Героя на ней снижен на 15%.',
+  act2_entropy_limit: 'Энтропия ускоряет врагов на 15% и повышает их урон на 12%.',
+  act2_architect_gate: 'Каждые 13 сек. на 5 сек. помехи врат замедляют перезарядку навыков на 20%.',
+  act2_singularity_source: 'Искажение Первоистока ускоряет врагов на 15% и повышает их урон на 10%.',
+  act3_quantum_drift: 'Каждые 14 сек. на 5.5 сек. квантовый дрейф ускоряет врагов на 16%.',
+  act3_void_tides: 'Каждые 14 сек. на 5.5 сек. прилив Пустоты ускоряет врагов на 18%.',
+  act3_tachyon_surge: 'Тахионные потоки постоянно ускоряют движение врагов на 14%.',
+  act3_null_field: 'Нулевое поле ускоряет врагов на 18% и замедляет откат навыков на 15%.',
+  act3_astral_mirror: 'Каждые 14 сек. на 5.5 сек. астральные помехи снижают урон по врагам вверху поля на 20%.',
+  act3_entropy_cascade: 'Каскад энтропии повышает прочность врагов на 15% и их урон на 12%.',
+  act3_eclipse_corona: 'Каждые 8 сек. линия затмения ускоряет врагов на ней на 20%.',
+  act3_omega_nexus: 'Каждые 14 сек. на 5.5 сек. Омега-импульс ускоряет врагов на 18%.',
+  act3_reality_fracture: 'Каждые 14 сек. излом реальности смещает врагов на соседние линии.',
+  act3_beyond_horizon: 'Аномалия Предела повышает скорость врагов на 15% и их прочность на 12%.',
+  act4_abyss_rift: 'Каждые 8 сек. аномальная линия разрыва ускоряет врагов на ней на 20%.',
+  act4_astral_storm: 'Каждые 13 сек. на 5.5 сек. астральный шторм ускоряет врагов на 18%.',
+  act4_collapse_field: 'Каждые 13 сек. поле коллапса смещает строй врагов между линиями.',
+  act4_dark_forge: 'Жар Тёмной Кузни укрепляет броню врагов (+18% прочности).',
+  act4_prism_horizon: 'Каждые 13 сек. на 5.5 сек. призматические помехи глушат набор Овердрайва на 35%.',
+  act4_pulsar_ring: 'Каждые 13 сек. на 5.5 сек. пульсар замедляет перезарядку навыков на 20%.',
+  act4_eternity_edge: 'Каждые 8 сек. выделенная линия грани снижает темп стрельбы Героя на 15%.',
+  act4_crimson_nebula: 'Каждые 13 сек. на 5.5 сек. туманность ускоряет врагов на 18% и усиливает их урон на 12%.',
+  act4_supernova_throne: 'Каждые 13 сек. импульс сверхновой временно перегружает авто-турели.',
+  act4_eternal_nexus: 'Постоянная перегрузка повышает урон врагов на 12% и их скорость на 15%.',
+  act4_astral_monolith: 'Монолит укрепляет прочность врагов на 18% и периодически снижает темп огня на линии.',
+  act4_rift_heart: 'Сердце Разлома повышает урон врагов на 12%, прочность на 12% и ускоряет их на 15%.',
+};
+
+export function getSectorDebuffDescription(modifierType: string, fallback = ''): string {
+  return SECTOR_DEBUFF_DESCRIPTIONS[modifierType] || fallback || 'Аномалия сектора усиливает натиск Роя.';
+}
+
+export function formatSectorDebuffHud(
+  modifierType: string,
+  active: boolean,
+  countdown: number,
+  specialLane: number | null
+): string {
+  const laneNum = (specialLane ?? 0) + 1;
+  switch (modifierType) {
+    case 'ion_storm':
+      return active ? `Враги +25% · ${countdown}с` : `Шторм через ${countdown}с`;
+    case 'overheat':
+      return `Урон врагов +45% · Линия ${laneNum} (${countdown}с)`;
+    case 'cryo_storm':
+      return `Темп −20% · Линия ${laneNum} (${countdown}с)`;
+    case 'gravity_shift':
+      return active ? `Сдвиг линий · ${countdown}с` : `Сдвиг через ${countdown}с`;
+    case 'time_anomaly':
+      return active ? `Враги +20% · ${countdown}с` : `Аномалия через ${countdown}с`;
+    case 'solar_flare':
+      return active ? `Турели/Овердрайв −50% · ${countdown}с` : `Вспышка через ${countdown}с`;
+    case 'quantum_resonance':
+      return active ? `Враги +15% · ${countdown}с` : `Импульс через ${countdown}с`;
+    case 'prism_overclock':
+      return active ? `Враги +20% · ${countdown}с` : `Импульс через ${countdown}с`;
+    case 'singularity_surge':
+      return active ? `Враги +15% · ${countdown}с` : `Выброс через ${countdown}с`;
+    case 'magnetic_pulse':
+      return active ? `Откат навыков −20% · ${countdown}с` : `Помехи через ${countdown}с`;
+    case 'nanite_swarm':
+      return active ? `Регенерация врагов · ${countdown}с` : `Рой через ${countdown}с`;
+    case 'crimson_overdrive':
+      return active ? `Враги +22% скор. / +15% урон · ${countdown}с` : `Натиск через ${countdown}с`;
+    case 'chrono_rift':
+      return active ? `Враги +25% · ${countdown}с` : `Разлом через ${countdown}с`;
+    case 'eternity_collapse':
+      return active ? `Враги +20% · ${countdown}с` : `Коллапс через ${countdown}с`;
+    case 'lava_eruptions':
+      return `Выброс · Линия ${laneNum} (${countdown}с)`;
+    case 'tailwind_storm':
+      return 'Враги +15% к скорости';
+    case 'digital_fog':
+      return 'Туман вверху · −25% урона';
+    case 'corrosion':
+      return 'Коррозия щита и корпуса';
+    case 'polarity_shift':
+      return `Ускорение врагов · Линия ${laneNum} (${countdown}с)`;
+    case 'minefield':
+      return `ЭМИ-помехи турелей · ${countdown}с`;
+    case 'duplication':
+      return 'Клонирование лёгких врагов';
+    case 'conveyor':
+      return `Враги +25% · Линия ${laneNum}`;
+    case 'meteor_shower':
+      return `Удар обломков через ${countdown}с`;
+    case 'singularity_flux':
+      return active ? `Сдвиг строя · ${countdown}с` : `Сдвиг через ${countdown}с`;
+    case 'act2_cryo_corona':
+      return active ? `Иней (темп −15%) · Линия ${laneNum} (${countdown}с)` : `Крио через ${countdown}с`;
+    case 'act2_fleet_wreckage':
+      return 'Враги +12% к скорости';
+    case 'act2_plasma_storm':
+      return active ? `Овердрайв −35% · ${countdown}с` : `Буря через ${countdown}с`;
+    case 'act2_mirror_prism':
+      return 'Щит при выходе врагов (−45%)';
+    case 'act2_monolith_shadow':
+      return 'Броня врагов +15% ОЗ';
+    case 'act2_acid_belt':
+      return `Выводок кислотников · ${countdown}с`;
+    case 'act2_resonance_tunnel':
+      return active ? `Враги +15% · ${countdown}с` : `Помехи через ${countdown}с`;
+    case 'act2_sun_shard':
+      return 'Сапёры и Нестабильные +18%';
+    case 'act2_cyber_necropolis':
+      return 'Ускоренный рой (+12%)';
+    case 'act2_gravity_pit':
+      return active ? `Стяжка врагов · ${countdown}с` : `Воронка через ${countdown}с`;
+    case 'act2_titan_forge':
+      return 'Тяжёлые враги +15% ОЗ';
+    case 'act2_echo_nebula':
+      return 'Эхо вверху · −20% урона';
+    case 'act2_inquisition':
+      return `Барьер врагов −25% · Линия ${laneNum} (${countdown}с)`;
+    case 'act2_quantum_seam':
+      return active ? `Враги +15% · ${countdown}с` : `Сдвиг через ${countdown}с`;
+    case 'act2_supernova':
+      return `Сбой турелей через ${countdown}с`;
+    case 'act2_swarm_bastion':
+      return 'Живучий рой (+15% ОЗ)';
+    case 'act2_shadow_labyrinth':
+      return `Тень (темп −15%) · Линия ${laneNum} (${countdown}с)`;
+    case 'act2_entropy_limit':
+      return 'Враги +15% скор. / +12% урон';
+    case 'act2_architect_gate':
+      return active ? `Откат навыков −20% · ${countdown}с` : `Помехи через ${countdown}с`;
+    case 'act2_singularity_source':
+      return 'Враги +15% скор. / +10% урон';
+    case 'act3_quantum_drift':
+      return active ? `Враги +16% · ${countdown}с` : `Дрейф через ${countdown}с`;
+    case 'act3_void_tides':
+      return active ? `Враги +18% · ${countdown}с` : `Прилив через ${countdown}с`;
+    case 'act3_tachyon_surge':
+      return 'Враги +14% к скорости';
+    case 'act3_null_field':
+      return 'Враги +18% · Откат −15%';
+    case 'act3_astral_mirror':
+      return active ? `Помехи вверху −20% · ${countdown}с` : `Зеркало через ${countdown}с`;
+    case 'act3_entropy_cascade':
+      return 'Враги +15% ОЗ / +12% урон';
+    case 'act3_eclipse_corona':
+      return `Враги +20% · Линия ${laneNum} (${countdown}с)`;
+    case 'act3_omega_nexus':
+      return active ? `Враги +18% · ${countdown}с` : `Импульс через ${countdown}с`;
+    case 'act3_reality_fracture':
+      return active ? `Сдвиг линий · ${countdown}с` : `Излом через ${countdown}с`;
+    case 'act3_beyond_horizon':
+      return 'Враги +15% скор. / +12% ОЗ';
+    case 'act4_abyss_rift':
+      return `Враги +20% · Линия ${laneNum} (${countdown}с)`;
+    case 'act4_astral_storm':
+      return active ? `Враги +18% · ${countdown}с` : `Шторм через ${countdown}с`;
+    case 'act4_collapse_field':
+      return active ? `Сдвиг строя · ${countdown}с` : `Коллапс через ${countdown}с`;
+    case 'act4_dark_forge':
+      return 'Броня врагов +18% ОЗ';
+    case 'act4_prism_horizon':
+      return active ? `Овердрайв −35% · ${countdown}с` : `Помехи через ${countdown}с`;
+    case 'act4_pulsar_ring':
+      return active ? `Откат навыков −20% · ${countdown}с` : `Пульсар через ${countdown}с`;
+    case 'act4_eternity_edge':
+      return `Темп −15% · Линия ${laneNum} (${countdown}с)`;
+    case 'act4_crimson_nebula':
+      return active ? `Враги +18% скор. / +12% урон · ${countdown}с` : `Туманность через ${countdown}с`;
+    case 'act4_supernova_throne':
+      return `Сбой турелей через ${countdown}с`;
+    case 'act4_eternal_nexus':
+      return 'Враги +15% скор. / +12% урон';
+    case 'act4_astral_monolith':
+      return `Броня +18% · Темп −15% Л.${laneNum}`;
+    case 'act4_rift_heart':
+      return 'Враги +15% скор. / +12% ОЗ и урон';
+    default:
+      return `Опасная линия ${laneNum} (${countdown}с)`;
+  }
+}
 
 /**
  * Плавный множитель ОЗ Боссов по всем 60 секторам (от ×1.65 до ×2.24),

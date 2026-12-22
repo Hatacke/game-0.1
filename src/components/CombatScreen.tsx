@@ -44,7 +44,11 @@ import {
   MISSIONS,
   SKILLS,
 } from '../data/campaign';
-import { formatActLevelLabel, isActFinaleMission } from '../data/campaignActs';
+import {
+  formatActLevelLabel,
+  formatSectorDebuffHud,
+  isActFinaleMission,
+} from '../data/campaignActs';
 import { CombatEngine } from '../engine/combatEngine';
 import {
   DiscoveryEvent,
@@ -618,7 +622,11 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
               {!(mission.objectiveType === 'defeat_miniboss' || Boolean(mission.miniBoss)) && (
                 <>
                   <span aria-hidden="true">·</span>
-                  <span className="font-mono-num whitespace-nowrap text-slate-300">
+                  <span
+                    className={`font-mono-num whitespace-nowrap ${
+                      hud?.blitz ? 'font-bold text-amber-300' : 'text-slate-300'
+                    }`}
+                  >
                     {hud?.objectiveText || mission.objectiveLabel}
                   </span>
                 </>
@@ -673,6 +681,50 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
               <Crosshair className="h-3 w-3 shrink-0 text-purple-300" />
               <span className="truncate">{hud?.objectiveText || mission.objectiveLabel}</span>
             </span>
+          </div>
+        )}
+
+        {/* Dedicated Blitz Breakthrough continuous wave progress bar */}
+        {hud?.blitz && (
+          <div className="mt-1 rounded-md border border-amber-400/40 bg-gradient-to-r from-amber-950/35 via-slate-900/85 to-cyan-950/30 px-2 py-1">
+            <div className="mb-0.5 flex items-center justify-between text-[10px]">
+              <span className="flex items-center gap-1 font-bold text-amber-200">
+                <span>⚡ Блиц:</span>
+                <span className="font-mono-num text-amber-100">
+                  {hud.blitz.defeated} / {hud.blitz.total}
+                </span>
+              </span>
+              <span
+                className={`font-mono-num text-[9.5px] font-semibold ${
+                  hud.blitz.phase === 3
+                    ? 'text-rose-300'
+                    : hud.blitz.phase === 2
+                      ? 'text-amber-300'
+                      : 'text-cyan-300'
+                }`}
+              >
+                {hud.blitz.phase === 3
+                  ? 'Финальный натиск'
+                  : hud.blitz.phase === 2
+                    ? 'Нарастание потока'
+                    : 'Разгон потока'}
+              </span>
+            </div>
+            <div className="relative h-1.5 w-full overflow-hidden rounded-full bg-slate-900/95">
+              <div
+                className={`h-full transition-all duration-200 ease-out ${
+                  hud.blitz.phase === 3
+                    ? 'bg-gradient-to-r from-amber-400 via-orange-500 to-rose-500'
+                    : 'bg-gradient-to-r from-cyan-400 via-amber-300 to-amber-400'
+                }`}
+                style={{
+                  width: `${Math.min(100, Math.max(0, (hud.blitz.defeated / Math.max(1, hud.blitz.total)) * 100))}%`,
+                }}
+              />
+              {/* 33% & 66% Roguelite upgrade card markers */}
+              <div className="pointer-events-none absolute top-0 bottom-0 left-[33%] w-px bg-slate-950/80" />
+              <div className="pointer-events-none absolute top-0 bottom-0 left-[66%] w-px bg-slate-950/80" />
+            </div>
           </div>
         )}
 
@@ -1059,202 +1111,15 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
                 sector.modifierType === 'act4_rift_heart') && (
                 <Sparkles className="h-3 w-3 text-yellow-300" />
               )}
-              <span>{sector.modifierName}</span>
+              <span className="text-slate-300">{sector.modifierName}</span>
             </span>
-            <span className="font-mono-num" style={{ color: sector.palette.accentHex }}>
-              {sector.modifierType === 'ion_storm'
-                ? hud.modifierState.active
-                  ? `Активна · ${hud.modifierState.countdown}с (откат ×2)`
-                  : `Через ${hud.modifierState.countdown}с`
-                : sector.modifierType === 'gravity_shift'
-                  ? hud.modifierState.active
-                    ? `Навыки +40% · ${hud.modifierState.countdown}с`
-                    : `Сдвиг через ${hud.modifierState.countdown}с`
-                  : sector.modifierType === 'time_anomaly'
-                    ? hud.modifierState.active
-                      ? `Золото +25% · Овердрайв ×2 (${hud.modifierState.countdown}с)`
-                      : `Через ${hud.modifierState.countdown}с`
-                    : sector.modifierType === 'solar_flare'
-                      ? hud.modifierState.active
-                        ? `Ожог врагов · ${hud.modifierState.countdown}с`
-                        : `Вспышка через ${hud.modifierState.countdown}с`
-                      : sector.modifierType === 'quantum_resonance'
-                        ? hud.modifierState.active
-                          ? `+1 рикошет · +25% крит (${hud.modifierState.countdown}с)`
-                          : `Через ${hud.modifierState.countdown}с`
-                        : sector.modifierType === 'prism_overclock'
-                          ? hud.modifierState.active
-                            ? `Темп +35% · откат ×1.5 (${hud.modifierState.countdown}с)`
-                            : `Разгон через ${hud.modifierState.countdown}с`
-                          : sector.modifierType === 'singularity_surge'
-                            ? hud.modifierState.active
-                              ? `Урон +30% · Овердрайв ×1.8 (${hud.modifierState.countdown}с)`
-                              : `Импульс через ${hud.modifierState.countdown}с`
-                            : sector.modifierType === 'magnetic_pulse'
-                              ? hud.modifierState.active
-                                ? `Крит +30% · Враги −15% (${hud.modifierState.countdown}с)`
-                                : `Импульс через ${hud.modifierState.countdown}с`
-                              : sector.modifierType === 'nanite_swarm'
-                                ? hud.modifierState.active
-                                  ? `Навыки +55% · Золото +25% (${hud.modifierState.countdown}с)`
-                                  : `Рой через ${hud.modifierState.countdown}с`
-                                : sector.modifierType === 'crimson_overdrive'
-                                  ? hud.modifierState.active
-                                    ? `Урон +40% · +1 рикошет (${hud.modifierState.countdown}с)`
-                                    : `Форсаж через ${hud.modifierState.countdown}с`
-                                  : sector.modifierType === 'chrono_rift'
-                                    ? hud.modifierState.active
-                                      ? `Темп +40% · откат ×1.8 (${hud.modifierState.countdown}с)`
-                                      : `Разлом через ${hud.modifierState.countdown}с`
-                                    : sector.modifierType === 'eternity_collapse'
-                                      ? hud.modifierState.active
-                                        ? `Урон +35% · Темп +25% (${hud.modifierState.countdown}с)`
-                                        : `Коллапс через ${hud.modifierState.countdown}с`
-                                      : sector.modifierType === 'lava_eruptions'
-                                        ? `Выброс · Линия ${(hud.modifierState.specialLane ?? 0) + 1} (${hud.modifierState.countdown}с)`
-                                        : sector.modifierType === 'tailwind_storm'
-                                          ? 'Темп +30% · Враги +25%'
-                                          : sector.modifierType === 'digital_fog'
-                                            ? 'Туман · Ближний прицел'
-                                            : sector.modifierType === 'corrosion'
-                                              ? 'Коррозия щита и корпуса'
-                                              : sector.modifierType === 'polarity_shift'
-                                                ? `Инверсия · Линия ${(hud.modifierState.specialLane ?? 0) + 1} (${hud.modifierState.countdown}с)`
-                                                : sector.modifierType === 'minefield'
-                                                  ? `Мины · Заряд ${hud.modifierState.countdown}с`
-                                                  : sector.modifierType === 'duplication'
-                                                    ? 'Дробление роя'
-                                                    : sector.modifierType === 'conveyor'
-                                                      ? `Конвейер · Линия ${(hud.modifierState.specialLane ?? 0) + 1}`
-                                                      : sector.modifierType === 'meteor_shower'
-                                                        ? `Удар через ${hud.modifierState.countdown}с`
-                                                        : sector.modifierType === 'singularity_flux'
-                                                          ? hud.modifierState.active
-                                                            ? `Разлом · ×1.5 урона (${hud.modifierState.countdown}с)`
-                                                            : `Сдвиг через ${hud.modifierState.countdown}с`
-                                                          : sector.modifierType === 'act2_cryo_corona'
-                                                            ? hud.modifierState.active
-                                                              ? `Иней · Линия ${(hud.modifierState.specialLane ?? 0) + 1} (${hud.modifierState.countdown}с)`
-                                                              : `Крио через ${hud.modifierState.countdown}с`
-                                                            : sector.modifierType === 'act2_fleet_wreckage'
-                                                              ? 'Скорость +12% · капсулы'
-                                                              : sector.modifierType === 'act2_plasma_storm'
-                                                                ? hud.modifierState.active
-                                                                  ? `Разряд · Овердрайв ×1.35 (${hud.modifierState.countdown}с)`
-                                                                  : `Буря через ${hud.modifierState.countdown}с`
-                                                                : sector.modifierType === 'act2_mirror_prism'
-                                                                  ? hud.modifierState.active
-                                                                    ? `Призма · Крит ×1.2 (${hud.modifierState.countdown}с)`
-                                                                    : `Отражение через ${hud.modifierState.countdown}с`
-                                                                  : sector.modifierType === 'act2_monolith_shadow'
-                                                                    ? 'Броня врагов · Урон +25%'
-                                                                    : sector.modifierType === 'act2_acid_belt'
-                                                                      ? `Кислота · Разлив ${hud.modifierState.countdown}с`
-                                                                      : sector.modifierType === 'act2_resonance_tunnel'
-                                                                        ? hud.modifierState.active
-                                                                          ? `Резонанс · ×1.25 урон/темп (${hud.modifierState.countdown}с)`
-                                                                          : `Волна через ${hud.modifierState.countdown}с`
-                                                                        : sector.modifierType === 'act2_sun_shard'
-                                                                          ? `Протуберанец через ${hud.modifierState.countdown}с`
-                                                                          : sector.modifierType === 'act2_cyber_necropolis'
-                                                                            ? 'Ускоренный рой · +25% золото'
-                                                                            : sector.modifierType === 'act2_gravity_pit'
-                                                                              ? hud.modifierState.active
-                                                                                ? `Гравитация · Темп +35% (${hud.modifierState.countdown}с)`
-                                                                                : `Скважина через ${hud.modifierState.countdown}с`
-                                                                              : sector.modifierType === 'act2_titan_forge'
-                                                                                ? 'Тяжёлая броня · Овердрайв +45%'
-                                                                                : sector.modifierType === 'act2_echo_nebula'
-                                                                                  ? 'Ближний крит +25%'
-                                                                                  : sector.modifierType === 'act2_inquisition'
-                                                                                    ? `Приоритет · Линия ${(hud.modifierState.specialLane ?? 0) + 1} (${hud.modifierState.countdown}с)`
-                                                                                    : sector.modifierType === 'act2_quantum_seam'
-                                                                                      ? hud.modifierState.active
-                                                                                        ? `Сдвиг · +1 пробитие (${hud.modifierState.countdown}с)`
-                                                                                        : `Шов через ${hud.modifierState.countdown}с`
-                                                                                      : sector.modifierType === 'act2_supernova'
-                                                                                        ? `Сверхновая через ${hud.modifierState.countdown}с`
-                                                                                        : sector.modifierType === 'act2_swarm_bastion'
-                                                                                          ? 'Живучий рой · Ресурсы +'
-                                                                                          : sector.modifierType === 'act2_shadow_labyrinth'
-                                                                                            ? `Мгла · Линия ${(hud.modifierState.specialLane ?? 0) + 1} (${hud.modifierState.countdown}с)`
-                                                                                            : sector.modifierType === 'act2_entropy_limit'
-                                                                                              ? 'Энтропия · Урон и ОЗ ×1.15'
-                                                                                              : sector.modifierType === 'act2_architect_gate'
-                                                                                                ? hud.modifierState.active
-                                                                                                  ? `Врата · ×1.3 урон/темп (${hud.modifierState.countdown}с)`
-                                                                                                  : `Заряд врат через ${hud.modifierState.countdown}с`
-                                                                                                : sector.modifierType === 'act2_singularity_source'
-                                                                                                  ? 'Исток · Темп +35% · Овердрайв ×1.5'
-                                                                                                  : sector.modifierType === 'act3_quantum_drift'
-                                                                                                    ? hud.modifierState.active
-                                                                                                      ? `Дрейф · +1 пробитие · Крит +30% (${hud.modifierState.countdown}с)`
-                                                                                                      : `Дрейф через ${hud.modifierState.countdown}с`
-                                                                                                    : sector.modifierType === 'act3_void_tides'
-                                                                                                      ? hud.modifierState.active
-                                                                                                        ? `Прилив · откат ×1.6 (${hud.modifierState.countdown}с)`
-                                                                                                        : `Прилив через ${hud.modifierState.countdown}с`
-                                                                                                      : sector.modifierType === 'act3_tachyon_surge'
-                                                                                                        ? hud.modifierState.active
-                                                                                                          ? `Симфония · Темп +40% · Овердрайв ×1.5 (${hud.modifierState.countdown}с)`
-                                                                                                          : `Импульс через ${hud.modifierState.countdown}с`
-                                                                                                        : sector.modifierType === 'act3_null_field'
-                                                                                                          ? 'Поток · Темп +25% · Навыки +25%'
-                                                                                                          : sector.modifierType === 'act3_astral_mirror'
-                                                                                                            ? hud.modifierState.active
-                                                                                                              ? `Зеркало · +1 рикошет · Крит +35% (${hud.modifierState.countdown}с)`
-                                                                                                              : `Резонанс через ${hud.modifierState.countdown}с`
-                                                                                                            : sector.modifierType === 'act3_entropy_cascade'
-                                                                                                              ? 'Энтропия · Урон +30% · Золото +35%'
-                                                                                                              : sector.modifierType === 'act3_eclipse_corona'
-                                                                                                                ? `Затмение · Линия ${(hud.modifierState.specialLane ?? 0) + 1} (${hud.modifierState.countdown}с)`
-                                                                                                                : sector.modifierType === 'act3_omega_nexus'
-                                                                                                                  ? hud.modifierState.active
-                                                                                                                    ? `Омега · Урон +35% · Темп +25% (${hud.modifierState.countdown}с)`
-                                                                                                                    : `Перегрузка через ${hud.modifierState.countdown}с`
-                                                                                                                  : sector.modifierType === 'act3_reality_fracture'
-                                                                                                                    ? hud.modifierState.active
-                                                                                                                      ? `Излом · Навыки и Перехват +50% (${hud.modifierState.countdown}с)`
-                                                                                                                      : `Излом через ${hud.modifierState.countdown}с`
-                                                                                                                    : sector.modifierType === 'act3_beyond_horizon'
-                                                                                                                      ? 'Предел · Темп +40% · Овердрайв ×1.6'
-                                                                                                                      : sector.modifierType === 'act4_abyss_rift'
-                                                                                                                        ? `Разлом · Линия ${(hud.modifierState.specialLane ?? 0) + 1} (${hud.modifierState.countdown}с)`
-                                                                                                                        : sector.modifierType === 'act4_astral_storm'
-                                                                                                                          ? hud.modifierState.active
-                                                                                                                            ? `Шторм · Темп +35% · +1 рикошет (${hud.modifierState.countdown}с)`
-                                                                                                                            : `Шторм через ${hud.modifierState.countdown}с`
-                                                                                                                          : sector.modifierType === 'act4_collapse_field'
-                                                                                                                            ? hud.modifierState.active
-                                                                                                                              ? `Коллапс · Навыки +45% · Враги −20% (${hud.modifierState.countdown}с)`
-                                                                                                                              : `Коллапс через ${hud.modifierState.countdown}с`
-                                                                                                                            : sector.modifierType === 'act4_dark_forge'
-                                                                                                                              ? 'Кузня · Прочная броня · +45% Овердрайв'
-                                                                                                                              : sector.modifierType === 'act4_prism_horizon'
-                                                                                                                                ? hud.modifierState.active
-                                                                                                                                  ? `Призма · Крит +35% · +1 пробитие (${hud.modifierState.countdown}с)`
-                                                                                                                                  : `Резонанс через ${hud.modifierState.countdown}с`
-                                                                                                                                : sector.modifierType === 'act4_pulsar_ring'
-                                                                                                                                  ? hud.modifierState.active
-                                                                                                                                    ? `Пульсар · откат ×1.65 · Темп +25% (${hud.modifierState.countdown}с)`
-                                                                                                                                    : `Импульс через ${hud.modifierState.countdown}с`
-                                                                                                                                  : sector.modifierType === 'act4_eternity_edge'
-                                                                                                                                    ? `Грань · Линия ${(hud.modifierState.specialLane ?? 0) + 1} (${hud.modifierState.countdown}с)`
-                                                                                                                                    : sector.modifierType === 'act4_crimson_nebula'
-                                                                                                                                      ? 'Туманность · Урон +32% · Золото +35%'
-                                                                                                                                      : sector.modifierType === 'act4_supernova_throne'
-                                                                                                                                        ? hud.modifierState.active
-                                                                                                                                          ? `Вспышка · Ожог врагов (${hud.modifierState.countdown}с)`
-                                                                                                                                          : `Сверхновая через ${hud.modifierState.countdown}с`
-                                                                                                                                        : sector.modifierType === 'act4_eternal_nexus'
-                                                                                                                                          ? 'Горизонт · Урон +25% · Темп +35% · откат ×1.5'
-                                                                                                                                          : sector.modifierType === 'act4_astral_monolith'
-                                                                                                                                            ? hud.modifierState.active
-                                                                                                                                              ? `Монолит · Навыки +45% · Крит +25% (${hud.modifierState.countdown}с)`
-                                                                                                                                              : `Монолит · Линия ${(hud.modifierState.specialLane ?? 0) + 1} (${hud.modifierState.countdown}с)`
-                                                                                                                                            : sector.modifierType === 'act4_rift_heart'
-                                                                                                                                              ? 'Сердце Разлома · Урон +40% · Темп +48% · откат ×1.5'
-                                                                                                                                              : `Линия ${(hud.modifierState.specialLane ?? 0) + 1} · смена ${hud.modifierState.countdown}с`}
+            <span className="font-mono-num text-rose-300">
+              {formatSectorDebuffHud(
+                sector.modifierType,
+                hud.modifierState.active,
+                hud.modifierState.countdown,
+                hud.modifierState.specialLane
+              )}
             </span>
           </div>
         ) : null}
@@ -1494,10 +1359,12 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
               }`}
             >
               <div className="font-display text-xs font-bold tracking-wide text-slate-50">
-                {waveBanner.totalWaves !== null
-                  ? `Волна ${waveBanner.waveNumber}/${waveBanner.totalWaves}`
-                  : `Волна ${waveBanner.waveNumber}`}
-                {waveBanner.threatPercent > 0 && (
+                {waveBanner.customTitle
+                  ? waveBanner.customTitle
+                  : waveBanner.totalWaves !== null
+                    ? `Волна ${waveBanner.waveNumber}/${waveBanner.totalWaves}`
+                    : `Волна ${waveBanner.waveNumber}`}
+                {!waveBanner.customTitle && waveBanner.threatPercent > 0 && (
                   <>
                     <span
                       className={`mx-1.5 ${
@@ -2089,8 +1956,14 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
         <div className="absolute inset-0 z-30 flex items-center justify-center bg-slate-950/82 p-4 backdrop-blur-xs">
           <div className="w-full max-w-[385px] rounded-2xl border border-slate-700/80 bg-[#0C1322] p-4 shadow-2xl">
             <div className="text-center">
-              <div className="text-xs font-medium text-teal-300">
-                Волна {hud?.waveIndex ?? 1} отражена
+              <div
+                className={`text-xs font-medium ${
+                  hud?.blitz ? 'text-amber-300' : 'text-teal-300'
+                }`}
+              >
+                {hud?.blitz
+                  ? `⚡ Блиц-прорыв · ${hud.blitz.defeated} / ${hud.blitz.total}`
+                  : `Волна ${hud?.waveIndex ?? 1} отражена`}
               </div>
               <h3 className="font-display mt-1 text-base font-semibold text-slate-100">
                 Выберите улучшение

@@ -133,12 +133,18 @@ export interface BossDefeatStepCallbacks {
 
 export const ALL_BOSS_DEFEAT_ANIMS: readonly BossDefeatAnimType[] = [
   'chain_detonation',
+  'gravity_crush',
   'reactor_collapse',
-  'rift_collapse',
-  'cryo_shatter',
+  'sonic_shatter',
   'orbital_annihilation',
+  'nano_swarm_consume',
   'plasma_bisection',
+  'hyperdrive_overload',
+  'cryo_shatter',
+  'laser_grid_slice',
   'singularity_implosion',
+  'fusion_corona',
+  'rift_collapse',
   'emp_execution',
   'solar_meltdown',
   'chrono_fracture',
@@ -149,102 +155,114 @@ export const ALL_BOSS_DEFEAT_ANIMS: readonly BossDefeatAnimType[] = [
 ];
 
 /**
- * Curated Act III–IV Omega rematch sector overrides so consecutive sectors
- * in Acts III (29–30) and IV (31–38) ALWAYS have distinct fatalities.
+ * Deterministic shuffled 100-Boss fatality schedule across Sectors 1–100 (Acts 1–10).
+ * Guaranteed properties:
+ * - Every one of the 20 fatalities appears EXACTLY 5 times across Sectors 1–100.
+ * - All 6 new fatalities appear right from Acts 1–2 (Sectors 1–12).
+ * - ZERO consecutive sectors anywhere in Acts 1–10 share the same fatality.
  */
-const SECTOR_OVERRIDES: Partial<Record<number, BossDefeatAnimType>> = {
-  29: 'chain_detonation',
-  30: 'rift_collapse',
-  31: 'orbital_annihilation',
-  32: 'emp_execution',
-  33: 'solar_meltdown',
-  34: 'chain_detonation',
-  35: 'cryo_shatter',
-  36: 'singularity_implosion',
-  37: 'reactor_collapse',
-  38: 'plasma_bisection',
-};
+const CAMPAIGN_SHUFFLED_INDICES: readonly number[] = [
+  // Sectors 1–20 (Acts 1–2): all 20 distinct, showcasing the 6 new fatalities early
+  0, 1, 6, 3, 2, 5, 8, 7, 14, 9, 4, 11, 10, 13, 12, 15, 17, 16, 18, 19,
+  // Sectors 21–40 (Acts 3–4): all 20 distinct, starts with 7 != 19
+  7, 14, 1, 17, 9, 4, 18, 11, 0, 16, 3, 12, 19, 5, 10, 15, 6, 13, 2, 8,
+  // Sectors 41–60 (Acts 5–6): all 20 distinct, starts with 11 != 8
+  11, 6, 19, 3, 15, 0, 13, 7, 16, 1, 18, 4, 9, 14, 2, 10, 5, 17, 8, 12,
+  // Sectors 61–80 (Acts 7–8): all 20 distinct, starts with 9 != 12
+  9, 18, 5, 16, 4, 11, 15, 1, 19, 6, 14, 3, 10, 17, 7, 0, 12, 8, 13, 2,
+  // Sectors 81–100 (Acts 9–10): all 20 distinct, starts with 5 != 2
+  5, 10, 17, 1, 14, 9, 19, 12, 3, 18, 7, 15, 0, 11, 8, 16, 4, 6, 13, 2,
+];
 
 /**
- * Even thematic distribution of all 9 fatality animations across all 58+ Bosses (Acts I–VI + Bonus).
- * Verified: ZERO consecutive sectors in any Act (1–60) repeat the same animation!
+ * Direct Boss-type mapping across all 20 fatalities for non-campaign modes
+ * (Deep Raid, Base Siege, Boss Hunt, custom arenas).
  */
 const BOSS_ANIM_MAP: Partial<Record<EnemyType, BossDefeatAnimType>> = {
-  // Act I (Sectors 1–10): all 9 animations represented, 0 consecutive repeats
+  // Act I
   boss_perimeter: 'chain_detonation',
-  boss_engineer: 'orbital_annihilation',
-  boss_core: 'reactor_collapse',
-  boss_cryo: 'cryo_shatter',
-  boss_architect: 'plasma_bisection',
-  boss_void: 'singularity_implosion',
-  boss_helios: 'solar_meltdown',
-  boss_omega: 'rift_collapse',
-  boss_vulcan: 'chain_detonation',
-  boss_stormbird: 'emp_execution',
+  boss_engineer: 'gravity_crush',
+  boss_core: 'plasma_bisection',
+  boss_cryo: 'sonic_shatter',
+  boss_architect: 'reactor_collapse',
+  boss_void: 'nano_swarm_consume',
+  boss_helios: 'cryo_shatter',
+  boss_omega: 'hyperdrive_overload',
+  boss_vulcan: 'solar_meltdown',
+  boss_stormbird: 'laser_grid_slice',
 
-  // Act II (Sectors 11–20): all 9 animations represented, 0 consecutive repeats
-  boss_matriarch: 'plasma_bisection',
-  boss_corrosion_hydra: 'chain_detonation',
-  boss_magnet_colossus: 'emp_execution',
-  boss_arsenal: 'orbital_annihilation',
+  // Act II
+  boss_matriarch: 'orbital_annihilation',
+  boss_corrosion_hydra: 'fusion_corona',
+  boss_magnet_colossus: 'singularity_implosion',
+  boss_arsenal: 'emp_execution',
   boss_chronos_x: 'rift_collapse',
-  boss_megaconveyor: 'reactor_collapse',
-  boss_stardevourer: 'solar_meltdown',
-  boss_nexus_abs: 'singularity_implosion',
-  boss_ice_leviathan: 'cryo_shatter',
-  boss_phantom_dreadnought: 'plasma_bisection',
+  boss_megaconveyor: 'chrono_fracture',
+  boss_stardevourer: 'orbital_barrage',
+  boss_nexus_abs: 'antimatter_collapse',
+  boss_ice_leviathan: 'acid_dissolve',
+  boss_phantom_dreadnought: 'quantum_vaporize',
 
-  // Act III (Sectors 21–30; 29–30 via SECTOR_OVERRIDES)
-  boss_energy_devourer: 'reactor_collapse',
-  boss_mirror_emperor: 'cryo_shatter',
-  boss_titan_rammer: 'plasma_bisection',
-  boss_swarm_smith: 'orbital_annihilation',
-  boss_triple_singularity: 'singularity_implosion',
-  boss_entropy_lord: 'rift_collapse',
-  boss_high_inquisitor: 'solar_meltdown',
-  boss_primal_source: 'emp_execution',
+  // Act III
+  boss_energy_devourer: 'hyperdrive_overload',
+  boss_mirror_emperor: 'solar_meltdown',
+  boss_titan_rammer: 'gravity_crush',
+  boss_swarm_smith: 'orbital_barrage',
+  boss_triple_singularity: 'laser_grid_slice',
+  boss_entropy_lord: 'orbital_annihilation',
+  boss_high_inquisitor: 'acid_dissolve',
+  boss_primal_source: 'fusion_corona',
 
-  // Act IV (Sectors 31–38 via SECTOR_OVERRIDES; 39–40 below)
-  boss_rift_sentinel: 'rift_collapse',
-  boss_quantum_hydra: 'emp_execution',
+  // Act IV
+  boss_rift_sentinel: 'reactor_collapse',
+  boss_quantum_hydra: 'cryo_shatter',
 
-  // Act V (Sectors 41–50): 0 consecutive repeats
-  boss_void_empress: 'singularity_implosion',
+  // Act V
+  boss_void_empress: 'fusion_corona',
   boss_tachyon_titan: 'plasma_bisection',
-  boss_astral_weaver: 'rift_collapse',
-  boss_entropy_engine: 'reactor_collapse',
-  boss_eclipse_monarch: 'solar_meltdown',
-  boss_omega_prime: 'orbital_annihilation',
-  boss_reality_eater: 'singularity_implosion',
-  boss_beyond_absolute: 'cryo_shatter',
-  boss_abyss_warden: 'emp_execution',
-  boss_astral_seraph: 'solar_meltdown',
+  boss_astral_weaver: 'quantum_vaporize',
+  boss_entropy_engine: 'sonic_shatter',
+  boss_eclipse_monarch: 'chrono_fracture',
+  boss_omega_prime: 'chain_detonation',
+  boss_reality_eater: 'emp_execution',
+  boss_beyond_absolute: 'hyperdrive_overload',
+  boss_abyss_warden: 'antimatter_collapse',
+  boss_astral_seraph: 'gravity_crush',
 
-  // Act VI (Sectors 51–60): all 9 animations represented, 0 consecutive repeats
-  boss_gravity_archon: 'singularity_implosion',
-  boss_dark_forge_titan: 'chain_detonation',
-  boss_prism_sovereign: 'cryo_shatter',
-  boss_pulsar_leviathan: 'emp_execution',
-  boss_chrono_nemesis: 'rift_collapse',
-  boss_crimson_behemoth: 'plasma_bisection',
-  boss_supernova_avatar: 'solar_meltdown',
-  boss_eternal_horizon: 'reactor_collapse',
-  boss_astral_colossus: 'orbital_annihilation',
-  boss_rift_overlord: 'singularity_implosion',
+  // Act VI
+  boss_gravity_archon: 'acid_dissolve',
+  boss_dark_forge_titan: 'orbital_annihilation',
+  boss_prism_sovereign: 'laser_grid_slice',
+  boss_pulsar_leviathan: 'solar_meltdown',
+  boss_chrono_nemesis: 'reactor_collapse',
+  boss_crimson_behemoth: 'singularity_implosion',
+  boss_supernova_avatar: 'nano_swarm_consume',
+  boss_eternal_horizon: 'orbital_barrage',
+  boss_astral_colossus: 'cryo_shatter',
+  boss_rift_overlord: 'rift_collapse',
 
   // Bonus / Deep Raid / Endless legacy bosses
-  boss_prism: 'cryo_shatter',
-  boss_singularity: 'singularity_implosion',
+  boss_prism: 'sonic_shatter',
+  boss_singularity: 'gravity_crush',
   boss_magnetar: 'emp_execution',
-  boss_hydra: 'chain_detonation',
-  boss_crimson: 'plasma_bisection',
-  boss_chronos: 'rift_collapse',
-  boss_eternity: 'orbital_annihilation',
+  boss_hydra: 'nano_swarm_consume',
+  boss_crimson: 'laser_grid_slice',
+  boss_chronos: 'hyperdrive_overload',
+  boss_eternity: 'fusion_corona',
 };
 
+function stableBossHash(input: string, salt = 0): number {
+  let hash = (salt | 0) * 31 + 2166136261;
+  for (let i = 0; i < input.length; i++) {
+    hash ^= input.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return Math.abs(hash);
+}
+
 export function resolveBossDefeatAnimType(
-  bossType: EnemyType,
-  sectorId: number,
+  bossType: EnemyType | string,
+  sectorId?: number,
   explicitAnimType?: BossDefeatAnimType,
   endlessWaveIdx?: number
 ): BossDefeatAnimType {
@@ -252,70 +270,35 @@ export function resolveBossDefeatAnimType(
     return explicitAnimType;
   }
 
-  // In Endless mode, rotate deterministically by wave + boss so repeated bosses look fresh
+  const safeType = String(bossType || 'boss_unknown');
+
+  // In Endless mode, rotate deterministically across all 20 animations by wave + boss
   if (typeof endlessWaveIdx === 'number' && endlessWaveIdx >= 0) {
-    let h = (endlessWaveIdx + 1) * 41;
-    for (let i = 0; i < bossType.length; i++) {
-      h = (h * 31 + bossType.charCodeAt(i)) | 0;
+    const idx = stableBossHash(safeType, endlessWaveIdx + 1) % ALL_BOSS_DEFEAT_ANIMS.length;
+    return ALL_BOSS_DEFEAT_ANIMS[idx] ?? 'chain_detonation';
+  }
+
+  // Campaign Sectors 1–100: shuffled 100-boss table (exact uniform 5× each of 20, 0 adjacent repeats)
+  if (typeof sectorId === 'number' && Number.isFinite(sectorId)) {
+    const s = Math.floor(sectorId);
+    if (s >= 1 && s <= CAMPAIGN_SHUFFLED_INDICES.length) {
+      const animIdx = CAMPAIGN_SHUFFLED_INDICES[s - 1];
+      const chosen = ALL_BOSS_DEFEAT_ANIMS[animIdx];
+      if (chosen) return chosen;
     }
-    return ALL_BOSS_DEFEAT_ANIMS[Math.abs(h) % ALL_BOSS_DEFEAT_ANIMS.length];
   }
 
-  // Curated Omega rematch sector override (Acts III–IV)
-  const sectorOverride = SECTOR_OVERRIDES[sectorId];
-  if (sectorOverride) return sectorOverride;
-
-  // Acts 7–10 (Sectors 61–100): showcase the 5 new fatalities + thematic variety with 0 consecutive repeats
-  if (sectorId >= 61) {
-    const endgameOrder: BossDefeatAnimType[] = [
-      'orbital_barrage',
-      'antimatter_collapse',
-      'quantum_vaporize',
-      'acid_dissolve',
-      'chrono_fracture',
-      'singularity_implosion',
-      'plasma_bisection',
-    ];
-    return endgameOrder[(sectorId - 61) % endgameOrder.length];
+  // Direct boss type mapping (for Deep Raid / Base Siege / custom boss IDs)
+  const mapped = BOSS_ANIM_MAP[safeType as EnemyType];
+  if (mapped && ALL_BOSS_DEFEAT_ANIMS.includes(mapped)) {
+    return mapped;
   }
 
-  // Exact boss type mapping
-  const mapped = BOSS_ANIM_MAP[bossType];
-  if (mapped) return mapped;
-
-  // Keyword archetype fallback for any future/custom boss IDs
-  const lower = String(bossType).toLowerCase();
-  if (lower.includes('cryo') || lower.includes('ice') || lower.includes('prism') || lower.includes('mirror')) {
-    return 'cryo_shatter';
-  }
-  if (lower.includes('solar') || lower.includes('helios') || lower.includes('supernova') || lower.includes('eclipse')) {
-    return 'solar_meltdown';
-  }
-  if (lower.includes('singularity') || lower.includes('gravity') || lower.includes('void')) {
-    return 'singularity_implosion';
-  }
-  if (lower.includes('storm') || lower.includes('magnet') || lower.includes('pulsar') || lower.includes('emp')) {
-    return 'emp_execution';
-  }
-  if (lower.includes('crimson') || lower.includes('rammer') || lower.includes('behemoth') || lower.includes('blade')) {
-    return 'plasma_bisection';
-  }
-  if (lower.includes('orbital') || lower.includes('arsenal') || lower.includes('seraph') || lower.includes('colossus')) {
-    return 'orbital_annihilation';
-  }
-  if (lower.includes('rift') || lower.includes('chrono') || lower.includes('phantom') || lower.includes('entropy')) {
-    return 'rift_collapse';
-  }
-  if (lower.includes('core') || lower.includes('reactor') || lower.includes('energy')) {
-    return 'reactor_collapse';
-  }
-
-  // Final mathematically-guaranteed deterministic fallback across all 9 animations
-  let hash = (sectorId || 1) * 31;
-  for (let i = 0; i < lower.length; i++) {
-    hash = (hash * 37 + lower.charCodeAt(i)) | 0;
-  }
-  return ALL_BOSS_DEFEAT_ANIMS[Math.abs(hash) % ALL_BOSS_DEFEAT_ANIMS.length];
+  // Iron-clad deterministic hash fallback across all 20 animations — NEVER returns undefined
+  const fallbackIdx =
+    stableBossHash(safeType, typeof sectorId === 'number' && Number.isFinite(sectorId) ? sectorId : 1) %
+    ALL_BOSS_DEFEAT_ANIMS.length;
+  return ALL_BOSS_DEFEAT_ANIMS[fallbackIdx] ?? 'chain_detonation';
 }
 
 export function getBossDefeatAnimAccent(animType: BossDefeatAnimType): string {
@@ -348,6 +331,18 @@ export function getBossDefeatAnimAccent(animType: BossDefeatAnimType): string {
       return '#4ADE80';
     case 'quantum_vaporize':
       return '#C084FC';
+    case 'gravity_crush':
+      return '#C084FC';
+    case 'sonic_shatter':
+      return '#2DD4BF';
+    case 'nano_swarm_consume':
+      return '#10B981';
+    case 'hyperdrive_overload':
+      return '#38BDF8';
+    case 'laser_grid_slice':
+      return '#F43F5E';
+    case 'fusion_corona':
+      return '#F59E0B';
   }
 }
 
@@ -381,6 +376,18 @@ export function getBossDefeatFinisherLabel(animType: BossDefeatAnimType): string
       return 'КИСЛОТНОЕ РАСТВОРЕНИЕ';
     case 'quantum_vaporize':
       return 'КВАНТОВОЕ ИСПАРЕНИЕ';
+    case 'gravity_crush':
+      return 'ГРАВИТАЦИОННЫЙ ПРЕСС';
+    case 'sonic_shatter':
+      return 'РЕЗОНАНСНЫЙ РАСПАД';
+    case 'nano_swarm_consume':
+      return 'НАНО-ПОГЛОЩЕНИЕ';
+    case 'hyperdrive_overload':
+      return 'ГИПЕР-ПЕРЕГРУЗКА';
+    case 'laser_grid_slice':
+      return 'ЛАЗЕРНАЯ РЕШЁТКА';
+    case 'fusion_corona':
+      return 'ТЕРМОЯДЕРНАЯ КОРОНА';
   }
 }
 
@@ -421,7 +428,19 @@ export function createBossDefeatCinematic(params: {
                 ? 1.7
                 : animType === 'solar_meltdown'
                   ? 1.6
-                  : 1.6;
+                  : animType === 'gravity_crush'
+                    ? 2.1
+                    : animType === 'sonic_shatter'
+                      ? 1.5
+                      : animType === 'nano_swarm_consume'
+                        ? 1.8
+                        : animType === 'hyperdrive_overload'
+                          ? 1.4
+                          : animType === 'laser_grid_slice'
+                            ? 1.6
+                            : animType === 'fusion_corona'
+                              ? 1.5
+                              : 1.6;
 
   const duration = 3.0;
   const bannerTime =
@@ -431,9 +450,11 @@ export function createBossDefeatCinematic(params: {
         ? 1.95
         : animType === 'singularity_implosion'
           ? 2.05
-          : animType === 'rift_collapse'
-            ? 1.7
-            : Math.min(2.05, climaxTime + 0.16);
+          : animType === 'gravity_crush'
+            ? 2.18
+            : animType === 'rift_collapse'
+              ? 1.7
+              : Math.min(2.05, climaxTime + 0.18);
 
   const bannerTitle = 'БОСС УНИЧТОЖЕН!';
   const finisherLabel = getBossDefeatFinisherLabel(animType);
@@ -535,18 +556,124 @@ export function createBossDefeatCinematic(params: {
         color: '#67E8F9',
       });
     }
-  } else if (animType === 'solar_meltdown') {
-    // Accelerating turbine plasma flare steps (0.2s -> 1.35s)
+  } else if (animType === 'solar_meltdown' || animType === 'fusion_corona') {
+    // Accelerating turbine / plasma corona flare steps (0.2s -> 1.32s)
     for (let i = 0; i < 5; i++) {
       subBlasts.push({
-        triggerTime: 0.2 + i * 0.28,
+        triggerTime: 0.2 + i * 0.27,
         triggered: false,
         dx: 0,
         dy: 0,
         radius: 18,
         age: 0,
         duration: 0.3,
-        color: '#F97316',
+        color: animType === 'fusion_corona' ? '#F59E0B' : '#F97316',
+      });
+    }
+  } else if (animType === 'gravity_crush') {
+    // Crushing pressure pulses while planes grind inward (0.25 -> 1.35s) + filament hum (1.72s)
+    [0.24, 0.52, 0.82, 1.12, 1.42, 1.76].forEach((trig, i) => {
+      subBlasts.push({
+        triggerTime: trig,
+        triggered: false,
+        dx: 0,
+        dy: (i % 2 === 0 ? -1 : 1) * (r * 0.45),
+        radius: 16,
+        age: 0,
+        duration: 0.28,
+        color: i % 2 === 0 ? '#C084FC' : '#FBBF24',
+      });
+    });
+  } else if (animType === 'sonic_shatter') {
+    // 5 rapid ultrasonic resonance pulses (0.18 -> 1.26s)
+    for (let i = 0; i < 5; i++) {
+      subBlasts.push({
+        triggerTime: 0.18 + i * 0.26,
+        triggered: false,
+        dx: 0,
+        dy: 0,
+        radius: 18,
+        age: 0,
+        duration: 0.26,
+        color: '#2DD4BF',
+      });
+    }
+  } else if (animType === 'nano_swarm_consume') {
+    // Rapid swarm consumption ticks (0.22 -> 1.52s)
+    for (let i = 0; i < 6; i++) {
+      const a = i * 1.1;
+      subBlasts.push({
+        triggerTime: 0.22 + i * 0.25,
+        triggered: false,
+        dx: Math.cos(a) * r * 0.42,
+        dy: Math.sin(a) * r * 0.36,
+        radius: 14,
+        age: 0,
+        duration: 0.26,
+        color: i % 2 === 0 ? '#10B981' : '#2DD4BF',
+      });
+    }
+  } else if (animType === 'hyperdrive_overload') {
+    // Accelerating FTL spool-up pulses (0.18 -> 1.18s)
+    [0.18, 0.44, 0.72, 0.96, 1.18].forEach((trig) => {
+      subBlasts.push({
+        triggerTime: trig,
+        triggered: false,
+        dx: 0,
+        dy: 0,
+        radius: 16,
+        age: 0,
+        duration: 0.24,
+        color: '#38BDF8',
+      });
+    });
+  } else if (animType === 'laser_grid_slice') {
+    // 6 laser slice beats (0.14 -> 0.89s) + 5 cascading micro-detonations (1.65 -> 2.35s)
+    for (let i = 0; i < 6; i++) {
+      subBlasts.push({
+        triggerTime: 0.14 + i * 0.14,
+        triggered: false,
+        dx: (i - 2.5) * 14,
+        dy: ((i % 2 === 0 ? -1 : 1) * 14),
+        radius: 14,
+        age: 0,
+        duration: 0.22,
+        color: '#F43F5E',
+      });
+    }
+    const cascadeOffsets: [number, number][] = [
+      [-r * 0.48, -r * 0.36],
+      [r * 0.44, -r * 0.3],
+      [-r * 0.35, r * 0.38],
+      [r * 0.42, r * 0.32],
+      [0, 0],
+    ];
+    cascadeOffsets.forEach(([dx, dy], i) => {
+      subBlasts.push({
+        triggerTime: 1.66 + i * 0.16,
+        triggered: false,
+        dx,
+        dy,
+        radius: 22 + i * 4,
+        age: 0,
+        duration: 0.36,
+        color: i === 4 ? '#FFFFFF' : '#FB7185',
+      });
+    });
+  } else {
+    // Endgame 5 fatalities (chrono_fracture, antimatter_collapse, orbital_barrage, acid_dissolve, quantum_vaporize)
+    const count = animType === 'orbital_barrage' ? 6 : 5;
+    for (let i = 0; i < count; i++) {
+      const a = i * 1.45;
+      subBlasts.push({
+        triggerTime: 0.2 + i * ((climaxTime - 0.35) / Math.max(1, count - 1)),
+        triggered: false,
+        dx: Math.cos(a) * r * 0.35,
+        dy: Math.sin(a) * r * 0.3,
+        radius: 16,
+        age: 0,
+        duration: 0.28,
+        color: getBossDefeatAnimAccent(animType),
       });
     }
   }
@@ -1088,6 +1215,255 @@ function spawnSolarMeltdownClimax(state: BossDefeatCinematicState) {
   }
 }
 
+function spawnGravityCrushRupture(state: BossDefeatCinematicState) {
+  state.shockwaves.push(
+    {
+      x: state.x,
+      y: state.y,
+      radius: 8,
+      maxRadius: 430,
+      age: 0,
+      duration: 0.78,
+      color: '#C084FC',
+      lineWidth: 8,
+    },
+    {
+      x: state.x,
+      y: state.y,
+      radius: 4,
+      maxRadius: 310,
+      age: 0,
+      duration: 0.88,
+      color: '#FBBF24',
+      lineWidth: 5,
+    }
+  );
+  // Horizontal burst of high-pressure sparks
+  for (let i = 0; i < 28; i++) {
+    const side = i % 2 === 0 ? 1 : -1;
+    const angle = (side === 1 ? 0 : Math.PI) + (Math.random() - 0.5) * 0.65;
+    const spd = 160 + Math.random() * 340;
+    pushDebris(state, {
+      x: state.x,
+      y: state.y + (Math.random() - 0.5) * state.radius * 1.4,
+      vx: Math.cos(angle) * spd,
+      vy: Math.sin(angle) * spd,
+      rot: angle,
+      vRot: 0,
+      w: 4.5 + Math.random() * 4,
+      h: 2.2,
+      color: i % 3 === 0 ? '#FFFFFF' : i % 3 === 1 ? '#E879F9' : '#FBBF24',
+      edgeColor: '#FFFFFF',
+      life: 0,
+      maxLife: 0.68 + Math.random() * 0.35,
+      kind: 'spark',
+      trail: [],
+    });
+  }
+}
+
+function spawnSonicShatterShards(state: BossDefeatCinematicState) {
+  state.shockwaves.push(
+    {
+      x: state.x,
+      y: state.y,
+      radius: 10,
+      maxRadius: 380,
+      age: 0,
+      duration: 0.82,
+      color: '#2DD4BF',
+      lineWidth: 7,
+    },
+    {
+      x: state.x,
+      y: state.y,
+      radius: 6,
+      maxRadius: 270,
+      age: 0,
+      duration: 0.95,
+      color: '#FFFFFF',
+      lineWidth: 3.5,
+    }
+  );
+  // 22 polygonal vibrating shards flying out in arcs
+  const shardCount = 22;
+  for (let i = 0; i < shardCount; i++) {
+    const a = (Math.PI * 2 * i) / shardCount + (Math.random() - 0.5) * 0.18;
+    const spd = 105 + Math.random() * 215;
+    pushDebris(state, {
+      x: state.x + Math.cos(a) * (6 + Math.random() * 22),
+      y: state.y + Math.sin(a) * (6 + Math.random() * 20),
+      vx: Math.cos(a) * spd,
+      vy: Math.sin(a) * spd - 35,
+      rot: a,
+      vRot: (Math.random() > 0.5 ? 1 : -1) * (5 + Math.random() * 8),
+      w: 9 + Math.random() * 8,
+      h: 6 + Math.random() * 6,
+      color: i % 3 === 0 ? '#2DD4BF' : i % 3 === 1 ? '#99F6E4' : '#38BDF8',
+      edgeColor: '#FFFFFF',
+      life: 0,
+      maxLife: 1.15 + Math.random() * 0.3,
+      kind: 'shard',
+      trail: [],
+    });
+  }
+}
+
+function spawnHyperdrivePopSparks(state: BossDefeatCinematicState) {
+  state.shockwaves.push(
+    {
+      x: state.x,
+      y: state.y,
+      radius: 8,
+      maxRadius: 360,
+      age: 0,
+      duration: 0.85,
+      color: '#38BDF8',
+      lineWidth: 7,
+    },
+    {
+      x: state.x,
+      y: state.y,
+      radius: 4,
+      maxRadius: 240,
+      age: 0,
+      duration: 0.98,
+      color: '#E0F2FE',
+      lineWidth: 3.5,
+    }
+  );
+  for (let i = 0; i < 28; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const spd = 85 + Math.random() * 240;
+    pushDebris(state, {
+      x: state.x + (Math.random() - 0.5) * 32,
+      y: state.y + (Math.random() - 0.5) * 60,
+      vx: Math.cos(a) * spd * 0.75,
+      vy: Math.sin(a) * spd - 45,
+      rot: a,
+      vRot: 0,
+      w: 3.8 + Math.random() * 3.5,
+      h: 2,
+      color: i % 2 === 0 ? '#FFFFFF' : '#38BDF8',
+      edgeColor: '#7DD3FC',
+      life: 0,
+      maxLife: 0.85 + Math.random() * 0.45,
+      kind: 'spark',
+      trail: [],
+    });
+  }
+}
+
+function spawnLaserGridCascadeClimax(state: BossDefeatCinematicState) {
+  state.shockwaves.push(
+    {
+      x: state.x,
+      y: state.y,
+      radius: 10,
+      maxRadius: 380,
+      age: 0,
+      duration: 0.82,
+      color: '#F43F5E',
+      lineWidth: 7,
+    },
+    {
+      x: state.x,
+      y: state.y,
+      radius: 6,
+      maxRadius: 260,
+      age: 0,
+      duration: 0.94,
+      color: '#FDE047',
+      lineWidth: 4,
+    }
+  );
+  for (let i = 0; i < 16; i++) {
+    const a = (Math.PI * 2 * i) / 16 + (Math.random() - 0.5) * 0.2;
+    const spd = 95 + Math.random() * 220;
+    pushDebris(state, {
+      x: state.x + (Math.random() - 0.5) * 30,
+      y: state.y + (Math.random() - 0.5) * 26,
+      vx: Math.cos(a) * spd,
+      vy: Math.sin(a) * spd,
+      rot: Math.random() * Math.PI * 2,
+      vRot: (Math.random() > 0.5 ? 1 : -1) * (6 + Math.random() * 8),
+      w: 9 + Math.random() * 7,
+      h: 8 + Math.random() * 6,
+      color: '#334155',
+      edgeColor: i % 2 === 0 ? '#FB7185' : '#FFFFFF',
+      life: 0,
+      maxLife: 0.95 + Math.random() * 0.3,
+      kind: 'voxel',
+      trail: [],
+    });
+  }
+  for (let i = 0; i < 16; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const spd = 140 + Math.random() * 280;
+    pushDebris(state, {
+      x: state.x,
+      y: state.y,
+      vx: Math.cos(a) * spd,
+      vy: Math.sin(a) * spd,
+      rot: a,
+      vRot: 0,
+      w: 4,
+      h: 2,
+      color: i % 2 === 0 ? '#FFFFFF' : '#FB7185',
+      edgeColor: '#FDE047',
+      life: 0,
+      maxLife: 0.65 + Math.random() * 0.35,
+      kind: 'spark',
+      trail: [],
+    });
+  }
+}
+
+function spawnGenericEndgameClimax(state: BossDefeatCinematicState, primaryColor: string, secondaryColor: string) {
+  state.shockwaves.push(
+    {
+      x: state.x,
+      y: state.y,
+      radius: 8,
+      maxRadius: 380,
+      age: 0,
+      duration: 0.85,
+      color: primaryColor,
+      lineWidth: 7.5,
+    },
+    {
+      x: state.x,
+      y: state.y,
+      radius: 4,
+      maxRadius: 270,
+      age: 0,
+      duration: 0.98,
+      color: secondaryColor,
+      lineWidth: 4,
+    }
+  );
+  for (let i = 0; i < 24; i++) {
+    const a = (Math.PI * 2 * i) / 24 + (Math.random() - 0.5) * 0.2;
+    const spd = 100 + Math.random() * 260;
+    pushDebris(state, {
+      x: state.x + (Math.random() - 0.5) * 20,
+      y: state.y + (Math.random() - 0.5) * 20,
+      vx: Math.cos(a) * spd,
+      vy: Math.sin(a) * spd,
+      rot: a,
+      vRot: 0,
+      w: 3.8 + Math.random() * 3.5,
+      h: 2.4,
+      color: i % 2 === 0 ? primaryColor : secondaryColor,
+      edgeColor: '#FFFFFF',
+      life: 0,
+      maxLife: 0.8 + Math.random() * 0.4,
+      kind: i % 3 === 0 ? 'voxel' : 'spark',
+      trail: [],
+    });
+  }
+}
+
 export function stepBossDefeatCinematic(
   state: BossDefeatCinematicState,
   realDt: number,
@@ -1233,7 +1609,7 @@ export function stepBossDefeatCinematic(
             trail: [],
           });
         }
-      } else if (state.animType === 'solar_meltdown') {
+      } else if (state.animType === 'solar_meltdown' || state.animType === 'fusion_corona') {
         for (let k = 0; k < 3; k++) {
           const a = Math.random() * Math.PI * 2;
           const spd = 65 + Math.random() * 125;
@@ -1251,6 +1627,49 @@ export function stepBossDefeatCinematic(
             life: 0,
             maxLife: 0.65,
             kind: 'ember',
+            trail: [],
+          });
+        }
+      } else if (state.animType === 'gravity_crush') {
+        // Pressure sparks shooting vertically out from between the converging planes
+        for (let k = 0; k < 3; k++) {
+          const up = k % 2 === 0 ? -1 : 1;
+          pushDebris(state, {
+            x: state.x + (Math.random() - 0.5) * 14,
+            y: state.y + up * state.radius * 0.45,
+            vx: (Math.random() - 0.5) * 85,
+            vy: up * (110 + Math.random() * 165),
+            rot: up * Math.PI * 0.5,
+            vRot: 0,
+            w: 3.8,
+            h: 2,
+            color: k % 2 === 0 ? '#FBBF24' : '#E879F9',
+            edgeColor: '#FFFFFF',
+            life: 0,
+            maxLife: 0.48,
+            kind: 'spark',
+            trail: [],
+          });
+        }
+      } else if (state.animType === 'laser_grid_slice' && sb.triggerTime >= 1.6) {
+        // Cascading fragment micro-detonation burst
+        for (let k = 0; k < 3; k++) {
+          const a = Math.random() * Math.PI * 2;
+          const spd = 90 + Math.random() * 160;
+          pushDebris(state, {
+            x: bx,
+            y: by,
+            vx: Math.cos(a) * spd,
+            vy: Math.sin(a) * spd,
+            rot: a,
+            vRot: 0,
+            w: 3.6,
+            h: 2,
+            color: k % 2 === 0 ? '#FFFFFF' : '#FB7185',
+            edgeColor: '#FDE047',
+            life: 0,
+            maxLife: 0.42,
+            kind: 'spark',
             trail: [],
           });
         }
@@ -1383,11 +1802,77 @@ export function stepBossDefeatCinematic(
       state.screenFlashColor = '#ECFEFF';
       state.screenFlashAlpha = 0.86;
       spawnEmpClimaxSparks(state);
-    } else if (state.animType === 'solar_meltdown') {
-      // Mini-sun flash + 3 concentric fiery rings at 1.6s
+    } else if (state.animType === 'solar_meltdown' || state.animType === 'fusion_corona') {
+      // Mini-sun / double supernova flash + 3 concentric fiery rings
       state.screenFlashColor = '#FEF9C3';
       state.screenFlashAlpha = 0.92;
       spawnSolarMeltdownClimax(state);
+    } else if (state.animType === 'gravity_crush') {
+      // Horizontal rupture & double shockwaves at 2.1s
+      state.screenFlashColor = '#FAF5FF';
+      state.screenFlashAlpha = 0.88;
+      spawnGravityCrushRupture(state);
+    } else if (state.animType === 'sonic_shatter') {
+      // Resonant hull shatter into 22 polygonal shards at 1.5s
+      state.screenFlashColor = '#CCFBF1';
+      state.screenFlashAlpha = 0.82;
+      spawnSonicShatterShards(state);
+    } else if (state.animType === 'nano_swarm_consume') {
+      // Final core flash + emerald shockwave as swarm fans upward at 1.8s
+      state.screenFlashColor = '#ECFDF5';
+      state.screenFlashAlpha = 0.78;
+      state.shockwaves.push(
+        {
+          x: state.x,
+          y: state.y,
+          radius: 6,
+          maxRadius: 340,
+          age: 0,
+          duration: 0.85,
+          color: '#10B981',
+          lineWidth: 6.5,
+        },
+        {
+          x: state.x,
+          y: state.y,
+          radius: 4,
+          maxRadius: 240,
+          age: 0,
+          duration: 0.95,
+          color: '#5EEAD4',
+          lineWidth: 3.5,
+        }
+      );
+    } else if (state.animType === 'hyperdrive_overload') {
+      // Spatial warp pop into hyperspace at 1.4s
+      state.screenFlashColor = '#E0F2FE';
+      state.screenFlashAlpha = 0.9;
+      spawnHyperdrivePopSparks(state);
+    } else if (state.animType === 'laser_grid_slice') {
+      // Begin cascading micro-detonations of sliced fragments at 1.6s
+      state.screenFlashColor = '#FFF1F2';
+      state.screenFlashAlpha = 0.72;
+      spawnLaserGridCascadeClimax(state);
+    } else if (state.animType === 'chrono_fracture') {
+      state.screenFlashColor = '#F1F5F9';
+      state.screenFlashAlpha = 0.82;
+      spawnGenericEndgameClimax(state, '#E2E8F0', '#38BDF8');
+    } else if (state.animType === 'antimatter_collapse') {
+      state.screenFlashColor = '#FFFFFF';
+      state.screenFlashAlpha = 0.9;
+      spawnGenericEndgameClimax(state, '#FFFFFF', '#A855F7');
+    } else if (state.animType === 'orbital_barrage') {
+      state.screenFlashColor = '#E0F2FE';
+      state.screenFlashAlpha = 0.86;
+      spawnGenericEndgameClimax(state, '#38BDF8', '#FDE047');
+    } else if (state.animType === 'acid_dissolve') {
+      state.screenFlashColor = '#DCFCE7';
+      state.screenFlashAlpha = 0.76;
+      spawnGenericEndgameClimax(state, '#4ADE80', '#A3E635');
+    } else if (state.animType === 'quantum_vaporize') {
+      state.screenFlashColor = '#F3E8FF';
+      state.screenFlashAlpha = 0.82;
+      spawnGenericEndgameClimax(state, '#C084FC', '#38BDF8');
     }
   }
 

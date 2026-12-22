@@ -27,7 +27,9 @@ import {
 } from '../data/endlessGenerator';
 import { resolveSelectedSupportHero } from '../data/baseGridConfig';
 import {
+  BLITZ_BREAKTHROUGH_CONFIG,
   FOUR_LANE_BALANCE,
+  PRE_BOSS_WAVE_CONFIG,
   REGULAR_WAVE_PACING,
   getCampaignBossHpMult,
   getCampaignEnemyDmgScale,
@@ -80,6 +82,7 @@ import {
   stepBossDefeatCinematic,
 } from './bossDefeatCinematic';
 import {
+  BossDefeatAnimType,
   DailyRiftHudState,
   DiscoveryEvent,
   DiscoveryId,
@@ -267,6 +270,8 @@ interface EnemyEntity {
   prevVisualX?: number;
   // Boss overhaul runtime state (movement, evasion, 6 special abilities, 5 new attacks)
   bossOverhaul?: BossOverhaulRuntimeState;
+  // Blitz Breakthrough main wave counter tag
+  fromBlitzWave?: boolean;
 }
 
 interface BossOrbitShield {
@@ -611,6 +616,7 @@ export class CombatEngine {
   private bossPhaseBannerText: string | null = null;
   private bossPhaseBannerTimer = 0;
   private bossDefeatCinematic: BossDefeatCinematicState | null = null;
+  private lastBossFatalityAnimType: BossDefeatAnimType | null = null;
   private bossDefeatChordPlayed = false;
   private hasTriggeredBossDefeat = false;
   private defeatStartedAt: number | null = null;
@@ -824,6 +830,17 @@ export class CombatEngine {
   private lastEdgeFastSpawnTime3 = -10;
   private bossSummonedIds = new Set<number>();
 
+  // Blitz Breakthrough («⚡ Блиц-прорыв») runtime state
+  private isBlitzMission = false;
+  private blitzTotalEnemies = 0;
+  private blitzDefeatedCount = 0;
+  private blitzSpawnedCount = 0;
+  private blitzCard33Triggered = false;
+  private blitzCard66Triggered = false;
+  private blitzFinalPushShown = false;
+  private blitzMidWaveUpgradePending = false;
+  private blitzOverflowHoldTimer = 0;
+
   private crystalsDestroyed = 0;
   private shieldbearersDestroyed = 0;
   private medicsDestroyed = 0;
@@ -1011,6 +1028,18 @@ export class CombatEngine {
     this.isBaseSiege =
       this.mission.objectiveType === 'base_siege' || Boolean(this.mission.isBaseSiege);
     this.siegeLevel = this.mission.siegeLevel || this.progress.base?.siegeLevel || 1;
+    this.isBlitzMission =
+      Boolean(this.mission.isBlitz) || this.mission.objectiveType === 'blitz_breakthrough';
+    this.blitzTotalEnemies = this.isBlitzMission
+      ? this.mission.blitzTotalEnemies || this.mission.targetCount || 0
+      : 0;
+    this.blitzDefeatedCount = 0;
+    this.blitzSpawnedCount = 0;
+    this.blitzCard33Triggered = false;
+    this.blitzCard66Triggered = false;
+    this.blitzFinalPushShown = false;
+    this.blitzMidWaveUpgradePending = false;
+    this.blitzOverflowHoldTimer = 0;
 
     this.laneCount = this.resolveInitialLaneCount();
     this.laneExpandTimer = 0;
@@ -1043,6 +1072,7 @@ export class CombatEngine {
     this.bossPhaseBannerText = null;
     this.bossPhaseBannerTimer = 0;
     this.bossDefeatCinematic = null;
+    this.lastBossFatalityAnimType = null;
     this.bossDefeatChordPlayed = false;
     this.hasTriggeredBossDefeat = false;
     this.defeatStartedAt = null;
@@ -1905,41 +1935,20 @@ export class CombatEngine {
     const reactorLv = this.progress.base?.buildings.energy_reactor || 1;
     const reactorMult = 1 + reactorLv * 0.03;
     const boostMult = 1 + (this.upgradeStacks['overdrive_boost'] || 0) * 0.3;
-    const anomalyMult = this.timeAnomalyActive ? 2.0 : 1.0;
-    const singularityMult = this.singularitySurgeActive ? 1.8 : 1.0;
-    const eternityMult = this.eternityCollapseActive ? 2.0 : 1.0;
-    const fluxMult = this.fluxSurgeActive ? 1.5 : 1.0;
     const solarMult = this.solarFlareActive ? 0.5 : 1.0;
-    const act2OdMult =
-      this.sector.modifierType === 'act2_plasma_storm'
-        ? 1.35
-        : this.sector.modifierType === 'act2_titan_forge' ||
-            this.sector.modifierType === 'act2_singularity_source'
-          ? 1.45
-          : 1.0;
-    const act4OdMult =
-      (this.sector.modifierType === 'act4_astral_storm' ||
-        this.sector.modifierType === 'act4_crimson_nebula' ||
-        this.sector.modifierType === 'act4_astral_monolith') &&
-      this.act4SurgeActive
-        ? 1.6
-        : this.sector.modifierType === 'act4_eternal_nexus' ||
-            this.sector.modifierType === 'act4_rift_heart'
-          ? 1.75
-          : 1.0;
+    const plasmaStormOdMult =
+      this.sector.modifierType === 'act2_plasma_storm' && this.act2BurstActive ? 0.65 : 1.0;
+    const prismHorizonOdMult =
+      this.sector.modifierType === 'act4_prism_horizon' && this.act4SurgeActive ? 0.65 : 1.0;
     this.overdriveCharge = Math.min(
       100,
       this.overdriveCharge +
         baseAmount *
           reactorMult *
           boostMult *
-          anomalyMult *
-          singularityMult *
-          eternityMult *
-          fluxMult *
           solarMult *
-          act2OdMult *
-          act4OdMult *
+          plasmaStormOdMult *
+          prismHorizonOdMult *
           this.masteryBonuses.campaignOverdriveGainMult
     );
   }
@@ -1980,34 +1989,15 @@ export class CombatEngine {
 
   private getSkillPowerMultiplier(): number {
     const metaLv = this.progress.metaUpgrades.skillPower || 0;
-    const gravBonus = this.gravityBuffActive ? 1.4 : 1.0;
-    const naniteBonus = this.naniteSwarmActive ? 1.55 : 1.0;
-    const act2SkillBonus =
-      (this.sector.modifierType === 'act2_resonance_tunnel' && this.act2BurstActive ? 1.25 : 1.0) *
-      (this.sector.modifierType === 'act2_gravity_pit' && this.act2BurstActive ? 1.35 : 1.0) *
-      (this.sector.modifierType === 'act2_architect_gate' && this.act2BurstActive ? 1.3 : 1.0) *
-      (this.sector.modifierType === 'act2_singularity_source' ? 1.35 : 1.0) *
-      (this.sector.modifierType === 'act3_astral_mirror' && this.act3SurgeActive ? 1.4 : 1.0) *
-      (this.sector.modifierType === 'act3_beyond_horizon' ? 1.35 : 1.0) *
-      (this.sector.modifierType === 'act4_collapse_field' && this.act4SurgeActive ? 1.45 : 1.0) *
-      (this.sector.modifierType === 'act4_prism_horizon' && this.act4SurgeActive ? 1.4 : 1.0) *
-      (this.sector.modifierType === 'act4_supernova_throne' ? 1.4 : 1.0) *
-      (this.sector.modifierType === 'act4_astral_monolith' && this.act4SurgeActive ? 1.45 : 1.0) *
-      (this.sector.modifierType === 'act4_rift_heart' ? 1.45 : 1.0);
     const weakenMult = this.heroDebuffs.weaken > 0 ? 0.65 : 1.0;
     const rift = this.mission.dailyRift;
     const riftGlassMult = rift?.primaryId === 'glass_cannon' ? 2.2 : 1.0;
     const riftJamMult = rift?.tacticalId === 'arsenal_jam' && this.jammedSkill ? 1.15 : 1.0;
-    const riftGravMult = 1.0;
     return (
       (1 + metaLv * 0.16) *
-      gravBonus *
-      naniteBonus *
-      act2SkillBonus *
       weakenMult *
       riftGlassMult *
       riftJamMult *
-      riftGravMult *
       this.masteryBonuses.campaignSkillPowerMult
     );
   }
@@ -2016,26 +2006,10 @@ export class CombatEngine {
     const metaLv = this.progress.metaUpgrades.attack || 0;
     const garrisonDmgMult = getGarrisonBonuses(this.progress.garrison).campaignDamageMult;
     const base = 18 * (1 + metaLv * 0.14) * garrisonDmgMult;
-    const singularityBonus = this.singularitySurgeActive ? 1.3 : 1.0;
-    const crimsonBonus = this.crimsonOverdriveActive ? 1.4 : 1.0;
-    const eternityBonus = this.eternityCollapseActive ? 1.35 : 1.0;
     const reactorBonus = this.reactorOverdriveTimer > 0 ? 1.38 : 1.0;
     const indestructibilityBonus =
       this.indestructibilityTimer > 0
         ? 1 + 0.46 * getSkillEffectLevelMult(this.getSkillLevel('indestructibility'))
-        : 1.0;
-    const act3DmgBonus =
-      (this.sector.modifierType === 'act3_void_tides' && this.act3SurgeActive ? 1.3 : 1.0) *
-      (this.sector.modifierType === 'act3_omega_nexus' && this.act3SurgeActive ? 1.35 : 1.0) *
-      (this.sector.modifierType === 'act3_beyond_horizon' ? 1.25 : 1.0) *
-      (this.sector.modifierType === 'act4_dark_forge' ? 1.32 : 1.0) *
-      (this.sector.modifierType === 'act4_crimson_nebula' && this.act4SurgeActive ? 1.4 : 1.0) *
-      (this.sector.modifierType === 'act4_eternal_nexus' ? 1.35 : 1.0) *
-      (this.sector.modifierType === 'act4_astral_monolith' ? 1.32 : 1.0) *
-      (this.sector.modifierType === 'act4_rift_heart' ? 1.4 : 1.0);
-    const polarityBonus =
-      this.sector.modifierType === 'polarity_shift' && this.specialLane === this.activeLane
-        ? 1.3
         : 1.0;
     const weakenMult = this.heroDebuffs.weaken > 0 ? 0.65 : 1.0;
     const riftPrimary = this.mission.dailyRift?.primaryId;
@@ -2054,13 +2028,8 @@ export class CombatEngine {
     return (
       base *
       (1 + this.tacticalDamageLv * 0.1) *
-      singularityBonus *
-      crimsonBonus *
-      eternityBonus *
       reactorBonus *
       indestructibilityBonus *
-      act3DmgBonus *
-      polarityBonus *
       weakenMult *
       riftDmgMult *
       this.masteryBonuses.campaignAllDamageMult
@@ -2075,12 +2044,8 @@ export class CombatEngine {
     const base = 2.6;
     const tac = 1 + this.tacticalSpeedLv * 0.08;
     const overdriveBonus = this.overdriveActiveTimer > 0 ? 1.6 : 1.0;
-    const prismBonus = this.prismOverclockActive ? 1.35 : 1.0;
-    const chronoBonus = this.chronoRiftActive ? 1.4 : 1.0;
-    const eternityBonus = this.eternityCollapseActive ? 1.25 : 1.0;
     const reactorBonus = this.reactorOverdriveTimer > 0 ? 1.5 : 1.0;
     const beaconBonus = this.beaconOverclockTimer > 0 ? 1.45 : 1.0;
-    const tailwindBonus = this.sector.modifierType === 'tailwind_storm' ? 1.15 : 1.0;
     const gatlingBonus =
       this.weapon.gatlingRampPerShot && this.weapon.gatlingMaxBonus
         ? 1 + Math.min(this.weapon.gatlingMaxBonus, this.gatlingRampStacks * this.weapon.gatlingRampPerShot)
@@ -2099,6 +2064,13 @@ export class CombatEngine {
       this.interceptActiveTimer <= 0
         ? 0.85
         : 1.0;
+    const act4LaneSlowPenalty =
+      (this.sector.modifierType === 'act4_eternity_edge' ||
+        this.sector.modifierType === 'act4_astral_monolith') &&
+      this.specialLane === this.activeLane &&
+      this.overdriveActiveTimer <= 0
+        ? 0.85
+        : 1.0;
     const cryoDroneSlow =
       this.enemies.some(
         (e) => e.type === 'cryo_drone' && e.lane === this.activeLane && e.y > 140 && e.stunTimer <= 0
@@ -2112,14 +2084,6 @@ export class CombatEngine {
       this.overdriveActiveTimer <= 0
         ? 0.45
         : 1.0;
-    const act3RateBonus =
-      (this.sector.modifierType === 'act3_tachyon_surge' ? 1.22 : 1.0) *
-      (this.sector.modifierType === 'act3_beyond_horizon' ? 1.2 : 1.0) *
-      (this.sector.modifierType === 'act4_astral_storm' && this.act4SurgeActive ? 1.4 : 1.0) *
-      (this.sector.modifierType === 'act4_pulsar_ring' ? 1.3 : 1.0) *
-      (this.sector.modifierType === 'act4_crimson_nebula' && this.act4SurgeActive ? 1.25 : 1.0) *
-      (this.sector.modifierType === 'act4_eternal_nexus' ? 1.45 : 1.0) *
-      (this.sector.modifierType === 'act4_rift_heart' ? 1.48 : 1.0);
     const bossBeamSlow = this.bossSlowFireTimer > 0 ? 0.6 : 1.0;
     const slowDebuffMult = this.heroDebuffs.slow > 0 ? 0.6 : 1.0;
     const garrisonFireRateMult = getGarrisonBonuses(this.progress.garrison).campaignFireRateMult;
@@ -2139,18 +2103,14 @@ export class CombatEngine {
       tac *
       garrisonFireRateMult *
       overdriveBonus *
-      prismBonus *
-      chronoBonus *
-      eternityBonus *
       reactorBonus *
       beaconBonus *
-      tailwindBonus *
       gatlingBonus *
       cryoPenalty *
       act2CryoPenalty *
+      act4LaneSlowPenalty *
       cryoDroneSlow *
       bossCryoPenalty *
-      act3RateBonus *
       bossBeamSlow *
       slowDebuffMult *
       riftFireRateMult *
@@ -2162,24 +2122,10 @@ export class CombatEngine {
   private getGoldMultiplier(): number {
     const metaLv = this.progress.metaUpgrades.goldIncome || 0;
     const rogueLv = this.upgradeStacks['gold'] || 0;
-    const anomalyGold = this.timeAnomalyActive ? 1.25 : 1.0;
-    const naniteGold = this.naniteSwarmActive ? 1.25 : 1.0;
-    const act2Gold =
-      this.sector.modifierType === 'act2_cyber_necropolis' ||
-      this.sector.modifierType === 'act2_entropy_limit'
-        ? 1.3
-        : this.sector.modifierType === 'act4_dark_forge'
-          ? 1.35
-          : this.sector.modifierType === 'act4_abyss_rift' && this.act4SurgeActive
-            ? 1.3
-            : 1.0;
     const goldImpulseMult = this.goldImpulseTimer > 0 ? 2.0 : 1.0;
     return (
       (1 + metaLv * 0.1) *
       (1 + rogueLv * 0.25) *
-      anomalyGold *
-      naniteGold *
-      act2Gold *
       goldImpulseMult *
       this.masteryBonuses.campaignCombatGoldMult
     );
@@ -3092,8 +3038,7 @@ export class CombatEngine {
       grantMicroShieldAndOd();
       for (const t of targets) {
         applyEnemyStunSafe(t, Math.min(3.5, dur * 0.65 * ctrlMult));
-        this.gold += 10;
-        this.goldEarnedInMatch += 10;
+        this.grantCombatGold(10);
         this.effects.push({
           kind: 'sapper_blast',
           timer: 0,
@@ -3112,9 +3057,7 @@ export class CombatEngine {
       this.spawnFloatingText(WORLD_W / 2, 280, `ВЗЛОМ РОЯ (${targets.length})!`, '#C4B5FD', 1.12);
     } else if (skillId === 'gold_impulse') {
       soundEngine.upgradePick();
-      const bonus = Math.round(50 * eff);
-      this.gold += bonus;
-      this.goldEarnedInMatch += bonus;
+      const bonus = this.grantCombatGold(50 * eff);
       this.goldImpulseTimer = dur;
       grantMicroShieldAndOd();
       const dmg = calcSkillDmg();
@@ -3373,6 +3316,12 @@ export class CombatEngine {
     }
 
     this.awaitingUpgrade = false;
+    if (this.blitzMidWaveUpgradePending) {
+      this.blitzMidWaveUpgradePending = false;
+      this.syncMusic();
+      this.emitHud();
+      return;
+    }
     this.startWave(this.currentWaveIdx + 1);
     this.emitHud();
   }
@@ -3584,6 +3533,128 @@ export class CombatEngine {
     regularUnits.sort((a, b) => a.baseTime - b.baseTime);
 
     const totalRegular = regularUnits.length;
+    if (this.isBlitzMission && totalRegular > 0) {
+      // «⚡ Блиц-прорыв»: единая непрерывная быстрая волна с 3 скрытыми фазами темпа (0-30%, 30-75%, 75-100%)
+      // и дозированным выходом тяжеловесов/сапёров (не чаще 1 на 8-10 мобов)
+      const lightPool = regularUnits.filter((u) => !this.isBlitzHeavyOrSapper(u.type));
+      const heavyPool = regularUnits.filter((u) => this.isBlitzHeavyOrSapper(u.type));
+
+      const shuffleInPlace = <T,>(arr: T[]) => {
+        for (let i = arr.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          const tmp = arr[i];
+          arr[i] = arr[j];
+          arr[j] = tmp;
+        }
+      };
+      shuffleInPlace(lightPool);
+      shuffleInPlace(heavyPool);
+
+      const heavyGap =
+        this.laneCount === 4
+          ? BLITZ_BREAKTHROUGH_CONFIG.heavyMinGap
+          : BLITZ_BREAKTHROUGH_CONFIG.heavyMinGap + 1;
+      const orderedUnits: typeof regularUnits = [];
+      let lightIdx = 0;
+      let heavyIdx = 0;
+      let sinceLastHeavy = 4; // Первые 5 мобов всегда лёгкие/средние для плавного разгона
+
+      for (let slot = 0; slot < totalRegular; slot++) {
+        const allowHeavy =
+          slot >= 5 &&
+          heavyIdx < heavyPool.length &&
+          sinceLastHeavy >= heavyGap;
+        if (allowHeavy) {
+          orderedUnits.push(heavyPool[heavyIdx++]);
+          sinceLastHeavy = 0;
+        } else if (lightIdx < lightPool.length) {
+          orderedUnits.push(lightPool[lightIdx++]);
+          sinceLastHeavy += 1;
+        } else if (heavyIdx < heavyPool.length) {
+          orderedUnits.push(heavyPool[heavyIdx++]);
+          sinceLastHeavy = 0;
+        }
+      }
+
+      const sectorId = this.mission.sectorId;
+      const baseInterval = Math.max(
+        0.74,
+        (this.laneCount === 4 ? 0.88 : 0.98) - Math.min(0.14, sectorId * 0.0022)
+      );
+      let cursorTime = 0.55;
+      let prevLane: LaneIndex = -1 as LaneIndex;
+
+      for (let i = 0; i < orderedUnits.length; i++) {
+        const u = orderedUnits[i];
+        const ratio = i / Math.max(1, orderedUnits.length);
+
+        // Стараемся не дублировать одну и ту же линию подряд при парных сбросах
+        let spawnLane = u.lane;
+        if (spawnLane === prevLane && Math.random() < 0.72) {
+          const others = this.getAllLanes().filter((l) => l !== prevLane);
+          spawnLane = others[Math.floor(Math.random() * others.length)];
+        }
+        prevLane = spawnLane;
+
+        this.spawnQueue.push({
+          time: Number(cursorTime.toFixed(2)),
+          type: u.type,
+          lane: spawnLane,
+          elite: u.elite,
+        });
+
+        let stepMult = 1.0; // Фаза 1: Разгон (0–30%)
+        if (ratio >= BLITZ_BREAKTHROUGH_CONFIG.phase3Ratio) {
+          // Фаза 3: Финальный шквал (75–100%)
+          stepMult = i % 4 === 2 ? 0.24 : 0.68;
+        } else if (ratio >= BLITZ_BREAKTHROUGH_CONFIG.phase2Ratio) {
+          // Фаза 2: Давление (30–75%)
+          stepMult = i % 5 === 3 ? 0.28 : 0.82;
+        }
+
+        const jitter = (Math.random() - 0.5) * 0.08;
+        cursorTime += Math.max(0.18, baseInterval * stepMult + jitter);
+      }
+
+      this.blitzTotalEnemies = this.spawnQueue.length;
+      const waveSpan = Math.max(24, cursorTime);
+
+      const blitzFieldKinds: FieldObjectKind[] = [];
+      for (let i = 0; i < (waveCfg.crystals ?? 0); i++) blitzFieldKinds.push('crystal');
+      for (let i = 0; i < (waveCfg.empCells ?? 0); i++) blitzFieldKinds.push('emp_cell');
+      for (let i = 0; i < (waveCfg.repairPods ?? 0); i++) blitzFieldKinds.push('repair_pod');
+      if (waveCfg.fieldItems) {
+        for (const [k, cnt] of Object.entries(waveCfg.fieldItems) as [FieldObjectKind, number][]) {
+          for (let i = 0; i < (cnt || 0); i++) blitzFieldKinds.push(k);
+        }
+      }
+      const radarLvBlitz = this.progress.base?.buildings.radar_array || 0;
+      if (radarLvBlitz > 0 && Math.random() < radarLvBlitz * 0.04 + 0.12) {
+        const rarePool: FieldObjectKind[] = [
+          'data_capsule',
+          'overclock_beacon',
+          'cooldown_reset',
+          'gold_safe',
+          'emp_mine',
+        ];
+        blitzFieldKinds.push(rarePool[Math.floor(Math.random() * rarePool.length)]);
+      }
+      if (blitzFieldKinds.length > 0) {
+        const usableSpan = Math.max(12, waveSpan - 8);
+        const step = usableSpan / (blitzFieldKinds.length + 1);
+        for (let i = 0; i < blitzFieldKinds.length; i++) {
+          this.fieldSpawnQueue.push({
+            time: Number((4.0 + step * (i + 1)).toFixed(2)),
+            kind: blitzFieldKinds[i],
+          });
+        }
+      }
+      this.spawnQueue.sort((a, b) => a.time - b.time);
+      this.enforceFourLaneEdgeSpacing();
+      this.fieldSpawnQueue.sort((a, b) => a.time - b.time);
+      return;
+    }
+
     if (totalRegular > 0) {
       let echelonCount: number;
       let echelonGap: number;
@@ -3616,20 +3687,33 @@ export class CombatEngine {
         minIntra = 0.22;
         maxIntra = 0.72;
       } else {
-        echelonCount =
-          totalRegular >= 13 ? 3 : totalRegular >= 6 ? 2 : 1;
-        const baseEchelonGap = echelonCount === 3 ? 2.85 : echelonCount === 2 ? 3.1 : 0;
-        echelonGap = baseEchelonGap * (this.laneCount === 4 ? 1.15 : 1.0);
+        const isCampaignPreBossWave = isCampaignBossMission && !hasBossInWave;
+        const preBossPaceMult = isCampaignPreBossWave
+          ? PRE_BOSS_WAVE_CONFIG.preBossSpawnIntervalMult
+          : 1.0;
+        echelonCount = isCampaignPreBossWave
+          ? totalRegular >= 20
+            ? 4
+            : 3
+          : totalRegular >= 13
+            ? 3
+            : totalRegular >= 6
+              ? 2
+              : 1;
+        const baseEchelonGap =
+          echelonCount >= 4 ? 2.45 : echelonCount === 3 ? 2.85 : echelonCount === 2 ? 3.1 : 0;
+        echelonGap = baseEchelonGap * (this.laneCount === 4 ? 1.15 : 1.0) * preBossPaceMult;
         startTime = hasBossInWave ? (isCampaignBossMission ? 4.2 : 0.75) : 0.55;
-        // Target spawn span (+25% slower pacing on 4-lane maps for step-by-step lane switching)
+        // Target spawn span (+25% slower pacing on 4-lane maps for step-by-step lane switching; ×0.85 denser on pre-boss waves)
         desiredSpawnSpan = hasBossInWave
           ? Math.min(24, (isCampaignBossMission ? 15.0 : 13.5) + totalRegular * 0.45) * laneSpawnIntervalMult
           : Math.min(
-              18.5 * laneSpawnIntervalMult,
-              Math.max(11.4, 11.2 + index * 0.95 + (this.mission.isEndless ? 1.2 : 0)) * laneSpawnIntervalMult
-            );
-        minIntra = 0.34 * laneSpawnIntervalMult;
-        maxIntra = (isCampaignBossMission && hasBossInWave ? 3.8 : 0.92) * laneSpawnIntervalMult;
+              (isCampaignPreBossWave ? 17.5 : 18.5) * laneSpawnIntervalMult,
+              Math.max(11.4, 11.2 + index * 0.95 + (this.mission.isEndless ? 1.2 : 0)) *
+                laneSpawnIntervalMult
+            ) * preBossPaceMult;
+        minIntra = (isCampaignPreBossWave ? 0.24 : 0.34) * laneSpawnIntervalMult * preBossPaceMult;
+        maxIntra = (isCampaignBossMission && hasBossInWave ? 3.8 : 0.92) * laneSpawnIntervalMult * preBossPaceMult;
       }
 
       const totalGaps = Math.max(0, echelonCount - 1) * echelonGap;
@@ -3707,6 +3791,45 @@ export class CombatEngine {
     this.fieldSpawnQueue.sort((a, b) => a.time - b.time);
   }
 
+  private isBlitzHeavyOrSapper(type: EnemyType): boolean {
+    return (
+      type === 'shieldbearer' ||
+      type === 'juggernaut' ||
+      type === 'sniper' ||
+      type === 'sapper' ||
+      type === 'carrier' ||
+      type === 'breaker' ||
+      type === 'commander' ||
+      type === 'mortar' ||
+      type === 'incubator' ||
+      type === 'volatile' ||
+      type === 'nexus_guard' ||
+      type === 'brood_queen' ||
+      type === 'rift_colossus' ||
+      type === 'null_paladin' ||
+      type === 'entropy_sentinel' ||
+      type === 'cosmic_juggernaut' ||
+      type === 'mirror' ||
+      type === 'reflector' ||
+      type === 'shield_proj' ||
+      type === 'jammer'
+    );
+  }
+
+  private triggerBlitzMidWaveUpgrade() {
+    if (this.ended || this.awaitingUpgrade || this.hasTriggeredBossDefeat) return;
+    const available = ROGUELITE_UPGRADES.filter(
+      (u) => (this.upgradeStacks[u.id] || 0) < u.maxStacks
+    );
+    if (available.length === 0) return;
+    const offer = [...available].sort(() => Math.random() - 0.5).slice(0, 3);
+    if (offer.length === 0) return;
+    this.blitzMidWaveUpgradePending = true;
+    this.awaitingUpgrade = true;
+    this.syncMusic();
+    this.callbacks.onRogueliteOffer(offer);
+  }
+
   private isFastOrSapperEnemy(type: EnemyType): boolean {
     return (
       type === 'scout' ||
@@ -3759,7 +3882,12 @@ export class CombatEngine {
     type: EnemyType,
     lane: LaneIndex,
     elite: boolean,
-    options?: { fromBossSummon?: boolean; hpMult?: number; suppressDuplication?: boolean }
+    options?: {
+      fromBossSummon?: boolean;
+      fromBlitzWave?: boolean;
+      hpMult?: number;
+      suppressDuplication?: boolean;
+    }
   ) {
     if (this.hasTriggeredBossDefeat || this.ended) return;
     this.discoveredInMatch.add(type);
@@ -3796,7 +3924,11 @@ export class CombatEngine {
     let radius = 16;
     let damage = 12;
     let goldValue = 11;
-    let isBoss = type.startsWith('boss_');
+    let isBoss =
+      type.startsWith('boss_') ||
+      (this.mission.objectiveType === 'defeat_boss' &&
+        Boolean(this.mission.bossType) &&
+        type === this.mission.bossType);
     let bossName: string | undefined;
     let specialCooldown = 3.5;
 
@@ -4612,9 +4744,16 @@ export class CombatEngine {
       if (
         this.sector.modifierType === 'act2_monolith_shadow' ||
         this.sector.modifierType === 'act2_swarm_bastion' ||
+        this.sector.modifierType === 'act3_entropy_cascade' ||
         (this.sector.modifierType === 'act2_titan_forge' && (type === 'rammer' || type === 'nexus_guard' || type === 'brood_queen'))
       ) {
         hp = Math.round(hp * 1.15);
+      }
+      if (
+        this.sector.modifierType === 'act3_beyond_horizon' ||
+        this.sector.modifierType === 'act4_rift_heart'
+      ) {
+        hp = Math.round(hp * 1.12);
       }
       if (
         this.sector.modifierType === 'act4_dark_forge' ||
@@ -4624,7 +4763,9 @@ export class CombatEngine {
       }
       if (
         this.sector.modifierType === 'act2_entropy_limit' ||
+        this.sector.modifierType === 'act2_singularity_source' ||
         this.sector.modifierType === 'act3_entropy_cascade' ||
+        this.sector.modifierType === 'act4_crimson_nebula' ||
         this.sector.modifierType === 'act4_eternal_nexus' ||
         this.sector.modifierType === 'act4_rift_heart'
       ) {
@@ -4818,6 +4959,7 @@ export class CombatEngine {
       bossFastTelegraphDuration: 0.78,
       bossFastDebuff: null,
       bossFastAttackSeq: 0,
+      fromBlitzWave: Boolean(options?.fromBlitzWave),
     };
 
     if (isBoss) {
@@ -4843,6 +4985,7 @@ export class CombatEngine {
         y: -46,
         hp: Math.max(12, Math.round(hp * 0.55)),
         maxHp: Math.max(12, Math.round(hp * 0.55)),
+        fromBlitzWave: false,
       });
     }
 
@@ -5712,18 +5855,10 @@ export class CombatEngine {
 
     if (this.heroDebuffs.skill_lock <= 0) {
       const cdRate =
-        (this.ionStormActive ? 2.0 : 1.0) *
-        (this.prismOverclockActive ? 1.5 : 1.0) *
-        (this.chronoRiftActive ? 1.8 : 1.0) *
         (this.magneticPulseActive ? 0.8 : 1.0) *
-        (this.sector.modifierType === 'act3_tachyon_surge' ? 1.25 : 1.0) *
-        (this.sector.modifierType === 'act3_beyond_horizon' ? 1.3 : 1.0) *
-        (this.sector.modifierType === 'act4_collapse_field' && this.act4SurgeActive ? 1.45 : 1.0) *
-        (this.sector.modifierType === 'act4_pulsar_ring' && this.act4SurgeActive ? 1.7 : 1.0) *
-        (this.sector.modifierType === 'act4_eternity_edge' ? 1.4 : 1.0) *
-        (this.sector.modifierType === 'act4_eternal_nexus' ? 1.4 : 1.0) *
-        (this.sector.modifierType === 'act4_astral_monolith' ? 1.35 : 1.0) *
-        (this.sector.modifierType === 'act4_rift_heart' ? 1.5 : 1.0);
+        (this.sector.modifierType === 'act2_architect_gate' && this.act2BurstActive ? 0.8 : 1.0) *
+        (this.sector.modifierType === 'act3_null_field' ? 0.85 : 1.0) *
+        (this.sector.modifierType === 'act4_pulsar_ring' && this.act4SurgeActive ? 0.8 : 1.0);
       for (const key of Object.keys(this.skillCooldowns) as SkillId[]) {
         if ((this.skillCooldowns[key] || 0) > 0) {
           this.skillCooldowns[key] = Math.max(0, (this.skillCooldowns[key] || 0) - dt * cdRate);
@@ -6175,16 +6310,25 @@ export class CombatEngine {
     this.updateSupportHero(dt);
 
     const isRegularCampaignWave =
+      !this.isBlitzMission &&
       this.mission.objectiveType !== 'defeat_boss' &&
       !this.mission.isEndless &&
       !this.mission.isDeepRaid &&
       !this.isBaseSiege;
 
-    // On regular campaign waves, preserve the 2.8-3.8s echelon pacing (only clamp anomalous >3.8s pauses);
+    // On Blitz Breakthrough, never let the arena sit empty for >0.45s;
+    // on regular campaign waves, preserve the 2.8-3.8s echelon pacing;
     // on boss/endless/siege waves, keep the fast dead-air trimmer.
     if (this.enemies.length === 0 && this.spawnQueue.length > 0) {
       const waitLeft = this.spawnQueue[0].time - this.waveElapsed;
-      if (isRegularCampaignWave) {
+      if (this.isBlitzMission) {
+        if (waitLeft > 0.45) {
+          const shift = waitLeft - 0.25;
+          for (let qi = 0; qi < this.spawnQueue.length; qi++) {
+            this.spawnQueue[qi].time -= shift;
+          }
+        }
+      } else if (isRegularCampaignWave) {
         if (waitLeft > REGULAR_WAVE_PACING.maxEchelonGapSec) {
           const shift = waitLeft - 3.2;
           for (let qi = 0; qi < this.spawnQueue.length; qi++) {
@@ -6203,16 +6347,64 @@ export class CombatEngine {
       this.laneCount === 4
         ? REGULAR_WAVE_PACING.maxConcurrent4Lane
         : REGULAR_WAVE_PACING.maxConcurrent3Lane;
+    const maxConcurrentBlitz =
+      this.laneCount === 4
+        ? BLITZ_BREAKTHROUGH_CONFIG.maxConcurrent4Lane
+        : BLITZ_BREAKTHROUGH_CONFIG.maxConcurrent3Lane;
+    const maxSimultaneousBlitzHeavies =
+      this.laneCount === 4
+        ? BLITZ_BREAKTHROUGH_CONFIG.maxSimultaneousHeavies4Lane
+        : BLITZ_BREAKTHROUGH_CONFIG.maxSimultaneousHeavies3Lane;
+
+    if (this.isBlitzMission && this.blitzOverflowHoldTimer > 0) {
+      this.blitzOverflowHoldTimer = Math.max(0, this.blitzOverflowHoldTimer - dt);
+      // Shift upcoming queue gently while holding overflow so we never dump a giant burst on resume
+      for (let qi = 0; qi < this.spawnQueue.length; qi++) {
+        this.spawnQueue[qi].time += dt;
+      }
+    }
 
     let spawnAttempts = 0;
     while (
       this.spawnQueue.length > 0 &&
       this.spawnQueue[0].time <= this.waveElapsed &&
-      spawnAttempts < 12
+      spawnAttempts < 12 &&
+      (!this.isBlitzMission || this.blitzOverflowHoldTimer <= 0)
     ) {
       spawnAttempts += 1;
       const peek = this.spawnQueue[0];
-      if (isRegularCampaignWave && !peek.type.startsWith('boss_')) {
+      if (this.isBlitzMission) {
+        let activeCount = 0;
+        let activeHeavies = 0;
+        for (let ei = 0; ei < this.enemies.length; ei++) {
+          const en = this.enemies[ei];
+          if (!en.isBoss) {
+            activeCount += 1;
+            if (this.isBlitzHeavyOrSapper(en.type)) activeHeavies += 1;
+          }
+        }
+        // Защита от перегрузки экрана: мягкий лимит (9 на 3 линиях, 11 на 4 линиях) + короткая пауза 0.45с
+        if (activeCount >= maxConcurrentBlitz) {
+          this.blitzOverflowHoldTimer = BLITZ_BREAKTHROUGH_CONFIG.overflowPauseSec;
+          break;
+        }
+        // Не более 1-2 тяжеловесов/сапёров одновременно на поле
+        if (this.isBlitzHeavyOrSapper(peek.type) && activeHeavies >= maxSimultaneousBlitzHeavies) {
+          const lightSwapIdx = this.spawnQueue.findIndex(
+            (q, idx) => idx > 0 && !this.isBlitzHeavyOrSapper(q.type)
+          );
+          if (lightSwapIdx > 0) {
+            const swapTime = peek.time;
+            const lightItem = this.spawnQueue[lightSwapIdx];
+            this.spawnQueue[0] = { ...lightItem, time: swapTime };
+            this.spawnQueue[lightSwapIdx] = { ...peek, time: lightItem.time };
+          } else {
+            peek.time = this.waveElapsed + 0.5;
+            this.spawnQueue.sort((a, b) => a.time - b.time);
+            break;
+          }
+        }
+      } else if (isRegularCampaignWave && !peek.type.startsWith('boss_')) {
         let activeRegular = 0;
         for (let ei = 0; ei < this.enemies.length; ei++) {
           if (!this.enemies[ei].isBoss) activeRegular += 1;
@@ -6223,19 +6415,20 @@ export class CombatEngine {
         }
       }
 
+      const activePeek = this.spawnQueue[0];
       // Live 4-lane opposite-edge fast-enemy/Sapper guard (minimum 2.0s between lane 1 and lane 4)
       if (
         this.laneCount === 4 &&
-        !peek.type.startsWith('boss_') &&
-        this.isFastOrSapperEnemy(peek.type)
+        !activePeek.type.startsWith('boss_') &&
+        this.isFastOrSapperEnemy(activePeek.type)
       ) {
         const minGap = FOUR_LANE_BALANCE.edgeFastSpawnMinGapSec;
         const tooSoonOn0 =
-          peek.lane === 0 && this.elapsedTime - this.lastEdgeFastSpawnTime3 < minGap;
+          activePeek.lane === 0 && this.elapsedTime - this.lastEdgeFastSpawnTime3 < minGap;
         const tooSoonOn3 =
-          peek.lane === 3 && this.elapsedTime - this.lastEdgeFastSpawnTime0 < minGap;
+          activePeek.lane === 3 && this.elapsedTime - this.lastEdgeFastSpawnTime0 < minGap;
         if (tooSoonOn0 || tooSoonOn3) {
-          peek.time = this.waveElapsed + 0.3;
+          activePeek.time = this.waveElapsed + 0.3;
           this.spawnQueue.sort((a, b) => a.time - b.time);
           break;
         }
@@ -6243,7 +6436,30 @@ export class CombatEngine {
 
       const next = this.spawnQueue.shift()!;
       this.densityHoldElapsed = 0;
-      this.spawnEnemy(next.type, next.lane, next.elite);
+      if (this.isBlitzMission) {
+        this.spawnEnemy(next.type, next.lane, next.elite, { fromBlitzWave: true });
+        this.blitzSpawnedCount += 1;
+        if (
+          !this.blitzFinalPushShown &&
+          this.blitzTotalEnemies > 0 &&
+          this.blitzSpawnedCount / this.blitzTotalEnemies >= BLITZ_BREAKTHROUGH_CONFIG.phase3Ratio
+        ) {
+          this.blitzFinalPushShown = true;
+          soundEngine.bossWarning();
+          this.callbacks.onWaveBanner({
+            waveNumber: 1,
+            totalWaves: 1,
+            threatPercent: 0,
+            eliteChancePercent: 0,
+            isFinaleAssault: true,
+            customTitle: '⚡ ФИНАЛЬНЫЙ НАТИСК!',
+            subtitle: 'Последний шквал — удержите рубеж!',
+          });
+          this.callbacks.onIskraMessage('⚡ Финальный натиск! Максимальная плотность потока!', 'alert', 3200);
+        }
+      } else {
+        this.spawnEnemy(next.type, next.lane, next.elite);
+      }
     }
 
     while (this.fieldSpawnQueue.length > 0 && this.fieldSpawnQueue[0].time <= this.waveElapsed) {
@@ -6298,20 +6514,7 @@ export class CombatEngine {
       }
     }
 
-    // Solar flare periodic burn across all enemies
-    if (this.solarFlareActive) {
-      this.solarBurnTimer -= dt;
-      if (this.solarBurnTimer <= 0) {
-        this.solarBurnTimer = 0.8;
-        const burnDmg = Math.round(14 + this.sector.id * 4);
-        for (const e of [...this.enemies]) {
-          if (e.y > 0) {
-            this.damageEnemy(e, burnDmg, true, false);
-            this.spawnBurst(e.x, e.y, '#FB923C', 3);
-          }
-        }
-      }
-    }
+    // Solar flare only jams auto-turrets & halves Overdrive charge (no positive burn on enemies)
 
     // Nanite swarm periodic enemy regeneration (3% max HP per second for regular units, 1% for bosses)
     if (this.naniteSwarmActive) {
@@ -6335,22 +6538,15 @@ export class CombatEngine {
 
     this.updateEnemies(dt);
     if (this.ended || this.hasTriggeredBossDefeat || this.bossDefeatCinematic?.active) return;
+    if (this.catchDeadBosses()) return;
 
     this.updateEnemyBolts(dt);
     if (this.ended || this.hasTriggeredBossDefeat || this.bossDefeatCinematic?.active) return;
+    if (this.catchDeadBosses()) return;
 
     this.updateProjectiles(dt);
     if (this.ended || this.hasTriggeredBossDefeat || this.bossDefeatCinematic?.active) return;
-
-    // Iron-clad post-tick sweep: catch any boss reduced to <= 0 HP by DoT/splash/indirect damage
-    for (let i = this.enemies.length - 1; i >= 0; i--) {
-      const candidate = this.enemies[i];
-      if ((candidate.isBoss || candidate.type.startsWith('boss_')) && candidate.hp <= 0) {
-        this.enemies.splice(i, 1);
-        this.onEnemyDefeated(candidate);
-        if (this.ended || this.hasTriggeredBossDefeat || this.bossDefeatCinematic?.active) return;
-      }
-    }
+    if (this.catchDeadBosses()) return;
 
     this.updateEffects(dt);
 
@@ -6371,6 +6567,7 @@ export class CombatEngine {
       this.shakeY = 0;
     }
 
+    if (this.catchDeadBosses()) return;
     if (this.ended || this.hasTriggeredBossDefeat || this.bossDefeatCinematic?.active) return;
     this.checkProgression(dt);
 
@@ -6392,7 +6589,7 @@ export class CombatEngine {
         } else {
           this.ionStormActive = true;
           this.modifierCycleTimer = 5;
-          this.callbacks.onIskraMessage('Ионная буря! Перезарядка навыков ×2, враги ускорены.', 'calm');
+          this.callbacks.onIskraMessage('Ионная буря! Враги ускорены на 25%!', 'alert');
         }
       }
     } else if (mod === 'overheat' || mod === 'cryo_storm' || mod === 'polarity_shift' || mod === 'conveyor') {
@@ -6408,11 +6605,6 @@ export class CombatEngine {
         const lavaLane = this.specialLane ?? 1;
         this.effects.push({ kind: 'boss_slam', timer: 0, duration: 0.45, lane: lavaLane, color: '#F97316' });
         this.triggerShake(5);
-        for (const e of [...this.enemies]) {
-          if (!e.isBoss && e.lane === lavaLane) {
-            this.damageEnemy(e, Math.round(45 + this.sector.id * 12), true, false, false, lavaLane);
-          }
-        }
         if (this.activeLane === lavaLane) {
           this.damageBastion(Math.round(8 + this.sector.id));
         }
@@ -6435,9 +6627,13 @@ export class CombatEngine {
     } else if (mod === 'minefield') {
       this.modHazardTimer -= dt;
       if (this.modHazardTimer <= 0) {
-        this.modHazardTimer = 9.0;
-        if (this.fieldObjects.length < 4) {
-          this.spawnFieldObject(Math.random() < 0.6 ? 'emp_mine' : 'plasma_barrel');
+        this.modHazardTimer = 12.0;
+        for (let ti = 0; ti < this.turretLanes.length; ti++) {
+          this.turretStunTimers[ti] = Math.max(this.turretStunTimers[ti] || 0, 2.5);
+        }
+        if (this.turretLanes.length > 0) {
+          soundEngine.empBlast();
+          this.callbacks.onIskraMessage('Помехи минного поля! Автотурели заглушены на 2.5с.', 'alert');
         }
       }
     } else if (mod === 'meteor_shower') {
@@ -6445,14 +6641,12 @@ export class CombatEngine {
       if (this.modHazardTimer <= 0) {
         this.modHazardTimer = 6.5;
         const lane = this.randomLane();
-        const my = 160 + Math.random() * 240;
+        const my = HERO_Y - 18;
         const mx = this.getLaneCenters()[lane];
         this.effects.push({ kind: 'meteor_strike', timer: 0, duration: 0.45, x: mx, y: my, color: '#FB923C' });
         this.spawnBurst(mx, my, '#FB923C', 14);
-        for (const e of [...this.enemies]) {
-          if (Math.hypot(e.x - mx, e.y - my) < 120) {
-            this.damageEnemy(e, Math.round(70 + this.sector.id * 15), true, true, false, e.lane);
-          }
+        if (this.activeLane === lane) {
+          this.damageBastion(Math.round(8 + this.sector.id));
         }
       }
     } else if (mod === 'singularity_flux') {
@@ -6486,7 +6680,7 @@ export class CombatEngine {
           this.timeAnomalyActive = true;
           this.modifierCycleTimer = 6;
           soundEngine.gravityShift();
-          this.callbacks.onIskraMessage('Аномалия времени! Враги +20%, но золото +25% и Овердрайв ×2!', 'calm');
+          this.callbacks.onIskraMessage('Аномалия времени! Враги ускорены на 20%!', 'alert');
         }
       }
     } else if (mod === 'solar_flare') {
@@ -6501,7 +6695,7 @@ export class CombatEngine {
           this.modifierCycleTimer = 5;
           soundEngine.gravityShift();
           this.callbacks.onIskraMessage(
-            'Солнечная вспышка! Враги горят, но турели заглушены и заряд Овердрайва снижен.',
+            'Солнечная вспышка! Автотурели заглушены, заряд Овердрайва −50%.',
             'alert'
           );
         }
@@ -6516,10 +6710,7 @@ export class CombatEngine {
           this.quantumResonanceActive = true;
           this.modifierCycleTimer = 6;
           soundEngine.gravityShift();
-          this.callbacks.onIskraMessage(
-            'Квантовый резонанс! +1 рикошет и +25% крита, но враги ускорены на 15%!',
-            'calm'
-          );
+          this.callbacks.onIskraMessage('Квантовый шквал! Враги ускорены на 15%!', 'alert');
         }
       }
     } else if (mod === 'prism_overclock') {
@@ -6532,10 +6723,7 @@ export class CombatEngine {
           this.prismOverclockActive = true;
           this.modifierCycleTimer = 6;
           soundEngine.gravityShift();
-          this.callbacks.onIskraMessage(
-            'Призматический разгон! Темп стрельбы +35% и откат ×1.5, но враги +20%!',
-            'calm'
-          );
+          this.callbacks.onIskraMessage('Призматический всплеск! Враги ускорены на 20%!', 'alert');
         }
       }
     } else if (mod === 'singularity_surge') {
@@ -6548,10 +6736,7 @@ export class CombatEngine {
           this.singularitySurgeActive = true;
           this.modifierCycleTimer = 6;
           soundEngine.gravityShift();
-          this.callbacks.onIskraMessage(
-            'Импульс сингулярности! Урон +30% и заряд Овердрайва ×1.8, но враги ускорены на 15%!',
-            'calm'
-          );
+          this.callbacks.onIskraMessage('Импульс сингулярности! Враги ускорены на 15%!', 'alert');
         }
       }
     } else if (mod === 'magnetic_pulse') {
@@ -6564,10 +6749,7 @@ export class CombatEngine {
           this.magneticPulseActive = true;
           this.modifierCycleTimer = 6;
           soundEngine.gravityShift();
-          this.callbacks.onIskraMessage(
-            'Магнитный импульс! Враги замедлены на 15% и крит +30%, но откат навыков −20%!',
-            'calm'
-          );
+          this.callbacks.onIskraMessage('Магнитный импульс! Перезарядка навыков замедлена на 20%.', 'alert');
         }
       }
     } else if (mod === 'nanite_swarm') {
@@ -6581,10 +6763,7 @@ export class CombatEngine {
           this.naniteHealTimer = 0.7;
           this.modifierCycleTimer = 6;
           soundEngine.gravityShift();
-          this.callbacks.onIskraMessage(
-            'Рой нанитов! Навыки +55% и золото +25%, но враги медленно регенерируют!',
-            'alert'
-          );
+          this.callbacks.onIskraMessage('Рой нанитов! Враги регенерируют ОЗ!', 'alert');
         }
       }
     } else if (mod === 'crimson_overdrive') {
@@ -6598,7 +6777,7 @@ export class CombatEngine {
           this.modifierCycleTimer = 6;
           soundEngine.gravityShift();
           this.callbacks.onIskraMessage(
-            'Багровый форсаж! Урон +40% и +1 рикошет, но враги быстрее (+22%) и опаснее (+15%)!',
+            'Багровый шторм! Враги быстрее (+22%) и опаснее (+15%)!',
             'alert'
           );
         }
@@ -6613,10 +6792,7 @@ export class CombatEngine {
           this.chronoRiftActive = true;
           this.modifierCycleTimer = 6;
           soundEngine.gravityShift();
-          this.callbacks.onIskraMessage(
-            'Хроно-разлом! Темп стрельбы +40% и откат навыков ×1.8, но враги ускорены на 25%!',
-            'calm'
-          );
+          this.callbacks.onIskraMessage('Хроно-разлом! Враги ускорены на 25%!', 'alert');
         }
       }
     } else if (mod === 'eternity_collapse') {
@@ -6629,10 +6805,7 @@ export class CombatEngine {
           this.eternityCollapseActive = true;
           this.modifierCycleTimer = 6;
           soundEngine.gravityShift();
-          this.callbacks.onIskraMessage(
-            'Коллапс Вечности! Урон +35%, темп +25% и Овердрайв ×2, но враги ускорены на 20%!',
-            'alert'
-          );
+          this.callbacks.onIskraMessage('Коллапс Вечности! Враги ускорены на 20%!', 'alert');
         }
       }
     } else if (
@@ -6651,21 +6824,7 @@ export class CombatEngine {
         }
       }
     } else if (mod === 'act2_fleet_wreckage' || mod === 'act2_swarm_bastion') {
-      this.modifierCycleTimer -= dt;
-      if (this.modifierCycleTimer <= 0) {
-        this.modifierCycleTimer = 14;
-        if (this.fieldObjects.length < 4) {
-          const kind: FieldObjectKind =
-            mod === 'act2_fleet_wreckage'
-              ? Math.random() < 0.55
-                ? 'data_capsule'
-                : 'repair_container'
-              : Math.random() < 0.55
-                ? 'emp_mine'
-                : 'repair_container';
-          this.spawnFieldObject(kind);
-        }
-      }
+      // Pure debuff sectors: enemy speed (+12%) / enemy HP (+15%) active without free player item spawns
     } else if (mod === 'act2_plasma_storm' || mod === 'act2_supernova' || mod === 'act2_sun_shard') {
       this.modifierCycleTimer -= dt;
       if (this.modifierCycleTimer <= 0) {
@@ -6675,10 +6834,6 @@ export class CombatEngine {
         } else {
           this.act2BurstActive = true;
           this.modifierCycleTimer = 3.5;
-          const blastDmg = Math.round(90 + this.sector.id * 22);
-          for (const e of [...this.enemies]) {
-            if (e.y > 0) this.damageEnemy(e, blastDmg, true, false, false, e.lane);
-          }
           if (mod === 'act2_supernova' && this.turretLanes.length > 0) {
             this.turretStunTimers[0] = Math.max(this.turretStunTimers[0] || 0, 2.2);
           }
@@ -6733,12 +6888,6 @@ export class CombatEngine {
         if (this.act3SurgeActive && mod === 'act3_reality_fracture') {
           soundEngine.gravityShift();
           this.triggerGravityShift();
-        } else if (this.act3SurgeActive && mod === 'act3_entropy_cascade') {
-          const surgeDmg = Math.round(140 + this.sector.id * 24);
-          for (const e of [...this.enemies]) {
-            if (e.y > 20) this.damageEnemy(e, surgeDmg, true, false, false, e.lane);
-          }
-          soundEngine.empBlast();
         }
       }
     } else if (mod.startsWith('act4_')) {
@@ -6761,13 +6910,9 @@ export class CombatEngine {
         if (this.act4SurgeActive && mod === 'act4_collapse_field') {
           soundEngine.gravityShift();
           this.triggerGravityShift();
-        } else if (
-          this.act4SurgeActive &&
-          (mod === 'act4_supernova_throne' || mod === 'act4_rift_heart')
-        ) {
-          const surgeDmg = Math.round(240 + Math.max(0, this.sector.id - 48) * 45);
-          for (const e of [...this.enemies]) {
-            if (e.y > 20) this.damageEnemy(e, surgeDmg, true, false, false, e.lane);
+        } else if (this.act4SurgeActive && mod === 'act4_supernova_throne') {
+          for (let ti = 0; ti < this.turretLanes.length; ti++) {
+            this.turretStunTimers[ti] = Math.max(this.turretStunTimers[ti] || 0, 2.2);
           }
           soundEngine.empBlast();
         }
@@ -6944,14 +7089,7 @@ export class CombatEngine {
     }
 
     const isOverdrive = this.overdriveActiveTimer > 0;
-    const targetInCryo =
-      targetEnemy &&
-      this.sector.modifierType === 'cryo_storm' &&
-      this.specialLane === lane;
     const forgeLv = this.progress.base?.buildings.weapon_forge || 0;
-
-    const echoCloseCrit =
-      this.sector.modifierType === 'act2_echo_nebula' && targetEnemy && targetEnemy.y > 320 ? 0.25 : 0;
     const aimGlitched = this.heroDebuffs.aim_glitch > 0;
     const riftSwarmShields = this.mission.dailyRift?.tacticalId === 'swarm_shields';
     const critChance = aimGlitched
@@ -6960,34 +7098,12 @@ export class CombatEngine {
         (this.weapon.baseCritBonus || 0) +
         (this.coreOverchargeTimer > 0 ? 0.5 : 0) +
         (this.headhunterTimer > 0 ? 0.2 : 0) +
-        (targetInCryo ? 0.25 : 0) +
-        (this.quantumResonanceActive ? 0.25 : 0) +
-        (this.magneticPulseActive ? 0.3 : 0) +
-        (this.sector.modifierType === 'act2_quantum_seam' && this.act2BurstActive ? 0.25 : 0) +
-        (this.sector.modifierType === 'act3_quantum_drift' && this.act3SurgeActive ? 0.3 : 0) +
-        (this.sector.modifierType === 'act4_abyss_rift' && this.act4SurgeActive ? 0.32 : 0) +
-        (this.sector.modifierType === 'act4_astral_monolith' && this.act4SurgeActive ? 0.25 : 0) +
         (riftSwarmShields ? 0.1 : 0) +
-        this.masteryBonuses.campaignCritChance +
-        echoCloseCrit;
+        this.masteryBonuses.campaignCritChance;
     const isCrit = aimGlitched ? false : isIntercept || Math.random() < critChance;
-    const mirrorCritBoost =
-      (this.sector.modifierType === 'act2_mirror_prism' ? 1.2 : 1.0) *
-      (this.sector.modifierType === 'act3_astral_mirror' && this.act3SurgeActive ? 1.35 : 1.0) *
-      (this.sector.modifierType === 'act4_prism_horizon' && this.act4SurgeActive ? 1.35 : 1.0) *
-      (this.sector.modifierType === 'act4_dark_forge' ? 1.25 : 1.0) *
-      (this.sector.modifierType === 'act4_rift_heart' ? 1.35 : 1.0);
     const baseCritMult =
-      ((this.weapon.critDamageMult || 2.0) + this.masteryBonuses.campaignCritDamageBonus) *
-      mirrorCritBoost;
-    const act2InterceptBonus =
-      (this.sector.modifierType === 'act2_monolith_shadow' ? 1.25 : 1.0) *
-      (this.sector.modifierType === 'act2_resonance_tunnel' && this.act2BurstActive ? 1.25 : 1.0) *
-      (this.sector.modifierType === 'act2_architect_gate' && this.act2BurstActive ? 1.3 : 1.0) *
-      (this.sector.modifierType === 'act3_reality_fracture' && this.act3SurgeActive ? 1.5 : 1.0) *
-      (this.sector.modifierType === 'act4_supernova_throne' ? 1.55 : 1.0) *
-      (this.sector.modifierType === 'act4_rift_heart' ? 1.5 : 1.0);
-    const interceptMult = (this.instantInterceptTimer > 0 ? 2.25 : 1.8) * act2InterceptBonus;
+      (this.weapon.critDamageMult || 2.0) + this.masteryBonuses.campaignCritDamageBonus;
+    const interceptMult = this.instantInterceptTimer > 0 ? 2.25 : 1.8;
     const dmgMult = isIntercept ? interceptMult : isCrit ? baseCritMult : 1.0;
 
     let rampMult = 1.0;
@@ -7015,14 +7131,7 @@ export class CombatEngine {
     }
 
     const dmg = Math.round(this.getHeroDamage() * dmgMult * rampMult);
-    const ricochets =
-      (this.upgradeStacks['ricochet'] || 0) +
-      (isOverdrive ? 1 : 0) +
-      (this.quantumResonanceActive ? 1 : 0) +
-      (this.crimsonOverdriveActive ? 1 : 0) +
-      (this.sector.modifierType === 'act2_quantum_seam' && this.act2BurstActive ? 1 : 0) +
-      (this.sector.modifierType === 'act3_astral_mirror' && this.act3SurgeActive ? 1 : 0) +
-      (this.sector.modifierType === 'act4_prism_horizon' && this.act4SurgeActive ? 1 : 0);
+    const ricochets = (this.upgradeStacks['ricochet'] || 0) + (isOverdrive ? 1 : 0);
 
     const lightningStacks = this.upgradeStacks['chain_lightning'] || 0;
     const procLightning =
@@ -7108,11 +7217,7 @@ export class CombatEngine {
         isRicochet: false,
         ricochetsLeft: ricochets,
         chainLightningStacks: bx === barrelOffsets[0] ? procLightning : 0,
-        pierceLeft:
-          this.weapon.pierceCount +
-          (this.coreOverchargeTimer > 0 ? 1 : 0) +
-          (this.sector.modifierType === 'act3_quantum_drift' && this.act3SurgeActive ? 1 : 0) +
-          (this.sector.modifierType === 'act4_abyss_rift' && this.act4SurgeActive ? 1 : 0),
+        pierceLeft: this.weapon.pierceCount + (this.coreOverchargeTimer > 0 ? 1 : 0),
         splashRadius:
           this.weapon.splashRadius > 0
             ? Math.round(this.weapon.splashRadius * this.masteryBonuses.campaignAoeRadiusMult)
@@ -8193,13 +8298,25 @@ export class CombatEngine {
       (this.quantumResonanceActive ? 1.15 : 1.0) *
       (this.prismOverclockActive ? 1.2 : 1.0) *
       (this.singularitySurgeActive ? 1.15 : 1.0) *
-      (this.magneticPulseActive ? 0.85 : 1.0) *
       (this.crimsonOverdriveActive ? 1.22 : 1.0) *
       (this.chronoRiftActive ? 1.25 : 1.0) *
       (this.eternityCollapseActive ? 1.2 : 1.0) *
+      (this.sector.modifierType === 'tailwind_storm' ? 1.12 : 1.0) *
       (this.sector.modifierType === 'act2_fleet_wreckage' ? 1.12 : 1.0) *
       (this.sector.modifierType === 'act2_quantum_seam' && this.act2BurstActive ? 1.15 : 1.0) *
+      (this.sector.modifierType === 'act2_resonance_tunnel' && this.act2BurstActive ? 1.15 : 1.0) *
+      (this.sector.modifierType === 'act2_cyber_necropolis' ? 1.12 : 1.0) *
       (this.sector.modifierType === 'act2_entropy_limit' ? 1.15 : 1.0) *
+      (this.sector.modifierType === 'act2_singularity_source' ? 1.12 : 1.0) *
+      (this.sector.modifierType === 'act3_quantum_drift' && this.act3SurgeActive ? 1.15 : 1.0) *
+      (this.sector.modifierType === 'act3_void_tides' && this.act3SurgeActive ? 1.16 : 1.0) *
+      (this.sector.modifierType === 'act3_tachyon_surge' ? 1.15 : 1.0) *
+      (this.sector.modifierType === 'act3_omega_nexus' && this.act3SurgeActive ? 1.18 : 1.0) *
+      (this.sector.modifierType === 'act3_beyond_horizon' ? 1.14 : 1.0) *
+      (this.sector.modifierType === 'act4_astral_storm' && this.act4SurgeActive ? 1.18 : 1.0) *
+      (this.sector.modifierType === 'act4_crimson_nebula' && this.act4SurgeActive ? 1.18 : 1.0) *
+      (this.sector.modifierType === 'act4_eternal_nexus' ? 1.16 : 1.0) *
+      (this.sector.modifierType === 'act4_rift_heart' ? 1.18 : 1.0) *
       (this.timeLoopTimer > 0 ? 0.5 : 1.0);
     const stasisMoveMult = this.stasisTimer > 0 ? 0.3 : 1.0;
     const stasisActionDt = this.stasisTimer > 0 ? dt * 0.4 : dt;
@@ -8294,14 +8411,14 @@ export class CombatEngine {
         continue; // stunned by EMP
       }
 
-      const cryoSlow =
-        this.sector.modifierType === 'cryo_storm' && this.specialLane === e.lane
-          ? 0.6
-          : this.sector.modifierType === 'act2_cryo_corona' && this.specialLane === e.lane
-            ? 0.65
-            : 1.0;
-      const conveyorBoost =
-        this.sector.modifierType === 'conveyor' && this.specialLane === e.lane ? 1.25 : 1.0;
+      const specialLaneSpeedBoost =
+        (this.sector.modifierType === 'conveyor' ||
+          this.sector.modifierType === 'polarity_shift' ||
+          this.sector.modifierType === 'act3_eclipse_corona' ||
+          this.sector.modifierType === 'act4_abyss_rift') &&
+        this.specialLane === e.lane
+          ? 1.22
+          : 1.0;
       const berserkBoost =
         e.type === 'berserker' ? 1 + (1 - Math.max(0, e.hp / e.maxHp)) * 1.15 : 1.0;
       const rammerCharge = e.type === 'rammer' && e.y >= 320 ? 1.85 : 1.0;
@@ -8329,8 +8446,7 @@ export class CombatEngine {
         (e.slowTimer > 0 ? 0.72 : 1.0) *
         (e.teslaSlowTimer && e.teslaSlowTimer > 0 ? 0.85 : 1.0) *
         novaSupportSlow *
-        cryoSlow *
-        conveyorBoost *
+        specialLaneSpeedBoost *
         berserkBoost *
         rammerCharge *
         lancerBoost *
@@ -8687,6 +8803,9 @@ export class CombatEngine {
       } else {
         if (e.type === 'sapper') {
           this.enemies.splice(i, 1);
+          if (this.isBlitzMission && e.fromBlitzWave && this.blitzTotalEnemies > 0) {
+            this.blitzDefeatedCount = Math.min(this.blitzTotalEnemies, this.blitzDefeatedCount + 1);
+          }
           this.detonateSapper(e);
           continue;
         } else {
@@ -11426,15 +11545,9 @@ export class CombatEngine {
     }
   }
 
-  private applyLaneIncomingModifiers(dmg: number, lane: LaneIndex, isCrit: boolean): number {
-    let mult = 1.0;
-    if (this.sector.modifierType === 'overheat' && this.specialLane === lane) {
-      mult *= 1.45;
-    }
-    if (this.sector.modifierType === 'cryo_storm' && this.specialLane === lane && isCrit) {
-      mult *= 1.35;
-    }
-    return Math.round(dmg * mult);
+  private applyLaneIncomingModifiers(dmg: number, _lane: LaneIndex, _isCrit: boolean): number {
+    // Персональные баффы секторов удалены: модификаторы секторов действуют исключительно как дебаффы
+    return dmg;
   }
 
   private applyOverheatOutgoing(dmg: number, lane: LaneIndex): number {
@@ -11570,12 +11683,11 @@ export class CombatEngine {
       enemy.acidMeltTimer <= 0
     ) {
       const pierceBonus = (this.upgradeStacks['pierce'] || 0) * 0.16;
-      const acidBeltWeaken = this.sector.modifierType === 'act2_acid_belt' ? 0.3 : 0;
       const baseArmor =
         enemy.type === 'nexus_guard' || enemy.type === 'null_paladin' || enemy.type === 'entropy_sentinel'
           ? 0.65
           : 0.5;
-      let mult = Math.min(1, baseArmor + pierceBonus + acidBeltWeaken);
+      let mult = Math.min(1, baseArmor + pierceBonus);
       if (weaponArmorPierce > 0) {
         mult = 1 - (1 - mult) * (1 - Math.min(1, weaponArmorPierce));
       }
@@ -11603,8 +11715,14 @@ export class CombatEngine {
       shielded = true;
     }
 
-    // Echo Nebula long-range haze reduction & Inquisition barrier lane
-    if (!enemy.isBoss && !isSkill && this.sector.modifierType === 'act2_echo_nebula' && enemy.y < 210) {
+    // Echo Nebula & Astral Mirror long-range haze reduction & Inquisition barrier lane (pure debuffs)
+    if (
+      !enemy.isBoss &&
+      !isSkill &&
+      (this.sector.modifierType === 'act2_echo_nebula' ||
+        (this.sector.modifierType === 'act3_astral_mirror' && this.act3SurgeActive)) &&
+      enemy.y < 210
+    ) {
       finalDmg = Math.max(1, Math.round(finalDmg * 0.8));
     }
     if (
@@ -11612,8 +11730,8 @@ export class CombatEngine {
       this.specialLane === (hitLane ?? enemy.lane) &&
       !isSkill
     ) {
-      finalDmg = Math.max(1, Math.round(finalDmg * (isIntercept ? 1.35 : 0.75)));
-      if (!isIntercept) shielded = true;
+      finalDmg = Math.max(1, Math.round(finalDmg * 0.75));
+      shielded = true;
     }
 
     // Shield Projector nearby aura reduces damage by 35% (unless acid melted or skill)
@@ -11850,9 +11968,20 @@ export class CombatEngine {
       this.spawnBurst(enemy.x + (Math.random() - 0.5) * 14, enemy.y, '#94A3B8', 2);
     }
 
-    // Energy Cell lane bonus (+20% damage)
+    // Energy Cell lane bonus (+20% damage; on Boss respects phaseFloor so phase transitions cannot be skipped)
     if (this.energyCellTimer > 0 && this.energyCellLane === enemy.lane && enemy.hp > 0) {
-      enemy.hp -= Math.max(1, Math.round(finalDmg * 0.2));
+      const bonusCellDmg = Math.max(1, Math.round(finalDmg * 0.2));
+      if (enemy.isBoss) {
+        const cellPhaseFloor =
+          enemy.bossPhase === 1
+            ? Math.ceil(enemy.maxHp * 0.66)
+            : enemy.bossPhase === 2
+              ? Math.ceil(enemy.maxHp * 0.33)
+              : 0;
+        enemy.hp = Math.max(cellPhaseFloor, enemy.hp - bonusCellDmg);
+      } else {
+        enemy.hp -= bonusCellDmg;
+      }
     }
 
     // Elemental Combo Reactions («РАСКОЛ!» & «ДЕТОНАЦИЯ!»)
@@ -12076,6 +12205,60 @@ export class CombatEngine {
     }
   }
 
+  private isBossEntity(enemy: EnemyEntity): boolean {
+    return (
+      enemy.isBoss ||
+      enemy.type.startsWith('boss_') ||
+      (this.mission.objectiveType === 'defeat_boss' &&
+        Boolean(this.mission.bossType) &&
+        enemy.type === this.mission.bossType)
+    );
+  }
+
+  private isCampaignMode(): boolean {
+    return (
+      !this.mission.isEndless &&
+      !this.mission.isDeepRaid &&
+      !this.mission.isDailyRift &&
+      !this.isBaseSiege
+    );
+  }
+
+  /**
+   * Начисление боевого золота в бою.
+   * В Кампании (10 Актов) применяется балансовый множитель ×0.90 (-10%),
+   * при этом Бездна, Глубокий Рейд, Ежедневный Разлом и Осада Базы не затрагиваются.
+   */
+  private grantCombatGold(rawAmount: number): number {
+    if (rawAmount <= 0) return 0;
+    const adjusted = this.isCampaignMode()
+      ? Math.max(1, Math.round(rawAmount * 0.9))
+      : Math.max(1, Math.round(rawAmount));
+    this.gold += adjusted;
+    this.goldEarnedInMatch += adjusted;
+    return adjusted;
+  }
+
+  /**
+   * Железный перехватчик мёртвых Боссов после любого источника урона (пушка, навык, DoT, дрон, напарник, турель).
+   */
+  private catchDeadBosses(): boolean {
+    if (this.ended || this.hasTriggeredBossDefeat || this.bossDefeatCinematic?.active) {
+      return false;
+    }
+    for (let i = this.enemies.length - 1; i >= 0; i--) {
+      const candidate = this.enemies[i];
+      if (this.isBossEntity(candidate) && candidate.hp <= 0) {
+        this.enemies.splice(i, 1);
+        this.onEnemyDefeated(candidate);
+        if (this.ended || this.hasTriggeredBossDefeat || this.bossDefeatCinematic?.active) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
   private damageIceShard(bolt: EnemyBoltEntity, dmg: number, isIntercept = false) {
     const idx = this.enemyBolts.indexOf(bolt);
     if (idx === -1) return;
@@ -12086,8 +12269,7 @@ export class CombatEngine {
 
     if ((bolt.hp ?? 0) <= 0) {
       this.enemyBolts.splice(idx, 1);
-      this.gold += 2;
-      this.goldEarnedInMatch += 2;
+      const shardGold = this.grantCombatGold(2);
       soundEngine.crystalShatter();
       this.spawnBurst(bolt.x, bolt.y, isOrb ? '#FED7AA' : '#BAE6FD', 12);
       this.spawnShards(bolt.x, bolt.y, isOrb ? '#FB923C' : '#7DD3FC', 6);
@@ -12097,10 +12279,10 @@ export class CombatEngine {
         isOrb
           ? isIntercept
             ? 'ПЕРЕХВАТ · СФЕРА'
-            : 'СФЕРА СБИТА +2'
+            : `СФЕРА СБИТА +${shardGold}`
           : isIntercept
             ? 'ПЕРЕХВАТ · СНАРЯД'
-            : 'СБИТ +2',
+            : `СБИТ +${shardGold}`,
         isIntercept ? '#2DD4BF' : isOrb ? '#FED7AA' : '#BAE6FD',
         0.86
       );
@@ -12108,7 +12290,7 @@ export class CombatEngine {
   }
 
   private onEnemyDefeated(enemy: EnemyEntity) {
-    const isBossUnit = enemy.isBoss || enemy.type.startsWith('boss_');
+    const isBossUnit = this.isBossEntity(enemy);
     if (isBossUnit) {
       if (this.hasTriggeredBossDefeat || this.ended) return;
       enemy.isBoss = true;
@@ -12127,9 +12309,22 @@ export class CombatEngine {
     }
     if (enemy.isBoss) this.bossDefeatedInMatch = true;
 
-    const goldEarned = Math.round(enemy.goldValue * this.getGoldMultiplier());
-    this.gold += goldEarned;
-    this.goldEarnedInMatch += goldEarned;
+    // «⚡ Блиц-прорыв»: счётчик убитых врагов + 2 выбора Рогалик-усилений на 33% и 66% потока
+    if (this.isBlitzMission && enemy.fromBlitzWave && this.blitzTotalEnemies > 0) {
+      this.blitzDefeatedCount = Math.min(this.blitzTotalEnemies, this.blitzDefeatedCount + 1);
+      const card1Target = Math.max(1, Math.floor(this.blitzTotalEnemies * BLITZ_BREAKTHROUGH_CONFIG.card1Ratio));
+      const card2Target = Math.max(card1Target + 1, Math.floor(this.blitzTotalEnemies * BLITZ_BREAKTHROUGH_CONFIG.card2Ratio));
+      const hasMoreRemaining = this.spawnQueue.length > 0 || this.enemies.length > 0;
+      if (!this.blitzCard33Triggered && this.blitzDefeatedCount >= card1Target && hasMoreRemaining) {
+        this.blitzCard33Triggered = true;
+        this.triggerBlitzMidWaveUpgrade();
+      } else if (!this.blitzCard66Triggered && this.blitzDefeatedCount >= card2Target && hasMoreRemaining) {
+        this.blitzCard66Triggered = true;
+        this.triggerBlitzMidWaveUpgrade();
+      }
+    }
+
+    const goldEarned = this.grantCombatGold(enemy.goldValue * this.getGoldMultiplier());
     const isHeavy =
       enemy.elite ||
       enemy.type === 'juggernaut' ||
@@ -12294,9 +12489,7 @@ export class CombatEngine {
         // Shockwave cleanly wipes remaining regular mobs so victory triggers smoothly after 1.0s
         const stragglers = this.enemies.filter((o) => o.id !== enemy.id && !o.isBoss && !o.miniBoss);
         for (const mob of stragglers) {
-          const mobGold = Math.round(mob.goldValue * this.getGoldMultiplier());
-          this.gold += mobGold;
-          this.goldEarnedInMatch += mobGold;
+          this.grantCombatGold(mob.goldValue * this.getGoldMultiplier());
           this.enemiesDefeatedTotal += 1;
           this.spawnBurst(mob.x, mob.y, '#FDE047', 6);
           this.spawnShards(mob.x, mob.y, mbCfg.accentColor, 4);
@@ -12339,6 +12532,7 @@ export class CombatEngine {
     if (this.bossDefeatCinematic || this.ended) return;
 
     this.hasTriggeredBossDefeat = true;
+    this.paused = false;
     this.defeatStartedAt = performance.now();
 
     try {
@@ -12384,7 +12578,7 @@ export class CombatEngine {
       }
 
       // 2. Cleanly remove remaining minions WITHOUT triggering death effects/splitters/particle spam
-      const remainingMinions = this.enemies.filter((e) => !e.isBoss);
+      const remainingMinions = this.enemies.filter((e) => !this.isBossEntity(e));
       const maxMinionRings = Math.min(4, remainingMinions.length);
       for (let i = 0; i < maxMinionRings; i++) {
         const m = remainingMinions[i];
@@ -12428,6 +12622,7 @@ export class CombatEngine {
       });
       cin.defeatStartedAt = this.defeatStartedAt;
       this.bossDefeatCinematic = cin;
+      this.lastBossFatalityAnimType = cin.animType;
 
       // Single clean shockwave ripple sweeping away threats from the boss hull
       this.effects.push({
@@ -12440,7 +12635,11 @@ export class CombatEngine {
       });
 
       this.hudSyncAccum = 0;
-      this.emitHud();
+      try {
+        this.emitHud();
+      } catch (hudErr) {
+        console.error('[CombatEngine] startBossDefeatCinematic emitHud error:', hudErr);
+      }
     } catch (err) {
       console.error('[CombatEngine] startBossDefeatCinematic error:', err);
       this.forceCompleteBossDefeat();
@@ -12460,18 +12659,38 @@ export class CombatEngine {
     try {
       const { finished, simDt } = stepBossDefeatCinematic(cin, realDt, {
         onHitStop: () => {
-          soundEngine.bossDefeatHitStop();
+          try {
+            soundEngine.bossDefeatHitStop();
+          } catch {
+            // ignore audio errors
+          }
         },
         onSubBlast: (animType, stepIndex, totalSteps) => {
-          soundEngine.bossDefeatSubBlast(animType, stepIndex, totalSteps);
+          try {
+            soundEngine.bossDefeatSubBlast(animType, stepIndex, totalSteps);
+          } catch {
+            // ignore audio errors
+          }
         },
         onClimax: (animType) => {
-          soundEngine.bossDefeatClimax(animType);
+          try {
+            soundEngine.bossDefeatClimax(animType);
+          } catch {
+            // ignore audio errors
+          }
         },
         onBannerShow: () => {
           this.bossDefeatChordPlayed = true;
-          soundEngine.bossDefeatVictoryChord();
-          this.emitHud();
+          try {
+            soundEngine.bossDefeatVictoryChord();
+          } catch {
+            // ignore audio errors
+          }
+          try {
+            this.emitHud();
+          } catch {
+            // ignore hud sync errors
+          }
         },
         onShake: (intensity) => {
           this.triggerShake(intensity);
@@ -12545,9 +12764,7 @@ export class CombatEngine {
         soundEngine.crystalShatter();
         this.triggerShake(4);
 
-        const bonusGold = Math.round(14 * this.getGoldMultiplier());
-        this.gold += bonusGold;
-        this.goldEarnedInMatch += bonusGold;
+        const bonusGold = this.grantCombatGold(14 * this.getGoldMultiplier());
         for (const key of Object.keys(this.skillCooldowns) as SkillId[]) {
           this.skillCooldowns[key] = Math.max(0, (this.skillCooldowns[key] || 0) - 2.5);
         }
@@ -12645,9 +12862,7 @@ export class CombatEngine {
         this.spawnFloatingText(fo.x, fo.y - 10, 'ГРАВИ-ЯКОРЬ!', '#A5B4FC', 1.12);
       } else if (fo.kind === 'gold_safe') {
         soundEngine.upgradePick();
-        const bonusGold = Math.round(45 * this.getGoldMultiplier());
-        this.gold += bonusGold;
-        this.goldEarnedInMatch += bonusGold;
+        const bonusGold = this.grantCombatGold(45 * this.getGoldMultiplier());
         this.alloyEarnedInMatch += 6;
         this.spawnBurst(fo.x, fo.y, '#FACC15', 22);
         this.spawnFloatingText(fo.x, fo.y - 10, `СЕЙФ +${bonusGold} ЗОЛ!`, '#FDE047', 1.15);
@@ -12898,6 +13113,18 @@ export class CombatEngine {
         this.medicsDestroyed < this.mission.targetCount
       ) {
         this.spawnEnemy('medic', this.randomLane(), false);
+        return;
+      }
+      if (this.mission.objectiveType === 'defeat_boss' && !this.bossDefeatedInMatch) {
+        // Iron-clad failsafe: never finish a boss mission before the Boss spawns and triggers its fatality
+        const bossAlive = this.enemies.some((e) => this.isBossEntity(e));
+        const bossQueued = this.spawnQueue.some(
+          (s) => s.type.startsWith('boss_') || (Boolean(this.mission.bossType) && s.type === this.mission.bossType)
+        );
+        if (!bossAlive && !bossQueued && this.mission.bossType) {
+          this.spawnEnemy(this.mission.bossType, 1, false);
+          this.emitHud();
+        }
         return;
       }
       this.finishMission(true);
@@ -13169,7 +13396,7 @@ export class CombatEngine {
         dailyRiftDateKey: dailyRiftData?.dateKey,
         dailyRiftFirstClearToday,
         dailyRiftStreakAfter: dailyRiftData?.rewards.effectiveStreak,
-        fatalitySeen: (this.bossDefeatCinematic as { animType?: import('../types/game').BossDefeatAnimType } | null)?.animType,
+        fatalitySeen: this.lastBossFatalityAnimType ?? undefined,
         miniBossDefeated: victory && Boolean(this.mission.miniBoss || this.mission.objectiveType === 'defeat_miniboss'),
       });
     } catch (err) {
@@ -13322,7 +13549,12 @@ export class CombatEngine {
         : `Волна ${this.currentWaveIdx + 1}`
       : `Волна ${this.currentWaveIdx + 1}/${this.mission.waves.length}`;
 
-    if (this.mission.objectiveType === 'collect_crystals') {
+    if (this.isBlitzMission) {
+      const blitzTotal = Math.max(1, this.blitzTotalEnemies || this.mission.targetCount || 50);
+      objCurrent = Math.min(this.blitzDefeatedCount, blitzTotal);
+      objTarget = blitzTotal;
+      objText = `⚡ Блиц: ${objCurrent} / ${objTarget}`;
+    } else if (this.mission.objectiveType === 'collect_crystals') {
       objCurrent = Math.min(this.crystalsDestroyed, this.mission.targetCount);
       objTarget = this.mission.targetCount;
       objText = `Кристаллы: ${objCurrent}/${objTarget}`;
@@ -13555,6 +13787,20 @@ export class CombatEngine {
         : null,
       equippedWeaponId: this.weapon.id,
       activeUpgrades: { ...this.upgradeStacks },
+      blitz: this.isBlitzMission
+        ? (() => {
+            const total = Math.max(1, this.blitzTotalEnemies || this.mission.targetCount || 50);
+            const defeated = Math.min(total, this.blitzDefeatedCount);
+            const ratio = Math.max(defeated, this.blitzSpawnedCount) / total;
+            const phase: 1 | 2 | 3 =
+              ratio >= BLITZ_BREAKTHROUGH_CONFIG.phase3Ratio
+                ? 3
+                : ratio >= BLITZ_BREAKTHROUGH_CONFIG.phase2Ratio
+                  ? 2
+                  : 1;
+            return { defeated, total, phase };
+          })()
+        : null,
       supportHero: this.supportHeroKind
         ? {
             kind: this.supportHeroKind,

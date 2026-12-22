@@ -113,6 +113,12 @@ import {
 } from '../data/buildingMasteryBuffs';
 import { DefenseHeroCanvasPreview } from './HeroPortraitSvg';
 import { WeaponArtwork } from './WeaponArtwork';
+import { UltLabSelector } from './UltLabSelector';
+import {
+  BaseDefenseUltId,
+  getBaseDefenseUltById,
+  resolveSelectedBaseDefenseUlt,
+} from '../data/baseDefenseUlts';
 
 interface BaseGridViewProps {
   progress: PlayerProgress;
@@ -139,6 +145,7 @@ interface BaseGridViewProps {
   onClaimOnboarding: (taskId: string) => void;
   onOpenLabTab: () => void;
   onOpenWorkshopTab: () => void;
+  onSelectBaseDefenseUlt?: (ultId: BaseDefenseUltId) => void;
   onSelectSupportHero?: (kind: SupportHeroKind | null) => void;
   onStartBaseSiege?: () => void;
   citadelDefenseUnlocked?: boolean;
@@ -273,6 +280,7 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
   onClaimOnboarding,
   onOpenLabTab,
   onOpenWorkshopTab,
+  onSelectBaseDefenseUlt,
   onSelectSupportHero,
   onStartBaseSiege,
   citadelDefenseUnlocked = true,
@@ -290,6 +298,7 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
   const [resetModalOpen, setResetModalOpen] = useState(false);
   const [expandModalOpen, setExpandModalOpen] = useState(false);
   const [forgeBlueprintsOpen, setForgeBlueprintsOpen] = useState(false);
+  const [ultLabModalOpen, setUltLabModalOpen] = useState(false);
   const [masteryAccordionOpen, setMasteryAccordionOpen] = useState(false);
   const [buildTab, setBuildTab] = useState<BuildCatalogTabId>('resources');
   const [placingDefId, setPlacingDefId] = useState<GridStructureId | null>(null);
@@ -305,6 +314,7 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
   useEffect(() => {
     setForgeBlueprintsOpen(false);
     setMasteryAccordionOpen(false);
+    setUltLabModalOpen(false);
   }, [selectedUid]);
 
   const [seenTabCc, setSeenTabCc] = useState<Record<BuildCatalogTabId, number>>(() => {
@@ -2016,8 +2026,7 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
             )}
 
             {(selectedDef.id === 'synthesis_lab' ||
-              selectedDef.id === 'expedition_hangar' ||
-              selectedDef.id === 'consumables_workshop') && (
+              selectedDef.id === 'expedition_hangar') && (
               <button
                 type="button"
                 onClick={() => {
@@ -2031,12 +2040,38 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                 <span>
                   {selectedDef.id === 'synthesis_lab'
                     ? 'Навыки — Древо синтеза'
-                    : selectedDef.id === 'expedition_hangar'
-                      ? 'Дроны — Экспедиции'
-                      : 'Цех расходников'}
+                    : 'Дроны — Экспедиции'}
                 </span>
               </button>
             )}
+
+            {selectedDef.id === 'consumables_workshop' && (() => {
+              const activeUlt = getBaseDefenseUltById(
+                resolveSelectedBaseDefenseUlt(progress.base.selectedBaseDefenseUlt, selectedItem.level)
+              );
+              const unlockedCount = Math.min(10, Math.max(1, selectedItem.level));
+              return (
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundEngine.uiClick();
+                    setUltLabModalOpen(true);
+                  }}
+                  className="flex w-full items-center justify-between gap-2 rounded-lg border border-purple-400/50 bg-purple-500/18 px-2.5 py-2 text-[11px] font-bold text-purple-100 hover:bg-purple-500/28 active:scale-[0.99]"
+                >
+                  <span className="flex items-center gap-1.5 min-w-0">
+                    <Sparkles className="h-3.5 w-3.5 text-purple-300 shrink-0" />
+                    <span className="truncate">Выбор Ульты ({unlockedCount}/10)</span>
+                  </span>
+                  <span
+                    className="shrink-0 rounded-md bg-slate-950/70 px-2 py-0.5 text-[10px] font-mono-num"
+                    style={{ color: activeUlt.color }}
+                  >
+                    {activeUlt.shortName}
+                  </span>
+                </button>
+              );
+            })()}
 
             {/* Weapon Forge: Collapsible Blueprints */}
             {selectedDef.id === 'weapon_forge' && (
@@ -3718,6 +3753,51 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                   </div>
                 );
               })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Ult Lab Modal (10 Hero-coupled Base Defense Ults) */}
+      {ultLabModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/80 p-2.5 backdrop-blur-sm sm:items-center sm:p-3"
+          onClick={() => setUltLabModalOpen(false)}
+        >
+          <div
+            className="flex max-h-[86dvh] w-full max-w-[440px] flex-col overflow-hidden rounded-2xl border border-purple-400/45 bg-slate-900/95 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-white/10 bg-slate-950/80 px-4 py-3">
+              <div className="flex items-center gap-2">
+                <Sparkles className="h-4 w-4 text-purple-300" />
+                <span className="font-display text-sm font-bold text-purple-100">
+                  Лаборатория Ульт
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  soundEngine.uiClick();
+                  setUltLabModalOpen(false);
+                }}
+                aria-label="Закрыть Лабораторию Ульт"
+                className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 bg-slate-900 text-slate-400 hover:text-slate-100"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="flex-1 overflow-y-auto p-3.5">
+              <UltLabSelector
+                labLevel={
+                  gridItems.find((i) => i.defId === 'consumables_workshop')?.level || 1
+                }
+                selectedUltId={progress.base.selectedBaseDefenseUlt}
+                onSelectUlt={(ultId) => {
+                  soundEngine.uiClick();
+                  onSelectBaseDefenseUlt?.(ultId);
+                }}
+              />
             </div>
           </div>
         </div>

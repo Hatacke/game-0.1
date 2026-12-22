@@ -23,10 +23,14 @@ import {
 } from 'lucide-react';
 import { soundEngine } from '../audio/soundEngine';
 import {
-  ACTION_ULTIMATES,
   BaseDefenseActionEngine,
   BaseDefenseActionHud,
 } from '../game/BaseDefenseActionEngine';
+import {
+  getBaseDefenseUltById,
+  getUnlockedBaseDefenseUlts,
+  resolveSelectedBaseDefenseUlt,
+} from '../data/baseDefenseUlts';
 import { BaseDefenseOutcome, PlayerProgress } from '../types/game';
 import { OnboardingTipModal } from './OnboardingTipModal';
 import {
@@ -107,7 +111,17 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
     bombMaxCooldown: 10.5,
     overdriveCharge: 0,
     overdriveActiveTimer: 0,
-    ultimateId: 'vortex_barrage',
+    ultimateId: resolveSelectedBaseDefenseUlt(
+      progress.base?.selectedBaseDefenseUlt,
+      progress.base?.gridItems?.find((i) => i.defId === 'consumables_workshop')?.level || 0
+    ),
+    unlockedUltimateIds: getUnlockedBaseDefenseUlts(
+      progress.base?.gridItems?.find((i) => i.defId === 'consumables_workshop')?.level || 0
+    ).map((u) => u.id),
+    ultLabLevel:
+      progress.base?.gridItems?.find((i) => i.defId === 'consumables_workshop')?.level || 0,
+    ultPhase: 'idle',
+    ultAbsorbedBullets: 0,
     boss: null,
     bannerText: '',
     elapsedSec: 0,
@@ -582,23 +596,28 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
 
           {/* Right: Ultimate Bar + 2×2 Tactical Skills (Dash, Shield, Trap, Bomb) */}
           <div className="pointer-events-auto flex shrink-0 flex-col items-end gap-1.5">
-            {/* Compact Ultimate Trigger + Switcher */}
+            {/* Compact Ultimate Trigger + Switcher (cycles only unlocked Ults) */}
             <div className="flex items-center gap-1.5">
               {(() => {
-                const activeUlt =
-                  ACTION_ULTIMATES.find((u) => u.id === hud.ultimateId) || ACTION_ULTIMATES[0];
+                const activeUlt = getBaseDefenseUltById(hud.ultimateId);
+                const canCycle = hud.unlockedUltimateIds.length > 1 && hud.ultPhase === 'idle';
                 return (
                   <button
                     type="button"
+                    disabled={!canCycle}
                     onPointerDown={(e) => {
                       e.stopPropagation();
+                      if (!canCycle) return;
                       soundEngine.uiClick();
                       engineRef.current?.cycleUltimate();
                     }}
-                    className="rounded-lg border border-white/15 bg-slate-950/65 px-2 py-1 text-[9.5px] font-bold backdrop-blur-xs active:scale-95"
+                    className={`rounded-lg border border-white/15 bg-slate-950/65 px-2 py-1 text-[9.5px] font-bold backdrop-blur-xs ${
+                      canCycle ? 'active:scale-95' : 'opacity-90 cursor-default'
+                    }`}
                     style={{ color: activeUlt.color }}
                   >
-                    {activeUlt.short} ↻
+                    {activeUlt.shortName}
+                    {canCycle ? ' ↻' : ''}
                   </button>
                 );
               })()}
@@ -609,19 +628,23 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
                   e.stopPropagation();
                   if (overdriveReady) engineRef.current?.triggerOverdrive();
                 }}
-                className={`flex h-8 min-w-[74px] touch-none select-none items-center justify-center gap-1 rounded-xl border px-2 font-mono-num text-[10.5px] font-extrabold backdrop-blur-xs transition-all active:scale-95 ${
+                className={`flex h-8 min-w-[78px] touch-none select-none items-center justify-center gap-1 rounded-xl border px-2 font-mono-num text-[10.5px] font-extrabold backdrop-blur-xs transition-all active:scale-95 ${
                   overdriveReady
                     ? 'border-amber-300 bg-amber-400/95 text-slate-950'
-                    : hud.overdriveActiveTimer > 0
-                      ? 'border-amber-400/70 bg-amber-500/35 text-amber-200'
+                    : hud.overdriveActiveTimer > 0 || hud.ultPhase !== 'idle'
+                      ? 'border-purple-400/80 bg-purple-500/35 text-purple-100'
                       : 'border-white/15 bg-slate-950/65 text-slate-300'
                 }`}
               >
                 <Sparkles className="h-3.5 w-3.5" />
                 <span>
-                  {hud.overdriveActiveTimer > 0
-                    ? `${hud.overdriveActiveTimer.toFixed(1)}с`
-                    : `${hud.overdriveCharge}%`}
+                  {hud.ultPhase === 'charge'
+                    ? 'ЗАРЯД'
+                    : hud.ultPhase === 'cooldown_vent'
+                      ? 'ПАР'
+                      : hud.overdriveActiveTimer > 0
+                        ? `${hud.overdriveActiveTimer.toFixed(1)}с`
+                        : `${hud.overdriveCharge}%`}
                 </span>
               </button>
             </div>
