@@ -1,5 +1,7 @@
 import { PlayerProgress, ReflexModeState } from '../types/game';
 
+export const MAX_REFLEX_LEVEL = 100;
+
 export const DEFAULT_REFLEX_MODE: ReflexModeState = {
   highestCompletedLevel: 0,
   claimedDiamondMilestones: [],
@@ -16,37 +18,23 @@ export interface ReflexLevelReward {
 }
 
 export interface ReflexBossConfig {
-  level: number;
   name: string;
-  title: string;
-  accentColor: string;
+  subtitle: string;
   maxHp: number;
-  attackInterval: number;
+  accentColor: string;
+  coreColor: string;
+  /** Seconds between boss lane dodges (lower = faster at higher levels) */
   dodgeInterval: number;
+  /** Seconds between boss attack patterns (lower = faster at higher levels) */
+  attackInterval: number;
 }
-
-export const MAX_REFLEX_LEVEL = 100;
-
-export const REFLEX_BOSSES: Record<number, ReflexBossConfig> = {
-  10: { level: 10, name: 'Вектор-Перехватчик', title: 'Босс Испытания 10', accentColor: '#38BDF8', maxHp: 210, attackInterval: 2.3, dodgeInterval: 2.8 },
-  20: { level: 20, name: 'Призма-Снайпер', title: 'Босс Испытания 20', accentColor: '#22D3EE', maxHp: 245, attackInterval: 2.15, dodgeInterval: 2.6 },
-  30: { level: 30, name: 'Грозовой Минёр', title: 'Босс Испытания 30', accentColor: '#F59E0B', maxHp: 275, attackInterval: 2.0, dodgeInterval: 2.45 },
-  40: { level: 40, name: 'Зеркальный Фантом', title: 'Босс Испытания 40', accentColor: '#FACC15', maxHp: 305, attackInterval: 1.9, dodgeInterval: 2.3 },
-  50: { level: 50, name: 'Шквальный Архонт', title: 'Босс Испытания 50', accentColor: '#FB7185', maxHp: 340, attackInterval: 1.8, dodgeInterval: 2.2 },
-  60: { level: 60, name: 'Крио-Импульс', title: 'Босс Испытания 60', accentColor: '#67E8F9', maxHp: 375, attackInterval: 1.72, dodgeInterval: 2.1 },
-  70: { level: 70, name: 'Инферно-Крейсер', title: 'Босс Испытания 70', accentColor: '#F97316', maxHp: 410, attackInterval: 1.65, dodgeInterval: 2.0 },
-  80: { level: 80, name: 'Хроно-Хищник', title: 'Босс Испытания 80', accentColor: '#C084FC', maxHp: 445, attackInterval: 1.58, dodgeInterval: 1.9 },
-  90: { level: 90, name: 'Омега-Дисруптор', title: 'Босс Испытания 90', accentColor: '#E879F9', maxHp: 485, attackInterval: 1.52, dodgeInterval: 1.8 },
-  100: { level: 100, name: 'Абсолют Полигона', title: 'Финальный Босс · 100', accentColor: '#FDE047', maxHp: 540, attackInterval: 1.45, dodgeInterval: 1.7 },
-};
 
 export interface ReflexLevelConfig {
   level: number;
   laneCount: 6 | 7 | 8;
   sectorLabel: string;
-  /** Number of waves in this trial (5–8, or 1 dedicated Boss encounter on every 10th level) */
   totalWaves: number;
-  /** Total planned hostile enemies across all waves (95–300+) */
+  maxLives: number;
   targetKills: number;
   /** Logical vertical units per second (arena height = 1000) */
   baseSpeed: number;
@@ -62,16 +50,83 @@ export interface ReflexLevelConfig {
   minerChance: number;
   reflectorChance: number;
   twinGunnerChance: number;
+  decoyChance: number;
   bonusDroneChance: number;
-  /** Boss encounter on every 10th level (10, 20, ..., 100) */
-  isBossLevel: boolean;
-  bossConfig: ReflexBossConfig | null;
-  maxLives: number;
   /** Deterministic PRNG seed for this trial */
   seed: number;
   isDiamondMilestone: boolean;
+  isBossLevel: boolean;
+  bossConfig: ReflexBossConfig | null;
   reward: ReflexLevelReward;
 }
+
+const REFLEX_BOSS_ROSTER: Array<{
+  name: string;
+  subtitle: string;
+  accentColor: string;
+  coreColor: string;
+}> = [
+  {
+    name: 'Крейсер «Авангард-Х»',
+    subtitle: 'Перехватчик Полигона',
+    accentColor: '#f43f5e',
+    coreColor: '#fb923c',
+  },
+  {
+    name: 'Дредноут «Гелиос»',
+    subtitle: 'Осадный излучатель',
+    accentColor: '#d946ef',
+    coreColor: '#f472b6',
+  },
+  {
+    name: 'Титан «Корсар»',
+    subtitle: 'Кассетный носитель',
+    accentColor: '#f97316',
+    coreColor: '#facc15',
+  },
+  {
+    name: 'Архонт «Зенит»',
+    subtitle: 'Флагман Разлома',
+    accentColor: '#e11d48',
+    coreColor: '#38bdf8',
+  },
+  {
+    name: 'Страж «Гиперион»',
+    subtitle: 'Спектральный бастион',
+    accentColor: '#a855f7',
+    coreColor: '#c084fc',
+  },
+  {
+    name: 'Фантом «Затмение»',
+    subtitle: 'Теневой охотник',
+    accentColor: '#ec4899',
+    coreColor: '#fda4af',
+  },
+  {
+    name: 'Колосс «Вулкан»',
+    subtitle: 'Термоядерный таран',
+    accentColor: '#ef4444',
+    coreColor: '#fbbf24',
+  },
+  {
+    name: 'Левиафан «Пульсар»',
+    subtitle: 'Импульсный разрушитель',
+    accentColor: '#06b6d4',
+    coreColor: '#67e8f9',
+  },
+  {
+    name: 'Серафим «Квантум»',
+    subtitle: 'Лучевой координатор',
+    accentColor: '#8b5cf6',
+    coreColor: '#38bdf8',
+  },
+  {
+    name: 'Владыка «Омега-Ноль»',
+    subtitle: 'Абсолютный флагман Полигона',
+    accentColor: '#f43f5e',
+    coreColor: '#fde047',
+  },
+];
 
 export function sanitizeReflexMode(raw: unknown): ReflexModeState {
   if (!raw || typeof raw !== 'object') {
@@ -107,14 +162,14 @@ export function sanitizeReflexMode(raw: unknown): ReflexModeState {
 }
 
 export function getReflexLaneCount(level: number): 6 | 7 | 8 {
-  const safeLevel = Math.max(1, Math.floor(level));
+  const safeLevel = Math.max(1, Math.min(MAX_REFLEX_LEVEL, Math.floor(level)));
   if (safeLevel <= 10) return 6;
   if (safeLevel <= 20) return 7;
   return 8;
 }
 
 export function getReflexMilestoneDiamonds(level: number): number {
-  const safeLevel = Math.max(1, Math.floor(level));
+  const safeLevel = Math.max(1, Math.min(MAX_REFLEX_LEVEL, Math.floor(level)));
   if (safeLevel % 10 !== 0) return 0;
   return 4 + Math.floor(safeLevel / 10);
 }
@@ -123,8 +178,8 @@ export function getNextDiamondMilestone(currentUnlockedLevel: number): {
   level: number;
   diamonds: number;
 } {
-  const safe = Math.max(1, Math.floor(currentUnlockedLevel));
-  const nextMilestone = Math.ceil(safe / 10) * 10;
+  const safe = Math.max(1, Math.min(MAX_REFLEX_LEVEL, Math.floor(currentUnlockedLevel)));
+  const nextMilestone = Math.min(MAX_REFLEX_LEVEL, Math.ceil(safe / 10) * 10);
   return {
     level: nextMilestone,
     diamonds: getReflexMilestoneDiamonds(nextMilestone),
@@ -132,7 +187,7 @@ export function getNextDiamondMilestone(currentUnlockedLevel: number): {
 }
 
 export function getReflexLevelReward(level: number): ReflexLevelReward {
-  const L = Math.max(1, Math.floor(level));
+  const L = Math.max(1, Math.min(MAX_REFLEX_LEVEL, Math.floor(level)));
   const scale = 1 + (L - 1) * 0.12;
 
   const alloy = Math.round((250 * scale) / 10) * 10;
@@ -174,60 +229,77 @@ export function getReflexLevelReward(level: number): ReflexLevelReward {
 export function getReflexLevelConfig(level: number): ReflexLevelConfig {
   const L = Math.max(1, Math.min(MAX_REFLEX_LEVEL, Math.floor(level)));
   const laneCount = getReflexLaneCount(L);
-  const bossConfig = REFLEX_BOSSES[L] || null;
-  const isBossLevel = Boolean(bossConfig);
 
   const sectorLabel =
     laneCount === 6
-      ? 'Сектор 1 · 6 линий'
+      ? 'Сектор I · 6 линий'
       : laneCount === 7
-        ? 'Сектор 2 · 7 линий'
-        : L <= 50
-          ? 'Сектор 3 · 8 линий'
-          : L <= 80
-            ? 'Сектор 4 · 8 линий'
-            : 'Сектор 5 · 8 линий';
+        ? 'Сектор II · 7 линий'
+        : 'Сектор III · 8 линий';
 
-  // Wave structure: Lv 1–5 -> 5 waves, Lv 6–15 -> 6 waves, Lv 16–25 -> 7 waves, Lv 26+ -> 8 waves
-  const totalWaves = isBossLevel ? 1 : L <= 5 ? 5 : L <= 15 ? 6 : L <= 25 ? 7 : 8;
+  const isBossLevel = L % 10 === 0;
+  const totalWaves = isBossLevel ? 1 : L <= 4 ? 4 : 5;
+  const maxLives = isBossLevel ? 5 : 3;
 
-  // High-volume swarm: 95–140 enemies on early levels, climbing smoothly to 300+ on Lv 100
-  const targetKills = isBossLevel ? 1 : Math.min(340, Math.round(95 + (L - 1) * 3.2));
+  const targetKills = isBossLevel
+    ? 1
+    : Math.min(200, Math.round(totalWaves * 16 + (L - 1) * 1.4));
 
   // Speed in logical units/sec (arena vertical range 0..920)
   const baseSpeed = Math.min(
-    495,
-    Math.round(205 + (L - 1) * 4.2 + Math.min(60, Math.floor((L - 1) / 10) * 8))
+    455,
+    Math.round(205 + (L - 1) * 3.4 + Math.min(45, Math.floor((L - 1) / 10) * 6))
   );
 
-  // Spawn interval cut by ~50% so 7–14 enemies are constantly on screen
+  // Spawn interval shrinks deterministically down to 0.34s
   const spawnInterval = Math.max(
-    0.16,
-    Number((0.46 - Math.min(0.24, (L - 1) * 0.0065) - (L > 40 ? Math.min(0.06, (L - 40) * 0.001) : 0)).toFixed(3))
+    0.34,
+    Number((0.96 - Math.min(0.46, (L - 1) * 0.012) - (L > 35 ? Math.min(0.16, (L - 35) * 0.0025) : 0)).toFixed(3))
   );
 
-  const maxSimultaneous = Math.min(14, 7 + Math.floor((L - 1) / 4));
+  const maxSimultaneous = Math.min(laneCount, 3 + Math.floor((L - 1) / 5));
 
-  // Mob mix probabilities (NO decoys — replaced by counter-firing enemies!)
-  const sprinterChance = Math.min(0.24, 0.09 + (L - 1) * 0.004);
-  const zigzagChance = L === 1 ? 0 : Math.min(0.16, 0.06 + (L - 2) * 0.003);
-  const armoredChance = L <= 2 ? 0 : Math.min(0.14, 0.05 + (L - 3) * 0.0025);
-  const shooterChance = Math.min(0.22, 0.1 + (L - 1) * 0.003);
-  const fanTrooperChance = L >= 3 ? Math.min(0.14, 0.05 + (L - 3) * 0.002) : 0;
-  const laserSniperChance = L >= 4 ? Math.min(0.13, 0.04 + (L - 4) * 0.002) : 0;
-  const minerChance = L >= 6 ? Math.min(0.11, 0.04 + (L - 6) * 0.0018) : 0;
-  const reflectorChance = L >= 8 ? Math.min(0.1, 0.035 + (L - 8) * 0.0015) : 0;
-  const twinGunnerChance = L >= 12 ? Math.min(0.11, 0.04 + (L - 12) * 0.0015) : 0;
-  const bonusDroneChance = isBossLevel ? 0 : 0.075;
+  // Progressive mob & counter-fire mix probabilities (combined sum stays < 0.9 even on final wave)
+  const shooterChance = L < 2 ? 0 : Math.min(0.11, 0.04 + (L - 2) * 0.0012);
+  const twinGunnerChance = L < 4 ? 0 : Math.min(0.08, 0.03 + (L - 4) * 0.001);
+  const fanTrooperChance = L < 6 ? 0 : Math.min(0.08, 0.03 + (L - 6) * 0.001);
+  const laserSniperChance = L < 8 ? 0 : Math.min(0.07, 0.025 + (L - 8) * 0.0009);
+  const minerChance = L < 11 ? 0 : Math.min(0.06, 0.025 + (L - 11) * 0.0008);
+  const reflectorChance = L < 14 ? 0 : Math.min(0.06, 0.025 + (L - 14) * 0.0008);
+  const armoredChance = L < 3 ? 0 : Math.min(0.1, 0.04 + (L - 3) * 0.0012);
+  const zigzagChance = L < 2 ? 0 : Math.min(0.1, 0.04 + (L - 2) * 0.0012);
+  const sprinterChance = Math.min(0.12, 0.05 + (L - 1) * 0.0014);
+  const decoyChance = Math.min(0.16, 0.07 + (L - 1) * 0.002);
+  const bonusDroneChance = 0.075;
 
   // Deterministic seed per level
   const seed = ((L * 2654435761) ^ 0x5f3759df) >>> 0;
+
+  let bossConfig: ReflexBossConfig | null = null;
+  if (isBossLevel) {
+    const bossTier = Math.floor(L / 10); // 1..10
+    const rosterEntry = REFLEX_BOSS_ROSTER[(bossTier - 1) % REFLEX_BOSS_ROSTER.length];
+    const maxHp = Math.min(260, 60 + (bossTier - 1) * 20);
+    const dodgeInterval = Math.max(1.35, Number((2.55 - (bossTier - 1) * 0.12).toFixed(2)));
+    const attackInterval = Math.max(1.4, Number((2.35 - (bossTier - 1) * 0.1).toFixed(2)));
+
+    bossConfig = {
+      name: rosterEntry.name,
+      subtitle: rosterEntry.subtitle,
+      maxHp,
+      accentColor: rosterEntry.accentColor,
+      coreColor: rosterEntry.coreColor,
+      dodgeInterval,
+      attackInterval,
+    };
+  }
 
   return {
     level: L,
     laneCount,
     sectorLabel,
     totalWaves,
+    maxLives,
     targetKills,
     baseSpeed,
     spawnInterval,
@@ -241,12 +313,12 @@ export function getReflexLevelConfig(level: number): ReflexLevelConfig {
     minerChance,
     reflectorChance,
     twinGunnerChance,
+    decoyChance,
     bonusDroneChance,
+    seed,
+    isDiamondMilestone: isBossLevel,
     isBossLevel,
     bossConfig,
-    maxLives: isBossLevel ? 5 : 3,
-    seed,
-    isDiamondMilestone: L % 10 === 0,
     reward: getReflexLevelReward(L),
   };
 }
@@ -262,7 +334,7 @@ export function applyReflexLevelVictory(
   progress: PlayerProgress,
   level: number
 ): ReflexVictoryResult {
-  const L = Math.max(1, Math.floor(level));
+  const L = Math.max(1, Math.min(MAX_REFLEX_LEVEL, Math.floor(level)));
   const current = sanitizeReflexMode(progress.reflexMode);
   const reward = getReflexLevelReward(L);
 
