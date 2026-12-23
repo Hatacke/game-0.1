@@ -3,10 +3,7 @@ import {
   ArrowRight,
   Clock,
   Cpu,
-  Database,
-  Flame,
   FlaskConical,
-  Gem,
   LayoutGrid,
   Lock,
   Play,
@@ -18,6 +15,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { soundEngine } from '../audio/soundEngine';
+import { ResourceIcon } from './ResourceIcon';
 import {
   UNLOCK_BADGES,
   UNLOCK_MESSAGES,
@@ -78,6 +76,8 @@ import {
   getUltLabOmegaBonuses,
   resolveSelectedBaseDefenseUlt,
 } from '../data/baseDefenseUlts';
+import { AdminPreBattleBuilder } from './AdminPreBattleBuilder';
+import { AdminBattleBuildConfig } from '../state/adminSandbox';
 
 interface BaseViewProps {
   progress: PlayerProgress;
@@ -115,6 +115,15 @@ interface BaseViewProps {
   onStartBaseSiege: () => void;
   onSubTabChange?: (tab: 'grid' | 'lab' | 'ops' | 'siege') => void;
   onLockedNotice?: (message: string) => void;
+  adminMode?: boolean;
+  adminFreeBuild?: boolean;
+  adminUnlockAll?: boolean;
+  adminBattleBuild?: AdminBattleBuildConfig;
+  onChangeAdminBattleBuild?: (next: AdminBattleBuildConfig) => void;
+  onApplyAdminBattleBuildToProfile?: (build: AdminBattleBuildConfig) => void;
+  onAdminSetStructureLevel?: (uid: string, level: number) => void;
+  onAdminFinishStructure?: (uid: string) => void;
+  onAdminToggleMastery?: (buildingId: GridStructureId, tier: MasteryTier) => void;
 }
 
 export const BaseView: React.FC<BaseViewProps> = ({
@@ -153,6 +162,15 @@ export const BaseView: React.FC<BaseViewProps> = ({
   onStartBaseSiege,
   onSubTabChange,
   onLockedNotice,
+  adminMode = false,
+  adminFreeBuild = false,
+  adminUnlockAll = false,
+  adminBattleBuild,
+  onChangeAdminBattleBuild,
+  onApplyAdminBattleBuildToProfile,
+  onAdminSetStructureLevel,
+  onAdminFinishStructure,
+  onAdminToggleMastery,
 }) => {
   const [subTab, setSubTab] = useState<'grid' | 'lab' | 'ops' | 'siege'>('grid');
   const [labSection, setLabSection] = useState<'convert' | 'protocols' | 'garrison' | 'skills'>('convert');
@@ -160,7 +178,21 @@ export const BaseView: React.FC<BaseViewProps> = ({
   const [masteryModalOpen, setMasteryModalOpen] = useState(false);
   const [siegeUltPickerOpen, setSiegeUltPickerOpen] = useState(false);
   const [now, setNow] = useState<number>(() => Date.now());
-  const unlocks = useMemo(() => getFeatureUnlocks(progress), [progress]);
+  const baseUnlocks = useMemo(() => getFeatureUnlocks(progress), [progress]);
+  const unlocks = useMemo(
+    () =>
+      adminUnlockAll
+        ? {
+            ...baseUnlocks,
+            baseUnlocked: true,
+            arsenalUnlocked: true,
+            citadelDefenseUnlocked: true,
+            labCraftExpeditionsUnlocked: true,
+            specialModesUnlocked: true,
+          }
+        : baseUnlocks,
+    [baseUnlocks, adminUnlockAll]
+  );
 
   useEffect(() => {
     onSubTabChange?.(subTab);
@@ -417,7 +449,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
             }`}
           >
             <div className="flex items-center justify-between gap-1">
-              <Wrench className="h-3 w-3 shrink-0 text-amber-400" />
+              <ResourceIcon type="alloy" size={12} />
               <span className="font-mono-num truncate text-[11px] font-bold tabular-nums text-slate-100">
                 {progress.alloy}
               </span>
@@ -447,7 +479,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
             }`}
           >
             <div className="flex items-center justify-between gap-1">
-              <Zap className="h-3 w-3 shrink-0 text-purple-400" />
+              <ResourceIcon type="plasma" size={12} />
               <span className="font-mono-num truncate text-[11px] font-bold tabular-nums text-slate-100">
                 {progress.plasma || 0}
               </span>
@@ -477,7 +509,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
             }`}
           >
             <div className="flex items-center justify-between gap-1">
-              <Cpu className="h-3 w-3 shrink-0 text-emerald-400" />
+              <ResourceIcon type="nanites" size={12} />
               <span className="font-mono-num truncate text-[11px] font-bold tabular-nums text-slate-100">
                 {progress.nanites || 0}
               </span>
@@ -542,7 +574,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
             title="Техноданные"
           >
             <span className="flex items-center gap-1 text-[10px] font-sans font-medium text-slate-400">
-              <Database className="h-3 w-3 shrink-0 text-violet-400" />
+              <ResourceIcon type="techData" size={12} />
               <span>Техноданные</span>
             </span>
             <span className="text-violet-200">{progress.techData.toLocaleString('ru-RU')}</span>
@@ -562,7 +594,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
             title="Ядра Роя"
           >
             <span className="flex items-center gap-1 text-[10px] font-sans font-medium text-slate-400">
-              <Flame className="h-3 w-3 shrink-0 text-rose-400" />
+              <ResourceIcon type="swarmCores" size={12} />
               <span>Ядра Роя</span>
             </span>
             <span className="text-rose-200">{(progress.swarmCores || 0).toLocaleString('ru-RU')}</span>
@@ -785,6 +817,11 @@ export const BaseView: React.FC<BaseViewProps> = ({
             }}
             citadelDefenseUnlocked={unlocks.citadelDefenseUnlocked}
             citadelDefenseLockBadge={UNLOCK_BADGES.citadelDefense}
+            adminMode={adminMode}
+            adminFreeBuild={adminFreeBuild}
+            onAdminSetStructureLevel={onAdminSetStructureLevel}
+            onAdminFinishStructure={onAdminFinishStructure}
+            onAdminToggleMastery={onAdminToggleMastery}
           />
         </div>
       )}
@@ -806,14 +843,17 @@ export const BaseView: React.FC<BaseViewProps> = ({
                       <span>Центр Синтеза</span>
                     </span>
                     <div className="flex flex-wrap items-center gap-1.5 font-mono-num text-[10.5px] font-semibold tabular-nums">
-                      <span className="rounded-full border border-emerald-400/30 bg-emerald-500/15 px-2 py-0.5 text-emerald-300">
-                        🧬 {(progress.nanites || 0).toLocaleString('ru-RU')}
+                      <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/30 bg-emerald-500/15 px-2 py-0.5 text-emerald-300" title="Наниты">
+                        <ResourceIcon type="nanites" size={12} />
+                        {(progress.nanites || 0).toLocaleString('ru-RU')}
                       </span>
-                      <span className="rounded-full border border-sky-400/30 bg-sky-500/15 px-2 py-0.5 text-sky-300">
-                        🔷 {progress.techData.toLocaleString('ru-RU')}
+                      <span className="inline-flex items-center gap-1 rounded-full border border-violet-400/30 bg-violet-500/15 px-2 py-0.5 text-violet-300" title="Техноданные">
+                        <ResourceIcon type="techData" size={12} />
+                        {progress.techData.toLocaleString('ru-RU')}
                       </span>
-                      <span className="rounded-full border border-rose-400/25 bg-rose-500/15 px-2 py-0.5 text-rose-300">
-                        🔥 {(progress.swarmCores || 0).toLocaleString('ru-RU')}
+                      <span className="inline-flex items-center gap-1 rounded-full border border-rose-400/25 bg-rose-500/15 px-2 py-0.5 text-rose-300" title="Ядра Роя">
+                        <ResourceIcon type="swarmCores" size={12} />
+                        {(progress.swarmCores || 0).toLocaleString('ru-RU')}
                       </span>
                     </div>
                   </div>
@@ -899,7 +939,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
                                           : 'text-rose-400 ring-1 ring-rose-500/40'
                                       }`}
                                     >
-                                      <Wrench className="h-3 w-3 shrink-0 text-amber-400" />
+                                      <ResourceIcon type="alloy" size={12} />
                                       {rec.costAlloy.toLocaleString('ru-RU')}
                                     </span>
                                   )}
@@ -911,7 +951,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
                                           : 'text-rose-400 ring-1 ring-rose-500/40'
                                       }`}
                                     >
-                                      <Zap className="h-3 w-3 shrink-0 text-purple-400" />
+                                      <ResourceIcon type="plasma" size={12} />
                                       {rec.costPlasma.toLocaleString('ru-RU')}
                                     </span>
                                   )}
@@ -923,7 +963,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
                                           : 'text-rose-400 ring-1 ring-rose-500/40'
                                       }`}
                                     >
-                                      <Database className="h-3 w-3 shrink-0 text-violet-400" />
+                                      <ResourceIcon type="techData" size={12} />
                                       {rec.costTechData.toLocaleString('ru-RU')}
                                     </span>
                                   )}
@@ -935,7 +975,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
                                           : 'text-rose-400 ring-1 ring-rose-500/40'
                                       }`}
                                     >
-                                      <Cpu className="h-3 w-3 shrink-0 text-emerald-400" />
+                                      <ResourceIcon type="nanites" size={12} />
                                       {rec.costNanites.toLocaleString('ru-RU')}
                                     </span>
                                   )}
@@ -1061,9 +1101,9 @@ export const BaseView: React.FC<BaseViewProps> = ({
                                     }`}
                                   >
                                     {isNano ? (
-                                      <Cpu className="h-3 w-3 shrink-0 text-emerald-400" />
+                                      <ResourceIcon type="nanites" size={12} />
                                     ) : (
-                                      <Database className="h-3 w-3 shrink-0 text-violet-400" />
+                                      <ResourceIcon type="techData" size={12} />
                                     )}
                                     {cost.toLocaleString('ru-RU')}
                                   </span>
@@ -1266,7 +1306,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
                                         : 'font-bold text-rose-400'
                                     }`}
                                   >
-                                    <Wrench className="h-3 w-3 shrink-0 text-amber-400" />
+                                    <ResourceIcon type="alloy" size={12} />
                                     {cost.alloy.toLocaleString('ru-RU')} Сплава
                                   </span>
                                 )}
@@ -1278,7 +1318,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
                                         : 'font-bold text-rose-400'
                                     }`}
                                   >
-                                    <Zap className="h-3 w-3 shrink-0 text-purple-400" />
+                                    <ResourceIcon type="plasma" size={12} />
                                     {cost.plasma.toLocaleString('ru-RU')} Плазмы
                                   </span>
                                 )}
@@ -1290,7 +1330,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
                                         : 'font-bold text-rose-400'
                                     }`}
                                   >
-                                    <Database className="h-3 w-3 shrink-0 text-violet-400" />
+                                    <ResourceIcon type="techData" size={12} />
                                     {cost.techData.toLocaleString('ru-RU')} Техноданных
                                   </span>
                                 )}
@@ -1302,7 +1342,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
                                         : 'font-bold text-rose-400'
                                     }`}
                                   >
-                                    <Cpu className="h-3 w-3 shrink-0 text-emerald-400" />
+                                    <ResourceIcon type="nanites" size={12} />
                                     {cost.nanites.toLocaleString('ru-RU')} Нанитов
                                   </span>
                                 )}
@@ -1505,9 +1545,9 @@ export const BaseView: React.FC<BaseViewProps> = ({
                                   <span className="rounded-md bg-slate-800/90 px-1.5 py-0.5 font-mono-num text-[9.5px] font-semibold tabular-nums text-slate-400">
                                     #{idx + 1}
                                   </span>
-                                  <span className="truncate text-xs font-semibold text-slate-100">
-                                    {isDiamond ? '💎 ' : ''}
-                                    {def.name}
+                                  <span className="inline-flex min-w-0 items-center gap-1 truncate text-xs font-semibold text-slate-100">
+                                    {isDiamond && <ResourceIcon type="diamonds" size={12} />}
+                                    <span className="truncate">{def.name}</span>
                                   </span>
                                 </div>
                                 <div className="mt-1 flex flex-wrap items-center gap-1.5 font-mono-num text-[11px] tabular-nums">
@@ -1532,13 +1572,13 @@ export const BaseView: React.FC<BaseViewProps> = ({
                                     {done ? 'Дрон вернулся!' : formatDurationShort(remSec)}
                                   </span>
                                   {slotCrystals > 0 && (
-                                    <span className="inline-flex items-center gap-0.5 rounded-md bg-teal-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-teal-300">
-                                      <Gem className="h-2.5 w-2.5" />+{slotCrystals}
+                                    <span className="inline-flex items-center gap-1 rounded-md bg-cyan-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-cyan-300">
+                                      <ResourceIcon type="crystals" size={10} />+{slotCrystals}
                                     </span>
                                   )}
                                   {(def.rewards.diamonds || 0) > 0 && (
-                                    <span className="rounded-md border border-amber-300/40 bg-sky-500/20 px-1.5 py-0.5 text-[10px] font-bold text-amber-200">
-                                      💎+{def.rewards.diamonds}
+                                    <span className="inline-flex items-center gap-1 rounded-md border border-amber-300/40 bg-sky-500/20 px-1.5 py-0.5 text-[10px] font-bold text-sky-200">
+                                      <ResourceIcon type="diamonds" size={10} />+{def.rewards.diamonds}
                                     </span>
                                   )}
                                 </div>
@@ -1625,7 +1665,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
                             <div className="flex items-start justify-between gap-2">
                               <div className="min-w-0 flex-1">
                                 <div className="flex flex-wrap items-center gap-1.5">
-                                  {isDiamond && <span className="text-sm leading-none">💎</span>}
+                                  {isDiamond && <ResourceIcon type="diamonds" size={13} />}
                                   <span
                                     className={`text-xs font-semibold tracking-tight ${
                                       isDiamond ? 'text-amber-100' : 'text-slate-100'
@@ -1683,38 +1723,38 @@ export const BaseView: React.FC<BaseViewProps> = ({
                             {/* Rewards Mini-Chips */}
                             <div className="mt-2.5 flex flex-wrap items-center gap-1.5 font-mono-num text-[10.5px] tabular-nums">
                               {previewDiamonds > 0 && (
-                                <span className="inline-flex items-center gap-1 rounded-full border border-amber-300/45 bg-gradient-to-r from-sky-500/20 to-amber-500/20 px-2 py-0.5 font-bold text-amber-100">
-                                  💎 +{previewDiamonds} Алмаз
+                                <span className="inline-flex items-center gap-1 rounded-full border border-sky-400/45 bg-gradient-to-r from-sky-500/20 to-amber-500/20 px-2 py-0.5 font-bold text-sky-100">
+                                  <ResourceIcon type="diamonds" size={11} />+{previewDiamonds} Алмаз
                                 </span>
                               )}
                               {previewCrystals > 0 && (
-                                <span className="inline-flex items-center gap-1 rounded-full border border-teal-400/30 bg-teal-500/15 px-2 py-0.5 font-semibold text-teal-300">
-                                  <Gem className="h-2.5 w-2.5" />+{previewCrystals}
+                                <span className="inline-flex items-center gap-1 rounded-full border border-cyan-400/30 bg-cyan-500/15 px-2 py-0.5 font-semibold text-cyan-300">
+                                  <ResourceIcon type="crystals" size={10} />+{previewCrystals}
                                 </span>
                               )}
                               {previewAlloy > 0 && (
                                 <span className="inline-flex items-center gap-1 rounded-full border border-amber-400/20 bg-amber-500/10 px-2 py-0.5 text-amber-300">
-                                  <Wrench className="h-2.5 w-2.5" />+{previewAlloy}
+                                  <ResourceIcon type="alloy" size={10} />+{previewAlloy}
                                 </span>
                               )}
                               {previewPlasma > 0 && (
                                 <span className="inline-flex items-center gap-1 rounded-full border border-purple-400/20 bg-purple-500/10 px-2 py-0.5 text-purple-300">
-                                  <Zap className="h-2.5 w-2.5" />+{previewPlasma}
+                                  <ResourceIcon type="plasma" size={10} />+{previewPlasma}
                                 </span>
                               )}
                               {previewNanites > 0 && (
                                 <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/20 bg-emerald-500/10 px-2 py-0.5 text-emerald-300">
-                                  <Cpu className="h-2.5 w-2.5" />+{previewNanites}
+                                  <ResourceIcon type="nanites" size={10} />+{previewNanites}
                                 </span>
                               )}
                               {previewTech > 0 && (
-                                <span className="inline-flex items-center gap-1 rounded-full border border-sky-400/20 bg-sky-500/10 px-2 py-0.5 text-sky-300">
-                                  <Database className="h-2.5 w-2.5" />+{previewTech}
+                                <span className="inline-flex items-center gap-1 rounded-full border border-violet-400/20 bg-violet-500/10 px-2 py-0.5 text-violet-300">
+                                  <ResourceIcon type="techData" size={10} />+{previewTech}
                                 </span>
                               )}
                               {previewCores > 0 && (
                                 <span className="inline-flex items-center gap-1 rounded-full border border-rose-400/25 bg-rose-500/15 px-2 py-0.5 font-semibold text-rose-300">
-                                  <Flame className="h-2.5 w-2.5" />+{previewCores}
+                                  <ResourceIcon type="swarmCores" size={10} />+{previewCores}
                                 </span>
                               )}
                             </div>
@@ -1856,7 +1896,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
 
               {expectedCores > 0 && (
                 <div className="mt-2.5 flex items-center gap-2 rounded-xl border border-rose-400/40 bg-rose-500/15 px-3 py-2 text-xs font-semibold text-rose-200">
-                  <Flame className="h-4 w-4 shrink-0 text-rose-300" />
+                  <ResourceIcon type="swarmCores" size={16} />
                   <span>Босс осады: победа принесёт +{expectedCores} Ядро Роя!</span>
                 </div>
               )}
@@ -1868,16 +1908,16 @@ export const BaseView: React.FC<BaseViewProps> = ({
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5 font-mono-num text-[11px] font-semibold tabular-nums">
                   <span className="inline-flex items-center gap-1 rounded-full border border-amber-400/25 bg-amber-500/15 px-2 py-0.5 text-amber-300">
-                    <Wrench className="h-3 w-3" />+{expectedAlloy} Сплав
+                    <ResourceIcon type="alloy" size={12} />+{expectedAlloy} Сплав
                   </span>
-                  <span className="inline-flex items-center gap-1 rounded-full border border-sky-400/25 bg-sky-500/15 px-2 py-0.5 text-sky-300">
-                    <Database className="h-3 w-3" />+{expectedTech} Данные
+                  <span className="inline-flex items-center gap-1 rounded-full border border-violet-400/25 bg-violet-500/15 px-2 py-0.5 text-violet-300">
+                    <ResourceIcon type="techData" size={12} />+{expectedTech} Данные
                   </span>
                   <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/25 bg-emerald-500/15 px-2 py-0.5 text-emerald-300">
-                    <Cpu className="h-3 w-3" />+{expectedNanites} Наниты
+                    <ResourceIcon type="nanites" size={12} />+{expectedNanites} Наниты
                   </span>
-                  <span className="inline-flex items-center gap-1 rounded-full border border-teal-400/25 bg-teal-500/15 px-2 py-0.5 text-teal-300">
-                    <Gem className="h-3 w-3" />+{expectedCrystals} Кр.
+                  <span className="inline-flex items-center gap-1 rounded-full border border-cyan-400/25 bg-cyan-500/15 px-2 py-0.5 text-cyan-300">
+                    <ResourceIcon type="crystals" size={12} />+{expectedCrystals} Кр.
                   </span>
                 </div>
               </div>
@@ -1949,6 +1989,18 @@ export const BaseView: React.FC<BaseViewProps> = ({
                   </div>
                 );
               })()}
+
+              {adminMode && adminBattleBuild && onChangeAdminBattleBuild && (
+                <div className="mt-3">
+                  <AdminPreBattleBuilder
+                    mode="base_defense"
+                    progress={progress}
+                    build={adminBattleBuild}
+                    onChange={onChangeAdminBattleBuild}
+                    onApplyToProfile={onApplyAdminBattleBuildToProfile}
+                  />
+                </div>
+              )}
 
               <button
                 type="button"

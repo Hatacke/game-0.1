@@ -1,6 +1,7 @@
 import React from 'react';
 import { CloudDownload, HardDriveUpload, ShieldAlert } from 'lucide-react';
 import { CloudSaveSummary, formatCloudDateTime } from '../services/cloudSave';
+import { ResourceIcon } from './ResourceIcon';
 
 interface CloudConflictModalProps {
   cloudSummary: CloudSaveSummary;
@@ -43,7 +44,10 @@ export const CloudConflictModal: React.FC<CloudConflictModalProps> = ({
             <div className="mt-1.5 space-y-1 font-mono-num text-[11px] text-slate-200">
               <div>Штаб: Ур. {cloudSummary.hqLevel}</div>
               <div className="truncate text-slate-300">{cloudSummary.actLevel}</div>
-              <div className="text-sky-200">💎 {cloudSummary.diamonds} Алмазов</div>
+              <div className="flex items-center gap-1 text-sky-200 tabular-nums">
+                <ResourceIcon type="diamonds" size={12} />
+                <span>{cloudSummary.diamonds} Алмазов</span>
+              </div>
             </div>
             <div className="mt-2 text-[10px] text-slate-400">
               {formatCloudDateTime(cloudSummary.updatedAt)}
@@ -58,7 +62,10 @@ export const CloudConflictModal: React.FC<CloudConflictModalProps> = ({
             <div className="mt-1.5 space-y-1 font-mono-num text-[11px] text-slate-200">
               <div>Штаб: Ур. {localSummary.hqLevel}</div>
               <div className="truncate text-slate-300">{localSummary.actLevel}</div>
-              <div className="text-sky-200">💎 {localSummary.diamonds} Алмазов</div>
+              <div className="flex items-center gap-1 text-sky-200 tabular-nums">
+                <ResourceIcon type="diamonds" size={12} />
+                <span>{localSummary.diamonds} Алмазов</span>
+              </div>
             </div>
             <div className="mt-2 text-[10px] text-slate-400">
               {formatCloudDateTime(localSummary.updatedAt)}

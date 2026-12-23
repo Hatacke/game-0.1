@@ -16,6 +16,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { soundEngine } from '../audio/soundEngine';
+import { ResourceIcon } from './ResourceIcon';
 import {
   DAILY_ALL_CLEAR_BONUS,
   DailyQuestIcon,
@@ -156,8 +157,8 @@ export const DailyQuestsModal: React.FC<DailyQuestsModalProps> = ({
                           <span>Получено</span>
                         </span>
                       ) : !readyToClaim ? (
-                        <span className="flex shrink-0 items-center gap-0.5 font-mono-num text-[11px] font-semibold text-cyan-300">
-                          <Gem className="h-3 w-3" />+{def.crystalReward}
+                        <span className="flex shrink-0 items-center gap-0.5 font-mono-num text-[11px] font-semibold text-cyan-300 tabular-nums">
+                          <ResourceIcon type="crystals" size={12} />+{def.crystalReward}
                         </span>
                       ) : null}
                     </div>
@@ -192,8 +193,8 @@ export const DailyQuestsModal: React.FC<DailyQuestsModalProps> = ({
                         className="mt-2.5 flex w-full items-center justify-center gap-1.5 rounded-lg bg-amber-400 py-2 text-xs font-semibold text-slate-950 transition-transform active:scale-[0.98]"
                       >
                         <span>Забрать награду</span>
-                        <span className="flex items-center gap-0.5 font-mono-num">
-                          <Gem className="h-3 w-3" />+{def.crystalReward}
+                        <span className="flex items-center gap-0.5 font-mono-num tabular-nums">
+                          <ResourceIcon type="crystals" size={12} className="text-slate-950" />+{def.crystalReward}
                         </span>
                       </button>
                     )}
@@ -240,8 +241,8 @@ export const DailyQuestsModal: React.FC<DailyQuestsModalProps> = ({
                   <span>Получено</span>
                 </span>
               ) : (
-                <span className="flex items-center gap-0.5 font-mono-num text-xs font-bold text-cyan-300">
-                  <Gem className="h-3.5 w-3.5" />+{DAILY_ALL_CLEAR_BONUS}
+                <span className="flex items-center gap-0.5 font-mono-num text-xs font-bold text-cyan-300 tabular-nums">
+                  <ResourceIcon type="crystals" size={14} />+{DAILY_ALL_CLEAR_BONUS}
                 </span>
               )}
             </div>
@@ -264,8 +265,8 @@ export const DailyQuestsModal: React.FC<DailyQuestsModalProps> = ({
                 className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-lg bg-amber-400 py-2 text-xs font-semibold text-slate-950 transition-transform active:scale-[0.98]"
               >
                 <span>Забрать дневной бонус</span>
-                <span className="flex items-center gap-0.5 font-mono-num">
-                  <Gem className="h-3 w-3" />+{DAILY_ALL_CLEAR_BONUS}
+                <span className="flex items-center gap-0.5 font-mono-num tabular-nums">
+                  <ResourceIcon type="crystals" size={12} className="text-slate-950" />+{DAILY_ALL_CLEAR_BONUS}
                 </span>
               </button>
             )}

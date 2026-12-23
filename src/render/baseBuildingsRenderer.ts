@@ -1318,11 +1318,107 @@ export interface CollectorResourceBubbleOpts {
   y: number;
   radius: number;
   accent: string;
-  glyph: string;
+  glyph?: string;
+  resourceKind?: 'alloy' | 'plasma' | 'nanites' | 'diamonds';
   pending: number;
   fillRatio: number;
   isFull: boolean;
   time: number;
+}
+
+function drawCollectorVectorIcon(
+  ctx: CanvasRenderingContext2D,
+  kind: 'alloy' | 'plasma' | 'nanites' | 'diamonds',
+  cx: number,
+  cy: number,
+  color: string
+): void {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+
+  if (kind === 'alloy') {
+    // Minimal crisp wrench matching Lucide Wrench
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(-3.6, 3.6);
+    ctx.lineTo(1.2, -1.2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(2.4, -2.4, 2.3, 0.45, Math.PI * 1.85);
+    ctx.stroke();
+  } else if (kind === 'plasma') {
+    // Purple lightning bolt matching Lucide Zap
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(0.8, -5.0);
+    ctx.lineTo(-3.6, 0.5);
+    ctx.lineTo(-0.2, 0.5);
+    ctx.lineTo(-1.0, 5.0);
+    ctx.lineTo(3.6, -0.7);
+    ctx.lineTo(0.2, -0.7);
+    ctx.closePath();
+    ctx.fill();
+  } else if (kind === 'nanites') {
+    // Emerald microchip matching Lucide Cpu
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1.25;
+    ctx.strokeRect(-2.8, -2.8, 5.6, 5.6);
+    ctx.fillStyle = color;
+    ctx.fillRect(-1.1, -1.1, 2.2, 2.2);
+    ctx.beginPath();
+    // 8 microchip pins
+    ctx.moveTo(-1.3, -2.8); ctx.lineTo(-1.3, -4.6);
+    ctx.moveTo(1.3, -2.8); ctx.lineTo(1.3, -4.6);
+    ctx.moveTo(-1.3, 2.8); ctx.lineTo(-1.3, 4.6);
+    ctx.moveTo(1.3, 2.8); ctx.lineTo(1.3, 4.6);
+    ctx.moveTo(-2.8, -1.3); ctx.lineTo(-4.6, -1.3);
+    ctx.moveTo(-2.8, 1.3); ctx.lineTo(-4.6, 1.3);
+    ctx.moveTo(2.8, -1.3); ctx.lineTo(4.6, -1.3);
+    ctx.moveTo(2.8, 1.3); ctx.lineTo(4.6, 1.3);
+    ctx.stroke();
+  } else {
+    // Light-sky faceted diamond matching ResourceIcon diamonds
+    ctx.fillStyle = '#BAE6FD';
+    ctx.beginPath();
+    ctx.moveTo(-3.2, -4.0);
+    ctx.lineTo(3.2, -4.0);
+    ctx.lineTo(5.0, -1.2);
+    ctx.lineTo(-5.0, -1.2);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = '#38BDF8';
+    ctx.beginPath();
+    ctx.moveTo(-5.0, -1.2);
+    ctx.lineTo(5.0, -1.2);
+    ctx.lineTo(0, 4.8);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = '#7DD3FC';
+    ctx.beginPath();
+    ctx.moveTo(-2.2, -1.2);
+    ctx.lineTo(2.2, -1.2);
+    ctx.lineTo(0, 4.8);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.strokeStyle = '#E0F2FE';
+    ctx.lineWidth = 0.85;
+    ctx.beginPath();
+    ctx.moveTo(-3.2, -4.0);
+    ctx.lineTo(3.2, -4.0);
+    ctx.lineTo(5.0, -1.2);
+    ctx.lineTo(0, 4.8);
+    ctx.lineTo(-5.0, -1.2);
+    ctx.closePath();
+    ctx.stroke();
+  }
+
+  ctx.restore();
 }
 
 /**
@@ -1333,7 +1429,7 @@ export function drawCollectorResourceBubble(
   ctx: CanvasRenderingContext2D,
   opts: CollectorResourceBubbleOpts
 ): void {
-  const { x, y, radius: r, accent, glyph, pending, isFull, time } = opts;
+  const { x, y, radius: r, accent, glyph, resourceKind, pending, isFull, time } = opts;
   const clampedRatio = Math.max(0, Math.min(1, opts.fillRatio));
   const pulse = 0.5 + 0.5 * Math.sin(time * 5.2);
 
@@ -1396,14 +1492,20 @@ export function drawCollectorResourceBubble(
     ctx.lineCap = 'butt';
   }
 
-  // Resource glyph
-  ctx.fillStyle = isFull ? '#FEF08A' : accent;
-  ctx.font = '700 11.5px system-ui, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(glyph, x, y - 2.6);
+  // Resource icon (crisp vector matching ResourceIcon)
+  if (resourceKind) {
+    drawCollectorVectorIcon(ctx, resourceKind, x, y - 3.2, isFull ? '#FEF08A' : accent);
+  } else if (glyph) {
+    ctx.fillStyle = isFull ? '#FEF08A' : accent;
+    ctx.font = '700 11.5px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(glyph, x, y - 2.6);
+  }
 
   // Compact pending amount label
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
   const amountText =
     pending >= 10000
       ? `+${(pending / 1000).toFixed(1)}k`

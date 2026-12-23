@@ -6,17 +6,13 @@ import {
   Crown,
   Database,
   Flame,
-  Gem,
-  Hexagon,
   Play,
   Shield,
   Skull,
-  Sparkles,
   Trophy,
-  Wrench,
-  Zap,
 } from 'lucide-react';
 import { soundEngine } from '../audio/soundEngine';
+import { ResourceIcon } from './ResourceIcon';
 import { SECTORS } from '../data/campaign';
 import { getActForSector, getLocalSectorRoman } from '../data/campaignActs';
 import {
@@ -34,6 +30,8 @@ import {
 import { SupportHeroSelector } from './HeroPortraitSvg';
 import { SkillSelector } from './SkillSelector';
 import { WeaponSelector } from './WeaponSelector';
+import { AdminPreBattleBuilder } from './AdminPreBattleBuilder';
+import { AdminBattleBuildConfig } from '../state/adminSandbox';
 
 export const DEEP_RAID_MUTATORS: DeepRaidMutatorDef[] = [
   {
@@ -294,6 +292,11 @@ interface DeepRaidViewProps {
     mutators: DeepRaidMutatorId[]
   ) => void;
   onClaimRatingMilestone: (rating: number) => void;
+  adminMode?: boolean;
+  adminUnlockAll?: boolean;
+  adminBattleBuild?: AdminBattleBuildConfig;
+  onChangeAdminBattleBuild?: (next: AdminBattleBuildConfig) => void;
+  onApplyAdminBattleBuildToProfile?: (build: AdminBattleBuildConfig) => void;
 }
 
 export const DeepRaidView: React.FC<DeepRaidViewProps> = ({
@@ -303,6 +306,11 @@ export const DeepRaidView: React.FC<DeepRaidViewProps> = ({
   onSelectSupportHero,
   onStartDeepRaid,
   onClaimRatingMilestone,
+  adminMode = false,
+  adminUnlockAll = false,
+  adminBattleBuild,
+  onChangeAdminBattleBuild,
+  onApplyAdminBattleBuildToProfile,
 }) => {
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [depth, setDepth] = useState<number>(() =>
@@ -317,7 +325,9 @@ export const DeepRaidView: React.FC<DeepRaidViewProps> = ({
   }, []);
 
   const rotation = useMemo(() => getHourlyDeepRaidRotation(nowMs), [nowMs]);
-  const maxUnlockedDepth = Math.min(10, Math.max(3, (progress.deepRaid?.bestDepth || 0) + 2));
+  const maxUnlockedDepth = adminUnlockAll
+    ? 10
+    : Math.min(10, Math.max(3, (progress.deepRaid?.bestDepth || 0) + 2));
 
   const mutBonusPct = selectedMutators.reduce((acc, mId) => {
     const def = DEEP_RAID_MUTATORS.find((m) => m.id === mId);
@@ -540,23 +550,33 @@ export const DeepRaidView: React.FC<DeepRaidViewProps> = ({
             onSelectSupportHero={onSelectSupportHero}
           />
 
+          {adminMode && adminBattleBuild && onChangeAdminBattleBuild && (
+            <AdminPreBattleBuilder
+              mode="deep_raid"
+              progress={progress}
+              build={adminBattleBuild}
+              onChange={onChangeAdminBattleBuild}
+              onApplyToProfile={onApplyAdminBattleBuildToProfile}
+            />
+          )}
+
           {/* Expected Rewards & Launch Button */}
           <div className="rounded-xl border border-teal-500/35 bg-slate-900/80 p-3.5">
             <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
               <span className="text-slate-400">Прогноз награды за победу:</span>
-              <div className="flex flex-wrap items-center gap-2.5 font-mono-num font-semibold">
-                <span className="flex items-center gap-0.5 text-cyan-300">
-                  <Gem className="h-3 w-3" />+{estCrystals}
+              <div className="flex flex-wrap items-center gap-2.5 font-mono-num font-semibold tabular-nums">
+                <span className="flex items-center gap-1 text-cyan-300">
+                  <ResourceIcon type="crystals" size={12} />+{estCrystals}
                 </span>
-                <span className="flex items-center gap-0.5 text-amber-300">
-                  <Wrench className="h-3 w-3" />+{estAlloy}
+                <span className="flex items-center gap-1 text-amber-300">
+                  <ResourceIcon type="alloy" size={12} />+{estAlloy}
                 </span>
-                <span className="flex items-center gap-0.5 text-fuchsia-300">
-                  <Zap className="h-3 w-3" />+{estPlasma}
+                <span className="flex items-center gap-1 text-purple-300">
+                  <ResourceIcon type="plasma" size={12} />+{estPlasma}
                 </span>
                 {estCores > 0 && (
-                  <span className="flex items-center gap-0.5 text-yellow-300">
-                    <Hexagon className="h-3 w-3" />+{estCores}
+                  <span className="flex items-center gap-1 text-rose-300">
+                    <ResourceIcon type="swarmCores" size={12} />+{estCores}
                   </span>
                 )}
               </div>
@@ -696,15 +716,15 @@ export const DeepRaidView: React.FC<DeepRaidViewProps> = ({
                   />
                 </div>
 
-                <div className="mt-2 flex items-center gap-3 font-mono-num text-[11px]">
-                  <span className="flex items-center gap-0.5 text-cyan-300">
-                    <Gem className="h-3 w-3" />+{ms.crystals}
+                <div className="mt-2 flex flex-wrap items-center gap-3 font-mono-num text-[11px] tabular-nums">
+                  <span className="flex items-center gap-1 text-cyan-300">
+                    <ResourceIcon type="crystals" size={12} />+{ms.crystals}
                   </span>
-                  <span className="flex items-center gap-0.5 text-fuchsia-300">
-                    <Sparkles className="h-3 w-3" />+{ms.plasma} плазмы
+                  <span className="flex items-center gap-1 text-purple-300">
+                    <ResourceIcon type="plasma" size={12} />+{ms.plasma} плазмы
                   </span>
-                  <span className="flex items-center gap-0.5 text-yellow-300">
-                    <Hexagon className="h-3 w-3" />+{ms.swarmCores} Ядер Роя
+                  <span className="flex items-center gap-1 text-rose-300">
+                    <ResourceIcon type="swarmCores" size={12} />+{ms.swarmCores} Ядер Роя
                   </span>
                 </div>
               </div>

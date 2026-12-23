@@ -4,6 +4,8 @@ import { computeBuildingMasteryBonuses } from '../data/buildingMasteryBuffs';
 import { applyDiamondWeaponUpgrades } from '../data/diamondWeaponUpgrades';
 import { getGarrisonBonuses, getTechProtocolBonuses } from '../data/resourceSinks';
 import {
+  DAILY_RIFT_PRIMARY_MODIFIERS,
+  DAILY_RIFT_TACTICAL_MODIFIERS,
   computeDailyRiftRewards,
   createSeededRng,
   generateCommanderHuntMiniBosses,
@@ -402,12 +404,37 @@ function buildDailyRiftWaves(
  */
 export function buildDailyRiftMissionConfig(
   progress: PlayerProgress,
-  dateKey = getLocalDateKey()
+  dateKey = getLocalDateKey(),
+  overrides?: {
+    primaryId?: DailyRiftPrimaryId | null;
+    tacticalId?: DailyRiftTacticalId | null;
+  }
 ): {
   mission: MissionConfig;
   data: DailyRiftMissionData;
 } {
-  const selection = getDailyRiftForDate(dateKey);
+  const baseSelection = getDailyRiftForDate(dateKey);
+  const customPrimary = overrides?.primaryId
+    ? DAILY_RIFT_PRIMARY_MODIFIERS.find((m) => m.id === overrides.primaryId)
+    : undefined;
+  const customTactical = overrides?.tacticalId
+    ? DAILY_RIFT_TACTICAL_MODIFIERS.find((m) => m.id === overrides.tacticalId)
+    : undefined;
+  const primary = customPrimary ?? baseSelection.primary;
+  const tactical = customTactical ?? baseSelection.tactical;
+  const totalDifficultyWeight = primary.difficultyWeight + tactical.difficultyWeight;
+  const difficultyTier = totalDifficultyWeight >= 5 ? 'extreme' : 'hard';
+  const selection = {
+    ...baseSelection,
+    primary,
+    tactical,
+    totalDifficultyWeight,
+    difficultyTier: difficultyTier as DailyRiftMissionData['difficultyTier'],
+    title:
+      customPrimary || customTactical
+        ? `${primary.name} × ${tactical.name}`
+        : baseSelection.title,
+  };
   const scaling = computeDailyRiftScaling(
     progress,
     selection.primary.id,

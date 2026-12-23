@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Check, Crosshair, Hexagon, Shield, Sparkles, Wrench, X } from 'lucide-react';
+import { Check, Crosshair, Shield, Sparkles, X } from 'lucide-react';
 import { soundEngine } from '../audio/soundEngine';
+import { ResourceIcon } from './ResourceIcon';
 import { getWeaponPowerStats } from '../data/campaign';
 import { DIAMOND_SKINS, DIAMOND_WEAPONS } from '../data/diamondContent';
 import {
@@ -102,7 +103,7 @@ export const DiamondShopModal: React.FC<DiamondShopModalProps> = ({
         <div className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-800/90 bg-gradient-to-r from-sky-950/60 via-violet-950/40 to-slate-950 px-4 py-3">
           <div>
             <h2 className="font-display flex items-center gap-1.5 text-sm font-bold text-slate-50">
-              <span>💎</span>
+              <ResourceIcon type="diamonds" size={16} />
               <span>Алмазный магазин</span>
             </h2>
             <p className="mt-0.5 text-[11px] text-slate-400">
@@ -110,8 +111,8 @@ export const DiamondShopModal: React.FC<DiamondShopModalProps> = ({
             </p>
           </div>
           <div className="flex items-center gap-2">
-            <div className="flex items-center gap-1 rounded-lg border border-sky-400/40 bg-sky-950/50 px-2.5 py-1 font-mono-num text-xs font-bold text-sky-200">
-              <span>💎</span>
+            <div className="flex items-center gap-1 rounded-lg border border-sky-400/40 bg-sky-950/50 px-2.5 py-1 font-mono-num text-xs font-bold text-sky-200 tabular-nums">
+              <ResourceIcon type="diamonds" size={13} />
               <span>{diamonds.toLocaleString('ru-RU')}</span>
             </div>
             <button
@@ -162,13 +163,13 @@ export const DiamondShopModal: React.FC<DiamondShopModalProps> = ({
           {tab === 'weapons' && (
             <div className="mt-2 flex items-center justify-between gap-2 rounded-lg border border-slate-800/80 bg-slate-950/60 px-2.5 py-1.5 text-[10.5px]">
               <span className="text-slate-400">Ресурсы для прокачки Ур. 1–5:</span>
-              <div className="flex items-center gap-3 font-mono-num font-bold">
+              <div className="flex items-center gap-3 font-mono-num font-bold tabular-nums">
                 <span className="inline-flex items-center gap-1 text-amber-300" title="Сплав">
-                  <Wrench className="h-3 w-3" />
+                  <ResourceIcon type="alloy" size={12} />
                   {progress.alloy.toLocaleString('ru-RU')}
                 </span>
-                <span className="inline-flex items-center gap-1 text-yellow-300" title="Ядра Роя">
-                  <Hexagon className="h-3 w-3" />
+                <span className="inline-flex items-center gap-1 text-rose-300" title="Ядра Роя">
+                  <ResourceIcon type="swarmCores" size={12} />
                   {(progress.swarmCores || 0).toLocaleString('ru-RU')}
                 </span>
               </div>
@@ -248,13 +249,14 @@ export const DiamondShopModal: React.FC<DiamondShopModalProps> = ({
                           soundEngine.victory();
                           onBuyWeapon(w.id);
                         }}
-                        className={`shrink-0 rounded-lg px-3 py-1.5 font-mono-num text-xs font-bold whitespace-nowrap transition-transform ${
+                        className={`inline-flex shrink-0 items-center gap-1 rounded-lg px-3 py-1.5 font-mono-num text-xs font-bold whitespace-nowrap tabular-nums transition-transform ${
                           canAfford
                             ? 'bg-gradient-to-r from-sky-400 to-violet-400 text-slate-950 active:scale-95'
                             : 'cursor-not-allowed bg-slate-800 text-slate-500'
                         }`}
                       >
-                        💎 {price}
+                        <ResourceIcon type="diamonds" size={12} />
+                        <span>{price}</span>
                       </button>
                     )}
                   </div>
@@ -345,13 +347,14 @@ export const DiamondShopModal: React.FC<DiamondShopModalProps> = ({
                             soundEngine.victory();
                             onBuySkin(skin.id);
                           }}
-                          className={`shrink-0 rounded-lg px-2.5 py-1 font-mono-num text-xs font-bold whitespace-nowrap transition-transform ${
+                          className={`inline-flex shrink-0 items-center gap-1 rounded-lg px-2.5 py-1 font-mono-num text-xs font-bold whitespace-nowrap tabular-nums transition-transform ${
                             canAfford
                               ? 'bg-gradient-to-r from-sky-400 to-violet-400 text-slate-950 active:scale-95'
                               : 'cursor-not-allowed bg-slate-800 text-slate-500'
                           }`}
                         >
-                          💎 {price}
+                          <ResourceIcon type="diamonds" size={12} />
+                          <span>{price}</span>
                         </button>
                       )}
                     </div>

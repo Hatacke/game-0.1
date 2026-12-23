@@ -7,7 +7,6 @@ import {
   Check,
   Crosshair,
   Crown,
-  Database,
   Flame,
   Gem,
   ListChecks,
@@ -22,6 +21,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { soundEngine } from '../audio/soundEngine';
+import { ResourceIcon } from './ResourceIcon';
 import {
   ACHIEVEMENT_CATEGORIES,
   Achievement100Icon,
@@ -199,12 +199,21 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
                   {formatDaysRussian(streakStatus.effectiveDisplayStreak)}
                 </span>
               </div>
-              <div className="truncate text-[10.5px] text-slate-400">
-                {streakStatus.readyMilestones.length > 0
-                  ? `Готова веха: +${streakStatus.readyMilestones[0].diamonds} 💎`
-                  : streakStatus.nextMilestone
-                    ? `До +${streakStatus.nextMilestone.diamonds} 💎 осталось ${streakStatus.daysUntilNextMilestone} дн.`
-                    : `Рекорд: ${streakStatus.maxStreak} дн.`}
+              <div className="flex items-center gap-1 truncate text-[10.5px] text-slate-400">
+                {streakStatus.readyMilestones.length > 0 ? (
+                  <span className="inline-flex items-center gap-1 truncate tabular-nums">
+                    <span>Готова веха: +{streakStatus.readyMilestones[0].diamonds}</span>
+                    <ResourceIcon type="diamonds" size={11} />
+                  </span>
+                ) : streakStatus.nextMilestone ? (
+                  <span className="inline-flex items-center gap-1 truncate tabular-nums">
+                    <span>До +{streakStatus.nextMilestone.diamonds}</span>
+                    <ResourceIcon type="diamonds" size={11} />
+                    <span>осталось {streakStatus.daysUntilNextMilestone} дн.</span>
+                  </span>
+                ) : (
+                  `Рекорд: ${streakStatus.maxStreak} дн.`
+                )}
               </div>
             </div>
           </div>
@@ -444,35 +453,35 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
                       )}
 
                       {/* Rewards row */}
-                      <div className="mt-2 flex flex-wrap items-center gap-2 font-mono-num text-[10.5px]">
+                      <div className="mt-2 flex flex-wrap items-center gap-2 font-mono-num text-[10.5px] tabular-nums">
                         {(r.crystals || 0) > 0 && (
-                          <span className="inline-flex items-center gap-0.5 text-cyan-300">
-                            <Gem className="h-3 w-3" />+{r.crystals}
+                          <span className="inline-flex items-center gap-1 text-cyan-300">
+                            <ResourceIcon type="crystals" size={12} />+{r.crystals}
                           </span>
                         )}
                         {(r.alloy || 0) > 0 && (
-                          <span className="inline-flex items-center gap-0.5 text-amber-300">
-                            <Wrench className="h-3 w-3" />+{r.alloy}
+                          <span className="inline-flex items-center gap-1 text-amber-300">
+                            <ResourceIcon type="alloy" size={12} />+{r.alloy}
                           </span>
                         )}
                         {(r.techData || 0) > 0 && (
-                          <span className="inline-flex items-center gap-0.5 text-violet-300">
-                            <Database className="h-3 w-3" />+{r.techData}
+                          <span className="inline-flex items-center gap-1 text-violet-300">
+                            <ResourceIcon type="techData" size={12} />+{r.techData}
                           </span>
                         )}
                         {(r.plasma || 0) > 0 && (
-                          <span className="inline-flex items-center gap-0.5 text-fuchsia-300">
-                            <Zap className="h-3 w-3" />+{r.plasma}
+                          <span className="inline-flex items-center gap-1 text-purple-300">
+                            <ResourceIcon type="plasma" size={12} />+{r.plasma}
                           </span>
                         )}
                         {(r.nanites || 0) > 0 && (
-                          <span className="inline-flex items-center gap-0.5 text-emerald-300">
-                            <Sparkles className="h-3 w-3" />+{r.nanites}
+                          <span className="inline-flex items-center gap-1 text-emerald-300">
+                            <ResourceIcon type="nanites" size={12} />+{r.nanites}
                           </span>
                         )}
                         {(r.swarmCores || 0) > 0 && (
-                          <span className="inline-flex items-center gap-0.5 font-bold text-rose-300">
-                            <Crown className="h-3 w-3" />+{r.swarmCores} яд.
+                          <span className="inline-flex items-center gap-1 font-bold text-rose-300">
+                            <ResourceIcon type="swarmCores" size={12} />+{r.swarmCores} яд.
                           </span>
                         )}
                       </div>
@@ -616,20 +625,20 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
 
                       {/* Unboxed Rewards + Claim */}
                       <div className="mt-2 flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-2.5 font-mono-num text-[11px] text-slate-300">
+                        <div className="flex items-center gap-2.5 font-mono-num text-[11px] text-slate-300 tabular-nums">
                           {def.rewards.crystals > 0 && (
-                            <span className="flex items-center gap-0.5 text-cyan-300">
-                              <Gem className="h-3 w-3" />+{def.rewards.crystals}
+                            <span className="flex items-center gap-1 text-cyan-300">
+                              <ResourceIcon type="crystals" size={12} />+{def.rewards.crystals}
                             </span>
                           )}
                           {def.rewards.alloy > 0 && (
-                            <span className="flex items-center gap-0.5 text-amber-300">
-                              <Wrench className="h-3 w-3" />+{def.rewards.alloy}
+                            <span className="flex items-center gap-1 text-amber-300">
+                              <ResourceIcon type="alloy" size={12} />+{def.rewards.alloy}
                             </span>
                           )}
                           {def.rewards.techData > 0 && (
-                            <span className="flex items-center gap-0.5 text-violet-300">
-                              <Database className="h-3 w-3" />+{def.rewards.techData}
+                            <span className="flex items-center gap-1 text-violet-300">
+                              <ResourceIcon type="techData" size={12} />+{def.rewards.techData}
                             </span>
                           )}
                         </div>
@@ -707,8 +716,8 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
                     <h4 className="text-sm font-semibold text-slate-100">{def.title}</h4>
                     <p className="mt-0.5 text-xs text-slate-400">{def.description}</p>
                   </div>
-                  <span className="flex shrink-0 items-center gap-1 font-mono-num text-xs font-semibold text-cyan-300">
-                    <Gem className="h-3.5 w-3.5" />+{def.crystalReward}
+                  <span className="flex shrink-0 items-center gap-1 font-mono-num text-xs font-semibold text-cyan-300 tabular-nums">
+                    <ResourceIcon type="crystals" size={14} />+{def.crystalReward}
                   </span>
                 </div>
                 <div className="mt-2.5 flex items-center gap-2.5">

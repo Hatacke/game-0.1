@@ -2,17 +2,12 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   Check,
   Clock,
-  Cpu,
-  Database,
   Flame,
-  Gem,
   Gift,
-  Sparkles,
-  Wrench,
   X,
-  Zap,
 } from 'lucide-react';
 import { soundEngine } from '../audio/soundEngine';
+import { ResourceIcon } from './ResourceIcon';
 import {
   LOGIN_STREAK_MILESTONES,
   LoginStreakDailyGift,
@@ -45,7 +40,7 @@ const renderGiftRewards = (gift: LoginStreakDailyGift, compact: boolean) => {
   if (gift.alloy) {
     rows.push({
       key: 'alloy',
-      icon: <Wrench className="h-3.5 w-3.5 shrink-0 text-amber-400" />,
+      icon: <ResourceIcon type="alloy" size={14} />,
       amount: `+${gift.alloy.toLocaleString('ru-RU')}`,
       label: 'Сплав',
       colorClass: 'text-amber-200',
@@ -54,16 +49,16 @@ const renderGiftRewards = (gift: LoginStreakDailyGift, compact: boolean) => {
   if (gift.plasma) {
     rows.push({
       key: 'plasma',
-      icon: <Zap className="h-3.5 w-3.5 shrink-0 text-sky-400" />,
+      icon: <ResourceIcon type="plasma" size={14} />,
       amount: `+${gift.plasma.toLocaleString('ru-RU')}`,
       label: 'Плазма',
-      colorClass: 'text-sky-200',
+      colorClass: 'text-purple-200',
     });
   }
   if (gift.crystals) {
     rows.push({
       key: 'crystals',
-      icon: <Gem className="h-3.5 w-3.5 shrink-0 text-cyan-400" />,
+      icon: <ResourceIcon type="crystals" size={14} />,
       amount: `+${gift.crystals.toLocaleString('ru-RU')}`,
       label: 'Кристаллы',
       colorClass: 'text-cyan-200',
@@ -72,7 +67,7 @@ const renderGiftRewards = (gift: LoginStreakDailyGift, compact: boolean) => {
   if (gift.nanites) {
     rows.push({
       key: 'nanites',
-      icon: <Cpu className="h-3.5 w-3.5 shrink-0 text-emerald-400" />,
+      icon: <ResourceIcon type="nanites" size={14} />,
       amount: `+${gift.nanites.toLocaleString('ru-RU')}`,
       label: 'Наниты',
       colorClass: 'text-emerald-200',
@@ -81,7 +76,7 @@ const renderGiftRewards = (gift: LoginStreakDailyGift, compact: boolean) => {
   if (gift.techData) {
     rows.push({
       key: 'techData',
-      icon: <Database className="h-3.5 w-3.5 shrink-0 text-violet-400" />,
+      icon: <ResourceIcon type="techData" size={14} />,
       amount: `+${gift.techData.toLocaleString('ru-RU')}`,
       label: 'Техноданные',
       colorClass: 'text-violet-200',
@@ -90,7 +85,7 @@ const renderGiftRewards = (gift: LoginStreakDailyGift, compact: boolean) => {
   if (gift.swarmCores) {
     rows.push({
       key: 'swarmCores',
-      icon: <Sparkles className="h-3.5 w-3.5 shrink-0 text-rose-400" />,
+      icon: <ResourceIcon type="swarmCores" size={14} />,
       amount: `+${gift.swarmCores}`,
       label: 'Ядра Роя',
       colorClass: 'text-rose-200',
@@ -170,7 +165,7 @@ export const LoginStreakModal: React.FC<LoginStreakModalProps> = ({
     const gained = onClaimMilestone(days);
     if (gained <= 0) return;
     soundEngine.victory();
-    setClaimBanner(`Юбилейная награда за ${days} дн.: +${gained} 💎 Алмазов!`);
+    setClaimBanner(`Юбилейная награда за ${days} дн.: +${gained} Алмазов!`);
   };
 
   const firstReadyMilestone = status.readyMilestones[0] || null;
@@ -372,22 +367,27 @@ export const LoginStreakModal: React.FC<LoginStreakModalProps> = ({
             aria-label="Вехи серии (Алмазы)"
             className="border-t border-slate-800/85 pt-3.5"
           >
-            <div className="mb-2 flex items-baseline justify-between gap-2">
-              <h3 className="font-display text-xs font-semibold text-slate-100">
-                Вехи серии (Алмазы 💎)
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <h3 className="font-display inline-flex items-center gap-1 text-xs font-semibold text-slate-100">
+                <span>Вехи серии</span>
+                <ResourceIcon type="diamonds" size={12} />
               </h3>
               <span className="text-right text-[11px] text-sky-300">
                 {firstReadyMilestone ? (
-                  <strong className="font-semibold text-amber-300">
-                    Доступно +{firstReadyMilestone.diamonds} 💎!
+                  <strong className="inline-flex items-center gap-0.5 font-semibold text-amber-300 tabular-nums">
+                    <span>Доступно +{firstReadyMilestone.diamonds}</span>
+                    <ResourceIcon type="diamonds" size={11} />
+                    <span>!</span>
                   </strong>
                 ) : status.nextMilestone ? (
-                  <>
-                    До +{status.nextMilestone.diamonds} 💎 осталось{' '}
-                    <strong className="font-mono-num tabular-nums">
+                  <span className="inline-flex items-center gap-0.5 tabular-nums">
+                    <span>До +{status.nextMilestone.diamonds}</span>
+                    <ResourceIcon type="diamonds" size={11} />
+                    <span>осталось</span>
+                    <strong className="font-mono-num">
                       {status.daysUntilNextMilestone} дн.
                     </strong>
-                  </>
+                  </span>
                 ) : (
                   'Все вехи получены'
                 )}
@@ -424,9 +424,13 @@ export const LoginStreakModal: React.FC<LoginStreakModalProps> = ({
                 onClick={() => handleClaimMilestoneClick(firstReadyMilestone.days)}
                 className="mb-2.5 flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-sky-400 via-cyan-300 to-violet-400 px-4 py-2.5 text-xs font-bold text-slate-950 shadow-[0_0_22px_rgba(56,189,248,0.35)] transition-transform hover:brightness-105 active:scale-[0.98]"
               >
-                <span>
-                  Забрать +{firstReadyMilestone.diamonds} 💎 ({firstReadyMilestone.days}{' '}
-                  {formatDaysRussian(firstReadyMilestone.days)} серии)
+                <span className="inline-flex items-center gap-1 tabular-nums">
+                  <span>Забрать +{firstReadyMilestone.diamonds}</span>
+                  <ResourceIcon type="diamonds" size={13} />
+                  <span>
+                    ({firstReadyMilestone.days}{' '}
+                    {formatDaysRussian(firstReadyMilestone.days)} серии)
+                  </span>
                 </span>
               </button>
             )}
@@ -451,8 +455,8 @@ export const LoginStreakModal: React.FC<LoginStreakModalProps> = ({
                       <span className="font-mono-num text-[10px] font-bold text-sky-200">
                         {m.days} дн.
                       </span>
-                      <span className="my-1 font-mono-num text-sm font-bold tabular-nums text-white">
-                        +{m.diamonds} 💎
+                      <span className="my-1 inline-flex items-center gap-1 font-mono-num text-sm font-bold tabular-nums text-white">
+                        <ResourceIcon type="diamonds" size={13} />+{m.diamonds}
                       </span>
                       <span className="text-[10px] font-bold text-amber-300">Забрать</span>
                     </button>
@@ -476,11 +480,11 @@ export const LoginStreakModal: React.FC<LoginStreakModalProps> = ({
                       {m.days} дн.
                     </span>
                     <span
-                      className={`my-1 font-mono-num text-sm font-bold tabular-nums ${
+                      className={`my-1 inline-flex items-center gap-1 font-mono-num text-sm font-bold tabular-nums ${
                         isClaimed ? 'text-emerald-200' : 'text-sky-200'
                       }`}
                     >
-                      +{m.diamonds} 💎
+                      <ResourceIcon type="diamonds" size={13} />+{m.diamonds}
                     </span>
                     {isClaimed ? (
                       <span className="inline-flex items-center gap-0.5 text-[9.5px] font-semibold text-emerald-300">

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { Check, Database, Gem, Lock, Wrench } from 'lucide-react';
+import { Check, Lock } from 'lucide-react';
 import { soundEngine } from '../audio/soundEngine';
+import { ResourceIcon } from './ResourceIcon';
 import { getBuildingById } from '../data/baseConfig';
 import {
   computeSkillPowerRating,
@@ -673,13 +674,13 @@ export const SkillSelector: React.FC<SkillSelectorProps> = ({
                         ) : (
                           <>
                             <span>Улучшить</span>
-                            <span className="flex items-center gap-1.5 font-mono-num">
+                            <span className="flex items-center gap-1.5 font-mono-num tabular-nums">
                               <span className="flex items-center gap-0.5">
-                                <Gem className="h-3 w-3" />
+                                <ResourceIcon type="crystals" size={12} />
                                 {crystalCost}
                               </span>
                               <span className="flex items-center gap-0.5">
-                                <Wrench className="h-3 w-3" />
+                                <ResourceIcon type="alloy" size={12} />
                                 {alloyCost}
                               </span>
                             </span>
@@ -709,17 +710,18 @@ export const SkillSelector: React.FC<SkillSelectorProps> = ({
                           </>
                         )}
                       </div>
-                      <div className="flex flex-wrap items-center gap-2.5 font-mono-num">
-                        <span className={`flex items-center gap-0.5 ${synth.alloyMet ? 'text-amber-300' : 'text-rose-400'}`}>
-                          <Wrench className="h-3 w-3" />
+                      <div className="flex flex-wrap items-center gap-2.5 font-mono-num tabular-nums">
+                        <span className={`flex items-center gap-1 ${synth.alloyMet ? 'text-amber-300' : 'text-rose-400'}`}>
+                          <ResourceIcon type="alloy" size={12} />
                           {def.synthesis.alloyCost}
                         </span>
-                        <span className={`flex items-center gap-0.5 ${synth.techMet ? 'text-violet-300' : 'text-rose-400'}`}>
-                          <Database className="h-3 w-3" />
+                        <span className={`flex items-center gap-1 ${synth.techMet ? 'text-violet-300' : 'text-rose-400'}`}>
+                          <ResourceIcon type="techData" size={12} />
                           {def.synthesis.techDataCost}
                         </span>
                         {(def.synthesis.swarmCoreCost ?? 0) > 0 && (
-                          <span className={synth.coreMet ? 'text-fuchsia-300' : 'text-rose-400'}>
+                          <span className={`flex items-center gap-1 ${synth.coreMet ? 'text-rose-300' : 'text-rose-400'}`}>
+                            <ResourceIcon type="swarmCores" size={12} />
                             Ядра ×{def.synthesis.swarmCoreCost}
                           </span>
                         )}

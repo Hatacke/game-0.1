@@ -6,8 +6,6 @@ import {
   Crosshair,
   Flame,
   Gauge,
-  Gem,
-  Hexagon,
   Orbit,
   Play,
   Shield,
@@ -18,21 +16,37 @@ import {
   ZapOff,
 } from 'lucide-react';
 import { soundEngine } from '../audio/soundEngine';
+import { ResourceIcon } from './ResourceIcon';
 import {
   DailyRiftModifierDef,
   getDailyRiftForDate,
   getLocalDateKey,
+  getPrimaryModifierDef,
+  getTacticalModifierDef,
   getTimeUntilMidnightLabel,
   resolveDailyRiftStreakStatus,
 } from '../config/dailyRift';
 import { getSkillById, getWeaponById } from '../data/campaign';
 import { buildDailyRiftMissionConfig } from '../utils/dailyRiftScaling';
-import { MissionConfig, PlayerProgress } from '../types/game';
+import {
+  DailyRiftPrimaryId,
+  DailyRiftTacticalId,
+  MissionConfig,
+  PlayerProgress,
+} from '../types/game';
+import { AdminPreBattleBuilder } from './AdminPreBattleBuilder';
+import { AdminBattleBuildConfig } from '../state/adminSandbox';
 
 interface DailyRiftBriefingModalProps {
   progress: PlayerProgress;
   onClose: () => void;
   onLaunchDailyRift: (mission: MissionConfig) => void;
+  adminMode?: boolean;
+  adminPrimaryOverride?: DailyRiftPrimaryId | null;
+  adminTacticalOverride?: DailyRiftTacticalId | null;
+  adminBattleBuild?: AdminBattleBuildConfig;
+  onChangeAdminBattleBuild?: (next: AdminBattleBuildConfig) => void;
+  onApplyAdminBattleBuildToProfile?: (build: AdminBattleBuildConfig) => void;
 }
 
 function renderModifierIcon(icon: string, className = 'h-4 w-4') {
@@ -72,6 +86,12 @@ export const DailyRiftBriefingModal: React.FC<DailyRiftBriefingModalProps> = ({
   progress,
   onClose,
   onLaunchDailyRift,
+  adminMode = false,
+  adminPrimaryOverride = null,
+  adminTacticalOverride = null,
+  adminBattleBuild,
+  onChangeAdminBattleBuild,
+  onApplyAdminBattleBuildToProfile,
 }) => {
   const [nowTick, setNowTick] = useState(() => Date.now());
 
@@ -86,8 +106,18 @@ export const DailyRiftBriefingModal: React.FC<DailyRiftBriefingModalProps> = ({
 
   const selection = useMemo(() => getDailyRiftForDate(dateKey), [dateKey]);
   const { mission, data } = useMemo(
-    () => buildDailyRiftMissionConfig(progress, dateKey),
-    [progress, dateKey]
+    () =>
+      buildDailyRiftMissionConfig(
+        progress,
+        dateKey,
+        adminMode && (adminPrimaryOverride || adminTacticalOverride)
+          ? {
+              primaryId: adminPrimaryOverride,
+              tacticalId: adminTacticalOverride,
+            }
+          : undefined
+      ),
+    [progress, dateKey, adminMode, adminPrimaryOverride, adminTacticalOverride]
   );
   const streakStatus = useMemo(
     () => resolveDailyRiftStreakStatus(progress.dailyRift, dateKey),
@@ -235,18 +265,22 @@ export const DailyRiftBriefingModal: React.FC<DailyRiftBriefingModalProps> = ({
             <div className="mt-1 flex flex-wrap items-center justify-between gap-2 text-[10.5px] text-slate-400">
               <span>
                 Акт {data.scaling.actIndex} · {mission.laneCount === 4 ? '4 линии' : '3 линии'} ·{' '}
-                {selection.primary.id === 'commander_hunt'
+                {data.primaryId === 'commander_hunt'
                   ? '3 Мини-босса по очереди'
                   : `${mission.waves.length} адаптивных ${mission.waves.length >= 2 && mission.waves.length <= 4 ? 'волны' : 'волн'}`}
               </span>
-              <span className="text-emerald-300 font-medium">Вход бесплатный · попытки ∞</span>
+              <span className="text-emerald-300 font-medium">
+                {streakStatus.completedToday
+                  ? 'Пройдено сегодня · Новое в 00:00'
+                  : 'Вход бесплатный · попытки ∞'}
+              </span>
             </div>
           </div>
 
           {/* Active Daily Modifiers */}
           <div className="space-y-2.5">
-            {renderModifierCard(selection.primary, 'Основное правило дня')}
-            {renderModifierCard(selection.tactical, 'Тактический модификатор')}
+            {renderModifierCard(getPrimaryModifierDef(data.primaryId), 'Основное правило дня')}
+            {renderModifierCard(getTacticalModifierDef(data.tacticalId), 'Тактический модификатор')}
           </div>
 
           {/* Guaranteed Rewards + Streak */}
@@ -267,37 +301,39 @@ export const DailyRiftBriefingModal: React.FC<DailyRiftBriefingModalProps> = ({
               )}
             </div>
 
-            <div className="mt-2.5 grid grid-cols-3 gap-2">
+            <div className="mt-2.5 grid grid-cols-3 gap-2 tabular-nums">
               <div className="rounded-lg border border-sky-400/35 bg-sky-950/30 px-2 py-2 text-center">
-                <div className="font-mono-num text-sm font-bold text-sky-300">
-                  💎 +{data.rewards.diamonds}
+                <div className="flex items-center justify-center gap-1 font-mono-num text-sm font-bold text-sky-300">
+                  <ResourceIcon type="diamonds" size={14} />+{data.rewards.diamonds}
                 </div>
                 <div className="mt-0.5 text-[10px] text-slate-300">Алмазы</div>
               </div>
               <div className="rounded-lg border border-cyan-400/30 bg-cyan-950/25 px-2 py-2 text-center">
                 <div className="flex items-center justify-center gap-1 font-mono-num text-sm font-bold text-cyan-300">
-                  <Gem className="h-3.5 w-3.5" />+{data.rewards.crystals}
+                  <ResourceIcon type="crystals" size={14} />+{data.rewards.crystals}
                 </div>
                 <div className="mt-0.5 text-[10px] text-slate-300">Кристаллы</div>
               </div>
-              <div className="rounded-lg border border-amber-400/30 bg-amber-950/25 px-2 py-2 text-center">
-                <div className="flex items-center justify-center gap-1 font-mono-num text-sm font-bold text-amber-300">
-                  <Hexagon className="h-3.5 w-3.5" />+{data.rewards.swarmCores}
+              <div className="rounded-lg border border-rose-400/30 bg-rose-950/25 px-2 py-2 text-center">
+                <div className="flex items-center justify-center gap-1 font-mono-num text-sm font-bold text-rose-300">
+                  <ResourceIcon type="swarmCores" size={14} />+{data.rewards.swarmCores}
                 </div>
                 <div className="mt-0.5 text-[10px] text-slate-300">Ядра Роя</div>
               </div>
             </div>
 
             <div className="mt-2 flex flex-wrap items-center justify-between gap-1 text-[10.5px] text-slate-400">
-              <span>
-                Бонус серии:{' '}
-                <strong className="text-emerald-300">
-                  +{data.rewards.streakResourceBonusPct}% ресурсов
-                </strong>
+              <span className="inline-flex flex-wrap items-center gap-1">
+                <span>
+                  Бонус серии:{' '}
+                  <strong className="text-emerald-300">
+                    +{data.rewards.streakResourceBonusPct}% ресурсов
+                  </strong>
+                </span>
                 {data.rewards.streakDiamondBonus > 0 && (
-                  <strong className="text-sky-300">
-                    {' '}
-                    · +{data.rewards.streakDiamondBonus} 💎
+                  <strong className="inline-flex items-center gap-0.5 text-sky-300 tabular-nums">
+                    <span>· +{data.rewards.streakDiamondBonus}</span>
+                    <ResourceIcon type="diamonds" size={11} />
                   </strong>
                 )}
               </span>
@@ -308,8 +344,7 @@ export const DailyRiftBriefingModal: React.FC<DailyRiftBriefingModalProps> = ({
 
             {streakStatus.completedToday && (
               <p className="mt-2 rounded-lg border border-emerald-500/25 bg-emerald-950/20 px-2.5 py-1.5 text-[10.5px] text-emerald-200">
-                Награда за {formatDateRu(dateKey)} уже начислена. Вы можете переигрывать Разлом
-                бесплатно ради тренировки — следующая награда откроется в 00:00.
+                Награда за {formatDateRu(dateKey)} уже начислена. Новый Разлом дня откроется в 00:00.
               </p>
             )}
           </div>
@@ -335,39 +370,59 @@ export const DailyRiftBriefingModal: React.FC<DailyRiftBriefingModalProps> = ({
               ))}
             </div>
           </div>
+          {adminMode && adminBattleBuild && onChangeAdminBattleBuild && (
+            <AdminPreBattleBuilder
+              mode="daily_rift"
+              progress={progress}
+              build={adminBattleBuild}
+              onChange={onChangeAdminBattleBuild}
+              onApplyToProfile={onApplyAdminBattleBuildToProfile}
+            />
+          )}
         </div>
 
         {/* Footer CTA */}
         <div className="border-t border-slate-800/90 bg-slate-950/90 px-4 py-3">
-          <div className="flex items-center gap-2.5">
+          {streakStatus.completedToday && !adminMode ? (
             <button
               type="button"
               onClick={() => {
                 soundEngine.uiClick();
                 onClose();
               }}
-              className="rounded-xl border border-slate-700 bg-slate-900 px-4 py-3 text-xs font-semibold text-slate-300 hover:bg-slate-800"
+              className="w-full rounded-xl border border-slate-700 bg-slate-900 py-3 text-sm font-semibold text-slate-100 hover:bg-slate-800 transition-transform active:scale-[0.98]"
             >
-              Назад
+              На карту
             </button>
-            <button
-              type="button"
-              onClick={() => {
-                soundEngine.uiClick();
-                onLaunchDailyRift(mission);
-              }}
-              className={`flex flex-1 items-center justify-center gap-2 rounded-xl py-3 text-sm font-bold text-slate-950 transition-transform active:scale-[0.98] ${
-                isExtreme
-                  ? 'bg-gradient-to-r from-rose-400 via-amber-300 to-amber-400 hover:brightness-105'
-                  : 'bg-gradient-to-r from-amber-300 to-teal-300 hover:brightness-105'
-              }`}
-            >
-              <Play className="h-4 w-4 fill-current" />
-              <span>
-                {streakStatus.completedToday ? 'Сыграть ещё раз' : 'Войти в Разлом'}
-              </span>
-            </button>
-          </div>
+          ) : (
+            <div className="flex items-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  soundEngine.uiClick();
+                  onClose();
+                }}
+                className="rounded-xl border border-slate-700 bg-slate-900 px-4 py-3 text-xs font-semibold text-slate-300 hover:bg-slate-800"
+              >
+                Назад
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  soundEngine.uiClick();
+                  onLaunchDailyRift(mission);
+                }}
+                className={`flex flex-1 items-center justify-center gap-2 rounded-xl py-3 text-sm font-bold text-slate-950 transition-transform active:scale-[0.98] ${
+                  isExtreme
+                    ? 'bg-gradient-to-r from-rose-400 via-amber-300 to-amber-400 hover:brightness-105'
+                    : 'bg-gradient-to-r from-amber-300 to-teal-300 hover:brightness-105'
+                }`}
+              >
+                <Play className="h-4 w-4 fill-current" />
+                <span>Войти в Разлом</span>
+              </button>
+            </div>
+          )}
         </div>
       </div>
     </div>

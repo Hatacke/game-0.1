@@ -36,6 +36,8 @@ interface ReflexEntity {
   twinShotLeft: number;
   reflectTimer: number;
   reflectActive: boolean;
+  // Динамическое притормаживание позади летящей впереди пули (0.28..1.0)
+  yieldFactor: number;
 }
 
 interface ReflexEnemyBolt {
@@ -50,6 +52,17 @@ interface ReflexEnemyBolt {
   isClusterCore?: boolean;
   clusterDetonated?: boolean;
   showTrajectory?: boolean;
+}
+
+interface ReflexBoltTelegraph {
+  id: number;
+  lane: number;
+  fromY: number;
+  timer: number;
+  maxTimer: number;
+  color: string;
+  isHeavy: boolean;
+  onFire: () => void;
 }
 
 interface ReflexLaneLaser {
@@ -196,6 +209,14 @@ const ZIGZAG_TELEGRAPH_DURATION = 0.4;
 const HERO_INVULN_DURATION = 0.95;
 const OVERLOAD_DODGES_REQUIRED = 4;
 const OVERLOAD_DURATION = 3.0;
+// Безопасный зазор между пулей и мобом позади неё (38% высоты поля)
+const SAFE_BULLET_GAP_Y = LOGICAL_HEIGHT * 0.38;
+// Временное притормаживание моба позади пули до 28% от обычной скорости
+const MOB_YIELD_SPEED_MULT = 0.28;
+// Порог высоты поля (40%), ниже которого Босс и мобы стараются не выпускать пулю перед другим мобом
+const SMART_FIRE_MOB_Y_THRESHOLD = LOGICAL_HEIGHT * 0.4;
+// Краткая пауза спавна на пике плотного залпа Босса
+const BOSS_VOLLEY_SPAWN_PAUSE = 0.9;
 
 function createSeededRng(seed: number): () => number {
   let state = seed >>> 0;
@@ -267,6 +288,7 @@ export class ReflexEngine {
 
   private boss: ReflexBossRuntime | null = null;
   private enemyBolts: ReflexEnemyBolt[] = [];
+  private boltTelegraphs: ReflexBoltTelegraph[] = [];
   private laneLasers: ReflexLaneLaser[] = [];
   private laneMines: ReflexLaneMine[] = [];
 
@@ -278,6 +300,7 @@ export class ReflexEngine {
   private screenShake = 0;
   private elapsedTime = 0;
   private spawnTimer = 0.2;
+  private bossSpawnPauseTimer = 0;
   private bonusCooldown = 5.5;
   private lastHudPush = 0;
   private nextEntityId = 1;
@@ -374,6 +397,11 @@ export class ReflexEngine {
     this.pushHud(true);
   }
 
+  // Состояние Режима Админа
+  private adminGodMode = false;
+  private adminDamageMult = 1;
+  private adminTimeScale = 1;
+
   public start() {
     if (this.destroyed || this.rafId !== null) return;
     this.lastTimestamp = performance.now();
@@ -384,7 +412,7 @@ export class ReflexEngine {
       const dt = Math.min(0.05, Math.max(0, rawDt));
 
       if (this.status === 'playing') {
-        this.update(dt);
+        this.update(dt * this.adminTimeScale);
       } else {
         // Keep ambient decay smooth during end screen
         this.updateVisualOnly(dt);
@@ -408,6 +436,82 @@ export class ReflexEngine {
     this.status = paused ? 'paused' : 'playing';
     this.lastTimestamp = performance.now();
     this.pushHud(true);
+  }
+
+  public setAdminGodMode(enabled: boolean) {
+    this.adminGodMode = enabled;
+    if (enabled) {
+      this.lives = this.maxLives;
+    }
+    this.pushHud(true);
+  }
+
+  public setAdminDamageMult(mult: number) {
+    this.adminDamageMult = Math.max(1, mult);
+  }
+
+  public setAdminTimeScale(scale: number) {
+    this.adminTimeScale = Math.max(0.25, Math.min(4, scale));
+  }
+
+  public adminFullCharge() {
+    this.overloadTimer = OVERLOAD_DURATION;
+    this.overloadCharge = 0;
+    this.addFloatText(
+      this.getLaneCenterNorm(this.heroVisualLane),
+      HERO_Y - 56,
+      'АДМИН: ПЕРЕГРУЗКА ×2!',
+      '#F0ABFC',
+      1.1
+    );
+    this.pushHud(true);
+  }
+
+  public adminKillAllEnemies() {
+    if (this.status === 'victory' || this.status === 'defeat') return;
+    this.enemyBolts = [];
+    this.boltTelegraphs = [];
+    this.laneLasers = [];
+    this.laneMines = [];
+    const surviving: ReflexEntity[] = [];
+    for (const e of this.entities) {
+      if (isHostileKind(e.kind)) {
+        this.kills += 1;
+        this.spawnBurst(this.getLaneCenterNorm(e.visualLane), e.y, '#F0ABFC', 8);
+      } else {
+        surviving.push(e);
+      }
+    }
+    this.entities = surviving;
+    if (this.boss) {
+      this.boss.hp = 0;
+      this.kills += 1;
+      this.spawnBurst(this.getLaneCenterNorm(this.boss.visualLane), this.boss.y, this.boss.accentColor, 32);
+      this.boss = null;
+      this.finishRun(true);
+      return;
+    }
+    this.checkWaveOrVictory();
+    this.pushHud(true);
+  }
+
+  public adminSkipWave() {
+    if (this.status === 'victory' || this.status === 'defeat') return;
+    this.waveQueue = [];
+    this.adminKillAllEnemies();
+    const postStatus: string = this.status;
+    if (postStatus === 'victory' || postStatus === 'defeat' || this.pendingFinish) return;
+    if (this.currentWave >= this.totalWaves) {
+      this.finishRun(true);
+    } else {
+      this.wavePauseTimer = 0.05;
+      this.checkWaveOrVictory();
+    }
+    this.pushHud(true);
+  }
+
+  public adminForceFinish(victory: boolean) {
+    this.finishRun(victory);
   }
 
   public resize(clientWidth: number, clientHeight: number) {
@@ -472,13 +576,14 @@ export class ReflexEngine {
   }
 
   private attemptShotOnLane(lane: number, isDirectTap: boolean): boolean {
+    // Выстрелы Героя всегда проходят НАСКВОЗЬ через вражеские пули строго в мобов или Босса
     const candidates = this.entities.filter(
       (e) => e.lane === lane && e.y >= (isDirectTap ? -16 : 26) && e.y < BREACH_Y
     );
 
-    // If no regular entity on this lane, check if Boss is on this lane!
+    // Если на линии нет обычных целей — проверяем Босса (или его открытое ядро ×2)
     if (candidates.length === 0) {
-      if (this.boss && this.boss.lane === lane) {
+      if (this.boss && (this.boss.lane === lane || this.boss.exposedLanes.includes(lane))) {
         this.shootBossOnLane(lane);
         return true;
       }
@@ -517,7 +622,7 @@ export class ReflexEngine {
         id: this.nextEntityId++,
         lane: target.lane,
         y: target.y + 18,
-        speed: Math.min(720, this.config.baseSpeed * 2.35),
+        speed: Math.min(1140, this.config.baseSpeed * 3.7),
         color: '#facc15',
         isReflected: true,
         dodged: false,
@@ -682,7 +787,11 @@ export class ReflexEngine {
 
     const isOverload = this.overloadTimer > 0;
     const isExposed = this.boss.exposedLanes.includes(lane);
-    const dmg = (isOverload ? 2 : 1) * (isExposed ? 2 : 1);
+    const baseDmg = (isOverload ? 2 : 1) * (isExposed ? 2 : 1);
+    const dmg =
+      this.adminDamageMult >= 999
+        ? this.boss.hp + 999
+        : Math.max(1, Math.round(baseDmg * this.adminDamageMult));
     const isBoosted = dmg > 1;
     this.boss.hp = Math.max(0, this.boss.hp - dmg);
     this.boss.hitFlash = 0.12;
@@ -751,8 +860,10 @@ export class ReflexEngine {
       });
       this.boss = null;
       this.enemyBolts = [];
+      this.boltTelegraphs = [];
       this.laneLasers = [];
       this.laneMines = [];
+      this.bossSpawnPauseTimer = 0;
       this.finishRun(true);
       return;
     }
@@ -762,6 +873,10 @@ export class ReflexEngine {
 
   private hitHero(lane: number, label = 'ПОПАДАНИЕ! -1 ♥') {
     if (this.status !== 'playing') return;
+    if (this.adminGodMode) {
+      this.addFloatText(this.getLaneCenterNorm(lane), HERO_Y - 34, 'БЛОК (АДМИН)', '#F0ABFC', 0.9);
+      return;
+    }
     if (this.heroInvulnTimer > 0) return;
 
     this.heroInvulnTimer = HERO_INVULN_DURATION;
@@ -812,6 +927,11 @@ export class ReflexEngine {
 
   private handleEnemyBreach(enemy: ReflexEntity) {
     this.removeEntity(enemy.id);
+    if (this.adminGodMode) {
+      this.checkWaveOrVictory();
+      this.pushHud(true);
+      return;
+    }
     this.combo = 1;
     this.lives = Math.max(0, this.lives - 1);
     this.damageFlash = 0.52;
@@ -844,8 +964,10 @@ export class ReflexEngine {
     if (victory) {
       soundEngine.victory();
       this.enemyBolts = [];
+      this.boltTelegraphs = [];
       this.laneLasers = [];
       this.laneMines = [];
+      this.bossSpawnPauseTimer = 0;
       // Clear leftover enemies cleanly with celebratory sparks
       for (const e of this.entities) {
         if (isHostileKind(e.kind)) {
@@ -902,6 +1024,144 @@ export class ReflexEngine {
     return Math.round((this.shotsHit / this.shotsFired) * 100);
   }
 
+  /** Проверяет, находится ли линия под активной пулей, телеграфией, лазером или миной */
+  private isLaneUnderHazard(lane: number): boolean {
+    for (const bolt of this.enemyBolts) {
+      if (bolt.lane === lane && bolt.y <= HERO_Y + 28) return true;
+    }
+    for (const tel of this.boltTelegraphs) {
+      if (tel.lane === lane) return true;
+    }
+    for (const laser of this.laneLasers) {
+      if (laser.lane === lane) return true;
+    }
+    for (const mine of this.laneMines) {
+      if (mine.lane === lane) return true;
+    }
+    return false;
+  }
+
+  /** Проверяет, есть ли на линии (другой) моб, уже спустившийся ниже порога высоты (по умолчанию 40%) */
+  private hasLowMobOnLane(
+    lane: number,
+    excludeId = -1,
+    thresholdY = SMART_FIRE_MOB_Y_THRESHOLD
+  ): boolean {
+    for (const e of this.entities) {
+      if (e.id === excludeId) continue;
+      if (e.lane === lane && e.y >= thresholdY && e.y < BREACH_Y) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /** Подбирает безопасную линию для спавна, исключая линии с телеграфией или летящими пулями */
+  private findSafeSpawnLane(preferredLane: number): number | null {
+    const laneCount = this.config.laneCount;
+
+    // Если во время залпа Босса есть явно помеченные безопасные линии — направляем спавн строго туда
+    if (this.boss && this.boss.safeLanesTimer > 0 && this.boss.safeLanesHint.length > 0) {
+      const safePool = this.boss.safeLanesHint.filter((l) => !this.isLaneUnderHazard(l));
+      if (safePool.length === 0) return null;
+      if (safePool.includes(preferredLane)) return preferredLane;
+      let best = safePool[0];
+      let bestDist = Math.abs(best - preferredLane);
+      for (const l of safePool) {
+        const d = Math.abs(l - preferredLane);
+        if (d < bestDist) {
+          bestDist = d;
+          best = l;
+        }
+      }
+      return best;
+    }
+
+    const isTopClear = (lane: number) =>
+      !this.entities.some((e) => e.lane === lane && e.y < 115);
+
+    if (!this.isLaneUnderHazard(preferredLane)) {
+      return preferredLane;
+    }
+
+    // Ищем ближайшую безопасную линию (с приоритетом свободной верхней зоны)
+    let bestClear: number | null = null;
+    let bestClearDist = 999;
+    let bestAny: number | null = null;
+    let bestAnyDist = 999;
+
+    for (let l = 0; l < laneCount; l++) {
+      if (this.isLaneUnderHazard(l)) continue;
+      const dist = Math.abs(l - preferredLane);
+      if (isTopClear(l) && dist < bestClearDist) {
+        bestClearDist = dist;
+        bestClear = l;
+      }
+      if (dist < bestAnyDist) {
+        bestAnyDist = dist;
+        bestAny = l;
+      }
+    }
+
+    return bestClear !== null ? bestClear : bestAny;
+  }
+
+  /** Умный выбор линии выстрела: избегает дорожек, где уже есть моб ниже 40% поля */
+  private pickSmartAimLane(preferredLane: number, disallow?: Set<number>): number | null {
+    const laneCount = this.config.laneCount;
+    if (
+      preferredLane >= 0 &&
+      preferredLane < laneCount &&
+      (!disallow || !disallow.has(preferredLane)) &&
+      !this.hasLowMobOnLane(preferredLane)
+    ) {
+      return preferredLane;
+    }
+    let bestLane: number | null = null;
+    let bestDist = 999;
+    for (let l = 0; l < laneCount; l++) {
+      if (disallow && disallow.has(l)) continue;
+      if (this.hasLowMobOnLane(l)) continue;
+      const dist = Math.abs(l - preferredLane);
+      if (dist < bestDist) {
+        bestDist = dist;
+        bestLane = l;
+      }
+    }
+    if (bestLane !== null) return bestLane;
+    if (
+      preferredLane >= 0 &&
+      preferredLane < laneCount &&
+      (!disallow || !disallow.has(preferredLane))
+    ) {
+      return preferredLane;
+    }
+    return null;
+  }
+
+  /** Проверяет, должен ли моб временно притормозить, чтобы сохранить безопасный зазор за впереди летящей пулей */
+  private shouldEntityYieldToHazard(entity: ReflexEntity): boolean {
+    for (const bolt of this.enemyBolts) {
+      if (bolt.lane !== entity.lane) continue;
+      // Пуля летит впереди моба и ещё не миновала линию Героя
+      if (bolt.y > entity.y && bolt.y <= HERO_Y + 28) {
+        const verticalGap = bolt.y - entity.y;
+        if (verticalGap < SAFE_BULLET_GAP_Y) {
+          return true;
+        }
+      }
+    }
+    // Если по линии прямо сейчас бьёт или дозаряжается лазер — тоже не подталкиваем моба вплотную к Герою
+    for (const laser of this.laneLasers) {
+      if (laser.lane === entity.lane && entity.y > 260 && entity.y < HERO_Y - 60) {
+        if (laser.telegraphTimer <= 0.35 || laser.activeTimer > 0) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
   private update(dt: number) {
     // Smooth slow-mo outro before showing Victory / Defeat modal so the final kill registers clearly
     if (this.pendingFinish) {
@@ -926,6 +1186,7 @@ export class ReflexEngine {
     this.heroInvulnTimer = Math.max(0, this.heroInvulnTimer - dt);
     this.overloadTimer = Math.max(0, this.overloadTimer - dt);
     this.bossAutoFireCd = Math.max(0, this.bossAutoFireCd - dt);
+    this.bossSpawnPauseTimer = Math.max(0, this.bossSpawnPauseTimer - dt);
 
     // Smooth visual glide for hero
     const glide = Math.min(1, dt * 34);
@@ -947,11 +1208,18 @@ export class ReflexEngine {
       }
     } else if (this.waveQueue.length > 0) {
       const activeHostiles = this.entities.filter((e) => isHostileKind(e.kind)).length;
-      if (activeHostiles < this.config.maxSimultaneous) {
+      if (activeHostiles < this.config.maxSimultaneous && this.bossSpawnPauseTimer <= 0) {
         this.spawnTimer -= dt;
         while (this.waveQueue.length > 0 && this.spawnTimer <= 0) {
-          const next = this.waveQueue.shift()!;
-          this.spawnEntity(next.kind, next.lane, next.speedMult ?? 1);
+          const next = this.waveQueue[0];
+          const safeLane = this.findSafeSpawnLane(next.lane);
+          if (safeLane === null) {
+            // Все дорожки временно под обстрелом — ставим короткую паузу вместо нечестного спавна
+            this.spawnTimer = 0.22;
+            break;
+          }
+          this.waveQueue.shift();
+          this.spawnEntity(next.kind, safeLane, next.speedMult ?? 1);
           const upcoming = this.waveQueue[0];
           if (!upcoming) break;
           if (upcoming.delay <= 0.001) {
@@ -971,6 +1239,16 @@ export class ReflexEngine {
       }
     }
 
+    // Обновление телеграфий быстрых и тяжёлых выстрелов Босса
+    for (let i = this.boltTelegraphs.length - 1; i >= 0; i--) {
+      const tel = this.boltTelegraphs[i];
+      tel.timer -= dt;
+      if (tel.timer <= 0) {
+        this.boltTelegraphs.splice(i, 1);
+        tel.onFire();
+      }
+    }
+
     const speedMultiplier = this.chronoTimer > 0 ? CHRONO_SLOW_FACTOR : 1;
 
     // Update entities
@@ -979,10 +1257,16 @@ export class ReflexEngine {
       entity.age += dt;
       entity.hitFlash = Math.max(0, entity.hitFlash - dt);
 
-      const mult = isHostileKind(entity.kind) ? speedMultiplier : this.chronoTimer > 0 ? 0.72 : 1;
-      entity.y += entity.speed * mult * dt;
+      // Динамическое притормаживание моба позади пули на той же дорожке (зазор >= 38% высоты поля)
+      const yielding = this.shouldEntityYieldToHazard(entity);
+      const targetYield = yielding ? MOB_YIELD_SPEED_MULT : 1.0;
+      const blendRate = yielding ? 14 : 3.4; // Быстро тормозит и плавно возвращает ход (окно 0.7–1.0с)
+      entity.yieldFactor += (targetYield - entity.yieldFactor) * Math.min(1, dt * blendRate);
 
-      // Zigzag telegraph and lane jump
+      const mult = isHostileKind(entity.kind) ? speedMultiplier : this.chronoTimer > 0 ? 0.72 : 1;
+      entity.y += entity.speed * mult * entity.yieldFactor * dt;
+
+      // Zigzag telegraph and lane jump (не прыгает на линию под летящей пулей / телеграфией)
       if (entity.kind === 'zigzag') {
         if (entity.jumpState === 'none' && entity.y >= entity.jumpTriggerY) {
           const preferredDir: -1 | 1 = entity.jumpDirection === -1 ? -1 : 1;
@@ -990,12 +1274,14 @@ export class ReflexEngine {
           if (target < 0 || target >= this.config.laneCount) {
             target = entity.lane - preferredDir;
           }
-          const blocked = this.entities.some(
-            (other) =>
-              other.id !== entity.id &&
-              other.lane === target &&
-              Math.abs(other.y - entity.y) < 120
-          );
+          const blocked =
+            this.isLaneUnderHazard(target) ||
+            this.entities.some(
+              (other) =>
+                other.id !== entity.id &&
+                other.lane === target &&
+                Math.abs(other.y - entity.y) < 120
+            );
           if (!blocked && target >= 0 && target < this.config.laneCount) {
             entity.jumpState = 'telegraph';
             entity.jumpTimer = ZIGZAG_TELEGRAPH_DURATION;
@@ -1007,15 +1293,17 @@ export class ReflexEngine {
         } else if (entity.jumpState === 'telegraph') {
           entity.jumpTimer -= dt;
           if (entity.jumpTimer <= 0) {
-            entity.lane = entity.jumpTargetLane;
+            if (!this.isLaneUnderHazard(entity.jumpTargetLane)) {
+              entity.lane = entity.jumpTargetLane;
+              this.spawnBurst(this.getLaneCenterNorm(entity.visualLane), entity.y, '#c084fc', 6);
+            }
             entity.jumpState = 'done';
-            this.spawnBurst(this.getLaneCenterNorm(entity.visualLane), entity.y, '#c084fc', 6);
           }
         }
       }
 
-      // Shooting & special counter-fire enemy behaviors
-      if (entity.y > 55 && entity.y < HERO_Y - 120) {
+      // Shooting & special counter-fire enemy behaviors (+55–62% скорость пуль + запрет выстрела перед низким мобом)
+      if (entity.y > 55 && entity.y < HERO_Y - 160) {
         if (entity.kind === 'reflector') {
           entity.reflectTimer -= dt;
           if (entity.reflectTimer <= 0) {
@@ -1031,72 +1319,100 @@ export class ReflexEngine {
         ) {
           entity.fireCd -= dt;
           if (entity.fireCd <= 0) {
-            const boltSpeed = Math.min(680, this.config.baseSpeed * 2.15) * (this.chronoTimer > 0 ? 0.65 : 1);
+            // Ускорение пуль стреляющих мобов на +55–62% (без двойного хроно-замедления)
+            const boltSpeed = Math.min(1080, this.config.baseSpeed * 3.45);
             if (entity.kind === 'shooter') {
-              this.enemyBolts.push({
-                id: this.nextEntityId++,
-                lane: entity.lane,
-                y: entity.y + 16,
-                speed: boltSpeed,
-                color: '#fb7185',
-                isReflected: false,
-                dodged: false,
-              });
-              entity.fireCd = 2.1;
-            } else if (entity.kind === 'twin_gunner') {
-              this.enemyBolts.push({
-                id: this.nextEntityId++,
-                lane: entity.lane,
-                y: entity.y + 16,
-                speed: boltSpeed * 1.05,
-                color: '#f97316',
-                isReflected: false,
-                dodged: false,
-              });
-              if (entity.twinShotLeft > 0) {
-                entity.twinShotLeft -= 1;
-                entity.fireCd = 0.22;
+              // Не выпускаем пулю прямо перед другим мобом ниже 40% высоты поля
+              if (entity.y > 520 || this.hasLowMobOnLane(entity.lane, entity.id)) {
+                entity.fireCd = 0.55;
               } else {
-                entity.twinShotLeft = 1;
-                entity.fireCd = 2.2;
+                this.enemyBolts.push({
+                  id: this.nextEntityId++,
+                  lane: entity.lane,
+                  y: entity.y + 16,
+                  speed: boltSpeed,
+                  color: '#fb7185',
+                  isReflected: false,
+                  dodged: false,
+                });
+                entity.fireCd = 2.1;
               }
-            } else if (entity.kind === 'fan_trooper') {
-              for (const offset of [-1, 0, 1]) {
-                const l = entity.lane + offset;
-                if (l >= 0 && l < this.config.laneCount) {
-                  this.enemyBolts.push({
-                    id: this.nextEntityId++,
-                    lane: l,
-                    y: entity.y + 16,
-                    speed: boltSpeed * 0.92,
-                    color: '#a855f7',
-                    isReflected: false,
-                    dodged: false,
-                  });
+            } else if (entity.kind === 'twin_gunner') {
+              if (entity.y > 520 || this.hasLowMobOnLane(entity.lane, entity.id)) {
+                entity.fireCd = 0.55;
+              } else {
+                this.enemyBolts.push({
+                  id: this.nextEntityId++,
+                  lane: entity.lane,
+                  y: entity.y + 16,
+                  speed: Math.min(1140, boltSpeed * 1.06),
+                  color: '#f97316',
+                  isReflected: false,
+                  dodged: false,
+                });
+                if (entity.twinShotLeft > 0) {
+                  entity.twinShotLeft -= 1;
+                  entity.fireCd = 0.22;
+                } else {
+                  entity.twinShotLeft = 1;
+                  entity.fireCd = 2.2;
                 }
               }
-              entity.fireCd = 2.7;
+            } else if (entity.kind === 'fan_trooper') {
+              let firedAny = false;
+              if (entity.y <= 500) {
+                for (const offset of [-1, 0, 1]) {
+                  const l = entity.lane + offset;
+                  if (
+                    l >= 0 &&
+                    l < this.config.laneCount &&
+                    !this.hasLowMobOnLane(l, entity.id)
+                  ) {
+                    this.enemyBolts.push({
+                      id: this.nextEntityId++,
+                      lane: l,
+                      y: entity.y + 16,
+                      speed: boltSpeed * 0.94,
+                      color: '#a855f7',
+                      isReflected: false,
+                      dodged: false,
+                    });
+                    firedAny = true;
+                  }
+                }
+              }
+              entity.fireCd = firedAny ? 2.7 : 0.55;
             } else if (entity.kind === 'laser_sniper') {
-              this.laneLasers.push({
-                id: this.nextEntityId++,
-                lane: this.heroLane,
-                telegraphTimer: 0.65,
-                maxTelegraph: 0.65,
-                activeTimer: 0.24,
-                hitHero: false,
-                color: '#ec4899',
-              });
-              entity.fireCd = 3.0;
+              const targetLane = this.pickSmartAimLane(this.heroLane);
+              if (targetLane !== null && !this.hasLowMobOnLane(targetLane, entity.id)) {
+                this.laneLasers.push({
+                  id: this.nextEntityId++,
+                  lane: targetLane,
+                  telegraphTimer: 0.65,
+                  maxTelegraph: 0.65,
+                  activeTimer: 0.24,
+                  hitHero: false,
+                  color: '#ec4899',
+                });
+                entity.fireCd = 3.0;
+              } else {
+                entity.fireCd = 0.6;
+              }
             } else if (entity.kind === 'miner') {
-              this.laneMines.push({
-                id: this.nextEntityId++,
-                lane: this.heroLane,
-                y: HERO_Y - 6,
-                fuseTimer: 1.0,
-                maxFuse: 1.0,
-                exploded: false,
-              });
-              entity.fireCd = 2.9;
+              const targetLane = this.pickSmartAimLane(this.heroLane);
+              if (targetLane !== null && !this.hasLowMobOnLane(targetLane, entity.id)) {
+                this.laneMines.push({
+                  id: this.nextEntityId++,
+                  lane: targetLane,
+                  y: HERO_Y - 6,
+                  fuseTimer: 1.0,
+                  maxFuse: 1.0,
+                  exploded: false,
+                });
+                entity.fireCd = 2.9;
+              } else {
+                entity.fireCd = 0.6;
+              }
             }
           }
         }
@@ -1120,6 +1436,7 @@ export class ReflexEngine {
     for (let i = this.enemyBolts.length - 1; i >= 0; i--) {
       const bolt = this.enemyBolts[i];
       const slow = this.chronoTimer > 0 ? 0.65 : 1;
+      const prevY = bolt.y;
       bolt.y += bolt.speed * slow * dt;
 
       // Cluster core detonates at mid-screen into fast bolts on adjacent lanes
@@ -1142,7 +1459,7 @@ export class ReflexEngine {
               id: this.nextEntityId++,
               lane: adjLane,
               y: bolt.y,
-              speed: Math.min(720, bolt.speed * 1.65),
+              speed: Math.min(1240, bolt.speed * 1.72),
               color: '#f43f5e',
               isReflected: false,
               dodged: false,
@@ -1155,7 +1472,7 @@ export class ReflexEngine {
         continue;
       }
 
-      if (bolt.y >= HERO_Y - 26 && bolt.y <= HERO_Y + 26 && bolt.lane === this.heroLane) {
+      if (bolt.y >= HERO_Y - 26 && prevY <= HERO_Y + 26 && bolt.lane === this.heroLane) {
         this.enemyBolts.splice(i, 1);
         this.hitHero(bolt.lane, bolt.isReflected ? 'ОТРАЖЁН! -1 ♥' : 'ПОПАДАНИЕ! -1 ♥');
         if (this.status !== 'playing') return;
@@ -1294,12 +1611,15 @@ export class ReflexEngine {
       const pattern = boss.patternIndex % 6;
       boss.patternIndex += 1;
       const laneCount = this.config.laneCount;
-      const boltSpeed = Math.min(720, 420 + this.config.level * 2.5) * (boss.phase === 3 ? 1.12 : 1);
+      // Ускорение всех снарядов Босса на +62% для стремительного освобождения дорожек
+      const boltSpeed =
+        Math.min(1180, (420 + this.config.level * 2.5) * 1.62) * (boss.phase === 3 ? 1.12 : 1);
 
       if (pattern === 0) {
         // 1. «Шахматный залп» (odd lanes -> 0.85s later even lanes)
         boss.attackLabel = '⚠ ШАХМАТНЫЙ ЗАЛП';
         boss.attackLabelTimer = 1.6;
+        this.bossSpawnPauseTimer = Math.max(this.bossSpawnPauseTimer, BOSS_VOLLEY_SPAWN_PAUSE);
         const startEven = this.rng() < 0.5 ? 0 : 1;
         const safeNow: number[] = [];
         for (let l = 0; l < laneCount; l++) {
@@ -1337,6 +1657,7 @@ export class ReflexEngine {
         // 2. «Бегущая волна» (sweeping lasers L->R or R->L, 0.22s step)
         boss.attackLabel = '⚠ БЕГУЩАЯ ВОЛНА';
         boss.attackLabelTimer = 1.5;
+        this.bossSpawnPauseTimer = Math.max(this.bossSpawnPauseTimer, BOSS_VOLLEY_SPAWN_PAUSE);
         const leftToRight = this.rng() < 0.5;
         for (let i = 0; i < laneCount; i++) {
           const lane = leftToRight ? i : laneCount - 1 - i;
@@ -1359,6 +1680,7 @@ export class ReflexEngine {
         // 3. «Сходящиеся клещи» (outer lanes -> center lanes, always leaving >= 2 safe lanes)
         boss.attackLabel = '⚠ КЛЕЩИ';
         boss.attackLabelTimer = 1.6;
+        this.bossSpawnPauseTimer = Math.max(this.bossSpawnPauseTimer, BOSS_VOLLEY_SPAWN_PAUSE);
         const midLeft = Math.floor((laneCount - 1) / 2);
         const midRight = Math.ceil((laneCount - 1) / 2);
         const safeCenter = [midLeft, midRight];
@@ -1393,55 +1715,99 @@ export class ReflexEngine {
           }
         }
       } else if (pattern === 3) {
-        // 4. «Прицельная тройка» (3 fast bolts locked onto Hero's current lane)
+        // 4. «Прицельная тройка» (3 быстрых снаряда с честной телеграфией 0.58с перед каждым выстрелом)
         boss.attackLabel = '⚠ ПРИЦЕЛЬНЫЙ УДАР';
-        boss.attackLabelTimer = 1.6;
+        boss.attackLabelTimer = 1.9;
         for (let k = 0; k < 3; k++) {
           boss.pendingActions.push({
-            delay: k * 0.55,
+            delay: k * 0.62,
             run: () => {
-              this.enemyBolts.push({
+              if (!this.boss) return;
+              const aimedLane = this.pickSmartAimLane(this.heroLane) ?? this.heroLane;
+              this.boltTelegraphs.push({
                 id: this.nextEntityId++,
-                lane: this.heroLane,
-                y: boss.y + 32,
-                speed: Math.min(780, boltSpeed * 1.28),
+                lane: aimedLane,
+                fromY: boss.y + 30,
+                timer: 0.58,
+                maxTimer: 0.58,
                 color: '#f43f5e',
-                isReflected: false,
-                dodged: false,
-                isBossBolt: true,
-                showTrajectory: true,
+                isHeavy: false,
+                onFire: () => {
+                  if (!this.boss) return;
+                  this.enemyBolts.push({
+                    id: this.nextEntityId++,
+                    lane: aimedLane,
+                    y: boss.y + 32,
+                    speed: Math.min(1260, boltSpeed * 1.18),
+                    color: '#f43f5e',
+                    isReflected: false,
+                    dodged: false,
+                    isBossBolt: true,
+                    showTrajectory: true,
+                  });
+                },
               });
             },
           });
         }
       } else if (pattern === 4) {
-        // 5. «Кассетный сброс» (2–3 pulsing red cores splitting on adjacent lanes at mid-screen)
+        // 5. «Кассетный сброс» (тяжёлая атака: честная телеграфия 0.90с + ускоренные кассетные ядра)
         boss.attackLabel = '⚠ КАССЕТНЫЙ СБРОС';
-        boss.attackLabelTimer = 1.5;
-        const count = boss.phase >= 2 ? 3 : 2;
+        boss.attackLabelTimer = 1.8;
+        this.bossSpawnPauseTimer = Math.max(this.bossSpawnPauseTimer, BOSS_VOLLEY_SPAWN_PAUSE);
+        const count = Math.min(laneCount - 2, boss.phase >= 2 ? 3 : 2);
         const chosen = new Set<number>();
-        while (chosen.size < Math.min(laneCount - 2, count)) {
-          chosen.add(Math.floor(this.rng() * laneCount));
+        // Предпочитаем дорожки без низких мобов (< 40% высоты поля)
+        const cleanPool: number[] = [];
+        const allPool: number[] = [];
+        for (let l = 0; l < laneCount; l++) {
+          allPool.push(l);
+          if (!this.hasLowMobOnLane(l)) cleanPool.push(l);
         }
+        const sourcePool = cleanPool.length >= count ? cleanPool : allPool;
+        let guard = 0;
+        while (chosen.size < count && guard < 30) {
+          guard += 1;
+          chosen.add(sourcePool[Math.floor(this.rng() * sourcePool.length)]);
+        }
+        const safeClusterLanes: number[] = [];
+        for (let l = 0; l < laneCount; l++) {
+          if (!chosen.has(l)) safeClusterLanes.push(l);
+        }
+        boss.safeLanesHint = safeClusterLanes.slice(0, 2);
+        boss.safeLanesTimer = 0.9;
         for (const cl of chosen) {
-          this.enemyBolts.push({
+          this.boltTelegraphs.push({
             id: this.nextEntityId++,
             lane: cl,
-            y: boss.y + 34,
-            speed: Math.max(240, boltSpeed * 0.58),
+            fromY: boss.y + 32,
+            timer: 0.9,
+            maxTimer: 0.9,
             color: '#e11d48',
-            isReflected: false,
-            dodged: false,
-            isBossBolt: true,
-            isClusterCore: true,
-            clusterDetonated: false,
-            showTrajectory: true,
+            isHeavy: true,
+            onFire: () => {
+              if (!this.boss) return;
+              this.enemyBolts.push({
+                id: this.nextEntityId++,
+                lane: cl,
+                y: boss.y + 34,
+                speed: Math.max(410, boltSpeed * 0.62),
+                color: '#e11d48',
+                isReflected: false,
+                dodged: false,
+                isBossBolt: true,
+                isClusterCore: true,
+                clusterDetonated: false,
+                showTrajectory: true,
+              });
+            },
           });
         }
       } else {
-        // 6. «Перекрёстный залп с окном уязвимости» (expose core on 1–2 lanes for 2.5s: ×2 DMG!)
+        // 6. «Перекрёстный залп с окном уязвимости» (телеграфия 0.88с + стремительные фланговые болты)
         boss.attackLabel = '★ УЯЗВИМОСТЬ ×2';
         boss.attackLabelTimer = 2.4;
+        this.bossSpawnPauseTimer = Math.max(this.bossSpawnPauseTimer, BOSS_VOLLEY_SPAWN_PAUSE);
         const exposeCount = boss.phase === 3 ? 1 : 2;
         const exposed: number[] = [];
         while (exposed.length < exposeCount) {
@@ -1451,19 +1817,30 @@ export class ReflexEngine {
         boss.exposedLanes = exposed;
         boss.exposedTimer = 2.5;
         boss.attackTimer = 2.6;
-        // Also fire light flanking bolts so player still stays sharp
         for (let l = 0; l < laneCount; l++) {
-          if (!exposed.includes(l) && l % 2 === 0) {
-            this.enemyBolts.push({
+          if (!exposed.includes(l) && l % 2 === 0 && !this.hasLowMobOnLane(l)) {
+            this.boltTelegraphs.push({
               id: this.nextEntityId++,
               lane: l,
-              y: boss.y + 30,
-              speed: boltSpeed * 0.92,
+              fromY: boss.y + 30,
+              timer: 0.88,
+              maxTimer: 0.88,
               color: '#c084fc',
-              isReflected: false,
-              dodged: false,
-              isBossBolt: true,
-              showTrajectory: false,
+              isHeavy: true,
+              onFire: () => {
+                if (!this.boss) return;
+                this.enemyBolts.push({
+                  id: this.nextEntityId++,
+                  lane: l,
+                  y: boss.y + 30,
+                  speed: Math.min(1180, boltSpeed * 0.96),
+                  color: '#c084fc',
+                  isReflected: false,
+                  dodged: false,
+                  isBossBolt: true,
+                  showTrajectory: false,
+                });
+              },
             });
           }
         }
@@ -1705,6 +2082,7 @@ export class ReflexEngine {
       twinShotLeft: 1,
       reflectTimer: 1.0 + this.rng() * 0.6,
       reflectActive: false,
+      yieldFactor: 1,
     });
   }
 
@@ -2019,50 +2397,141 @@ export class ReflexEngine {
       ctx.fill();
     }
 
-    // 4.8. High-contrast Enemy & Boss bolts (damage Hero)
+    // 4.75. Предвыстрельная телеграфия быстрых/тяжёлых снарядов Босса (рисуется ПОД мобами, строго без shadowBlur)
+    for (const tel of this.boltTelegraphs) {
+      const laneX = tel.lane * laneW;
+      const lx = (tel.lane + 0.5) * laneW;
+      const startY = tel.fromY * scaleY;
+      const heroPyHint = HERO_Y * scaleY;
+      const progress = Math.max(0, Math.min(1, 1 - tel.timer / tel.maxTimer));
+      const blink = Math.floor(this.elapsedTime * 20) % 2 === 0;
+
+      // Лёгкая полупрозрачная подсветка линии
+      ctx.fillStyle = tel.color;
+      ctx.globalAlpha = (tel.isHeavy ? 0.09 : 0.06) + progress * (tel.isHeavy ? 0.14 : 0.1);
+      ctx.fillRect(laneX + 2, startY, laneW - 4, h - startY);
+
+      // Чёткий пунктирный прицельный луч
+      ctx.strokeStyle = blink ? '#ffffff' : tel.color;
+      ctx.globalAlpha = 0.45 + progress * 0.45;
+      ctx.lineWidth = tel.isHeavy ? 2.2 : 1.5;
+      ctx.setLineDash([6, 5]);
+      ctx.beginPath();
+      ctx.moveTo(lx, startY);
+      ctx.lineTo(lx, h);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Сходящийся прицельный ромб на уровне Героя
+      const lockR = Math.max(5, (tel.isHeavy ? 17 : 13) * (1 - progress * 0.55));
+      ctx.strokeStyle = blink ? '#fef08a' : tel.color;
+      ctx.globalAlpha = 0.7 + progress * 0.3;
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(lx, heroPyHint - lockR);
+      ctx.lineTo(lx + lockR, heroPyHint);
+      ctx.lineTo(lx, heroPyHint + lockR);
+      ctx.lineTo(lx - lockR, heroPyHint);
+      ctx.closePath();
+      ctx.stroke();
+
+      if (tel.isHeavy) {
+        ctx.font = '900 15px system-ui, -apple-system, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = blink ? '#fef08a' : '#fb7185';
+        ctx.globalAlpha = 0.9;
+        ctx.fillText('⚠', lx, heroPyHint - 34);
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    // 4.8. Z-order: трассеры, ауры и компактные энерго-иглы вражеских пуль рисуются ПОД моделями мобов (без shadowBlur)
     for (const bolt of this.enemyBolts) {
       const bx = (bolt.lane + 0.5) * laneW;
       const by = bolt.y * scaleY;
 
-      // Trajectory guide line for fast Boss bolts & cluster cores
+      // Тонкий направляющий трассер для быстрых снарядов Босса и кассетных ядер
       if (bolt.showTrajectory) {
-        ctx.strokeStyle = 'rgba(244, 63, 94, 0.42)';
-        ctx.lineWidth = 1.4;
+        ctx.strokeStyle = bolt.color;
+        ctx.globalAlpha = 0.24;
+        ctx.lineWidth = 1.2;
         ctx.setLineDash([5, 5]);
         ctx.beginPath();
         ctx.moveTo(bx, by);
         ctx.lineTo(bx, h);
         ctx.stroke();
         ctx.setLineDash([]);
+        ctx.globalAlpha = 1;
       }
 
       if (bolt.isClusterCore) {
-        const pulse = 1 + Math.sin(this.elapsedTime * 18) * 0.18;
-        ctx.fillStyle = 'rgba(244, 63, 94, 0.28)';
+        // Компактная кассетная боеголовка (не перекрывает силуэты мобов)
+        const pulse = 1 + Math.sin(this.elapsedTime * 18) * 0.14;
+        ctx.fillStyle = '#f43f5e';
+        ctx.globalAlpha = 0.22;
         ctx.beginPath();
-        ctx.arc(bx, by, 14 * pulse, 0, Math.PI * 2);
+        ctx.arc(bx, by, 10.5 * pulse, 0, Math.PI * 2);
         ctx.fill();
+        ctx.globalAlpha = 1;
+
         ctx.fillStyle = '#e11d48';
+        ctx.strokeStyle = '#fda4af';
+        ctx.lineWidth = 1.4;
         ctx.beginPath();
-        ctx.arc(bx, by, 9.5, 0, Math.PI * 2);
+        ctx.moveTo(bx, by + 9.5);
+        ctx.lineTo(bx + 6.5, by);
+        ctx.lineTo(bx, by - 9.5);
+        ctx.lineTo(bx - 6.5, by);
+        ctx.closePath();
         ctx.fill();
+        ctx.stroke();
+
         ctx.fillStyle = '#ffffff';
         ctx.beginPath();
-        ctx.arc(bx, by, 4.2, 0, Math.PI * 2);
+        ctx.arc(bx, by, 3, 0, Math.PI * 2);
         ctx.fill();
       } else {
+        // Компактная узкая вытянутая энерго-игла / плазменный болт: короткий хвост + алая/фиолетовая обводка + белое ядро
         const isBoss = Boolean(bolt.isBossBolt);
+        const halfW = isBoss ? 3.2 : 2.5;
+        const tipY = by + (isBoss ? 10 : 8.5);
+        const backY = by - (isBoss ? 9 : 7.5);
+        const tailLen = isBoss ? 18 : 13;
+
+        // Короткий полупрозрачный хвост и узкая аура
         ctx.fillStyle = bolt.color;
-        ctx.globalAlpha = isBoss ? 0.45 : 0.32;
-        ctx.fillRect(bx - (isBoss ? 5 : 4), by - (isBoss ? 24 : 16), isBoss ? 10 : 8, isBoss ? 30 : 22);
-        ctx.globalAlpha = 1;
-        ctx.fillStyle = bolt.color;
+        ctx.globalAlpha = isBoss ? 0.28 : 0.22;
         ctx.beginPath();
-        ctx.arc(bx, by, isBoss ? 6.5 : 5, 0, Math.PI * 2);
+        ctx.moveTo(bx, tipY + 2);
+        ctx.lineTo(bx + halfW * 1.45, by);
+        ctx.lineTo(bx, backY - tailLen);
+        ctx.lineTo(bx - halfW * 1.45, by);
+        ctx.closePath();
         ctx.fill();
-        ctx.fillStyle = '#ffffff';
+
+        // Чёткий узкий ромбовидный корпус энерго-иглы с яркой обводкой
+        ctx.globalAlpha = 0.96;
+        ctx.fillStyle = bolt.color;
+        ctx.strokeStyle = isBoss ? '#fda4af' : bolt.color;
+        ctx.lineWidth = 1.1;
         ctx.beginPath();
-        ctx.arc(bx, by, isBoss ? 3.2 : 2.3, 0, Math.PI * 2);
+        ctx.moveTo(bx, tipY);
+        ctx.lineTo(bx + halfW, by - 1);
+        ctx.lineTo(bx, backY);
+        ctx.lineTo(bx - halfW, by - 1);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Острое чисто-белое ядро внутри иглы
+        ctx.fillStyle = '#ffffff';
+        ctx.globalAlpha = 1;
+        ctx.beginPath();
+        ctx.moveTo(bx, tipY - 2.2);
+        ctx.lineTo(bx + halfW * 0.44, by - 0.5);
+        ctx.lineTo(bx, backY + 2.8);
+        ctx.lineTo(bx - halfW * 0.44, by - 0.5);
+        ctx.closePath();
         ctx.fill();
       }
     }

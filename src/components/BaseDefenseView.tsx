@@ -2,10 +2,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   Crosshair,
   Crown,
-  Database,
   FastForward,
   Flame,
-  Gem,
   Heart,
   LogOut,
   Pause,
@@ -18,10 +16,9 @@ import {
   Volume2,
   VolumeX,
   Wind,
-  Wrench,
-  Zap,
 } from 'lucide-react';
 import { soundEngine } from '../audio/soundEngine';
+import { ResourceIcon } from './ResourceIcon';
 import {
   BaseDefenseActionEngine,
   BaseDefenseActionHud,
@@ -37,6 +34,12 @@ import {
   OnboardingGuideId,
   shouldShowOnboardingGuide,
 } from '../data/onboardingGuides';
+import { AdminCombatMiniPanel } from './AdminCombatMiniPanel';
+import {
+  AdminBattleBuildConfig,
+  AdminCombatRuntimeState,
+  applyAdminBattleBuildToProgress,
+} from '../state/adminSandbox';
 
 interface BaseDefenseViewProps {
   progress: PlayerProgress;
@@ -45,6 +48,8 @@ interface BaseDefenseViewProps {
   onComplete: (outcome: BaseDefenseOutcome) => void;
   onExit: () => void;
   onNextSiege: () => void;
+  adminMode?: boolean;
+  adminBattleBuild?: AdminBattleBuildConfig;
 }
 
 export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
@@ -54,6 +59,8 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
   onComplete,
   onExit,
   onNextSiege,
+  adminMode = false,
+  adminBattleBuild,
 }) => {
   const arenaWrapperRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -83,6 +90,12 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
     shouldShowOnboardingGuide('base_defense_2d') ? 'base_defense_2d' : null
   );
   const [speedMult, setSpeedMult] = useState<1 | 2>(1);
+  const [adminRuntime, setAdminRuntime] = useState<AdminCombatRuntimeState>(() => ({
+    godMode: Boolean(adminMode && adminBattleBuild?.enabled && adminBattleBuild.startGodMode),
+    damageMult: 1,
+    timeScale:
+      adminMode && adminBattleBuild?.enabled ? adminBattleBuild.startingSpeed : 1,
+  }));
   const [outcome, setOutcome] = useState<BaseDefenseOutcome | null>(null);
   const [hud, setHud] = useState<BaseDefenseActionHud>({
     siegeLevel: progress.base?.siegeLevel || 1,
@@ -133,9 +146,14 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
     const wrapper = arenaWrapperRef.current;
     if (!canvas || !wrapper) return;
 
+    const engineProgress =
+      adminMode && adminBattleBuild?.enabled && adminBattleBuild.applyMode === 'override'
+        ? applyAdminBattleBuildToProgress(progress, adminBattleBuild)
+        : progress;
+
     const engine = new BaseDefenseActionEngine(
       canvas,
-      progress,
+      engineProgress,
       (snap) => setHud(snap),
       (res) => {
         setOutcome(res);
@@ -143,6 +161,12 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
       }
     );
     engineRef.current = engine;
+    if (adminMode && adminBattleBuild?.enabled) {
+      if (adminBattleBuild.startGodMode) engine.setAdminGodMode(true);
+      if (adminBattleBuild.startingSpeed !== 1) {
+        engine.setAdminTimeScale(adminBattleBuild.startingSpeed);
+      }
+    }
     engine.resize();
     engine.start();
     if (shouldShowOnboardingGuide('base_defense_2d')) {
@@ -777,6 +801,36 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
         }}
       />
 
+      {adminMode && !outcome && (
+        <AdminCombatMiniPanel
+          modeLabel="Оборона базы"
+          runtime={adminRuntime}
+          actions={{
+            onToggleGodMode: (next) => {
+              setAdminRuntime((prev) => ({ ...prev, godMode: next }));
+              engineRef.current?.setAdminGodMode(next);
+            },
+            onSetDamageMult: (mult) => {
+              setAdminRuntime((prev) => ({ ...prev, damageMult: mult }));
+              engineRef.current?.setAdminDamageMult(mult);
+            },
+            onSetTimeScale: (scale) => {
+              setAdminRuntime((prev) => ({ ...prev, timeScale: scale }));
+              engineRef.current?.setAdminTimeScale(scale);
+            },
+            onFullCharge: () => engineRef.current?.adminFullCharge(),
+            onKillAllEnemies: () => engineRef.current?.adminKillAllEnemies(),
+            onSkipWave: () => engineRef.current?.adminSkipWave(),
+            onSpawnBoss: () => engineRef.current?.adminSpawnBoss(),
+            onInstantWin: () => engineRef.current?.adminForceFinish(true),
+            onInstantLose: () => engineRef.current?.adminForceFinish(false),
+            onPauseChange: (p) => {
+              if (!paused) engineRef.current?.setPaused(p);
+            },
+          }}
+        />
+      )}
+
       {/* ==================== PAUSE OVERLAY ==================== */}
       {paused && !outcome && (
         <div className="absolute inset-0 z-30 flex items-center justify-center bg-slate-950/80 px-4 backdrop-blur-sm">
@@ -840,63 +894,61 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
             </p>
 
             {/* Rewards */}
-            <div className="mt-3 grid grid-cols-2 gap-1.5 text-left text-xs">
+            <div className="mt-3 grid grid-cols-2 gap-1.5 text-left text-xs tabular-nums">
               <div className="flex items-center justify-between rounded-lg border border-slate-800 bg-slate-900/80 px-2.5 py-1.5">
                 <span className="flex items-center gap-1 text-slate-300">
-                  <Wrench className="h-3.5 w-3.5 text-amber-300" /> Сплав
+                  <ResourceIcon type="alloy" size={14} /> Сплав
                 </span>
                 <span className="font-mono-num font-bold text-amber-200">+{outcome.alloyEarned}</span>
               </div>
               <div className="flex items-center justify-between rounded-lg border border-slate-800 bg-slate-900/80 px-2.5 py-1.5">
                 <span className="flex items-center gap-1 text-slate-300">
-                  <Database className="h-3.5 w-3.5 text-sky-300" /> Техно
+                  <ResourceIcon type="techData" size={14} /> Техно
                 </span>
-                <span className="font-mono-num font-bold text-sky-200">+{outcome.techDataEarned}</span>
+                <span className="font-mono-num font-bold text-violet-200">+{outcome.techDataEarned}</span>
               </div>
               <div className="flex items-center justify-between rounded-lg border border-slate-800 bg-slate-900/80 px-2.5 py-1.5">
                 <span className="flex items-center gap-1 text-slate-300">
-                  <Zap className="h-3.5 w-3.5 text-emerald-300" /> Наниты
+                  <ResourceIcon type="nanites" size={14} /> Наниты
                 </span>
                 <span className="font-mono-num font-bold text-emerald-200">+{outcome.nanitesEarned}</span>
               </div>
               <div className="flex items-center justify-between rounded-lg border border-slate-800 bg-slate-900/80 px-2.5 py-1.5">
                 <span className="flex items-center gap-1 text-slate-300">
-                  <Gem className="h-3.5 w-3.5 text-cyan-300" /> Крист.
+                  <ResourceIcon type="crystals" size={14} /> Крист.
                 </span>
                 <span className="font-mono-num font-bold text-cyan-200">+{outcome.crystalsEarned}</span>
               </div>
               {outcome.swarmCoresEarned > 0 && (
-                <div className="col-span-2 flex items-center justify-between rounded-lg border border-fuchsia-500/40 bg-fuchsia-950/30 px-2.5 py-1.5">
-                  <span className="flex items-center gap-1 text-fuchsia-200">
-                    <Crown className="h-3.5 w-3.5 text-fuchsia-300" /> Ядра Роя
+                <div className="col-span-2 flex items-center justify-between rounded-lg border border-rose-500/40 bg-rose-950/30 px-2.5 py-1.5">
+                  <span className="flex items-center gap-1 text-rose-200">
+                    <ResourceIcon type="swarmCores" size={14} /> Ядра Роя
                   </span>
-                  <span className="font-mono-num font-bold text-fuchsia-200">
+                  <span className="font-mono-num font-bold text-rose-200">
                     +{outcome.swarmCoresEarned}
                   </span>
                 </div>
               )}
             </div>
 
-            <div className="mt-4 flex gap-2">
+            <div className="mt-4 grid grid-cols-2 gap-2.5">
               <button
                 type="button"
                 onClick={onExit}
-                className="flex-1 rounded-xl border border-slate-700 bg-slate-800 py-2.5 text-xs font-semibold text-slate-200"
+                className="flex items-center justify-center rounded-xl border border-slate-700 bg-slate-800 px-2 py-3 text-xs font-semibold text-slate-200 transition-transform active:scale-[0.98]"
               >
                 На Базу
               </button>
               <button
                 type="button"
                 onClick={onNextSiege}
-                className="flex flex-1 items-center justify-center gap-1 rounded-xl bg-gradient-to-r from-teal-400 to-cyan-400 py-2.5 text-xs font-bold text-slate-950"
+                className="flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-teal-400 to-cyan-400 px-2 py-3 text-xs font-bold leading-tight text-slate-950 transition-transform active:scale-[0.98]"
               >
                 {outcome.victory ? (
-                  <>
-                    <span>Осада {outcome.siegeLevel + 1}</span>
-                  </>
+                  <span>Следующая Осада</span>
                 ) : (
                   <>
-                    <RotateCcw className="h-3.5 w-3.5" />
+                    <RotateCcw className="h-3.5 w-3.5 shrink-0" />
                     <span>Повторить</span>
                   </>
                 )}

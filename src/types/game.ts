@@ -988,6 +988,8 @@ export interface MissionConfig {
   blitzTotalEnemies?: number;
   isDailyRift?: boolean;
   dailyRift?: DailyRiftMissionData;
+  /** Стартовая волна/комната (1-based) для быстрого телепорта из Режима Админа */
+  adminStartWave?: number;
 }
 
 export type DailyRiftPrimaryId =

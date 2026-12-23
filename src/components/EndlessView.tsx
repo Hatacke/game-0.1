@@ -1,13 +1,13 @@
 import React, { useState } from 'react';
 import {
   Check,
-  Gem,
   Infinity as InfinityIcon,
   Play,
   RotateCcw,
   Trophy,
 } from 'lucide-react';
 import { soundEngine } from '../audio/soundEngine';
+import { ResourceIcon } from './ResourceIcon';
 import { ENDLESS_MILESTONES } from '../data/endlessGenerator';
 import {
   EndlessProgress,
@@ -19,6 +19,8 @@ import {
 import { SupportHeroSelector } from './HeroPortraitSvg';
 import { SkillSelector } from './SkillSelector';
 import { WeaponSelector } from './WeaponSelector';
+import { AdminPreBattleBuilder } from './AdminPreBattleBuilder';
+import { AdminBattleBuildConfig } from '../state/adminSandbox';
 
 interface EndlessViewProps {
   endlessProgress: EndlessProgress;
@@ -29,6 +31,10 @@ interface EndlessViewProps {
   onStartEndless: () => void;
   onClaimMilestone: (wave: number) => void;
   onResetEndless: () => void;
+  adminMode?: boolean;
+  adminBattleBuild?: AdminBattleBuildConfig;
+  onChangeAdminBattleBuild?: (next: AdminBattleBuildConfig) => void;
+  onApplyAdminBattleBuildToProfile?: (build: AdminBattleBuildConfig) => void;
 }
 
 function formatDuration(sec: number): string {
@@ -55,6 +61,10 @@ export const EndlessView: React.FC<EndlessViewProps> = ({
   onStartEndless,
   onClaimMilestone,
   onResetEndless,
+  adminMode = false,
+  adminBattleBuild,
+  onChangeAdminBattleBuild,
+  onApplyAdminBattleBuildToProfile,
 }) => {
   const [confirmReset, setConfirmReset] = useState(false);
 
@@ -131,6 +141,18 @@ export const EndlessView: React.FC<EndlessViewProps> = ({
           />
         </div>
 
+        {adminMode && adminBattleBuild && onChangeAdminBattleBuild && (
+          <div className="mt-3">
+            <AdminPreBattleBuilder
+              mode="endless"
+              progress={progress}
+              build={adminBattleBuild}
+              onChange={onChangeAdminBattleBuild}
+              onApplyToProfile={onApplyAdminBattleBuildToProfile}
+            />
+          </div>
+        )}
+
         <button
           type="button"
           onClick={() => {
@@ -203,11 +225,11 @@ export const EndlessView: React.FC<EndlessViewProps> = ({
                     onClick={() => onClaimMilestone(milestone.wave)}
                     className="flex shrink-0 items-center gap-1 rounded-lg bg-amber-400 px-3 py-1.5 font-mono-num text-xs font-bold text-slate-950 whitespace-nowrap transition-transform active:scale-95"
                   >
-                    <Gem className="h-3.5 w-3.5" />+{milestone.crystalReward}
+                    <ResourceIcon type="crystals" size={14} className="text-slate-950" />+{milestone.crystalReward}
                   </button>
                 ) : (
-                  <span className="flex shrink-0 items-center gap-1 font-mono-num text-xs font-medium text-cyan-300/80 whitespace-nowrap">
-                    <Gem className="h-3 w-3" />+{milestone.crystalReward}
+                  <span className="flex shrink-0 items-center gap-1 font-mono-num text-xs font-medium text-cyan-300/80 whitespace-nowrap tabular-nums">
+                    <ResourceIcon type="crystals" size={12} />+{milestone.crystalReward}
                   </span>
                 )}
               </div>
@@ -284,8 +306,8 @@ export const EndlessView: React.FC<EndlessViewProps> = ({
                     </div>
                   </div>
 
-                  <div className="flex shrink-0 items-center gap-1 font-mono-num text-xs font-semibold text-cyan-300">
-                    <Gem className="h-3 w-3" />+{run.crystalsEarned}
+                  <div className="flex shrink-0 items-center gap-1 font-mono-num text-xs font-semibold text-cyan-300 tabular-nums">
+                    <ResourceIcon type="crystals" size={12} />+{run.crystalsEarned}
                   </div>
                 </div>
               ))}

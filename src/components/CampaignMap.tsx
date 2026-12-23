@@ -5,20 +5,17 @@ import {
   Clock,
   Crosshair,
   Crown,
-  Database,
   Flame,
-  Gem,
   HeartPulse,
-  Hexagon,
   Lock,
   Shield,
   Skull,
   Sparkles,
   Star,
-  Wrench,
   Zap,
 } from 'lucide-react';
 import { soundEngine } from '../audio/soundEngine';
+import { ResourceIcon } from './ResourceIcon';
 import {
   computeDailyRiftRewards,
   getDailyRiftForDate,
@@ -48,6 +45,7 @@ interface CampaignMapProps {
   onSaveScrollTop: (scrollTop: number) => void;
   onSelectMission: (mission: MissionConfig) => void;
   onOpenDailyRift?: () => void;
+  adminUnlockAll?: boolean;
 }
 
 export const CampaignMap: React.FC<CampaignMapProps> = ({
@@ -57,6 +55,7 @@ export const CampaignMap: React.FC<CampaignMapProps> = ({
   onSaveScrollTop,
   onSelectMission,
   onOpenDailyRift,
+  adminUnlockAll = false,
 }) => {
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const missionRefs = useRef<Record<string, HTMLButtonElement | null>>({});
@@ -97,7 +96,7 @@ export const CampaignMap: React.FC<CampaignMapProps> = ({
   }, [focusMissionId]);
 
   const activeAct = CAMPAIGN_ACTS.find((a) => a.id === actTab) || CAMPAIGN_ACTS[0];
-  const activeActUnlocked = isActUnlocked(activeAct.id, progress);
+  const activeActUnlocked = adminUnlockAll || isActUnlocked(activeAct.id, progress);
   const activeActStats = getActProgressStats(activeAct, MISSIONS, progress);
   const actCompletionPct =
     activeActStats.totalMissions > 0
@@ -243,17 +242,21 @@ export const CampaignMap: React.FC<CampaignMapProps> = ({
           </div>
 
           <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-slate-800/80 pt-2 text-[11px]">
-            <div className="flex flex-wrap items-center gap-2.5 font-mono-num font-semibold">
-              <span className="text-sky-300">💎 +{dailyRiftRewards.diamonds}</span>
-              <span className="inline-flex items-center gap-1 text-cyan-300">
-                <Gem className="h-3 w-3" />+{dailyRiftRewards.crystals}
+            <div className="flex flex-wrap items-center gap-2.5 font-mono-num font-semibold tabular-nums">
+              <span className="inline-flex items-center gap-1 text-sky-300">
+                <ResourceIcon type="diamonds" size={12} />+{dailyRiftRewards.diamonds}
               </span>
-              <span className="inline-flex items-center gap-1 text-amber-300">
-                <Hexagon className="h-3 w-3" />+{dailyRiftRewards.swarmCores}
+              <span className="inline-flex items-center gap-1 text-cyan-300">
+                <ResourceIcon type="crystals" size={12} />+{dailyRiftRewards.crystals}
+              </span>
+              <span className="inline-flex items-center gap-1 text-rose-300">
+                <ResourceIcon type="swarmCores" size={12} />+{dailyRiftRewards.swarmCores}
               </span>
             </div>
             <span className="text-[10px] text-slate-400">
-              Адаптивный баланс · Бесплатно
+              {dailyRiftStreak.completedToday
+                ? 'Завершено · Новое в 00:00'
+                : 'Адаптивный баланс · Бесплатно'}
             </span>
           </div>
         </button>
@@ -396,9 +399,9 @@ export const CampaignMap: React.FC<CampaignMapProps> = ({
       <div className="mb-4 grid grid-cols-5 sm:grid-cols-10 gap-1">
         {visibleSectors.map((s) => {
           const firstMission = MISSIONS.find((m) => m.sectorId === s.id);
-          const unlocked = Boolean(
-            firstMission && firstMission.index <= progress.unlockedMissionIndex
-          );
+          const unlocked =
+            adminUnlockAll ||
+            Boolean(firstMission && firstMission.index <= progress.unlockedMissionIndex);
           const cleared = progress.clearedSectors.includes(s.id);
           return (
             <button
@@ -429,8 +432,9 @@ export const CampaignMap: React.FC<CampaignMapProps> = ({
         {visibleSectors.map((sector) => {
           const sectorMissions = MISSIONS.filter((m) => m.sectorId === sector.id);
           const sectorUnlocked =
-            sectorMissions.length > 0 &&
-            sectorMissions[0].index <= progress.unlockedMissionIndex;
+            adminUnlockAll ||
+            (sectorMissions.length > 0 &&
+              sectorMissions[0].index <= progress.unlockedMissionIndex);
           const bossInAct = getBossNumberInAct(sector.id);
           const sectorCleared = progress.clearedSectors.includes(sector.id);
 
@@ -497,7 +501,8 @@ export const CampaignMap: React.FC<CampaignMapProps> = ({
                 />
 
                 {sectorMissions.map((mission) => {
-                  const unlocked = mission.index <= progress.unlockedMissionIndex;
+                  const unlocked =
+                    adminUnlockAll || mission.index <= progress.unlockedMissionIndex;
                   const stars = progress.missionStars[mission.id] || 0;
                   const isCurrent =
                     (mission.index === progress.unlockedMissionIndex && stars === 0) ||
@@ -648,13 +653,14 @@ export const CampaignMap: React.FC<CampaignMapProps> = ({
                             )}
                             {bossDiamondReward > 0 && (
                               <span
-                                className={`rounded border px-1.5 py-px font-mono-num text-[9.5px] font-bold normal-case ${
+                                className={`inline-flex items-center gap-1 rounded border px-1.5 py-px font-mono-num text-[9.5px] font-bold normal-case tabular-nums ${
                                   bossDiamondClaimed
                                     ? 'border-slate-700/80 bg-slate-900/80 text-slate-400'
                                     : 'border-sky-400/50 bg-sky-500/15 text-sky-200'
                                 }`}
                               >
-                                {bossDiamondClaimed ? '💎 Получено' : `💎 +${bossDiamondReward}`}
+                                <ResourceIcon type="diamonds" size={10} />
+                                <span>{bossDiamondClaimed ? 'Получено' : `+${bossDiamondReward}`}</span>
                               </span>
                             )}
                           </div>
@@ -701,22 +707,22 @@ export const CampaignMap: React.FC<CampaignMapProps> = ({
                         <div className="mt-0.5 flex items-center justify-between gap-2 text-xs text-slate-400">
                           <span className="truncate">{mission.objectiveLabel}</span>
                           {unlocked && (
-                            <span className="flex shrink-0 items-center gap-1.5 font-mono-num text-[11px]">
+                            <span className="flex shrink-0 items-center gap-1.5 font-mono-num text-[11px] tabular-nums">
                               <span className="flex items-center gap-0.5 text-cyan-300">
-                                <Gem className="h-3 w-3" />
+                                <ResourceIcon type="crystals" size={11} />
                                 {stars === 0
                                   ? mission.crystalRewardFirst
                                   : mission.crystalRewardReplay}
                               </span>
                               {(mission.alloyReward || 0) > 0 && (
                                 <span className="flex items-center gap-0.5 text-amber-300">
-                                  <Wrench className="h-2.5 w-2.5" />
+                                  <ResourceIcon type="alloy" size={10} />
                                   {mission.alloyReward}
                                 </span>
                               )}
                               {(mission.techDataReward || 0) > 0 && (
                                 <span className="flex items-center gap-0.5 text-violet-300">
-                                  <Database className="h-2.5 w-2.5" />
+                                  <ResourceIcon type="techData" size={10} />
                                   {mission.techDataReward}
                                 </span>
                               )}

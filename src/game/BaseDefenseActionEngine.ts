@@ -18,6 +18,7 @@ import {
   drawEnemyProjectile,
   drawEnemyShip,
 } from '../render/enemyShipsRenderer';
+import { getSingularityVortexSprite } from '../render/vfxSprites';
 import {
   BASE_DEFENSE_ULTS,
   BaseDefenseUltId,
@@ -268,7 +269,23 @@ interface Projectile {
   poisonRadius?: number;
   slowedByStasis?: boolean;
   poisonDuration?: number;
+  singularityPull?: boolean;
   hitIds: Set<number>;
+}
+
+interface MiniSingularity2D {
+  x: number;
+  y: number;
+  radius: number;
+  pullRadius: number;
+  timer: number;
+  maxTimer: number;
+  tickCd: number;
+  tickDmg: number;
+  remainingBudget: number;
+  pulse: number;
+  angle: number;
+  color: string;
 }
 
 interface PickupOrb {
@@ -530,6 +547,13 @@ export class BaseDefenseActionEngine {
   private skillMaxCooldowns: Record<string, number> = {};
 
   // Arena entities
+  private static readonly MAX_PARTICLES = 120;
+  private static readonly MAX_FLOATING_TEXTS = 25;
+  private static readonly MAX_MINI_SINGULARITIES = 3;
+  private particleRingIdx = 0;
+  private floatingTextRingIdx = 0;
+  private weaponShakeCooldown = 0;
+  private miniSingularities: MiniSingularity2D[] = [];
   private buildings: CoverBuilding[] = [];
   private miniHeroes: MiniHeroUnit[] = [];
   private enemies: ActionEnemy[] = [];
@@ -884,6 +908,11 @@ export class BaseDefenseActionEngine {
     });
   }
 
+  // Состояние Режима Админа
+  private adminGodMode = false;
+  private adminDamageMult = 1;
+  private adminTimeScale: number | null = null;
+
   // ==================== PUBLIC CONTROLS ====================
   public start() {
     if (this.rafId !== null) return;
@@ -892,7 +921,8 @@ export class BaseDefenseActionEngine {
       const rawDt = Math.min(0.05, Math.max(0, (ts - this.lastTs) / 1000));
       this.lastTs = ts;
       if (!this.paused && !this.finished) {
-        this.update(rawDt * this.speedMult);
+        const effSpeed = this.adminTimeScale !== null ? this.adminTimeScale : this.speedMult;
+        this.update(rawDt * effSpeed);
       }
       this.render();
       this.rafId = requestAnimationFrame(loop);
@@ -913,6 +943,71 @@ export class BaseDefenseActionEngine {
 
   public setSpeed(s: 1 | 2) {
     this.speedMult = s;
+    this.adminTimeScale = null;
+  }
+
+  public setAdminGodMode(enabled: boolean) {
+    this.adminGodMode = enabled;
+    if (enabled) {
+      this.heroHp = this.heroMaxHp;
+      this.heroShield = this.heroMaxShield;
+      for (const b of this.buildings) {
+        if (b.alive) b.hp = b.maxHp;
+      }
+    }
+    this.emitHud();
+  }
+
+  public setAdminDamageMult(mult: number) {
+    this.adminDamageMult = Math.max(1, mult);
+  }
+
+  public setAdminTimeScale(scale: number) {
+    this.adminTimeScale = Math.max(0.25, Math.min(4, scale));
+  }
+
+  public adminFullCharge() {
+    this.overdriveCharge = 100;
+    this.dashCooldown = 0;
+    for (const sid of this.skillIds) {
+      this.skillCooldowns[sid] = 0;
+    }
+    this.spawnFloatingText(this.heroX, this.heroY - 26, 'АДМИН: 100% УЛЬТА', '#F0ABFC');
+    this.emitHud();
+  }
+
+  public adminKillAllEnemies() {
+    if (this.finished) return;
+    const targets = [...this.enemies];
+    for (const e of targets) {
+      if (!this.enemies.includes(e)) continue;
+      this.damageEnemy(e, e.hp + 9999999, '#F0ABFC');
+    }
+    this.emitHud();
+  }
+
+  public adminSkipWave() {
+    if (this.finished) return;
+    this.spawnQueue = [];
+    this.adminKillAllEnemies();
+    if (this.finished) return;
+    if (this.waveIndex >= this.totalWaves) {
+      this.finishMatch(true);
+      return;
+    }
+    this.startNextWave();
+    this.emitHud();
+  }
+
+  public adminSpawnBoss() {
+    if (this.finished) return;
+    this.spawnEnemy('boss');
+    this.emitHud();
+  }
+
+  public adminForceFinish(victory: boolean) {
+    if (this.finished) return;
+    this.finishMatch(victory);
   }
 
   public setJoystick(dx: number, dy: number) {
@@ -1856,12 +1951,15 @@ export class BaseDefenseActionEngine {
               curX = curTarget.x;
               curY = curTarget.y;
               let nextTgt: ActionEnemy | null = null;
-              let bestD = 185;
-              for (const cand of this.enemies) {
+              let bestDSq = 185 * 185;
+              for (let ci = 0; ci < this.enemies.length; ci++) {
+                const cand = this.enemies[ci];
                 if (hitSet.has(cand.id)) continue;
-                const d = Math.hypot(cand.x - curX, cand.y - curY);
-                if (d < bestD) {
-                  bestD = d;
+                const cdx = cand.x - curX;
+                const cdy = cand.y - curY;
+                const dSq = cdx * cdx + cdy * cdy;
+                if (dSq < bestDSq) {
+                  bestDSq = dSq;
                   nextTgt = cand;
                 }
               }
@@ -1930,18 +2028,20 @@ export class BaseDefenseActionEngine {
             });
           }
         } else {
-          // Pull regular enemies & assassins smoothly into gravity well; Hero completely immune
+          // Притяжение врагов с отсечением по distSq до sqrt; тик 0.28с с пропорциональным уроном (100% ДПС)
           sg.tickCd -= dt;
           const doTick = sg.tickCd <= 0;
-          if (doTick) sg.tickCd = 0.25;
-          const dotDmg = Math.round(this.heroEffectiveDps * 0.34 * scale);
+          if (doTick) sg.tickCd = 0.28;
+          const dotDmg = Math.round(this.heroEffectiveDps * (0.34 * (0.28 / 0.25)) * scale);
+          const rSq = sg.radius * sg.radius;
           for (let i = this.enemies.length - 1; i >= 0; i--) {
             const e = this.enemies[i];
             const dx = sg.x - e.x;
             const dy = sg.y - e.y;
-            const d = Math.hypot(dx, dy);
-            if (d <= sg.radius) {
-              if (!e.isBoss && d > 16) {
+            const dSq = dx * dx + dy * dy;
+            if (dSq <= rSq) {
+              if (!e.isBoss && dSq > 256) {
+                const d = Math.sqrt(dSq);
                 const pull = (e.isMiniBoss ? 65 : 195) * dt;
                 e.x += (dx / d) * pull;
                 e.y += (dy / d) * pull;
@@ -2165,13 +2265,18 @@ export class BaseDefenseActionEngine {
 
   private clearBulletsNear(x: number, y: number, radius: number): number {
     let removed = 0;
-    this.projectiles = this.projectiles.filter((p) => {
-      if (!p.fromPlayer && Math.hypot(p.x - x, p.y - y) <= radius) {
-        removed++;
-        return false;
+    const rSq = radius * radius;
+    for (let i = this.projectiles.length - 1; i >= 0; i--) {
+      const p = this.projectiles[i];
+      if (!p.fromPlayer) {
+        const dx = p.x - x;
+        const dy = p.y - y;
+        if (dx * dx + dy * dy <= rSq) {
+          this.removeProjectileAt(i);
+          removed++;
+        }
       }
-      return true;
-    });
+    }
     return removed;
   }
 
@@ -2363,6 +2468,9 @@ export class BaseDefenseActionEngine {
     this.elapsedSec += dt;
     if (this.bannerTimer > 0) this.bannerTimer = Math.max(0, this.bannerTimer - dt);
     if (this.screenShake > 0) this.screenShake = Math.max(0, this.screenShake - dt * 18);
+    if (this.weaponShakeCooldown > 0) {
+      this.weaponShakeCooldown = Math.max(0, this.weaponShakeCooldown - dt);
+    }
 
     const dashRate = this.ultAegisShieldTimer > 0 ? 1.3 : 1.0;
     if (this.dashCooldown > 0) this.dashCooldown = Math.max(0, this.dashCooldown - dt * dashRate);
@@ -2405,6 +2513,7 @@ export class BaseDefenseActionEngine {
     this.updateEnemies(dt);
     this.updatePendingBursts(dt);
     this.updateProjectiles(dt);
+    this.updateMiniSingularities(dt);
     this.updateGroundHazards(dt);
     this.updatePickupsAndEffects(dt);
 
@@ -2806,6 +2915,7 @@ export class BaseDefenseActionEngine {
           pierceLeft: Math.max(1, this.weapon.pierceCount || 1),
           splashRadius: this.weapon.splashRadius ? Math.min(54, this.weapon.splashRadius) : 0,
           splashMult: this.weapon.splashMult || 0,
+          singularityPull: Boolean(this.weapon.singularityPull),
           hitIds: new Set<number>(),
         });
       }
@@ -3440,11 +3550,139 @@ export class BaseDefenseActionEngine {
     }
   }
 
+  /** Быстрое удаление снаряда swap-and-pop без сдвигов splice и аллокаций. */
+  private removeProjectileAt(idx: number) {
+    const last = this.projectiles.length - 1;
+    if (idx !== last) this.projectiles[idx] = this.projectiles[last];
+    this.projectiles.pop();
+  }
+
+  /** Схлопывание мини-сингулярности в 2D Обороне базы с сохранением 100% остаточного ДПС. */
+  private detonateMiniSingularity(v: MiniSingularity2D) {
+    const collapseDmg = Math.max(1, Math.round(v.remainingBudget));
+    v.remainingBudget = 0;
+    const rSq = v.radius * v.radius;
+    for (let i = this.enemies.length - 1; i >= 0; i--) {
+      const e = this.enemies[i];
+      if (!e) continue;
+      const dx = e.x - v.x;
+      const dy = e.y - v.y;
+      if (dx * dx + dy * dy <= rSq) {
+        this.damageEnemy(e, collapseDmg, v.color);
+      }
+    }
+    this.spawnBurst(v.x, v.y, v.color, 4);
+  }
+
+  /** Создаёт или сливает мини-сингулярность (кап 3, слияние в радиусе 90px, тик 0.28с, 100% ДПС). */
+  private spawnOrMergeMiniSingularity(
+    x: number,
+    y: number,
+    radius: number,
+    splashDmg: number,
+    color: string
+  ) {
+    const mergeDistSq = 90 * 90;
+    for (let i = 0; i < this.miniSingularities.length; i++) {
+      const existing = this.miniSingularities[i];
+      const dx = existing.x - x;
+      const dy = existing.y - y;
+      if (dx * dx + dy * dy <= mergeDistSq) {
+        existing.timer = existing.maxTimer;
+        existing.remainingBudget += splashDmg;
+        existing.tickDmg = Math.max(1, Math.round(existing.remainingBudget * 0.25));
+        existing.x = existing.x * 0.65 + x * 0.35;
+        existing.y = existing.y * 0.65 + y * 0.35;
+        existing.radius = Math.max(existing.radius, radius);
+        existing.pulse = 1;
+        return;
+      }
+    }
+
+    if (this.miniSingularities.length >= BaseDefenseActionEngine.MAX_MINI_SINGULARITIES) {
+      let oldestIdx = 0;
+      for (let i = 1; i < this.miniSingularities.length; i++) {
+        if (this.miniSingularities[i].timer < this.miniSingularities[oldestIdx].timer) {
+          oldestIdx = i;
+        }
+      }
+      this.detonateMiniSingularity(this.miniSingularities[oldestIdx]);
+      const last = this.miniSingularities.length - 1;
+      if (oldestIdx !== last) this.miniSingularities[oldestIdx] = this.miniSingularities[last];
+      this.miniSingularities.pop();
+    }
+
+    const tickDmg = Math.max(1, Math.round(splashDmg * 0.25));
+    this.miniSingularities.push({
+      x,
+      y,
+      radius,
+      pullRadius: radius * 1.35,
+      timer: 0.56,
+      maxTimer: 0.56,
+      tickCd: 0.28,
+      tickDmg,
+      remainingBudget: splashDmg,
+      pulse: 1,
+      angle: Math.random() * Math.PI * 2,
+      color,
+    });
+    this.spawnBurst(x, y, color, 3);
+  }
+
+  private updateMiniSingularities(dt: number) {
+    for (let i = this.miniSingularities.length - 1; i >= 0; i--) {
+      const v = this.miniSingularities[i];
+      v.timer -= dt;
+      v.angle += dt * 4.6;
+      if (v.pulse > 0) v.pulse = Math.max(0, v.pulse - dt * 3.2);
+
+      if (v.timer <= 0) {
+        this.detonateMiniSingularity(v);
+        const last = this.miniSingularities.length - 1;
+        if (i !== last) this.miniSingularities[i] = this.miniSingularities[last];
+        this.miniSingularities.pop();
+        continue;
+      }
+
+      v.tickCd -= dt;
+      if (v.tickCd <= 0) {
+        v.tickCd = 0.28;
+        const pullRSq = v.pullRadius * v.pullRadius;
+        const dmgRSq = v.radius * v.radius;
+        const tickShare = Math.min(v.remainingBudget, Math.max(1, Math.round(v.tickDmg)));
+        if (tickShare > 0) v.remainingBudget = Math.max(0, v.remainingBudget - tickShare);
+        let pulledAny = false;
+        for (let ei = this.enemies.length - 1; ei >= 0; ei--) {
+          const e = this.enemies[ei];
+          if (!e) continue;
+          const dx = v.x - e.x;
+          const dy = v.y - e.y;
+          const dSq = dx * dx + dy * dy;
+          if (dSq > pullRSq) continue;
+          pulledAny = true;
+          if (!e.isBoss && dSq > 144) {
+            const d = Math.sqrt(dSq);
+            const pull = e.isMiniBoss ? 14 : 32;
+            e.x += (dx / d) * pull;
+            e.y += (dy / d) * pull;
+            e.slowTimer = Math.max(e.slowTimer, 0.8);
+          }
+          if (dSq <= dmgRSq && tickShare > 0) {
+            this.damageEnemy(e, tickShare, v.color);
+          }
+        }
+        if (pulledAny) this.spawnBurst(v.x, v.y, v.color, 3);
+      }
+    }
+  }
+
   private updateProjectiles(dt: number) {
     const heroAlive = this.heroRespawnTimer <= 0;
 
     for (let i = this.projectiles.length - 1; i >= 0; i--) {
       const p = this.projectiles[i];
+      if (!p) continue;
       p.x += p.vx * dt;
       p.y += p.vy * dt;
       p.life -= dt;
@@ -3453,7 +3691,7 @@ export class BaseDefenseActionEngine {
         p.clusterSplitTimer -= dt;
         if (p.clusterSplitTimer <= 0) {
           this.detonateClusterShell(p);
-          this.projectiles.splice(i, 1);
+          this.removeProjectileAt(i);
           continue;
         }
       }
@@ -3468,7 +3706,7 @@ export class BaseDefenseActionEngine {
         if (!p.fromPlayer && p.isPoisonCapsule) {
           this.spawnPoisonPool(p.x, p.y, p.poisonRadius || 82, p.poisonDuration || 6.2, p.damage);
         }
-        this.projectiles.splice(i, 1);
+        this.removeProjectileAt(i);
         continue;
       }
 
@@ -3476,14 +3714,27 @@ export class BaseDefenseActionEngine {
         let consumed = false;
         for (let j = this.enemies.length - 1; j >= 0; j--) {
           const e = this.enemies[j];
-          if (p.hitIds.has(e.id)) continue;
-          if (Math.hypot(p.x - e.x, p.y - e.y) <= e.radius + p.radius) {
+          if (!e || p.hitIds.has(e.id)) continue;
+          const dx = p.x - e.x;
+          const dy = p.y - e.y;
+          const hitR = e.radius + p.radius;
+          if (dx * dx + dy * dy <= hitR * hitR) {
             p.hitIds.add(e.id);
             this.damageEnemy(e, p.damage, p.color);
             if (p.splashRadius > 0 && p.splashMult > 0) {
-              for (const other of this.enemies) {
-                if (other.id !== e.id && Math.hypot(other.x - e.x, other.y - e.y) <= p.splashRadius) {
-                  this.damageEnemy(other, Math.round(p.damage * p.splashMult), p.color);
+              const splashDmg = Math.max(1, Math.round(p.damage * p.splashMult));
+              if (p.singularityPull) {
+                this.spawnOrMergeMiniSingularity(e.x, e.y, p.splashRadius, splashDmg, p.color);
+              } else {
+                const sRSq = p.splashRadius * p.splashRadius;
+                for (let oi = this.enemies.length - 1; oi >= 0; oi--) {
+                  const other = this.enemies[oi];
+                  if (!other || other.id === e.id) continue;
+                  const odx = other.x - e.x;
+                  const ody = other.y - e.y;
+                  if (odx * odx + ody * ody <= sRSq) {
+                    this.damageEnemy(other, splashDmg, p.color);
+                  }
                 }
               }
             }
@@ -3494,13 +3745,18 @@ export class BaseDefenseActionEngine {
             }
           }
         }
-        if (consumed) this.projectiles.splice(i, 1);
+        if (consumed) this.removeProjectileAt(i);
       } else {
-        // Enemy bullet hits active Decoy Trap!
+        // Попадание вражеской пули в активную приманку-ловушку
         let hitTrap = false;
-        for (const trap of this.activeTraps) {
+        const trapHitR = 18 + p.radius;
+        const trapHitRSq = trapHitR * trapHitR;
+        for (let ti = 0; ti < this.activeTraps.length; ti++) {
+          const trap = this.activeTraps[ti];
           if (trap.state !== 'active') continue;
-          if (Math.hypot(p.x - trap.x, p.y - trap.y) <= 18 + p.radius) {
+          const dx = p.x - trap.x;
+          const dy = p.y - trap.y;
+          if (dx * dx + dy * dy <= trapHitRSq) {
             trap.hp -= p.damage;
             trap.hitFlash = 1;
             this.spawnBurst(p.x, p.y, '#FB923C', 5);
@@ -3509,17 +3765,18 @@ export class BaseDefenseActionEngine {
           }
         }
         if (hitTrap) {
-          this.projectiles.splice(i, 1);
+          this.removeProjectileAt(i);
           continue;
         }
 
-        // Enemy bullet blocked by 2.5D cover buildings (or ricochets if bouncing bolt)
+        // Блокирование укрытиями Базы
         let blocked = false;
-        for (const b of this.buildings) {
+        for (let bi = 0; bi < this.buildings.length; bi++) {
+          const b = this.buildings[bi];
           if (!b.alive) continue;
           if (
-            Math.abs(p.x - b.x) <= b.w / 2 + p.radius &&
-            Math.abs(p.y - b.y) <= b.h / 2 + p.radius
+            Math.abs(p.x - b.x) <= b.w * 0.5 + p.radius &&
+            Math.abs(p.y - b.y) <= b.h * 0.5 + p.radius
           ) {
             this.damageBuilding(b, p.damage);
             this.spawnBurst(p.x, p.y, b.accent, 4);
@@ -3541,22 +3798,33 @@ export class BaseDefenseActionEngine {
           } else if (p.isPoisonCapsule) {
             this.spawnPoisonPool(p.x, p.y, p.poisonRadius || 82, p.poisonDuration || 6.2, p.damage);
           }
-          this.projectiles.splice(i, 1);
+          this.removeProjectileAt(i);
           continue;
         }
 
-        if (heroAlive && Math.hypot(p.x - this.heroX, p.y - this.heroY) <= this.heroHurtboxRadius + p.radius - 0.5) {
-          if (p.isPoisonCapsule) {
-            this.spawnPoisonPool(p.x, p.y, p.poisonRadius || 82, p.poisonDuration || 6.2, p.damage);
+        if (heroAlive) {
+          const hdx = p.x - this.heroX;
+          const hdy = p.y - this.heroY;
+          const hr = this.heroHurtboxRadius + p.radius - 0.5;
+          if (hdx * hdx + hdy * hdy <= hr * hr) {
+            if (p.isPoisonCapsule) {
+              this.spawnPoisonPool(p.x, p.y, p.poisonRadius || 82, p.poisonDuration || 6.2, p.damage);
+            }
+            this.damageHero(p.damage);
+            this.removeProjectileAt(i);
           }
-          this.damageHero(p.damage);
-          this.projectiles.splice(i, 1);
         }
       }
     }
   }
 
   private damageEnemy(e: ActionEnemy, amount: number, color: string) {
+    if (this.adminDamageMult > 1) {
+      amount =
+        this.adminDamageMult >= 999
+          ? Math.max(amount, e.hp + 9999999)
+          : amount * this.adminDamageMult;
+    }
     e.hp -= amount;
     e.hitFlash = 1;
     if (e.hp <= 0) {
@@ -3584,6 +3852,11 @@ export class BaseDefenseActionEngine {
   }
 
   private damageHero(amount: number, isPoison = false) {
+    if (this.adminGodMode) {
+      this.heroHp = this.heroMaxHp;
+      this.heroShield = this.heroMaxShield;
+      return;
+    }
     if (this.heroInvulnTimer > 0 || this.heroRespawnTimer > 0) return;
     if (this.heroUltState.activeUltId === 'supernova_collapse' && this.heroUltState.phase === 'charge') return;
     this.heroHitFlash = 1;
@@ -3630,7 +3903,7 @@ export class BaseDefenseActionEngine {
   }
 
   private damageBuilding(b: CoverBuilding, amount: number) {
-    if (!b.alive) return;
+    if (!b.alive || this.adminGodMode) return;
     b.hp -= amount * 1.18; // +18% enemy damage to buildings so defending them matters
     b.hitFlash = 1;
     if (b.hp <= 0) {
@@ -3681,42 +3954,84 @@ export class BaseDefenseActionEngine {
       p.x += p.vx * dt;
       p.y += p.vy * dt;
       p.life -= dt;
-      if (p.life <= 0) this.particles.splice(i, 1);
+      if (p.life <= 0) {
+        const last = this.particles.length - 1;
+        if (i !== last) this.particles[i] = this.particles[last];
+        this.particles.pop();
+      }
     }
 
     for (let i = this.floatingTexts.length - 1; i >= 0; i--) {
       const ft = this.floatingTexts[i];
       ft.y -= 28 * dt;
       ft.life -= dt;
-      if (ft.life <= 0) this.floatingTexts.splice(i, 1);
+      if (ft.life <= 0) {
+        const last = this.floatingTexts.length - 1;
+        if (i !== last) this.floatingTexts[i] = this.floatingTexts[last];
+        this.floatingTexts.pop();
+      }
     }
 
     for (let i = this.dashGhosts.length - 1; i >= 0; i--) {
       this.dashGhosts[i].life -= dt;
-      if (this.dashGhosts[i].life <= 0) this.dashGhosts.splice(i, 1);
+      if (this.dashGhosts[i].life <= 0) {
+        const last = this.dashGhosts.length - 1;
+        if (i !== last) this.dashGhosts[i] = this.dashGhosts[last];
+        this.dashGhosts.pop();
+      }
     }
   }
 
+  /** Вспышка частиц с жёстким лимитом 120 (кольцевая перезапись, макс. 8 за взрыв). */
   private spawnBurst(x: number, y: number, color: string, count: number) {
-    for (let i = 0; i < count; i++) {
+    const cappedCount = Math.min(8, count);
+    for (let i = 0; i < cappedCount; i++) {
       const a = Math.random() * Math.PI * 2;
       const spd = 50 + Math.random() * 145;
       const life = 0.22 + Math.random() * 0.28;
-      this.particles.push({
-        x,
-        y,
-        vx: Math.cos(a) * spd,
-        vy: Math.sin(a) * spd,
-        radius: 2 + Math.random() * 2.6,
-        color,
-        life,
-        maxLife: life,
-      });
+      if (this.particles.length >= BaseDefenseActionEngine.MAX_PARTICLES) {
+        const slot = this.particleRingIdx % BaseDefenseActionEngine.MAX_PARTICLES;
+        this.particleRingIdx = (slot + 1) % BaseDefenseActionEngine.MAX_PARTICLES;
+        const pt = this.particles[slot];
+        pt.x = x;
+        pt.y = y;
+        pt.vx = Math.cos(a) * spd;
+        pt.vy = Math.sin(a) * spd;
+        pt.radius = 2 + Math.random() * 2.6;
+        pt.color = color;
+        pt.life = life;
+        pt.maxLife = life;
+      } else {
+        this.particles.push({
+          x,
+          y,
+          vx: Math.cos(a) * spd,
+          vy: Math.sin(a) * spd,
+          radius: 2 + Math.random() * 2.6,
+          color,
+          life,
+          maxLife: life,
+        });
+      }
     }
   }
 
-  private spawnFloatingText(x: number, y: number, text: string, color: string) {
-    this.floatingTexts.push({ x, y, text, color, life: 0.9, maxLife: 0.9 });
+  /** Всплывающий текст с жёстким лимитом 25 (кольцевая перезапись, пропуск мелких при > 18). */
+  private spawnFloatingText(x: number, y: number, text: string, color: string, isImportant = false) {
+    if (this.floatingTexts.length > 18 && !isImportant) return;
+    if (this.floatingTexts.length >= BaseDefenseActionEngine.MAX_FLOATING_TEXTS) {
+      const slot = this.floatingTextRingIdx % BaseDefenseActionEngine.MAX_FLOATING_TEXTS;
+      this.floatingTextRingIdx = (slot + 1) % BaseDefenseActionEngine.MAX_FLOATING_TEXTS;
+      const ft = this.floatingTexts[slot];
+      ft.x = x;
+      ft.y = y;
+      ft.text = text;
+      ft.color = color;
+      ft.life = 0.85;
+      ft.maxLife = 0.85;
+    } else {
+      this.floatingTexts.push({ x, y, text, color, life: 0.85, maxLife: 0.85 });
+    }
   }
 
   private finishMatch(victory: boolean) {
@@ -4928,25 +5243,24 @@ export class BaseDefenseActionEngine {
       ctx.restore();
     }
 
-    // 5. Tesla Storm Jagged Lightning Chains (originating strictly from Hero)
-    for (const arc of this.ultLightningArcs) {
+    // 5. Цепные молнии Тесла-Шторма (2-проходный рендер без shadowBlur: 0.25 ореол + 1.5px белое ядро)
+    for (let ai = 0; ai < this.ultLightningArcs.length; ai++) {
+      const arc = this.ultLightningArcs[ai];
       if (arc.points.length < 2) continue;
       const a = Math.max(0, arc.life / arc.maxLife);
       ctx.save();
-      ctx.globalAlpha = a * 0.45;
-      ctx.strokeStyle = arc.color;
-      ctx.lineWidth = 7;
       ctx.beginPath();
       ctx.moveTo(arc.points[0].x, arc.points[0].y);
       for (let i = 1; i < arc.points.length; i++) ctx.lineTo(arc.points[i].x, arc.points[i].y);
+
+      ctx.globalAlpha = a * 0.25;
+      ctx.strokeStyle = arc.color;
+      ctx.lineWidth = 6.5;
       ctx.stroke();
 
-      ctx.globalAlpha = a * 0.96;
-      ctx.strokeStyle = '#E0F2FE';
-      ctx.lineWidth = 2.2;
-      ctx.beginPath();
-      ctx.moveTo(arc.points[0].x, arc.points[0].y);
-      for (let i = 1; i < arc.points.length; i++) ctx.lineTo(arc.points[i].x, arc.points[i].y);
+      ctx.globalAlpha = a;
+      ctx.strokeStyle = '#FFFFFF';
+      ctx.lineWidth = 1.5;
       ctx.stroke();
       ctx.restore();
     }
@@ -4990,11 +5304,30 @@ export class BaseDefenseActionEngine {
       ctx.stroke();
       ctx.restore();
     }
+    // Мини-сингулярности Квантового Опустошителя (offscreen-спрайт, кап 3, 0 shadowBlur)
+    if (this.miniSingularities.length > 0) {
+      const vortexSprite = getSingularityVortexSprite();
+      for (let i = 0; i < this.miniSingularities.length; i++) {
+        const v = this.miniSingularities[i];
+        const fade = Math.min(1, v.timer / 0.16);
+        const drawSize = v.radius * 2.1 * (1 + v.pulse * 0.18);
+        ctx.save();
+        ctx.translate(v.x, v.y);
+        ctx.rotate(v.angle);
+        ctx.globalAlpha = 0.9 * fade;
+        if (vortexSprite) {
+          ctx.drawImage(vortexSprite, -drawSize * 0.5, -drawSize * 0.5, drawSize, drawSize);
+        }
+        ctx.restore();
+      }
+    }
+
     if (this.ultSingularity) {
       const sg = this.ultSingularity;
+      const vortexSprite = getSingularityVortexSprite();
       ctx.save();
-      // Violet containment tether linking Hero's core to Singularity center
-      ctx.globalAlpha = 0.32;
+      // Энергосвязь Героя с центром сингулярности
+      ctx.globalAlpha = 0.28;
       ctx.strokeStyle = '#A855F7';
       ctx.lineWidth = 6;
       ctx.beginPath();
@@ -5011,34 +5344,13 @@ export class BaseDefenseActionEngine {
       ctx.stroke();
       ctx.setLineDash([]);
 
-      const wellR = sg.phase === 'flying' ? 18 : sg.radius;
-      if (sg.phase === 'active') {
-        ctx.globalAlpha = 0.16;
-        ctx.fillStyle = '#7E22CE';
-        ctx.beginPath();
-        ctx.arc(sg.x, sg.y, wellR, 0, Math.PI * 2);
-        ctx.fill();
-
-        // Rotating accretion spirals
-        ctx.globalAlpha = 0.6;
-        ctx.strokeStyle = '#C084FC';
-        ctx.lineWidth = 2.2;
-        for (let arm = 0; arm < 3; arm++) {
-          const base = this.elapsedSec * 4.2 + (arm * Math.PI * 2) / 3;
-          ctx.beginPath();
-          ctx.arc(sg.x, sg.y, 44 + arm * 24, base, base + 1.35);
-          ctx.stroke();
-        }
+      const wellSize = sg.phase === 'flying' ? 40 : sg.radius * 2.05;
+      ctx.translate(sg.x, sg.y);
+      ctx.rotate(this.elapsedSec * 4.2);
+      ctx.globalAlpha = sg.phase === 'flying' ? 0.85 : 0.96;
+      if (vortexSprite) {
+        ctx.drawImage(vortexSprite, -wellSize * 0.5, -wellSize * 0.5, wellSize, wellSize);
       }
-      // Dark singularity core
-      ctx.globalAlpha = 0.95;
-      ctx.fillStyle = '#090214';
-      ctx.beginPath();
-      ctx.arc(sg.x, sg.y, sg.phase === 'flying' ? 10 : 22, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = '#D8B4FE';
-      ctx.lineWidth = 2.6;
-      ctx.stroke();
       ctx.restore();
     }
 

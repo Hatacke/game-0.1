@@ -3,19 +3,15 @@ import {
   CheckCircle2,
   Clock,
   Crosshair,
-  Database,
   Flame,
-  Gem,
   Heart,
-  Hexagon,
   Lock,
   Play,
   Shield,
-  Sparkles,
-  Wrench,
   Zap,
 } from 'lucide-react';
 import { soundEngine } from '../audio/soundEngine';
+import { ResourceIcon } from './ResourceIcon';
 import {
   getNextDiamondMilestone,
   getReflexLevelConfig,
@@ -24,63 +20,70 @@ import {
   sanitizeReflexMode,
 } from '../config/reflexMode';
 import { PlayerProgress } from '../types/game';
+import { AdminPreBattleBuilder } from './AdminPreBattleBuilder';
+import { AdminBattleBuildConfig } from '../state/adminSandbox';
 
 interface ReflexPolygonViewProps {
   progress: PlayerProgress;
   onStartTrial: (level: number) => void;
+  adminMode?: boolean;
+  adminUnlockAll?: boolean;
+  adminBattleBuild?: AdminBattleBuildConfig;
+  onChangeAdminBattleBuild?: (next: AdminBattleBuildConfig) => void;
+  onApplyAdminBattleBuildToProfile?: (build: AdminBattleBuildConfig) => void;
 }
 
 function RewardChips({ reward, compact = false }: { reward: ReflexLevelReward; compact?: boolean }) {
   const pad = compact ? 'px-1.5 py-0.5 text-[10px]' : 'px-2 py-1 text-[11px]';
   return (
-    <div className="flex flex-wrap items-center gap-1.5">
+    <div className="flex flex-wrap items-center gap-1.5 tabular-nums">
       {reward.diamonds > 0 && (
         <span
           className={`inline-flex items-center gap-1 rounded-lg border border-sky-300/60 bg-sky-500/20 font-mono-num font-bold text-sky-200 ${pad}`}
         >
-          <span>💎</span>+{reward.diamonds}
+          <ResourceIcon type="diamonds" size={12} />+{reward.diamonds}
         </span>
       )}
       {reward.alloy > 0 && (
         <span
           className={`inline-flex items-center gap-1 rounded-lg border border-amber-400/30 bg-amber-500/10 font-mono-num font-semibold text-amber-300 ${pad}`}
         >
-          <Wrench className="h-3 w-3" />+{reward.alloy}
+          <ResourceIcon type="alloy" size={12} />+{reward.alloy}
         </span>
       )}
       {reward.crystals > 0 && (
         <span
           className={`inline-flex items-center gap-1 rounded-lg border border-cyan-400/30 bg-cyan-500/10 font-mono-num font-semibold text-cyan-300 ${pad}`}
         >
-          <Gem className="h-3 w-3" />+{reward.crystals}
+          <ResourceIcon type="crystals" size={12} />+{reward.crystals}
         </span>
       )}
       {reward.plasma > 0 && (
         <span
-          className={`inline-flex items-center gap-1 rounded-lg border border-fuchsia-400/30 bg-fuchsia-500/10 font-mono-num font-semibold text-fuchsia-300 ${pad}`}
+          className={`inline-flex items-center gap-1 rounded-lg border border-purple-400/30 bg-purple-500/10 font-mono-num font-semibold text-purple-300 ${pad}`}
         >
-          <Flame className="h-3 w-3" />+{reward.plasma}
+          <ResourceIcon type="plasma" size={12} />+{reward.plasma}
         </span>
       )}
       {reward.nanites > 0 && (
         <span
           className={`inline-flex items-center gap-1 rounded-lg border border-emerald-400/30 bg-emerald-500/10 font-mono-num font-semibold text-emerald-300 ${pad}`}
         >
-          <Sparkles className="h-3 w-3" />+{reward.nanites}
+          <ResourceIcon type="nanites" size={12} />+{reward.nanites}
         </span>
       )}
       {reward.techData > 0 && (
         <span
           className={`inline-flex items-center gap-1 rounded-lg border border-violet-400/30 bg-violet-500/10 font-mono-num font-semibold text-violet-300 ${pad}`}
         >
-          <Database className="h-3 w-3" />+{reward.techData}
+          <ResourceIcon type="techData" size={12} />+{reward.techData}
         </span>
       )}
       {reward.swarmCores > 0 && (
         <span
           className={`inline-flex items-center gap-1 rounded-lg border border-rose-400/35 bg-rose-500/15 font-mono-num font-semibold text-rose-200 ${pad}`}
         >
-          <Hexagon className="h-3 w-3" />+{reward.swarmCores} Ядер
+          <ResourceIcon type="swarmCores" size={12} />+{reward.swarmCores} Ядер
         </span>
       )}
     </div>
@@ -90,13 +93,19 @@ function RewardChips({ reward, compact = false }: { reward: ReflexLevelReward; c
 export const ReflexPolygonView: React.FC<ReflexPolygonViewProps> = ({
   progress,
   onStartTrial,
+  adminMode = false,
+  adminUnlockAll = false,
+  adminBattleBuild,
+  onChangeAdminBattleBuild,
+  onApplyAdminBattleBuildToProfile,
 }) => {
   const reflexState = useMemo(
     () => sanitizeReflexMode(progress.reflexMode),
     [progress.reflexMode]
   );
-  const currentUnlockedLevel = Math.min(MAX_REFLEX_LEVEL, reflexState.highestCompletedLevel + 1);
-  const [selectedLevel, setSelectedLevel] = useState<number>(currentUnlockedLevel);
+  const realUnlockedLevel = Math.min(MAX_REFLEX_LEVEL, reflexState.highestCompletedLevel + 1);
+  const currentUnlockedLevel = adminUnlockAll ? MAX_REFLEX_LEVEL : realUnlockedLevel;
+  const [selectedLevel, setSelectedLevel] = useState<number>(realUnlockedLevel);
 
   // Keep selectedLevel valid if player advances
   const activeLevel =
@@ -105,12 +114,15 @@ export const ReflexPolygonView: React.FC<ReflexPolygonViewProps> = ({
   const levelConfig = useMemo(() => getReflexLevelConfig(activeLevel), [activeLevel]);
   const isCompleted = activeLevel <= reflexState.highestCompletedLevel;
   const nextMilestone = useMemo(
-    () => getNextDiamondMilestone(currentUnlockedLevel),
-    [currentUnlockedLevel]
+    () => getNextDiamondMilestone(realUnlockedLevel),
+    [realUnlockedLevel]
   );
 
-  // Build visible trial ladder window (always shows completed levels + next unlocked + up to next milestone)
+  // Build visible trial ladder window (shows all 100 levels when adminUnlockAll is active)
   const ladderLevels = useMemo(() => {
+    if (adminUnlockAll) {
+      return Array.from({ length: MAX_REFLEX_LEVEL }, (_, i) => i + 1);
+    }
     const maxVisible = Math.min(MAX_REFLEX_LEVEL, Math.max(nextMilestone.level, currentUnlockedLevel + 4));
     const start = Math.max(1, currentUnlockedLevel - 9);
     const list: number[] = [];
@@ -121,7 +133,7 @@ export const ReflexPolygonView: React.FC<ReflexPolygonViewProps> = ({
       if (!list.includes(lv)) list.push(lv);
     }
     return list;
-  }, [currentUnlockedLevel, nextMilestone.level]);
+  }, [adminUnlockAll, currentUnlockedLevel, nextMilestone.level]);
 
   return (
     <div className="flex-1 overflow-y-auto px-3 py-3 pb-6">
@@ -162,8 +174,8 @@ export const ReflexPolygonView: React.FC<ReflexPolygonViewProps> = ({
                 <span className="text-[9px] font-bold tracking-wide text-sky-200 uppercase">
                   Юбилейный
                 </span>
-                <span className="font-mono-num text-sm font-extrabold text-white">
-                  💎 +{levelConfig.reward.diamonds}
+                <span className="inline-flex items-center gap-1 font-mono-num text-sm font-extrabold text-white tabular-nums">
+                  <ResourceIcon type="diamonds" size={14} />+{levelConfig.reward.diamonds}
                 </span>
               </div>
             ) : (
@@ -171,8 +183,8 @@ export const ReflexPolygonView: React.FC<ReflexPolygonViewProps> = ({
                 <span className="text-[9px] font-semibold text-slate-400">
                   Исп. {nextMilestone.level}
                 </span>
-                <span className="font-mono-num text-xs font-bold text-sky-300">
-                  💎 +{nextMilestone.diamonds}
+                <span className="inline-flex items-center gap-1 font-mono-num text-xs font-bold text-sky-300 tabular-nums">
+                  <ResourceIcon type="diamonds" size={12} />+{nextMilestone.diamonds}
                 </span>
               </div>
             )}
@@ -215,6 +227,18 @@ export const ReflexPolygonView: React.FC<ReflexPolygonViewProps> = ({
               <span>Уклоняйся от пуль → ×2 урон!</span>
             </div>
           </div>
+
+          {adminMode && adminBattleBuild && onChangeAdminBattleBuild && (
+            <div className="mt-3">
+              <AdminPreBattleBuilder
+                mode="reflex"
+                progress={progress}
+                build={adminBattleBuild}
+                onChange={onChangeAdminBattleBuild}
+                onApplyToProfile={onApplyAdminBattleBuildToProfile}
+              />
+            </div>
+          )}
 
           {/* Primary Launch Button */}
           <button
@@ -326,11 +350,20 @@ export const ReflexPolygonView: React.FC<ReflexPolygonViewProps> = ({
                   <span className="font-mono-num text-xs font-bold">{lv}</span>
                   {cfg.isDiamondMilestone ? (
                     <span
-                      className={`mt-0.5 font-mono-num text-[9px] font-bold ${
+                      className={`mt-0.5 inline-flex items-center gap-0.5 font-mono-num text-[9px] font-bold tabular-nums ${
                         cleared ? 'text-emerald-300' : 'text-sky-300'
                       }`}
                     >
-                      {cleared ? '✓ 💎' : `💎+${cfg.reward.diamonds}`}
+                      {cleared ? (
+                        <>
+                          <span>✓</span>
+                          <ResourceIcon type="diamonds" size={9} />
+                        </>
+                      ) : (
+                        <>
+                          <ResourceIcon type="diamonds" size={9} />+{cfg.reward.diamonds}
+                        </>
+                      )}
                     </span>
                   ) : cleared ? (
                     <span className="mt-0.5 text-[9px] font-semibold text-emerald-400">✓</span>

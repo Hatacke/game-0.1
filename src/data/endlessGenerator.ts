@@ -437,15 +437,19 @@ export function generateEndlessWave(waveNumber: number): GeneratedEndlessWave {
   };
 }
 
-export function createEndlessMissionConfig(): MissionConfig {
+export function createEndlessMissionConfig(startWave?: number): MissionConfig {
+  const safeStartWave =
+    typeof startWave === 'number' && Number.isFinite(startWave) && startWave > 1
+      ? Math.floor(startWave)
+      : undefined;
   return {
-    id: 'endless_frontier',
+    id: safeStartWave ? `endless_frontier_w${safeStartWave}` : 'endless_frontier',
     index: 0,
-    sectorId: 1,
+    sectorId: safeStartWave ? getEndlessSectorIdForWave(safeStartWave) : 1,
     numberInSector: 1,
     name: 'Бесконечный рубеж',
     objectiveType: 'endless_survival',
-    objectiveLabel: 'Волна 1',
+    objectiveLabel: `Волна ${safeStartWave ?? 1}`,
     targetCount: 0,
     crystalRewardFirst: 0,
     crystalRewardReplay: 0,
@@ -453,5 +457,7 @@ export function createEndlessMissionConfig(): MissionConfig {
       'Процедурные волны врагов с нарастающей силой, сменой 18 секторов каждые 5 волн и боссами. Прогресс и рекорды сохраняются отдельно от кампании.',
     waves: [],
     isEndless: true,
+    laneCount: safeStartWave && safeStartWave >= 51 ? 4 : undefined,
+    adminStartWave: safeStartWave,
   };
 }

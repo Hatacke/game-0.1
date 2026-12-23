@@ -4,24 +4,20 @@ import {
   CheckCircle2,
   Clock,
   Crosshair,
-  Database,
-  Flame,
-  Gem,
   Heart,
-  Hexagon,
   Pause,
   Play,
   RotateCcw,
-  Sparkles,
   Trophy,
   Volume2,
   VolumeX,
-  Wrench,
   Zap,
 } from 'lucide-react';
 import { soundEngine } from '../audio/soundEngine';
+import { ResourceIcon } from './ResourceIcon';
 import {
   getReflexLevelConfig,
+  MAX_REFLEX_LEVEL,
   ReflexLevelReward,
 } from '../config/reflexMode';
 import {
@@ -34,6 +30,11 @@ import {
   OnboardingGuideId,
   shouldShowOnboardingGuide,
 } from '../data/onboardingGuides';
+import { AdminCombatMiniPanel } from './AdminCombatMiniPanel';
+import {
+  AdminBattleBuildConfig,
+  AdminCombatRuntimeState,
+} from '../state/adminSandbox';
 
 interface ReflexCombatScreenProps {
   level: number;
@@ -46,6 +47,8 @@ interface ReflexCombatScreenProps {
   };
   onLaunchLevel: (nextLevel: number) => void;
   onExitToMap: () => void;
+  adminMode?: boolean;
+  adminBattleBuild?: AdminBattleBuildConfig;
 }
 
 export const ReflexCombatScreen: React.FC<ReflexCombatScreenProps> = ({
@@ -55,6 +58,8 @@ export const ReflexCombatScreen: React.FC<ReflexCombatScreenProps> = ({
   onVictory,
   onLaunchLevel,
   onExitToMap,
+  adminMode = false,
+  adminBattleBuild,
 }) => {
   const config = useMemo(() => getReflexLevelConfig(level), [level]);
   const arenaRef = useRef<HTMLDivElement | null>(null);
@@ -65,6 +70,16 @@ export const ReflexCombatScreen: React.FC<ReflexCombatScreenProps> = ({
 
   const [runNonce, setRunNonce] = useState(0);
   const [activeGuideId, setActiveGuideId] = useState<OnboardingGuideId | null>(null);
+  const [adminRuntime, setAdminRuntime] = useState<AdminCombatRuntimeState>(() => ({
+    godMode: Boolean(adminMode && adminBattleBuild?.enabled && adminBattleBuild.startGodMode),
+    damageMult: 1,
+    timeScale:
+      adminMode && adminBattleBuild?.enabled ? adminBattleBuild.startingSpeed : 1,
+  }));
+  const adminModeRef = useRef(adminMode);
+  adminModeRef.current = adminMode;
+  const adminBuildRef = useRef(adminBattleBuild);
+  adminBuildRef.current = adminBattleBuild;
   const [hud, setHud] = useState<ReflexHudSnapshot>(() => ({
     level: config.level,
     laneCount: config.laneCount,
@@ -123,6 +138,19 @@ export const ReflexCombatScreen: React.FC<ReflexCombatScreenProps> = ({
       },
     });
     engineRef.current = engine;
+    if (adminModeRef.current && adminBuildRef.current?.enabled) {
+      if (adminBuildRef.current.startGodMode) engine.setAdminGodMode(true);
+      if (adminBuildRef.current.startingSpeed !== 1) {
+        engine.setAdminTimeScale(adminBuildRef.current.startingSpeed);
+      }
+      setAdminRuntime({
+        godMode: Boolean(adminBuildRef.current.startGodMode),
+        damageMult: 1,
+        timeScale: adminBuildRef.current.startingSpeed,
+      });
+    } else {
+      setAdminRuntime({ godMode: false, damageMult: 1, timeScale: 1 });
+    }
     engine.resize(container.clientWidth, container.clientHeight);
     engine.start();
     const guideCandidate: OnboardingGuideId = config.isBossLevel ? 'reflex_boss' : 'reflex_polygon';
@@ -485,40 +513,40 @@ export const ReflexCombatScreen: React.FC<ReflexCombatScreenProps> = ({
                       Полученные награды
                     </div>
                     {victoryReward.diamondsGranted > 0 && (
-                      <div className="mb-2 flex items-center justify-center gap-2 rounded-xl border border-sky-300/60 bg-sky-500/20 py-2 font-mono-num text-base font-extrabold text-white">
-                        <span>💎</span>
+                      <div className="mb-2 flex items-center justify-center gap-1.5 rounded-xl border border-sky-300/60 bg-sky-500/20 py-2 font-mono-num text-base font-extrabold text-white tabular-nums">
+                        <ResourceIcon type="diamonds" size={16} />
                         <span>+{victoryReward.diamondsGranted} Алмазов (Юбилей!)</span>
                       </div>
                     )}
-                    <div className="flex flex-wrap justify-center gap-1.5 text-[11px] font-semibold">
+                    <div className="flex flex-wrap justify-center gap-1.5 text-[11px] font-semibold tabular-nums">
                       {victoryReward.grantedReward.alloy > 0 && (
                         <span className="inline-flex items-center gap-1 rounded-lg border border-amber-400/30 bg-amber-500/10 px-2 py-1 font-mono-num text-amber-300">
-                          <Wrench className="h-3 w-3" />+{victoryReward.grantedReward.alloy}
+                          <ResourceIcon type="alloy" size={12} />+{victoryReward.grantedReward.alloy}
                         </span>
                       )}
                       {victoryReward.grantedReward.crystals > 0 && (
                         <span className="inline-flex items-center gap-1 rounded-lg border border-cyan-400/30 bg-cyan-500/10 px-2 py-1 font-mono-num text-cyan-300">
-                          <Gem className="h-3 w-3" />+{victoryReward.grantedReward.crystals}
+                          <ResourceIcon type="crystals" size={12} />+{victoryReward.grantedReward.crystals}
                         </span>
                       )}
                       {victoryReward.grantedReward.plasma > 0 && (
-                        <span className="inline-flex items-center gap-1 rounded-lg border border-fuchsia-400/30 bg-fuchsia-500/10 px-2 py-1 font-mono-num text-fuchsia-300">
-                          <Flame className="h-3 w-3" />+{victoryReward.grantedReward.plasma}
+                        <span className="inline-flex items-center gap-1 rounded-lg border border-purple-400/30 bg-purple-500/10 px-2 py-1 font-mono-num text-purple-300">
+                          <ResourceIcon type="plasma" size={12} />+{victoryReward.grantedReward.plasma}
                         </span>
                       )}
                       {victoryReward.grantedReward.nanites > 0 && (
                         <span className="inline-flex items-center gap-1 rounded-lg border border-emerald-400/30 bg-emerald-500/10 px-2 py-1 font-mono-num text-emerald-300">
-                          <Sparkles className="h-3 w-3" />+{victoryReward.grantedReward.nanites}
+                          <ResourceIcon type="nanites" size={12} />+{victoryReward.grantedReward.nanites}
                         </span>
                       )}
                       {victoryReward.grantedReward.techData > 0 && (
                         <span className="inline-flex items-center gap-1 rounded-lg border border-violet-400/30 bg-violet-500/10 px-2 py-1 font-mono-num text-violet-300">
-                          <Database className="h-3 w-3" />+{victoryReward.grantedReward.techData}
+                          <ResourceIcon type="techData" size={12} />+{victoryReward.grantedReward.techData}
                         </span>
                       )}
                       {victoryReward.grantedReward.swarmCores > 0 && (
                         <span className="inline-flex items-center gap-1 rounded-lg border border-rose-400/35 bg-rose-500/15 px-2 py-1 font-mono-num text-rose-200">
-                          <Hexagon className="h-3 w-3" />+{victoryReward.grantedReward.swarmCores} Ядер
+                          <ResourceIcon type="swarmCores" size={12} />+{victoryReward.grantedReward.swarmCores} Ядер
                         </span>
                       )}
                     </div>
@@ -540,58 +568,98 @@ export const ReflexCombatScreen: React.FC<ReflexCombatScreenProps> = ({
             )}
 
             {/* Action Buttons */}
-            <div className="mt-4 flex flex-col gap-2">
+            <div className="mt-4">
               {outcome.victory ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    soundEngine.uiClick();
-                    onLaunchLevel(outcome.level + 1);
-                  }}
-                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-cyan-400 to-teal-400 py-3 text-sm font-extrabold text-slate-950 shadow-[0_6px_18px_rgba(34,211,238,0.28)]"
-                >
-                  <Play className="h-4 w-4 fill-slate-950" />
-                  <span>Испытание {outcome.level + 1}</span>
-                </button>
+                outcome.level < MAX_REFLEX_LEVEL ? (
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        soundEngine.uiClick();
+                        onExitToMap();
+                      }}
+                      className="flex items-center justify-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 px-2 py-3 text-xs font-semibold text-slate-200 transition-transform active:scale-[0.98]"
+                    >
+                      <ArrowLeft className="h-3.5 w-3.5 shrink-0" />
+                      <span>На карту</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        soundEngine.uiClick();
+                        onLaunchLevel(outcome.level + 1);
+                      }}
+                      className="flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-cyan-400 to-teal-400 px-2 py-3 text-center text-xs font-extrabold leading-tight text-slate-950 shadow-[0_6px_18px_rgba(34,211,238,0.28)] transition-transform active:scale-[0.98]"
+                    >
+                      <Play className="h-3.5 w-3.5 shrink-0 fill-slate-950" />
+                      <span>Следующее испытание</span>
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      soundEngine.uiClick();
+                      onExitToMap();
+                    }}
+                    className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-cyan-400 to-teal-400 py-3 text-sm font-extrabold text-slate-950 shadow-[0_6px_18px_rgba(34,211,238,0.28)] transition-transform active:scale-[0.98]"
+                  >
+                    <ArrowLeft className="h-4 w-4" />
+                    <span>На карту</span>
+                  </button>
+                )
               ) : (
-                <button
-                  type="button"
-                  onClick={handleRestart}
-                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-rose-500 to-amber-500 py-3 text-sm font-extrabold text-white"
-                >
-                  <RotateCcw className="h-4 w-4" />
-                  <span>Повторить Испытание {outcome.level}</span>
-                </button>
-              )}
-
-              <div className="grid grid-cols-2 gap-2">
-                {outcome.victory && (
+                <div className="flex flex-col gap-2.5">
                   <button
                     type="button"
                     onClick={handleRestart}
-                    className="flex items-center justify-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 py-2.5 text-xs font-semibold text-slate-200"
+                    className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-rose-500 to-amber-500 py-3 text-sm font-extrabold text-white transition-transform active:scale-[0.98]"
                   >
-                    <RotateCcw className="h-3.5 w-3.5" />
-                    Повторить
+                    <RotateCcw className="h-4 w-4" />
+                    <span>Повторить Испытание {outcome.level}</span>
                   </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => {
-                    soundEngine.uiClick();
-                    onExitToMap();
-                  }}
-                  className={`flex items-center justify-center gap-1.5 rounded-xl border border-slate-800 bg-slate-950 py-2.5 text-xs font-semibold text-slate-300 ${
-                    outcome.victory ? '' : 'col-span-2'
-                  }`}
-                >
-                  <ArrowLeft className="h-3.5 w-3.5" />
-                  На карту
-                </button>
-              </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      soundEngine.uiClick();
+                      onExitToMap();
+                    }}
+                    className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-slate-800 bg-slate-950 py-2.5 text-xs font-semibold text-slate-300 transition-transform active:scale-[0.98]"
+                  >
+                    <ArrowLeft className="h-3.5 w-3.5" />
+                    <span>На карту</span>
+                  </button>
+                </div>
+              )}
             </div>
           </div>
         </div>
+      )}
+      {adminMode && !outcome && (
+        <AdminCombatMiniPanel
+          modeLabel="Полигон Реакции"
+          runtime={adminRuntime}
+          actions={{
+            onToggleGodMode: (next) => {
+              setAdminRuntime((prev) => ({ ...prev, godMode: next }));
+              engineRef.current?.setAdminGodMode(next);
+            },
+            onSetDamageMult: (mult) => {
+              setAdminRuntime((prev) => ({ ...prev, damageMult: mult }));
+              engineRef.current?.setAdminDamageMult(mult);
+            },
+            onSetTimeScale: (scale) => {
+              setAdminRuntime((prev) => ({ ...prev, timeScale: scale }));
+              engineRef.current?.setAdminTimeScale(scale);
+            },
+            onFullCharge: () => engineRef.current?.adminFullCharge(),
+            onKillAllEnemies: () => engineRef.current?.adminKillAllEnemies(),
+            onSkipWave: () => engineRef.current?.adminSkipWave(),
+            onInstantWin: () => engineRef.current?.adminForceFinish(true),
+            onInstantLose: () => engineRef.current?.adminForceFinish(false),
+            onPauseChange: (p) => engineRef.current?.setPaused(p),
+          }}
+        />
       )}
     </div>
   );

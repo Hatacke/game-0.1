@@ -2,14 +2,12 @@ import React, { useMemo, useState } from 'react';
 import {
   ArrowUpCircle,
   Check,
-  Database,
-  Gem,
   Lock,
   Sparkles,
-  Wrench,
   X,
 } from 'lucide-react';
 import { soundEngine } from '../audio/soundEngine';
+import { ResourceIcon } from './ResourceIcon';
 import { getBuildingById } from '../data/baseConfig';
 import {
   computeSkillPowerRating,
@@ -615,10 +613,10 @@ export const LabTechTreeView: React.FC<LabTechTreeViewProps> = ({
                   ) : (
                     <>
                       <ArrowUpCircle className="h-3.5 w-3.5" />
-                      <span className="flex items-center gap-1 font-mono-num">
-                        <Gem className="h-3 w-3" />
+                      <span className="flex items-center gap-1 font-mono-num tabular-nums">
+                        <ResourceIcon type="crystals" size={12} />
                         {inspectedCrystalCost}
-                        <Wrench className="ml-1 h-3 w-3" />
+                        <ResourceIcon type="alloy" size={12} className="ml-1" />
                         {inspectedAlloyCost}
                       </span>
                     </>
@@ -640,25 +638,30 @@ export const LabTechTreeView: React.FC<LabTechTreeViewProps> = ({
                       {inspectedSkill.synthesis.buildingLevel}
                     </span>
                   </div>
-                  <div className="flex flex-wrap items-center gap-2.5 font-mono-num">
+                  <div className="flex flex-wrap items-center gap-2.5 font-mono-num tabular-nums">
                     <span
-                      className={`flex items-center gap-0.5 ${
+                      className={`flex items-center gap-1 ${
                         inspectedSynth.alloyMet ? 'text-amber-300' : 'text-rose-400'
                       }`}
                     >
-                      <Wrench className="h-3 w-3" />
+                      <ResourceIcon type="alloy" size={12} />
                       {inspectedSkill.synthesis.alloyCost} Сплава
                     </span>
                     <span
-                      className={`flex items-center gap-0.5 ${
+                      className={`flex items-center gap-1 ${
                         inspectedSynth.techMet ? 'text-violet-300' : 'text-rose-400'
                       }`}
                     >
-                      <Database className="h-3 w-3" />
+                      <ResourceIcon type="techData" size={12} />
                       {inspectedSkill.synthesis.techDataCost} Данных
                     </span>
                     {(inspectedSkill.synthesis.swarmCoreCost ?? 0) > 0 && (
-                      <span className={inspectedSynth.coreMet ? 'text-fuchsia-300' : 'text-rose-400'}>
+                      <span
+                        className={`flex items-center gap-1 ${
+                          inspectedSynth.coreMet ? 'text-rose-300' : 'text-rose-400'
+                        }`}
+                      >
+                        <ResourceIcon type="swarmCores" size={12} />
                         Ядра ×{inspectedSkill.synthesis.swarmCoreCost}
                       </span>
                     )}

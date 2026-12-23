@@ -4,9 +4,6 @@ import {
   CheckCircle2,
   Coins,
   Crosshair,
-  Database,
-  Gem,
-  Hexagon,
   Lock,
   RotateCcw,
   Shield,
@@ -17,6 +14,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { soundEngine } from '../audio/soundEngine';
+import { ResourceIcon } from './ResourceIcon';
 import {
   HERO_POST_DEF_IDS,
   HERO_SYNERGIES,
@@ -153,22 +151,22 @@ export const HeroUpgrades: React.FC<HeroUpgradesProps> = ({
             Оружие, навыки (до 7 ур.) и модули (до 40 ур.)
           </p>
         </div>
-        <div className="flex items-center gap-2 font-mono-num text-xs font-semibold">
+        <div className="flex items-center gap-2 font-mono-num text-xs font-semibold tabular-nums">
           <span className="flex items-center gap-1 text-amber-300" title="Сплав">
-            <Wrench className="h-3.5 w-3.5" />
+            <ResourceIcon type="alloy" size={14} />
             {progress.alloy}
           </span>
           <span className="flex items-center gap-1 text-violet-300" title="Техноданные">
-            <Database className="h-3.5 w-3.5" />
+            <ResourceIcon type="techData" size={14} />
             {progress.techData}
           </span>
           <span className="flex items-center gap-1 text-cyan-300" title="Кристаллы">
-            <Gem className="h-3.5 w-3.5 text-cyan-400" />
+            <ResourceIcon type="crystals" size={14} />
             {progress.crystals}
           </span>
           {(progress.swarmCores || 0) > 0 && (
-            <span className="flex items-center gap-1 text-yellow-300" title="Ядра Роя">
-              <Hexagon className="h-3.5 w-3.5" />
+            <span className="flex items-center gap-1 text-rose-300" title="Ядра Роя">
+              <ResourceIcon type="swarmCores" size={14} />
               {progress.swarmCores}
             </span>
           )}
@@ -565,8 +563,12 @@ export const HeroUpgrades: React.FC<HeroUpgradesProps> = ({
                     ) : (
                       <>
                         <span>Улучшить</span>
-                        <span className="flex items-center gap-0.5 font-mono-num">
-                          <Gem className="h-3 w-3" />
+                        <span className="flex items-center gap-0.5 font-mono-num tabular-nums">
+                          <ResourceIcon
+                            type="crystals"
+                            size={12}
+                            className={canAfford ? 'text-slate-950' : ''}
+                          />
                           {cost}
                         </span>
                       </>

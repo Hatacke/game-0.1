@@ -33,6 +33,7 @@ import {
 } from '../render/baseBuildingsRenderer';
 import { drawGuardianHeroUnit } from '../render/heroRenderer';
 import { drawEnemyProjectile, drawEnemyShip } from '../render/enemyShipsRenderer';
+import { getSingularityVortexSprite } from '../render/vfxSprites';
 
 export type { BaseDefenseOutcome };
 
@@ -2774,11 +2775,20 @@ export class BaseDefenseEngine {
           duration: isInferno ? 0.16 : 0.17,
         });
 
-        // Spec B prism beam chains to secondary enemy
+        // Призма Б: переброс луча на ближайшую цель через distSq
         if (!isInferno && st.specId === 'b') {
-          const second = this.enemies.find(
-            (e) => e.id !== target.id && Math.hypot(e.x - target.x, e.y - target.y) <= 78
-          );
+          let second: RuntimeEnemy | null = null;
+          const chainRSq = 78 * 78;
+          for (let ei = 0; ei < this.enemies.length; ei++) {
+            const cand = this.enemies[ei];
+            if (cand.id === target.id) continue;
+            const cdx = cand.x - target.x;
+            const cdy = cand.y - target.y;
+            if (cdx * cdx + cdy * cdy <= chainRSq) {
+              second = cand;
+              break;
+            }
+          }
           if (second) {
             this.damageEnemy(second, Math.round(dmg * 0.58), false, '#38BDF8');
             this.effects.push({
@@ -2798,7 +2808,7 @@ export class BaseDefenseEngine {
       } else if (st.defId === 'rail_tower') {
         const dx = target.x - mx;
         const dy = target.y - my;
-        const dist = Math.hypot(dx, dy) || 1;
+        const dist = Math.sqrt(dx * dx + dy * dy) || 1;
         const ux = dx / dist;
         const uy = dy / dist;
         const lineLen = st.rangePx + 24;
@@ -2807,23 +2817,24 @@ export class BaseDefenseEngine {
 
         const railExtraPierce = this.masteryBonuses.turrets.rail_tower?.extraPierceTargets || 0;
         const maxPierce = (st.specId === 'a' ? 5 : 3) + railExtraPierce;
-        let pierced = 0;
-        const lineHits = [...this.enemies]
-          .filter((e) => {
-            const px = e.x - mx;
-            const py = e.y - my;
-            const proj = px * ux + py * uy;
-            if (proj < -12 || proj > lineLen) return false;
-            const perp = Math.abs(px * -uy + py * ux);
-            return perp <= e.radius + 14;
-          })
-          .sort(
-            (a, b) =>
-              Math.hypot(a.x - mx, a.y - my) - Math.hypot(b.x - mx, b.y - my)
-          );
+        // Однопроходный сбор целей на линии рельсотрона без клонирования и Math.hypot
+        const lineHits: Array<{ e: RuntimeEnemy; dSq: number }> = [];
+        for (let ei = 0; ei < this.enemies.length; ei++) {
+          const e = this.enemies[ei];
+          const px = e.x - mx;
+          const py = e.y - my;
+          const proj = px * ux + py * uy;
+          if (proj < -12 || proj > lineLen) continue;
+          const perp = Math.abs(px * -uy + py * ux);
+          if (perp <= e.radius + 14) {
+            lineHits.push({ e, dSq: px * px + py * py });
+          }
+        }
+        lineHits.sort((a, b) => a.dSq - b.dSq);
 
-        for (const hit of lineHits) {
-          if (pierced >= maxPierce) break;
+        let pierced = 0;
+        for (let hi = 0; hi < lineHits.length && pierced < maxPierce; hi++) {
+          const hit = lineHits[hi].e;
           const bossOrShield = hit.isBoss || hit.kind === 'juggernaut' || hit.shield > 0;
           const bonusMult = bossOrShield ? (st.specId === 'b' ? 1.55 : 1.35) : 1.0;
           const dmg = Math.round(st.damage * critMult * bonusMult * (pierced === 0 ? 1 : 0.78));
@@ -2851,12 +2862,15 @@ export class BaseDefenseEngine {
         let curr = target;
         while (chainNodes.length < maxChain) {
           let nextNode: RuntimeEnemy | null = null;
-          let bestD = 76;
-          for (const e of this.enemies) {
+          let bestDSq = 76 * 76;
+          for (let ei = 0; ei < this.enemies.length; ei++) {
+            const e = this.enemies[ei];
             if (visited.has(e.id)) continue;
-            const d = Math.hypot(e.x - curr.x, e.y - curr.y);
-            if (d <= bestD) {
-              bestD = d;
+            const edx = e.x - curr.x;
+            const edy = e.y - curr.y;
+            const dSq = edx * edx + edy * edy;
+            if (dSq <= bestDSq) {
+              bestDSq = dSq;
               nextNode = e;
             }
           }
@@ -2868,7 +2882,8 @@ export class BaseDefenseEngine {
 
         let prevX = st.cx;
         let prevY = st.cy;
-        chainNodes.forEach((node, idx) => {
+        for (let idx = 0; idx < chainNodes.length; idx++) {
+          const node = chainNodes[idx];
           const decay = Math.pow(0.84, idx);
           const shieldBonus = node.shield > 0 ? 1.4 : 1.0;
           const dmg = Math.round(st.damage * critMult * decay * shieldBonus);
@@ -2887,15 +2902,20 @@ export class BaseDefenseEngine {
           });
           prevX = node.x;
           prevY = node.y;
-        });
+        }
       } else if (st.defId === 'cryo_tower') {
         const cryoR = st.rangePx;
         const cryoMastery = this.masteryBonuses.turrets.cryo_tower;
         const baseSlowFactor = st.specId === 'b' ? 0.55 : 0.45;
         const slowFactor = Math.max(0.22, baseSlowFactor - (cryoMastery?.slowPowerBonus || 0));
         const slowDur = 2.6 * (1 + (cryoMastery?.slowDurationBonus || 0));
-        for (const e of [...this.enemies]) {
-          if (Math.hypot(e.x - st.cx, e.y - st.cy) <= cryoR + e.radius) {
+        for (let ei = this.enemies.length - 1; ei >= 0; ei--) {
+          const e = this.enemies[ei];
+          if (!e) continue;
+          const edx = e.x - st.cx;
+          const edy = e.y - st.cy;
+          const lim = cryoR + e.radius;
+          if (edx * edx + edy * edy <= lim * lim) {
             e.slowTimer = Math.max(e.slowTimer, slowDur);
             e.slowFactor = Math.min(e.slowFactor ?? 1, slowFactor);
             this.damageEnemy(e, Math.round(st.damage * critMult), false, '#7DD3FC');
@@ -4109,7 +4129,8 @@ export class BaseDefenseEngine {
     }
   }
 
-  private pushNote(note: FloatingNote) {
+  private pushNote(note: FloatingNote, isImportant = false) {
+    if (this.notes.length > 18 && !isImportant && note.size < 12) return;
     if (this.notes.length < BaseDefenseEngine.MAX_NOTES) {
       this.notes.push(note);
     } else {
@@ -5114,50 +5135,48 @@ export class BaseDefenseEngine {
         ctx.arc(ef.x, ef.y, ef.radius * (0.25 + 0.75 * progress), 0, Math.PI * 2);
         ctx.stroke();
       } else if (ef.kind === 'vortex') {
-        ctx.strokeStyle = ef.color;
-        ctx.lineWidth = 2.5;
-        ctx.beginPath();
-        ctx.arc(ef.x, ef.y, ef.radius * (1 - progress * 0.72), 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.fillStyle = `${ef.color}33`;
-        ctx.beginPath();
-        ctx.arc(ef.x, ef.y, ef.radius * (1 - progress * 0.65), 0, Math.PI * 2);
-        ctx.fill();
+        const vortexSprite = getSingularityVortexSprite();
+        const sz = ef.radius * 2 * (1 - progress * 0.55);
+        ctx.translate(ef.x, ef.y);
+        ctx.rotate(progress * 6.2);
+        if (vortexSprite) {
+          ctx.drawImage(vortexSprite, -sz * 0.5, -sz * 0.5, sz, sz);
+        }
       } else if (ef.kind === 'drop_pod') {
-        // High-impact orbital drop beam + landing energy flare
+        // Орбитальная капсула: 3 слоя без покадрового градиента
         const colW = ef.radius * 0.48 * (1 - progress * 0.55);
-        const grad = ctx.createLinearGradient(ef.x - colW, ef.y, ef.x + colW, ef.y);
-        grad.addColorStop(0, 'rgba(0,0,0,0)');
-        grad.addColorStop(0.5, ef.color);
-        grad.addColorStop(1, 'rgba(0,0,0,0)');
-        ctx.fillStyle = grad;
+        ctx.fillStyle = ef.color;
+        ctx.globalAlpha = alpha * 0.25;
         ctx.fillRect(ef.x - colW, ef.y - 240, colW * 2, 244);
+        ctx.globalAlpha = alpha * 0.65;
+        ctx.fillRect(ef.x - colW * 0.52, ef.y - 240, colW * 1.04, 244);
+        ctx.globalAlpha = alpha;
         ctx.fillStyle = '#FFFFFF';
-        ctx.fillRect(ef.x - colW * 0.28, ef.y - 240, colW * 0.56, 244);
+        ctx.fillRect(ef.x - colW * 0.24, ef.y - 240, colW * 0.48, 244);
         ctx.strokeStyle = ef.color;
         ctx.lineWidth = 2.6;
         ctx.beginPath();
         ctx.arc(ef.x, ef.y, ef.radius * (0.3 + progress * 1.1), 0, Math.PI * 2);
         ctx.stroke();
       } else if (ef.kind === 'evac_beam') {
-        // Crimson emergency extraction pillar when a Hero falls permanently
+        // Луч эвакуации: 3 слоя без покадрового градиента
         const w = ef.radius * 0.55 * (1 - progress * 0.45);
-        const grad = ctx.createLinearGradient(ef.x - w, ef.y, ef.x + w, ef.y);
-        grad.addColorStop(0, 'rgba(244,63,94,0)');
-        grad.addColorStop(0.5, '#FB7185');
-        grad.addColorStop(1, 'rgba(244,63,94,0)');
-        ctx.fillStyle = grad;
+        ctx.fillStyle = '#FB7185';
+        ctx.globalAlpha = alpha * 0.25;
         ctx.fillRect(ef.x - w, ef.y - 220, w * 2, 224);
+        ctx.globalAlpha = alpha * 0.65;
+        ctx.fillRect(ef.x - w * 0.5, ef.y - 220, w, 224);
+        ctx.globalAlpha = alpha;
         ctx.fillStyle = '#FFE4E6';
         ctx.fillRect(ef.x - w * 0.22, ef.y - 220, w * 0.44, 224);
       } else if (ef.kind === 'pillar') {
         const w = ef.radius * (1 - progress * 0.35);
-        const grad = ctx.createLinearGradient(ef.x - w, ef.y, ef.x + w, ef.y);
-        grad.addColorStop(0, 'rgba(0,0,0,0)');
-        grad.addColorStop(0.5, ef.color);
-        grad.addColorStop(1, 'rgba(0,0,0,0)');
-        ctx.fillStyle = grad;
+        ctx.fillStyle = ef.color;
+        ctx.globalAlpha = alpha * 0.25;
         ctx.fillRect(ef.x - w, ef.y - 260, w * 2, 265);
+        ctx.globalAlpha = alpha * 0.65;
+        ctx.fillRect(ef.x - w * 0.52, ef.y - 260, w * 1.04, 265);
+        ctx.globalAlpha = alpha;
         ctx.fillStyle = ef.coreColor || '#FFFFFF';
         ctx.fillRect(ef.x - w * 0.25, ef.y - 260, w * 0.5, 265);
       } else if ((ef.kind === 'beam' || ef.kind === 'tracer') && ef.x2 !== undefined && ef.y2 !== undefined) {

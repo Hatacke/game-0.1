@@ -1,6 +1,7 @@
 import React from 'react';
-import { ArrowUpCircle, Crown, Hexagon, Sparkles, Wrench } from 'lucide-react';
+import { ArrowUpCircle, Crown, Sparkles } from 'lucide-react';
 import { soundEngine } from '../audio/soundEngine';
+import { ResourceIcon } from './ResourceIcon';
 import {
   DIAMOND_WEAPON_LV5_PERKS,
   DIAMOND_WEAPON_MAX_LEVEL,
@@ -155,23 +156,23 @@ export const DiamondWeaponUpgradePanel: React.FC<DiamondWeaponUpgradePanelProps>
 
       {/* Costs & Upgrade CTA */}
       <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-slate-800/80 pt-2">
-        <div className="flex flex-wrap items-center gap-2.5 font-mono-num text-[11px] font-bold">
+        <div className="flex flex-wrap items-center gap-2.5 font-mono-num text-[11px] font-bold tabular-nums">
           <span
             className={`inline-flex items-center gap-1 ${
               hasAlloy ? 'text-amber-300' : 'text-rose-400'
             }`}
             title={`Сплав: есть ${progress.alloy.toLocaleString('ru-RU')} из ${cost.alloy.toLocaleString('ru-RU')}`}
           >
-            <Wrench className="h-3.5 w-3.5 shrink-0" />
+            <ResourceIcon type="alloy" size={14} />
             <span>{cost.alloy.toLocaleString('ru-RU')}</span>
           </span>
           <span
             className={`inline-flex items-center gap-1 ${
-              hasCores ? 'text-yellow-300' : 'text-rose-400'
+              hasCores ? 'text-rose-300' : 'text-rose-400'
             }`}
             title={`Ядра Роя: есть ${(progress.swarmCores || 0).toLocaleString('ru-RU')} из ${cost.swarmCores.toLocaleString('ru-RU')}`}
           >
-            <Hexagon className="h-3.5 w-3.5 shrink-0" />
+            <ResourceIcon type="swarmCores" size={14} />
             <span>{cost.swarmCores.toLocaleString('ru-RU')}</span>
           </span>
         </div>

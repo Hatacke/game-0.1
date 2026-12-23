@@ -1,5 +1,6 @@
 import React, { useMemo } from 'react';
-import { Crosshair, Database, Gem, Play, Sparkles, Star, Wrench, X } from 'lucide-react';
+import { Crosshair, Play, Sparkles, Star, X } from 'lucide-react';
+import { ResourceIcon } from './ResourceIcon';
 import { getEnemyArchiveEntry, getSectorById, getWeaponForMission } from '../data/campaign';
 import { formatActLevelLabel } from '../data/campaignActs';
 import { getBossDiamondKey, getBossDiamondReward } from '../data/diamondContent';
@@ -18,6 +19,8 @@ import { IskraAvatar } from './IskraAvatar';
 import { SkillSelector } from './SkillSelector';
 import { WeaponArtwork } from './WeaponArtwork';
 import { WeaponSelector } from './WeaponSelector';
+import { AdminPreBattleBuilder } from './AdminPreBattleBuilder';
+import { AdminBattleBuildConfig } from '../state/adminSandbox';
 
 interface BriefingModalProps {
   mission: MissionConfig;
@@ -28,6 +31,10 @@ interface BriefingModalProps {
   onSelectSupportHero?: (kind: SupportHeroKind | null) => void;
   onStart: () => void;
   onClose: () => void;
+  adminMode?: boolean;
+  adminBattleBuild?: AdminBattleBuildConfig;
+  onChangeAdminBattleBuild?: (next: AdminBattleBuildConfig) => void;
+  onApplyAdminBattleBuildToProfile?: (build: AdminBattleBuildConfig) => void;
 }
 
 export const BriefingModal: React.FC<BriefingModalProps> = ({
@@ -39,6 +46,10 @@ export const BriefingModal: React.FC<BriefingModalProps> = ({
   onSelectSupportHero,
   onStart,
   onClose,
+  adminMode = false,
+  adminBattleBuild,
+  onChangeAdminBattleBuild,
+  onApplyAdminBattleBuildToProfile,
 }) => {
   const sector = getSectorById(mission.sectorId);
   const bossTrophyWeapon = getWeaponForMission(mission);
@@ -148,32 +159,33 @@ export const BriefingModal: React.FC<BriefingModalProps> = ({
 
             <div className="flex items-center justify-between gap-2 border-t border-slate-800/70 pt-1.5 text-[11px]">
               <span className="text-slate-400">Награда</span>
-              <div className="flex flex-wrap items-center justify-end gap-2">
+              <div className="flex flex-wrap items-center justify-end gap-2 tabular-nums">
                 <span className="flex items-center gap-1 font-mono-num font-semibold text-cyan-300">
-                  <Gem className="h-3 w-3" />
+                  <ResourceIcon type="crystals" size={12} />
                   {previousStars === 0 ? mission.crystalRewardFirst : mission.crystalRewardReplay}
                 </span>
                 {(mission.alloyReward || 0) > 0 && (
                   <span className="flex items-center gap-1 font-mono-num font-semibold text-amber-300">
-                    <Wrench className="h-3 w-3" />
+                    <ResourceIcon type="alloy" size={12} />
                     {mission.alloyReward}
                   </span>
                 )}
                 {(mission.techDataReward || 0) > 0 && (
                   <span className="flex items-center gap-1 font-mono-num font-semibold text-violet-300">
-                    <Database className="h-3 w-3" />
+                    <ResourceIcon type="techData" size={12} />
                     {mission.techDataReward}
                   </span>
                 )}
                 {isBoss && bossDiamondReward > 0 && (
                   <span
-                    className={`rounded border px-1.5 py-px font-mono-num text-[10px] font-bold ${
+                    className={`inline-flex items-center gap-1 rounded border px-1.5 py-px font-mono-num text-[10px] font-bold ${
                       bossDiamondClaimed
                         ? 'border-slate-700 bg-slate-900 text-slate-400'
                         : 'border-sky-400/50 bg-sky-500/15 text-sky-200'
                     }`}
                   >
-                    {bossDiamondClaimed ? '💎 Получено' : `💎 +${bossDiamondReward}`}
+                    <ResourceIcon type="diamonds" size={10} />
+                    <span>{bossDiamondClaimed ? 'Получено' : `+${bossDiamondReward}`}</span>
                   </span>
                 )}
                 {previousStars > 0 && (
@@ -322,6 +334,15 @@ export const BriefingModal: React.FC<BriefingModalProps> = ({
                 ))}
               </div>
             </div>
+          )}
+          {adminMode && adminBattleBuild && onChangeAdminBattleBuild && (
+            <AdminPreBattleBuilder
+              mode="campaign"
+              progress={progress}
+              build={adminBattleBuild}
+              onChange={onChangeAdminBattleBuild}
+              onApplyToProfile={onApplyAdminBattleBuildToProfile}
+            />
           )}
         </div>
 

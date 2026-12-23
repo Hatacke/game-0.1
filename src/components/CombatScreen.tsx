@@ -3,13 +3,9 @@ import {
   AlertTriangle,
   Check,
   Clock,
-  Coins,
   Crosshair,
-  Database,
   Flame,
   Gauge,
-  Gem,
-  Hexagon,
   Info,
   Lock,
   Orbit,
@@ -25,12 +21,12 @@ import {
   Trophy,
   Volume2,
   VolumeX,
-  Wrench,
   X,
   Zap,
   ZapOff,
 } from 'lucide-react';
 import { soundEngine } from '../audio/soundEngine';
+import { ResourceIcon } from './ResourceIcon';
 import {
   getPrimaryModifierDef,
   getTacticalModifierDef,
@@ -77,6 +73,12 @@ import {
 import { SkillEmblem } from './SkillSelector';
 import { CombatTutorialBanner } from './TutorialOverlay';
 import { WeaponArtwork } from './WeaponArtwork';
+import { AdminCombatMiniPanel } from './AdminCombatMiniPanel';
+import {
+  AdminBattleBuildConfig,
+  AdminCombatRuntimeState,
+  applyAdminBattleBuildToProgress,
+} from '../state/adminSandbox';
 
 interface CombatScreenProps {
   mission: MissionConfig;
@@ -100,6 +102,8 @@ interface CombatScreenProps {
   onLaunchMission: (mission: MissionConfig) => void;
   onMarkTutorialFlag?: (flag: keyof TutorialFlags, nextStep?: TutorialStepId) => void;
   onSkipTutorial?: () => void;
+  adminMode?: boolean;
+  adminBattleBuild?: AdminBattleBuildConfig;
 }
 
 interface IskraToast {
@@ -130,6 +134,8 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
   onLaunchMission,
   onMarkTutorialFlag,
   onSkipTutorial,
+  adminMode = false,
+  adminBattleBuild,
 }) => {
   const battlefieldContainerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -139,6 +145,16 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
   const sector = getSectorById(hud?.currentSectorId ?? mission.sectorId);
   const [paused, setPaused] = useState(false);
   const [speed, setSpeed] = useState<1 | 2>(1);
+  const [adminRuntime, setAdminRuntime] = useState<AdminCombatRuntimeState>(() => ({
+    godMode: Boolean(adminMode && adminBattleBuild?.enabled && adminBattleBuild.startGodMode),
+    damageMult: 1,
+    timeScale:
+      adminMode && adminBattleBuild?.enabled ? adminBattleBuild.startingSpeed : 1,
+  }));
+  const adminBattleBuildRef = useRef(adminBattleBuild);
+  adminBattleBuildRef.current = adminBattleBuild;
+  const adminModeRef = useRef(adminMode);
+  adminModeRef.current = adminMode;
   const [toast, setToast] = useState<IskraToast | null>(null);
   const [waveBanner, setWaveBanner] = useState<WaveBannerEvent | null>(null);
   const [rogueliteCards, setRogueliteCards] = useState<RogueliteUpgrade[] | null>(null);
@@ -210,7 +226,15 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
     const showGuideNow = guideCandidate && shouldShowOnboardingGuide(guideCandidate) ? guideCandidate : null;
     setActiveGuideId(showGuideNow);
 
-    const engine = new CombatEngine(canvas, mission, latestProgressRef.current, {
+    const buildCfg = adminBattleBuildRef.current;
+    const useOverride = Boolean(
+      adminModeRef.current && buildCfg?.enabled && buildCfg.applyMode === 'override'
+    );
+    const engineProgress = useOverride && buildCfg
+      ? applyAdminBattleBuildToProgress(latestProgressRef.current, buildCfg)
+      : latestProgressRef.current;
+
+    const engine = new CombatEngine(canvas, mission, engineProgress, {
       onHudUpdate: (snapshot) => setHud(snapshot),
       onIskraMessage: (text, mood = 'calm', durationMs = 3200) => {
         if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
@@ -247,6 +271,18 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
     });
 
     engineRef.current = engine;
+    if (adminModeRef.current && buildCfg?.enabled) {
+      if (buildCfg.startGodMode) engine.setAdminGodMode(true);
+      if (buildCfg.startingSpeed !== 1) engine.setAdminTimeScale(buildCfg.startingSpeed);
+      if (buildCfg.startingGold > 0) engine.adminAddGold(buildCfg.startingGold);
+      setAdminRuntime({
+        godMode: Boolean(buildCfg.startGodMode),
+        damageMult: 1,
+        timeScale: buildCfg.startingSpeed,
+      });
+    } else {
+      setAdminRuntime({ godMode: false, damageMult: 1, timeScale: 1 });
+    }
     engine.start();
     engine.resize();
     if (showGuideNow) {
@@ -818,12 +854,12 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
                 {Math.ceil(hud.timeRemaining)}с
               </span>
             )}
-            <span className="flex items-center gap-1 text-amber-300">
-              <Coins className="h-3 w-3" />
+            <span className="flex items-center gap-1 text-amber-300 tabular-nums">
+              <ResourceIcon type="gold" size={12} />
               {hud?.gold ?? 0}
             </span>
-            <span className="flex items-center gap-1 text-cyan-300">
-              <Gem className="h-3 w-3" />
+            <span className="flex items-center gap-1 text-cyan-300 tabular-nums">
+              <ResourceIcon type="crystals" size={12} />
               {progress.crystals}
             </span>
           </div>
@@ -2154,8 +2190,8 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
                   </div>
                   <div className="flex items-center justify-between">
                     <span className="text-slate-400">Получено кристаллов</span>
-                    <span className="flex items-center gap-1 font-mono-num font-semibold text-cyan-300">
-                      <Gem className="h-3.5 w-3.5" />+{outcome.crystalsEarned}
+                    <span className="flex items-center gap-1 font-mono-num font-semibold text-cyan-300 tabular-nums">
+                      <ResourceIcon type="crystals" size={14} />+{outcome.crystalsEarned}
                     </span>
                   </div>
                 </div>
@@ -2261,8 +2297,8 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
                   </div>
                   <div className="flex items-center justify-between">
                     <span className="text-slate-400">Получено кристаллов</span>
-                    <span className="flex items-center gap-1 font-mono-num font-semibold text-cyan-300">
-                      <Gem className="h-3.5 w-3.5" />+{outcome.crystalsEarned}
+                    <span className="flex items-center gap-1 font-mono-num font-semibold text-cyan-300 tabular-nums">
+                      <ResourceIcon type="crystals" size={14} />+{outcome.crystalsEarned}
                     </span>
                   </div>
                   {(outcome.alloyEarned > 0 ||
@@ -2271,25 +2307,25 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
                     (outcome.swarmCoresEarned ?? 0) > 0) && (
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-slate-400">Ресурсы Цитадели</span>
-                      <div className="flex flex-wrap items-center justify-end gap-2.5 font-mono-num font-semibold">
+                      <div className="flex flex-wrap items-center justify-end gap-2.5 font-mono-num font-semibold tabular-nums">
                         {outcome.alloyEarned > 0 && (
                           <span className="flex items-center gap-1 text-amber-300">
-                            <Wrench className="h-3.5 w-3.5" />+{outcome.alloyEarned}
+                            <ResourceIcon type="alloy" size={14} />+{outcome.alloyEarned}
                           </span>
                         )}
                         {outcome.techDataEarned > 0 && (
                           <span className="flex items-center gap-1 text-violet-300">
-                            <Database className="h-3.5 w-3.5" />+{outcome.techDataEarned}
+                            <ResourceIcon type="techData" size={14} />+{outcome.techDataEarned}
                           </span>
                         )}
                         {(outcome.plasmaEarned ?? 0) > 0 && (
-                          <span className="flex items-center gap-1 text-fuchsia-300">
-                            <Zap className="h-3.5 w-3.5" />+{outcome.plasmaEarned}
+                          <span className="flex items-center gap-1 text-purple-300">
+                            <ResourceIcon type="plasma" size={14} />+{outcome.plasmaEarned}
                           </span>
                         )}
                         {(outcome.swarmCoresEarned ?? 0) > 0 && (
-                          <span className="flex items-center gap-1 text-yellow-300">
-                            <Hexagon className="h-3.5 w-3.5" />+{outcome.swarmCoresEarned}
+                          <span className="flex items-center gap-1 text-rose-300">
+                            <ResourceIcon type="swarmCores" size={14} />+{outcome.swarmCoresEarned}
                           </span>
                         )}
                       </div>
@@ -2302,8 +2338,8 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
                           ? 'Награда Разлома дня'
                           : 'Первая победа над Боссом'}
                       </span>
-                      <span className="font-mono-num font-bold text-sky-300">
-                        💎 +{outcome.diamondsEarned} Алмазов
+                      <span className="inline-flex items-center gap-1 font-mono-num font-bold text-sky-300 tabular-nums">
+                        <ResourceIcon type="diamonds" size={14} />+{outcome.diamondsEarned} Алмазов
                       </span>
                     </div>
                   )}
@@ -2454,92 +2490,153 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
                   </p>
                 )}
 
-                <div className="mt-5 space-y-2.5">
+                <div className="mt-5">
                   {(() => {
-                    const finaleActDef =
-                      outcome.victory &&
-                      !outcome.isBaseSiege &&
-                      !outcome.isEndless &&
-                      !outcome.isDeepRaid &&
-                      !outcome.isDailyRift
-                        ? isActFinaleMission(mission.id)
-                        : undefined;
-                    if (outcome.isFinalCampaignVictory || finaleActDef) {
+                    const exitLabel = outcome.isBaseSiege
+                      ? 'На Базу'
+                      : outcome.isDeepRaid
+                        ? 'В меню Рейда'
+                        : 'На карту';
+
+                    const handleExitClick = () => {
+                      soundEngine.uiClick();
+                      onExitToMap();
+                    };
+
+                    if (outcome.victory) {
+                      const finaleActDef =
+                        !outcome.isBaseSiege &&
+                        !outcome.isEndless &&
+                        !outcome.isDeepRaid &&
+                        !outcome.isDailyRift
+                          ? isActFinaleMission(mission.id)
+                          : undefined;
+
+                      // Финал Акта / Кампании: длинный заголовок эпилога сверху + «На карту» снизу
+                      if (outcome.isFinalCampaignVictory || finaleActDef) {
+                        return (
+                          <div className="space-y-2.5">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                soundEngine.uiClick();
+                                setShowEpilogue(true);
+                              }}
+                              className="w-full rounded-xl bg-amber-400 py-3 text-sm font-semibold text-slate-950 whitespace-nowrap transition-transform active:scale-[0.98]"
+                            >
+                              {finaleActDef?.epilogue.buttonLabel ?? 'Завершить Акт'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={handleExitClick}
+                              className="w-full rounded-xl border border-slate-700 bg-slate-900 py-2.5 text-xs font-semibold text-slate-300 whitespace-nowrap hover:bg-slate-800"
+                            >
+                              На карту
+                            </button>
+                          </div>
+                        );
+                      }
+
+                      // Разлом дня и Глубокий Рейд: после победы только возврат на карту / в меню (без повтора)
+                      if (outcome.isDailyRift || outcome.isDeepRaid) {
+                        return (
+                          <button
+                            type="button"
+                            onClick={handleExitClick}
+                            className="w-full rounded-xl bg-teal-400 py-3 text-sm font-semibold text-slate-950 whitespace-nowrap transition-transform active:scale-[0.98]"
+                          >
+                            {exitLabel}
+                          </button>
+                        );
+                      }
+
+                      // Осада базы: симметричные «На Базу» и «Следующая Осада»
+                      if (outcome.isBaseSiege) {
+                        return (
+                          <div className="grid grid-cols-2 gap-2.5">
+                            <button
+                              type="button"
+                              onClick={handleExitClick}
+                              className="flex items-center justify-center rounded-xl border border-slate-700 bg-slate-900 px-2 py-3 text-xs font-semibold text-slate-200 hover:bg-slate-800 transition-transform active:scale-[0.98]"
+                            >
+                              На Базу
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                soundEngine.uiClick();
+                                onLaunchMission(
+                                  createBaseSiegeMissionConfig((outcome.siegeLevel ?? 1) + 1)
+                                );
+                              }}
+                              className="flex items-center justify-center rounded-xl bg-teal-400 px-2 py-3 text-xs font-bold leading-tight text-slate-950 transition-transform active:scale-[0.98]"
+                            >
+                              Следующая Осада
+                            </button>
+                          </div>
+                        );
+                      }
+
+                      // Кампания: «На карту» + «Следующий уровень» (или одна кнопка на всю ширину)
+                      if (nextMission) {
+                        return (
+                          <div className="grid grid-cols-2 gap-2.5">
+                            <button
+                              type="button"
+                              onClick={handleExitClick}
+                              className="flex items-center justify-center rounded-xl border border-slate-700 bg-slate-900 px-2 py-3 text-xs font-semibold text-slate-200 hover:bg-slate-800 transition-transform active:scale-[0.98]"
+                            >
+                              На карту
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                soundEngine.uiClick();
+                                onLaunchMission(nextMission);
+                              }}
+                              className="flex items-center justify-center rounded-xl bg-teal-400 px-2 py-3 text-xs font-bold leading-tight text-slate-950 transition-transform active:scale-[0.98]"
+                            >
+                              Следующий уровень
+                            </button>
+                          </div>
+                        );
+                      }
+
                       return (
                         <button
                           type="button"
-                          onClick={() => {
-                            soundEngine.uiClick();
-                            setShowEpilogue(true);
-                          }}
-                          className="w-full rounded-xl bg-amber-400 py-3 text-sm font-semibold text-slate-950 whitespace-nowrap transition-transform active:scale-[0.98]"
-                        >
-                          {finaleActDef?.epilogue.buttonLabel ?? 'Завершить Акт'}
-                        </button>
-                      );
-                    }
-                    if (
-                      outcome.victory &&
-                      !outcome.isBaseSiege &&
-                      !outcome.isDeepRaid &&
-                      !outcome.isDailyRift
-                    ) {
-                      if (!nextMission) return null;
-                      return (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            soundEngine.uiClick();
-                            onLaunchMission(nextMission);
-                          }}
+                          onClick={handleExitClick}
                           className="w-full rounded-xl bg-teal-400 py-3 text-sm font-semibold text-slate-950 whitespace-nowrap transition-transform active:scale-[0.98]"
                         >
-                          Следующая миссия
+                          На карту
                         </button>
                       );
                     }
+
+                    // Экран поражения: кнопка «Повторить» обязательно остаётся
                     return (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (outcome.isBaseSiege && outcome.victory) {
-                            soundEngine.uiClick();
-                            onLaunchMission(
-                              createBaseSiegeMissionConfig((outcome.siegeLevel ?? 1) + 1)
-                            );
-                          } else {
-                            handleRestart();
-                          }
-                        }}
-                        className="w-full rounded-xl bg-teal-400 py-3 text-sm font-semibold text-slate-950 whitespace-nowrap transition-transform active:scale-[0.98]"
-                      >
-                        {outcome.isBaseSiege && outcome.victory
-                          ? 'Следующая осада'
-                          : outcome.isDeepRaid
+                      <div className="space-y-2.5">
+                        <button
+                          type="button"
+                          onClick={handleRestart}
+                          className="w-full rounded-xl bg-teal-400 py-3 text-sm font-semibold text-slate-950 whitespace-nowrap transition-transform active:scale-[0.98]"
+                        >
+                          {outcome.isDeepRaid
                             ? 'Повторить рейд'
                             : outcome.isDailyRift
                               ? 'Повторить Разлом'
                               : 'Повторить миссию'}
-                      </button>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleExitClick}
+                          className="w-full rounded-xl border border-slate-700 bg-slate-900 py-2.5 text-xs font-semibold text-slate-300 whitespace-nowrap hover:bg-slate-800"
+                        >
+                          {exitLabel}
+                        </button>
+                      </div>
                     );
                   })()}
-
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        soundEngine.uiClick();
-                        onExitToMap();
-                      }}
-                      className="flex-1 rounded-xl border border-slate-700 bg-slate-900 py-2.5 text-xs font-semibold text-slate-300 whitespace-nowrap hover:bg-slate-800"
-                    >
-                      {outcome.isBaseSiege
-                        ? 'На Базу'
-                        : outcome.isDeepRaid
-                          ? 'В меню Рейда'
-                          : 'На карту'}
-                    </button>
-                  </div>
                 </div>
               </>
             )}
@@ -2626,6 +2723,44 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
             );
           })()}
         </div>
+      )}
+      {adminMode && !outcome && (
+        <AdminCombatMiniPanel
+          modeLabel={
+            mission.isDailyRift
+              ? 'Разлом дня'
+              : mission.isEndless
+                ? 'Бесконечный рубеж'
+                : mission.isDeepRaid
+                  ? 'Глубокий Рейд'
+                  : 'Кампания'
+          }
+          runtime={adminRuntime}
+          actions={{
+            onToggleGodMode: (next) => {
+              setAdminRuntime((prev) => ({ ...prev, godMode: next }));
+              engineRef.current?.setAdminGodMode(next);
+            },
+            onSetDamageMult: (mult) => {
+              setAdminRuntime((prev) => ({ ...prev, damageMult: mult }));
+              engineRef.current?.setAdminDamageMult(mult);
+            },
+            onSetTimeScale: (scale) => {
+              setAdminRuntime((prev) => ({ ...prev, timeScale: scale }));
+              engineRef.current?.setAdminTimeScale(scale);
+            },
+            onFullCharge: () => engineRef.current?.adminFullCharge(),
+            onAddGold: (amt) => engineRef.current?.adminAddGold(amt),
+            onKillAllEnemies: () => engineRef.current?.adminKillAllEnemies(),
+            onSkipWave: () => engineRef.current?.adminSkipWave(),
+            onSpawnBoss: () => engineRef.current?.adminSpawnBoss(),
+            onInstantWin: () => engineRef.current?.adminForceFinish(true),
+            onInstantLose: () => engineRef.current?.adminForceFinish(false),
+            onPauseChange: (p) => {
+              if (!paused) engineRef.current?.setPaused(p);
+            },
+          }}
+        />
       )}
     </div>
   );

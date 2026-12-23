@@ -6,10 +6,6 @@ import {
   AlertTriangle,
   Building2,
   CheckCircle2,
-  Cpu,
-  Database,
-  Gem,
-  Hexagon,
   Lock,
   Map as MapIcon,
   RotateCcw,
@@ -18,11 +14,11 @@ import {
   Trophy,
   Volume2,
   VolumeX,
-  Wrench,
   X,
   XCircle,
   Zap,
 } from 'lucide-react';
+import { ResourceIcon } from './components/ResourceIcon';
 import {
   DiagnosticCheckResult,
   runBalanceDiagnostics,
@@ -61,9 +57,27 @@ import {
   shouldShowOnboardingGuide,
 } from './data/onboardingGuides';
 import {
+  BASE_DEFENSE_ULTS,
   isUltLabTutorialSeen,
   markUltLabTutorialSeen,
 } from './data/baseDefenseUlts';
+import { AdminFloatingButton } from './components/AdminFloatingButton';
+import { AdminPanel, AdminPanelHandlers } from './components/AdminPanel';
+import {
+  ADMIN_SECRET_CODE,
+  AdminBattleBuildConfig,
+  AdminMetaPresetId,
+  AdminSandboxConfig,
+  applyAdminBattleBuildToProgress,
+  createAdminBattleBuildFromProgress,
+  getAdminBackupTimestamp,
+  getMetaPresetValues,
+  loadAdminBackup,
+  loadAdminSandboxConfig,
+  saveAdminBackup,
+  saveAdminSandboxConfig,
+} from './state/adminSandbox';
+import { buildDailyRiftMissionConfig } from './utils/dailyRiftScaling';
 
 // Lazy-loaded heavy screens for faster Android cold start (code-splitting)
 const BaseDefenseView = lazy(() =>
@@ -145,6 +159,7 @@ import {
   ONBOARDING_TASKS,
   computeGridResourceYields,
   finalizeCompletedConstructions,
+  findFreeSpotAroundCenter,
   getActiveBuildersCount,
   getBuildTimeSeconds,
   getCancelRefund,
@@ -168,6 +183,7 @@ import {
   syncBuildingsSummary,
 } from './data/baseGridConfig';
 import {
+  BUILDING_MASTERY_CATALOG,
   MASTERY_LV10_CORE_COST,
   MASTERY_LV15_CORE_COST,
   MasteryTier,
@@ -194,6 +210,8 @@ import {
   META_UPGRADES,
   MISSIONS,
   SECTORS,
+  SKILLS_CATALOG,
+  WEAPONS,
 } from './data/campaign';
 import {
   applyOutcomeToDailyQuests,
@@ -204,7 +222,7 @@ import {
   syncDailyQuests,
 } from './data/dailyQuests';
 import { createEndlessMissionConfig, ENDLESS_MILESTONES } from './data/endlessGenerator';
-import { evaluateUnlockedSkins } from './data/exoticWeaponsAndSkins';
+import { evaluateUnlockedSkins, HERO_SKINS } from './data/exoticWeaponsAndSkins';
 import {
   getUnclaimedEndlessMilestoneCount,
   loadEndlessProgress,
@@ -572,12 +590,47 @@ export default function App() {
   const skipNextCloudAutoSaveRef = useRef(false);
   const hasUnsavedCloudChangesRef = useRef(false);
 
+  const [adminConfig, setAdminConfig] = useState<AdminSandboxConfig>(() =>
+    loadAdminSandboxConfig()
+  );
+  const [adminPanelOpen, setAdminPanelOpen] = useState(false);
+  const [adminBackupSavedAt, setAdminBackupSavedAt] = useState<number | null>(() =>
+    getAdminBackupTimestamp()
+  );
+  const [adminBattleBuild, setAdminBattleBuild] = useState<AdminBattleBuildConfig>(() =>
+    createAdminBattleBuildFromProgress(progress)
+  );
+  const [showAdminCodeInput, setShowAdminCodeInput] = useState(false);
+  const [adminCodeInput, setAdminCodeInput] = useState('');
+  const adminTapCountRef = useRef(0);
+  const adminLastTapMsRef = useRef(0);
+  const adminConfigRef = useRef(adminConfig);
+  adminConfigRef.current = adminConfig;
+
+  useEffect(() => {
+    saveAdminSandboxConfig(adminConfig);
+  }, [adminConfig]);
+
   progressRef.current = progress;
   endlessProgressRef.current = endlessProgress;
   cloudUserRef.current = cloudUser;
   cloudConflictRef.current = cloudConflict;
 
-  const unlocks = useMemo(() => getFeatureUnlocks(progress), [progress]);
+  const baseUnlocks = useMemo(() => getFeatureUnlocks(progress), [progress]);
+  const unlocks = useMemo(
+    () =>
+      adminConfig.enabled && adminConfig.unlockAllContent
+        ? {
+            ...baseUnlocks,
+            baseUnlocked: true,
+            arsenalUnlocked: true,
+            citadelDefenseUnlocked: true,
+            labCraftExpeditionsUnlocked: true,
+            specialModesUnlocked: true,
+          }
+        : baseUnlocks,
+    [baseUnlocks, adminConfig.enabled, adminConfig.unlockAllContent]
+  );
 
   const showLockedNotice = useCallback((message: string) => {
     setLockedNotice(message);
@@ -616,6 +669,13 @@ export default function App() {
   const performCloudUpload = useCallback(
     async (uid: string, opts?: { force?: boolean; showToast?: boolean }) => {
       if (!isFirebaseConfigured) return;
+      // Защита реального облачного аккаунта в Режиме Админа
+      if (adminConfigRef.current.enabled && adminConfigRef.current.cloudPaused) {
+        if (opts?.showToast) {
+          showLockedNotice('Облако на паузе (Режим Админа)');
+        }
+        return;
+      }
       // Overwrite protection: block automatic cloud upload until initial startup check finishes
       if (!opts?.force && !initialCloudCheckDoneRef.current) return;
       if (typeof navigator !== 'undefined' && !navigator.onLine) {
@@ -1339,15 +1399,16 @@ export default function App() {
     const def = getGridStructureById(defId);
     if (def.id === 'command_center') return false;
 
+    const freeBuild = adminConfigRef.current.enabled && adminConfigRef.current.freeBuild;
     const ccLv = progress.base.buildings.command_center || 1;
     const expStage = progress.base.expansionStage ?? 0;
     const count = progress.base.gridItems.filter((i) => i.defId === defId).length;
-    if (count >= getStructureMaxCount(defId, ccLv, expStage)) return false;
+    if (!freeBuild && count >= getStructureMaxCount(defId, ccLv, expStage)) return false;
 
-    const rawBuildSec = getBuildTimeSeconds(defId, 1);
+    const rawBuildSec = freeBuild ? 0 : getBuildTimeSeconds(defId, 1);
     const buildTimeMult = getTechProtocolBonuses(progress.techProtocols).buildTimeMult;
     const buildSec = rawBuildSec > 0 ? Math.max(1, Math.round(rawBuildSec * buildTimeMult)) : 0;
-    if (buildSec > 0) {
+    if (!freeBuild && buildSec > 0) {
       const maxBuilders = getMaxBuilderSlots(ccLv);
       const activeBuilders = getActiveBuildersCount(progress.base.gridItems, now);
       if (activeBuilders >= maxBuilders) {
@@ -1366,25 +1427,27 @@ export default function App() {
       return false;
     }
 
-    if (def.energyPerLevel > 0) {
+    if (!freeBuild && def.energyPerLevel > 0) {
       const energy = getGridEnergyStats(progress.base.gridItems, progress.buildingMasteryBuffs);
       if (energy.free < def.energyPerLevel) return false;
     }
 
     const isDiamondMine = defId === 'diamond_mine';
     const buildCost = getGridBuildCost(def);
-    if (isDiamondMine) {
-      if (!progress.clearedSectors.includes(10)) return false;
-      if ((progress.diamonds || 0) < 100) return false;
-    } else if (
-      progress.alloy < buildCost.alloy ||
-      progress.crystals < buildCost.crystals ||
-      (progress.plasma || 0) < buildCost.plasma ||
-      (progress.nanites || 0) < buildCost.nanites ||
-      progress.techData < buildCost.techData ||
-      (progress.swarmCores || 0) < buildCost.swarmCores
-    ) {
-      return false;
+    if (!freeBuild) {
+      if (isDiamondMine) {
+        if (!progress.clearedSectors.includes(10)) return false;
+        if ((progress.diamonds || 0) < 100) return false;
+      } else if (
+        progress.alloy < buildCost.alloy ||
+        progress.crystals < buildCost.crystals ||
+        (progress.plasma || 0) < buildCost.plasma ||
+        (progress.nanites || 0) < buildCost.nanites ||
+        progress.techData < buildCost.techData ||
+        (progress.swarmCores || 0) < buildCost.swarmCores
+      ) {
+        return false;
+      }
     }
 
     if (buildSec === 0 && defId === 'weapon_forge') {
@@ -1406,8 +1469,8 @@ export default function App() {
       const prevCcLv = prev.base.buildings.command_center || 1;
       const prevExpStage = prev.base.expansionStage ?? 0;
       const prevCount = prev.base.gridItems.filter((i) => i.defId === defId).length;
-      if (prevCount >= getStructureMaxCount(defId, prevCcLv, prevExpStage)) return prev;
-      if (buildSec > 0) {
+      if (!freeBuild && prevCount >= getStructureMaxCount(defId, prevCcLv, prevExpStage)) return prev;
+      if (!freeBuild && buildSec > 0) {
         const prevMaxBuilders = getMaxBuilderSlots(prevCcLv);
         if (getActiveBuildersCount(prev.base.gridItems, now) >= prevMaxBuilders) return prev;
       }
@@ -1415,22 +1478,25 @@ export default function App() {
         return prev;
       }
       if (
+        !freeBuild &&
         def.energyPerLevel > 0 &&
         getGridEnergyStats(prev.base.gridItems, prev.buildingMasteryBuffs).free < def.energyPerLevel
       ) {
         return prev;
       }
-      if (isDiamondMine) {
-        if (!prev.clearedSectors.includes(10) || (prev.diamonds || 0) < 100) return prev;
-      } else if (
-        prev.alloy < buildCost.alloy ||
-        prev.crystals < buildCost.crystals ||
-        (prev.plasma || 0) < buildCost.plasma ||
-        (prev.nanites || 0) < buildCost.nanites ||
-        prev.techData < buildCost.techData ||
-        (prev.swarmCores || 0) < buildCost.swarmCores
-      ) {
-        return prev;
+      if (!freeBuild) {
+        if (isDiamondMine) {
+          if (!prev.clearedSectors.includes(10) || (prev.diamonds || 0) < 100) return prev;
+        } else if (
+          prev.alloy < buildCost.alloy ||
+          prev.crystals < buildCost.crystals ||
+          (prev.plasma || 0) < buildCost.plasma ||
+          (prev.nanites || 0) < buildCost.nanites ||
+          prev.techData < buildCost.techData ||
+          (prev.swarmCores || 0) < buildCost.swarmCores
+        ) {
+          return prev;
+        }
       }
 
       const isTimed = buildSec > 0;
@@ -1491,15 +1557,19 @@ export default function App() {
 
       const nextDraft: PlayerProgress = {
         ...prev,
-        alloy: isDiamondMine ? prev.alloy : prev.alloy - buildCost.alloy,
-        crystals: isDiamondMine ? prev.crystals : prev.crystals - buildCost.crystals,
-        plasma: isDiamondMine ? prev.plasma || 0 : (prev.plasma || 0) - buildCost.plasma,
-        nanites: isDiamondMine ? prev.nanites || 0 : (prev.nanites || 0) - buildCost.nanites,
-        techData: isDiamondMine ? prev.techData : prev.techData - buildCost.techData,
-        swarmCores: isDiamondMine
-          ? prev.swarmCores || 0
-          : (prev.swarmCores || 0) - buildCost.swarmCores,
-        diamonds: isDiamondMine ? (prev.diamonds || 0) - 100 : prev.diamonds || 0,
+        alloy: freeBuild || isDiamondMine ? prev.alloy : prev.alloy - buildCost.alloy,
+        crystals: freeBuild || isDiamondMine ? prev.crystals : prev.crystals - buildCost.crystals,
+        plasma:
+          freeBuild || isDiamondMine ? prev.plasma || 0 : (prev.plasma || 0) - buildCost.plasma,
+        nanites:
+          freeBuild || isDiamondMine ? prev.nanites || 0 : (prev.nanites || 0) - buildCost.nanites,
+        techData: freeBuild || isDiamondMine ? prev.techData : prev.techData - buildCost.techData,
+        swarmCores:
+          freeBuild || isDiamondMine
+            ? prev.swarmCores || 0
+            : (prev.swarmCores || 0) - buildCost.swarmCores,
+        diamonds:
+          !freeBuild && isDiamondMine ? (prev.diamonds || 0) - 100 : prev.diamonds || 0,
         unlockedWeapons: nextUnlockedWeapons,
         tutorialFlags:
           defId === 'weapon_forge' || defId === 'alloy_factory'
@@ -1551,15 +1621,16 @@ export default function App() {
 
   const handleUpgradeStructure = (uid: string) => {
     const now = Date.now();
+    const freeBuild = adminConfigRef.current.enabled && adminConfigRef.current.freeBuild;
     const curItem = progress.base.gridItems.find((i) => i.uid === uid);
     if (!curItem || curItem.level <= 0 || isItemUnderConstruction(curItem, now)) return;
 
     const curDef = getGridStructureById(curItem.defId);
     const curCcLv = progress.base.gridItems.find((i) => i.defId === 'command_center')?.level || 1;
     const targetLv = curItem.level + 1;
-    const buildSec = getBuildTimeSeconds(curItem.defId, targetLv);
+    const buildSec = freeBuild ? 0 : getBuildTimeSeconds(curItem.defId, targetLv);
 
-    if (buildSec > 0) {
+    if (!freeBuild && buildSec > 0) {
       const maxBuilders = getMaxBuilderSlots(curCcLv);
       if (getActiveBuildersCount(progress.base.gridItems, now) >= maxBuilders) {
         showLockedNotice(`Все строители заняты (0/${maxBuilders})`);
@@ -1571,16 +1642,17 @@ export default function App() {
       const curCost = getGridUpgradeCost(curDef, curItem.level);
       const canUp =
         curItem.level < curDef.maxLevel &&
-        curItem.level < curCcLv &&
-        (curDef.energyPerLevel <= 0 ||
-          getGridEnergyStats(progress.base.gridItems, progress.buildingMasteryBuffs).free >=
-            curDef.energyPerLevel) &&
-        progress.alloy >= curCost.alloy &&
-        progress.crystals >= curCost.crystals &&
-        (progress.plasma || 0) >= curCost.plasma &&
-        (progress.nanites || 0) >= curCost.nanites &&
-        progress.techData >= curCost.techData &&
-        (progress.swarmCores || 0) >= curCost.swarmCores;
+        (freeBuild ||
+          (curItem.level < curCcLv &&
+            (curDef.energyPerLevel <= 0 ||
+              getGridEnergyStats(progress.base.gridItems, progress.buildingMasteryBuffs).free >=
+                curDef.energyPerLevel) &&
+            progress.alloy >= curCost.alloy &&
+            progress.crystals >= curCost.crystals &&
+            (progress.plasma || 0) >= curCost.plasma &&
+            (progress.nanites || 0) >= curCost.nanites &&
+            progress.techData >= curCost.techData &&
+            (progress.swarmCores || 0) >= curCost.swarmCores));
       if (canUp) {
         const newlyUnlocked = getWeaponsUnlockedByForgeLevel(targetLv).filter(
           (w) => !progress.unlockedWeapons.includes(w.id)
@@ -1605,18 +1677,21 @@ export default function App() {
       const isDiamondMine = def.id === 'diamond_mine';
       const ccItem = prev.base.gridItems.find((i) => i.defId === 'command_center');
       const ccLv = ccItem?.level || 1;
-      if (!isDiamondMine && def.id !== 'command_center' && item.level >= ccLv) return prev;
+      if (!freeBuild && !isDiamondMine && def.id !== 'command_center' && item.level >= ccLv) {
+        return prev;
+      }
 
       const nextLv = item.level + 1;
-      const rawSec = getBuildTimeSeconds(item.defId, nextLv);
+      const rawSec = freeBuild ? 0 : getBuildTimeSeconds(item.defId, nextLv);
       const buildTimeMult = getTechProtocolBonuses(prev.techProtocols).buildTimeMult;
       const sec = rawSec > 0 ? Math.max(1, Math.round(rawSec * buildTimeMult)) : 0;
-      if (sec > 0) {
+      if (!freeBuild && sec > 0) {
         const maxBuilders = getMaxBuilderSlots(ccLv);
         if (getActiveBuildersCount(prev.base.gridItems, now) >= maxBuilders) return prev;
       }
 
       if (
+        !freeBuild &&
         def.energyPerLevel > 0 &&
         getGridEnergyStats(prev.base.gridItems, prev.buildingMasteryBuffs).free < def.energyPerLevel
       ) {
@@ -1625,17 +1700,19 @@ export default function App() {
 
       const diamondCost = isDiamondMine ? getDiamondMineUpgradeCost(nextLv) : null;
       const cost = getGridUpgradeCost(def, item.level);
-      if (isDiamondMine) {
-        if (diamondCost === null || (prev.diamonds || 0) < diamondCost) return prev;
-      } else if (
-        prev.alloy < cost.alloy ||
-        prev.crystals < cost.crystals ||
-        (prev.plasma || 0) < cost.plasma ||
-        (prev.nanites || 0) < cost.nanites ||
-        prev.techData < cost.techData ||
-        (prev.swarmCores || 0) < cost.swarmCores
-      ) {
-        return prev;
+      if (!freeBuild) {
+        if (isDiamondMine) {
+          if (diamondCost === null || (prev.diamonds || 0) < diamondCost) return prev;
+        } else if (
+          prev.alloy < cost.alloy ||
+          prev.crystals < cost.crystals ||
+          (prev.plasma || 0) < cost.plasma ||
+          (prev.nanites || 0) < cost.nanites ||
+          prev.techData < cost.techData ||
+          (prev.swarmCores || 0) < cost.swarmCores
+        ) {
+          return prev;
+        }
       }
 
       const isTimed = sec > 0;
@@ -1678,16 +1755,18 @@ export default function App() {
 
       const nextDraft: PlayerProgress = {
         ...prev,
-        alloy: isDiamondMine ? prev.alloy : prev.alloy - cost.alloy,
-        crystals: isDiamondMine ? prev.crystals : prev.crystals - cost.crystals,
-        plasma: isDiamondMine ? prev.plasma || 0 : (prev.plasma || 0) - cost.plasma,
-        nanites: isDiamondMine ? prev.nanites || 0 : (prev.nanites || 0) - cost.nanites,
-        techData: isDiamondMine ? prev.techData : prev.techData - cost.techData,
-        swarmCores: isDiamondMine
-          ? prev.swarmCores || 0
-          : (prev.swarmCores || 0) - cost.swarmCores,
+        alloy: freeBuild || isDiamondMine ? prev.alloy : prev.alloy - cost.alloy,
+        crystals: freeBuild || isDiamondMine ? prev.crystals : prev.crystals - cost.crystals,
+        plasma: freeBuild || isDiamondMine ? prev.plasma || 0 : (prev.plasma || 0) - cost.plasma,
+        nanites:
+          freeBuild || isDiamondMine ? prev.nanites || 0 : (prev.nanites || 0) - cost.nanites,
+        techData: freeBuild || isDiamondMine ? prev.techData : prev.techData - cost.techData,
+        swarmCores:
+          freeBuild || isDiamondMine
+            ? prev.swarmCores || 0
+            : (prev.swarmCores || 0) - cost.swarmCores,
         diamonds:
-          isDiamondMine && diamondCost !== null
+          !freeBuild && isDiamondMine && diamondCost !== null
             ? (prev.diamonds || 0) - diamondCost
             : prev.diamonds || 0,
         unlockedWeapons: nextUnlockedWeapons,
@@ -1712,7 +1791,7 @@ export default function App() {
     const remSec = getItemRemainingConstructionSec(curItem, now);
     const diamondCost = getDiamondSkipCost(remSec * 1000);
     if ((progress.diamonds || 0) < diamondCost) {
-      showLockedNotice(`Недостаточно Алмазов (нужно 💎 ${diamondCost})`);
+      showLockedNotice(`Недостаточно Алмазов (нужно ${diamondCost})`);
       return;
     }
 
@@ -2051,14 +2130,16 @@ export default function App() {
   };
 
   const handleExpandPerimeter = (): boolean => {
+    const freeBuild = adminConfigRef.current.enabled && adminConfigRef.current.freeBuild;
     const currentStage = progress.base.expansionStage ?? 0;
     const nextDef = EXPANSION_STAGES[currentStage + 1];
     if (!nextDef) return false;
     const ccLv = progress.base.buildings.command_center || 1;
     if (
-      ccLv < nextDef.ccLevelReq ||
-      progress.alloy < nextDef.alloyCost ||
-      (progress.plasma || 0) < nextDef.plasmaCost
+      !freeBuild &&
+      (ccLv < nextDef.ccLevelReq ||
+        progress.alloy < nextDef.alloyCost ||
+        (progress.plasma || 0) < nextDef.plasmaCost)
     ) {
       return false;
     }
@@ -2070,16 +2151,17 @@ export default function App() {
       if (!def) return prev;
       const prevCcLv = prev.base.buildings.command_center || 1;
       if (
-        prevCcLv < def.ccLevelReq ||
-        prev.alloy < def.alloyCost ||
-        (prev.plasma || 0) < def.plasmaCost
+        !freeBuild &&
+        (prevCcLv < def.ccLevelReq ||
+          prev.alloy < def.alloyCost ||
+          (prev.plasma || 0) < def.plasmaCost)
       ) {
         return prev;
       }
       return {
         ...prev,
-        alloy: prev.alloy - def.alloyCost,
-        plasma: (prev.plasma || 0) - def.plasmaCost,
+        alloy: freeBuild ? prev.alloy : prev.alloy - def.alloyCost,
+        plasma: freeBuild ? prev.plasma || 0 : (prev.plasma || 0) - def.plasmaCost,
         base: {
           ...prev.base,
           expansionStage: def.stage,
@@ -2087,6 +2169,561 @@ export default function App() {
       };
     });
     return true;
+  };
+
+  // ==================== РЕЖИМ АДМИНА (DEV SANDBOX) ====================
+  const handleAdminLogoTap = () => {
+    const now = Date.now();
+    if (now - adminLastTapMsRef.current > 2500) {
+      adminTapCountRef.current = 0;
+    }
+    adminLastTapMsRef.current = now;
+    adminTapCountRef.current += 1;
+    if (adminTapCountRef.current >= 3 && !showAdminCodeInput) {
+      setShowAdminCodeInput(true);
+    }
+    if (adminTapCountRef.current >= 7) {
+      adminTapCountRef.current = 0;
+      soundEngine.victory();
+      setAdminConfig((prev) => {
+        const nextEnabled = !prev.enabled;
+        showLockedNotice(
+          nextEnabled
+            ? '🛠 Режим Админа активирован (Облако на паузе)'
+            : 'Режим Админа выключен'
+        );
+        return {
+          ...prev,
+          enabled: nextEnabled,
+          cloudPaused: nextEnabled ? true : prev.cloudPaused,
+        };
+      });
+    }
+  };
+
+  const handleAdminCodeSubmit = () => {
+    if (adminCodeInput.trim() === ADMIN_SECRET_CODE) {
+      soundEngine.victory();
+      setAdminCodeInput('');
+      setShowAdminCodeInput(false);
+      setAdminConfig((prev) => ({
+        ...prev,
+        enabled: true,
+        cloudPaused: true,
+      }));
+      setAdminPanelOpen(true);
+      setShowSettings(false);
+      showLockedNotice('🛠 Режим Админа открыт (Облако на паузе)');
+    } else {
+      showLockedNotice('Неверный код доступа');
+    }
+  };
+
+  const handleAdminSetStructureLevel = (uid: string, level: number) => {
+    setProgress((prev) => {
+      const nextItems = prev.base.gridItems.map((item) => {
+        if (item.uid !== uid) return item;
+        const def = getGridStructureById(item.defId);
+        const clamped = Math.max(1, Math.min(def.maxLevel, Math.round(level)));
+        return {
+          ...item,
+          level: clamped,
+          constructionEndTime: null,
+          constructionDuration: undefined,
+          constructionTargetLevel: undefined,
+          constructionSpent: undefined,
+        };
+      });
+      return {
+        ...prev,
+        base: {
+          ...prev.base,
+          gridItems: nextItems,
+          buildings: syncBuildingsSummary(nextItems, prev.base.buildings),
+        },
+      };
+    });
+  };
+
+  const handleAdminFinishStructure = (uid: string) => {
+    setProgress((prev) => {
+      const nextItems = prev.base.gridItems.map((item) => {
+        if (item.uid !== uid) return item;
+        const def = getGridStructureById(item.defId);
+        const target = Math.max(
+          1,
+          Math.min(def.maxLevel, item.constructionTargetLevel ?? Math.max(1, item.level + 1))
+        );
+        return {
+          ...item,
+          level: target,
+          constructionEndTime: null,
+          constructionDuration: undefined,
+          constructionTargetLevel: undefined,
+          constructionSpent: undefined,
+        };
+      });
+      return {
+        ...prev,
+        base: {
+          ...prev.base,
+          gridItems: nextItems,
+          buildings: syncBuildingsSummary(nextItems, prev.base.buildings),
+        },
+      };
+    });
+  };
+
+  const handleAdminToggleMastery = (buildingId: GridStructureId, tier: MasteryTier) => {
+    setProgress((prev) => {
+      const cur = prev.buildingMasteryBuffs?.[buildingId] || { lv10: false, lv15: false };
+      return {
+        ...prev,
+        buildingMasteryBuffs: {
+          ...(prev.buildingMasteryBuffs || {}),
+          [buildingId]: {
+            ...cur,
+            [tier]: !cur[tier],
+          },
+        },
+      };
+    });
+  };
+
+  const handleApplyAdminBattleBuildToProfile = (build: AdminBattleBuildConfig) => {
+    setProgress((prev) => applyAdminBattleBuildToProgress(prev, build));
+    showLockedNotice('🛠 Билд применён к профилю');
+  };
+
+  const adminPanelHandlers: AdminPanelHandlers = {
+    onUpdateConfig: (partial) => {
+      setAdminConfig((prev) => ({ ...prev, ...partial }));
+    },
+    onLaunchCampaignMission: (mission) => {
+      setAdminPanelOpen(false);
+      setActiveReflexLevel(null);
+      setActiveBaseDefense(false);
+      setBriefingMission(null);
+      setShowDailyRiftBriefing(false);
+      setFocusMissionId(mission.id);
+      setActiveMission(mission);
+    },
+    onLaunchBaseSiegeLevel: (siegeLevel) => {
+      const lv = Math.max(1, Math.min(999, Math.round(siegeLevel)));
+      setProgress((prev) => ({
+        ...prev,
+        base: { ...prev.base, siegeLevel: lv },
+      }));
+      setAdminPanelOpen(false);
+      setActiveReflexLevel(null);
+      setActiveMission(null);
+      setBriefingMission(null);
+      setBaseDefenseRunKey((k) => k + 1);
+      setActiveBaseDefense(true);
+    },
+    onLaunchReflexLevel: (level) => {
+      const lv = Math.max(1, Math.min(100, Math.round(level)));
+      setAdminPanelOpen(false);
+      setActiveBaseDefense(false);
+      setActiveMission(null);
+      setBriefingMission(null);
+      setActiveReflexLevel(lv);
+    },
+    onLaunchEndlessWave: (startWave) => {
+      const w = Math.max(1, Math.min(500, Math.round(startWave)));
+      setAdminPanelOpen(false);
+      setActiveReflexLevel(null);
+      setActiveBaseDefense(false);
+      setBriefingMission(null);
+      setActiveMission(createEndlessMissionConfig(w));
+    },
+    onLaunchDeepRaidRoom: (depth, startRoom) => {
+      const d = Math.max(1, Math.min(10, Math.round(depth)));
+      const r = Math.max(1, Math.min(5, Math.round(startRoom)));
+      const raidMission = createDeepRaidMissionConfig(d, [], Date.now());
+      raidMission.adminStartWave = r;
+      setAdminPanelOpen(false);
+      setActiveReflexLevel(null);
+      setActiveBaseDefense(false);
+      setBriefingMission(null);
+      setActiveMission(raidMission);
+    },
+    onLaunchCustomDailyRift: (primaryId, tacticalId) => {
+      const dateKey = getLocalDateKey(new Date());
+      const { mission } = buildDailyRiftMissionConfig(progressRef.current, dateKey, {
+        primaryId,
+        tacticalId,
+      });
+      setAdminPanelOpen(false);
+      setActiveReflexLevel(null);
+      setActiveBaseDefense(false);
+      setBriefingMission(null);
+      setShowDailyRiftBriefing(false);
+      setActiveMission(mission);
+    },
+    onResetDailyRiftStatus: () => {
+      setProgress((prev) => ({
+        ...prev,
+        dailyRift: {
+          ...(prev.dailyRift || {
+            lastCompletedDate: null,
+            streak: 0,
+            bestStreak: 0,
+            totalCompleted: 0,
+          }),
+          lastCompletedDate: null,
+        },
+      }));
+      showLockedNotice('Статус «Разлома дня» сброшен — можно проходить снова');
+    },
+    onFinishAllBuildsAndExpeditions: () => {
+      const past = Date.now() - 1000;
+      setProgress((prev) => {
+        const nextItems = prev.base.gridItems.map((item) => {
+          if (!item.constructionEndTime) return item;
+          const def = getGridStructureById(item.defId);
+          const target = Math.max(
+            1,
+            Math.min(def.maxLevel, item.constructionTargetLevel ?? Math.max(1, item.level + 1))
+          );
+          return {
+            ...item,
+            level: target,
+            constructionEndTime: null,
+            constructionDuration: undefined,
+            constructionTargetLevel: undefined,
+            constructionSpent: undefined,
+          };
+        });
+        const nextExpeditions = (prev.base.expeditions || []).map((e) => ({
+          ...e,
+          endsAt: Math.min(e.endsAt, past),
+        }));
+        return {
+          ...prev,
+          base: {
+            ...prev.base,
+            gridItems: nextItems,
+            buildings: syncBuildingsSummary(nextItems, prev.base.buildings),
+            expeditions: nextExpeditions,
+          },
+        };
+      });
+      showLockedNotice('Все стройки и экспедиции мгновенно завершены');
+    },
+    onExpandBaseToMax: () => {
+      setProgress((prev) => ({
+        ...prev,
+        base: { ...prev.base, expansionStage: 4 },
+      }));
+      showLockedNotice('Сетка базы расширена до 30×30');
+    },
+    onUpgradeAllBuiltToLevel: (level) => {
+      setProgress((prev) => {
+        const nextItems = prev.base.gridItems.map((item) => {
+          const def = getGridStructureById(item.defId);
+          const clamped = Math.max(1, Math.min(def.maxLevel, Math.round(level)));
+          return {
+            ...item,
+            level: clamped,
+            constructionEndTime: null,
+            constructionDuration: undefined,
+            constructionTargetLevel: undefined,
+            constructionSpent: undefined,
+          };
+        });
+        return {
+          ...prev,
+          base: {
+            ...prev.base,
+            gridItems: nextItems,
+            buildings: syncBuildingsSummary(nextItems, prev.base.buildings),
+          },
+        };
+      });
+      showLockedNotice(`Все построенные здания установлены на Ур. ${level}`);
+    },
+    onActivateAllMasteryBuffs: () => {
+      setProgress((prev) => {
+        const nextBuffs: Record<string, { lv10?: boolean; lv15?: boolean }> = {
+          ...(prev.buildingMasteryBuffs || {}),
+        };
+        for (const def of BUILDING_MASTERY_CATALOG) {
+          nextBuffs[def.buildingId] = { lv10: true, lv15: true };
+        }
+        return {
+          ...prev,
+          buildingMasteryBuffs: nextBuffs,
+        };
+      });
+      showLockedNotice('Все модули мастерства (Ур.10 и Ур.15) активированы');
+    },
+    onUnlockAllWeaponsAndSkins: () => {
+      setProgress((prev) => {
+        const allWeaponIds = WEAPONS.map((w) => w.id);
+        const allSkinIds = HERO_SKINS.map((s) => s.id);
+        const allDiamondSkinIds = DIAMOND_SKINS.map((s) => s.id);
+        return {
+          ...prev,
+          unlockedWeapons: Array.from(new Set([...prev.unlockedWeapons, ...allWeaponIds])),
+          unlockedSkins: Array.from(
+            new Set([...prev.unlockedSkins, ...allSkinIds, ...allDiamondSkinIds])
+          ),
+        };
+      });
+      showLockedNotice('Всё оружие и все скины открыты');
+    },
+    onEquipWeaponAdmin: (weaponId) => {
+      setProgress((prev) => ({
+        ...prev,
+        unlockedWeapons: prev.unlockedWeapons.includes(weaponId)
+          ? prev.unlockedWeapons
+          : [...prev.unlockedWeapons, weaponId],
+        selectedWeapon: weaponId,
+      }));
+    },
+    onSetDiamondWeaponLevel: (weaponId, level) => {
+      setProgress((prev) => ({
+        ...prev,
+        unlockedWeapons: prev.unlockedWeapons.includes(weaponId)
+          ? prev.unlockedWeapons
+          : [...prev.unlockedWeapons, weaponId],
+        diamondWeaponLevels: {
+          ...(prev.diamondWeaponLevels || {}),
+          [weaponId]: level,
+        },
+      }));
+    },
+    onUnlockAllSkillsAdmin: () => {
+      setProgress((prev) => {
+        const allIds = SKILLS_CATALOG.map((s) => s.id);
+        const nextLevels: Record<SkillId, number> = { ...prev.skillLevels };
+        for (const id of allIds) {
+          nextLevels[id] = 5;
+        }
+        return {
+          ...prev,
+          unlockedSkills: allIds,
+          skillLevels: nextLevels,
+        };
+      });
+      showLockedNotice('Все навыки (Тир 0–VI) открыты на Ур. 5');
+    },
+    onSetSkillLevelAdmin: (skillId, level) => {
+      const lv = Math.max(1, Math.min(5, Math.round(level)));
+      setProgress((prev) => ({
+        ...prev,
+        unlockedSkills: prev.unlockedSkills.includes(skillId)
+          ? prev.unlockedSkills
+          : [...prev.unlockedSkills, skillId],
+        skillLevels: {
+          ...(prev.skillLevels || {}),
+          [skillId]: lv,
+        },
+      }));
+    },
+    onEquipSkillSlotAdmin: (skillId, slotIndex) => {
+      setProgress((prev) => {
+        const fallbackSlots: SkillId[] = SKILLS_CATALOG.slice(0, 3).map((s) => s.id);
+        const slots: SkillId[] = [...(prev.equippedSkills || fallbackSlots)];
+        while (slots.length < 3) slots.push(fallbackSlots[slots.length] || SKILLS_CATALOG[0].id);
+        const existingIdx = slots.indexOf(skillId);
+        if (existingIdx >= 0 && existingIdx !== slotIndex) {
+          slots[existingIdx] = slots[slotIndex];
+        }
+        slots[slotIndex] = skillId;
+        return {
+          ...prev,
+          unlockedSkills: prev.unlockedSkills.includes(skillId)
+            ? prev.unlockedSkills
+            : [...prev.unlockedSkills, skillId],
+          equippedSkills: slots.slice(0, 3),
+        };
+      });
+    },
+    onUnlockAllDefenseUlts: () => {
+      setProgress((prev) => {
+        let items = [...prev.base.gridItems];
+        const idx = items.findIndex((i) => i.defId === 'consumables_workshop');
+        if (idx >= 0) {
+          items[idx] = { ...items[idx], level: 15, constructionEndTime: null };
+        } else {
+          const def = getGridStructureById('consumables_workshop');
+          const spot = findFreeSpotAroundCenter(
+            items,
+            def.size,
+            def.size,
+            14,
+            14,
+            prev.base.expansionStage ?? 0
+          );
+          if (spot) {
+            items.push({
+              uid: `consumables_workshop_admin_${Date.now()}`,
+              defId: 'consumables_workshop',
+              x: spot.x,
+              y: spot.y,
+              width: def.size,
+              height: def.size,
+              level: 15,
+              constructionEndTime: null,
+            });
+          }
+        }
+        return {
+          ...prev,
+          base: {
+            ...prev.base,
+            gridItems: items,
+            buildings: {
+              ...syncBuildingsSummary(items, prev.base.buildings),
+              consumables_workshop: 15,
+            },
+            selectedBaseDefenseUlt:
+              prev.base.selectedBaseDefenseUlt || BASE_DEFENSE_ULTS[BASE_DEFENSE_ULTS.length - 1].id,
+          },
+        };
+      });
+      showLockedNotice('Все 10 Ульт открыты (Лаборатория Ульт Ур. 15)');
+    },
+    onSelectDefenseUltAdmin: (ultId) => {
+      setProgress((prev) => ({
+        ...prev,
+        base: { ...prev.base, selectedBaseDefenseUlt: ultId },
+      }));
+    },
+    onSetUltLabLevelAdmin: (level) => {
+      const lv = Math.max(1, Math.min(15, Math.round(level)));
+      setProgress((prev) => {
+        let items = [...prev.base.gridItems];
+        const idx = items.findIndex((i) => i.defId === 'consumables_workshop');
+        if (idx >= 0) {
+          items[idx] = { ...items[idx], level: lv, constructionEndTime: null };
+        } else {
+          const def = getGridStructureById('consumables_workshop');
+          const spot = findFreeSpotAroundCenter(
+            items,
+            def.size,
+            def.size,
+            14,
+            14,
+            prev.base.expansionStage ?? 0
+          );
+          if (spot) {
+            items.push({
+              uid: `consumables_workshop_admin_${Date.now()}`,
+              defId: 'consumables_workshop',
+              x: spot.x,
+              y: spot.y,
+              width: def.size,
+              height: def.size,
+              level: lv,
+              constructionEndTime: null,
+            });
+          }
+        }
+        return {
+          ...prev,
+          base: {
+            ...prev.base,
+            gridItems: items,
+            buildings: {
+              ...syncBuildingsSummary(items, prev.base.buildings),
+              consumables_workshop: lv,
+            },
+          },
+        };
+      });
+    },
+    onSetResource: (key, value) => {
+      const safe = Math.max(0, Math.round(value));
+      setProgress((prev) => ({ ...prev, [key]: safe }));
+    },
+    onAddResource: (key, delta) => {
+      setProgress((prev) => ({
+        ...prev,
+        [key]: Math.max(0, Math.round((prev[key] || 0) + delta)),
+      }));
+    },
+    onSetLoginStreak: (streak, resetClaimedToday) => {
+      const clamped = Math.max(0, Math.min(365, Math.round(streak)));
+      setProgress((prev) => ({
+        ...prev,
+        loginStreak: {
+          currentStreak: clamped,
+          maxStreak: Math.max(prev.loginStreak?.maxStreak || 0, clamped),
+          lastClaimDate: resetClaimedToday ? null : prev.loginStreak?.lastClaimDate ?? null,
+          claimedMilestones: prev.loginStreak?.claimedMilestones || [],
+        },
+      }));
+    },
+    onApplyMetaPreset: (preset: AdminMetaPresetId) => {
+      const vals = getMetaPresetValues(preset);
+      setProgress((prev) => ({
+        ...prev,
+        metaUpgrades: { ...vals.metaUpgrades },
+        garrison: { ...vals.garrison },
+        techProtocols: { ...vals.techProtocols },
+      }));
+      showLockedNotice(`Применён пресет прокачки: ${preset.toUpperCase()}`);
+    },
+    onSetMetaUpgrade: (key, level) => {
+      const def = META_UPGRADES.find((m) => m.key === key);
+      const maxLv = def?.maxLevel ?? 40;
+      const clamped = Math.max(0, Math.min(maxLv, Math.round(level)));
+      setProgress((prev) => ({
+        ...prev,
+        metaUpgrades: { ...prev.metaUpgrades, [key]: clamped },
+      }));
+    },
+    onSetGarrisonLevel: (key, level) => {
+      const clamped = Math.max(0, Math.min(GARRISON_MAX_LEVEL, Math.round(level)));
+      setProgress((prev) => ({
+        ...prev,
+        garrison: {
+          firepowerLevel: prev.garrison?.firepowerLevel || 0,
+          armorLevel: prev.garrison?.armorLevel || 0,
+          tacticalAiLevel: prev.garrison?.tacticalAiLevel || 0,
+          nanoArmorLevel: prev.garrison?.nanoArmorLevel || 0,
+          [key]: clamped,
+        },
+      }));
+    },
+    onSetTechProtocolLevel: (id, level) => {
+      const def = getTechProtocolDef(id);
+      const maxLv = def?.maxLevel ?? 20;
+      const clamped = Math.max(0, Math.min(maxLv, Math.round(level)));
+      setProgress((prev) => ({
+        ...prev,
+        techProtocols: {
+          ...DEFAULT_TECH_PROTOCOLS,
+          ...(prev.techProtocols || {}),
+          [id]: clamped,
+        },
+      }));
+    },
+    onSaveBackup: () => {
+      const rec = saveAdminBackup(progressRef.current, endlessProgressRef.current);
+      if (rec) {
+        setAdminBackupSavedAt(rec.savedAt);
+        showLockedNotice('Бэкап реального сейва сохранён локально');
+      }
+    },
+    onRestoreBackup: () => {
+      const rec = loadAdminBackup();
+      if (!rec) {
+        showLockedNotice('Локальный бэкап не найден');
+        return;
+      }
+      setProgress(rec.progress);
+      setEndlessProgress(rec.endlessProgress);
+      showLockedNotice('Сейв восстановлен из локального бэкапа');
+    },
+    onDisableAdminMode: () => {
+      setAdminPanelOpen(false);
+      setAdminConfig((prev) => ({ ...prev, enabled: false }));
+      showLockedNotice('Режим Админа выключен');
+    },
   };
 
   const handleResetBaseLayout = () => {
@@ -2208,13 +2845,13 @@ export default function App() {
     }
   ): string => {
     const parts: string[] = [];
-    if (r.diamonds > 0) parts.push(`💎 +${r.diamonds} Алмаз`);
-    if (r.crystals > 0) parts.push(`✦ +${r.crystals} Кристаллов`);
-    if (r.alloy > 0) parts.push(`⚙ +${r.alloy} Сплава`);
-    if (r.plasma > 0) parts.push(`⚡ +${r.plasma} Плазмы`);
-    if (r.nanites > 0) parts.push(`🧬 +${r.nanites} Нанитов`);
-    if (r.techData > 0) parts.push(`🔷 +${r.techData} Данных`);
-    if (r.swarmCores > 0) parts.push(`🔥 +${r.swarmCores} Ядер`);
+    if (r.diamonds > 0) parts.push(`+${r.diamonds} Алмаз`);
+    if (r.crystals > 0) parts.push(`+${r.crystals} Кристаллов`);
+    if (r.alloy > 0) parts.push(`+${r.alloy} Сплава`);
+    if (r.plasma > 0) parts.push(`+${r.plasma} Плазмы`);
+    if (r.nanites > 0) parts.push(`+${r.nanites} Нанитов`);
+    if (r.techData > 0) parts.push(`+${r.techData} Техноданных`);
+    if (r.swarmCores > 0) parts.push(`+${r.swarmCores} Ядер Роя`);
     return `${prefix}: ${parts.join(' · ')}`;
   };
 
@@ -3519,6 +4156,8 @@ export default function App() {
               setActiveTab('map');
               setMapSubMode('reflex');
             }}
+            adminMode={adminConfig.enabled}
+            adminBattleBuild={adminBattleBuild}
           />
         ) : activeBaseDefense ? (
           <BaseDefenseView
@@ -3533,6 +4172,8 @@ export default function App() {
             onNextSiege={() => {
               setBaseDefenseRunKey((k) => k + 1);
             }}
+            adminMode={adminConfig.enabled}
+            adminBattleBuild={adminBattleBuild}
           />
         ) : activeMission ? (
           <CombatScreen
@@ -3565,6 +4206,8 @@ export default function App() {
             }}
             onMarkTutorialFlag={handleMarkTutorialFlag}
             onSkipTutorial={handleSkipTutorial}
+            adminMode={adminConfig.enabled}
+            adminBattleBuild={adminBattleBuild}
           />
         ) : (
           <>
@@ -3594,12 +4237,12 @@ export default function App() {
 
               <div className="relative flex min-w-0 shrink-0 items-center gap-1">
                 <div className="flex items-center gap-1.5 font-mono-num text-[11px] font-semibold tabular-nums">
-                  <span className="flex items-center gap-0.5 whitespace-nowrap text-amber-300" title="Сплав">
-                    <Wrench className="h-3 w-3 shrink-0" />
+                  <span className="flex items-center gap-1 whitespace-nowrap text-amber-300" title="Сплав">
+                    <ResourceIcon type="alloy" size={12} />
                     {progress.alloy}
                   </span>
-                  <span className="flex items-center gap-0.5 whitespace-nowrap text-cyan-300" title="Кристаллы">
-                    <Gem className="h-3 w-3 shrink-0 text-cyan-400" />
+                  <span className="flex items-center gap-1 whitespace-nowrap text-cyan-300" title="Кристаллы">
+                    <ResourceIcon type="crystals" size={12} />
                     {progress.crystals}
                   </span>
                   <button
@@ -3609,9 +4252,9 @@ export default function App() {
                       setShowDiamondShop(true);
                     }}
                     title="Алмазы · Открыть Алмазный магазин"
-                    className="flex shrink-0 items-center gap-0.5 rounded-md border border-sky-400/45 bg-gradient-to-r from-sky-500/20 to-violet-500/20 px-1.5 py-0.5 text-sky-200 whitespace-nowrap transition-transform hover:border-sky-300 active:scale-95"
+                    className="flex shrink-0 items-center gap-1 rounded-md border border-sky-400/45 bg-gradient-to-r from-sky-500/20 to-violet-500/20 px-1.5 py-0.5 text-sky-200 whitespace-nowrap transition-transform hover:border-sky-300 active:scale-95"
                   >
-                    <span className="text-[11px] leading-none">💎</span>
+                    <ResourceIcon type="diamonds" size={12} />
                     <span className="tabular-nums">{progress.diamonds || 0}</span>
                   </button>
                   <button
@@ -3628,7 +4271,7 @@ export default function App() {
                         : 'border-slate-700/90 bg-slate-900/90 text-slate-300 hover:border-slate-600'
                     }`}
                   >
-                    <Database className="h-3 w-3 shrink-0 text-violet-300" />
+                    <ResourceIcon type="techData" size={12} />
                     <span>▾</span>
                   </button>
                   <button
@@ -3678,7 +4321,7 @@ export default function App() {
                     <div className="grid grid-cols-2 gap-1.5 font-mono-num text-xs">
                       <div className="flex items-center gap-2 rounded-lg border border-violet-500/25 bg-violet-950/30 px-2 py-1.5">
                         <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-violet-400/35 bg-violet-500/15">
-                          <Database className="h-3.5 w-3.5 text-violet-400" />
+                          <ResourceIcon type="techData" size={14} />
                         </div>
                         <div className="min-w-0">
                           <div className="truncate text-[10px] text-slate-400">Техноданные</div>
@@ -3687,7 +4330,7 @@ export default function App() {
                       </div>
                       <div className="flex items-center gap-2 rounded-lg border border-purple-500/25 bg-purple-950/30 px-2 py-1.5">
                         <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-purple-400/35 bg-purple-500/15">
-                          <Zap className="h-3.5 w-3.5 text-purple-400" />
+                          <ResourceIcon type="plasma" size={14} />
                         </div>
                         <div className="min-w-0">
                           <div className="truncate text-[10px] text-slate-400">Плазма</div>
@@ -3696,7 +4339,7 @@ export default function App() {
                       </div>
                       <div className="flex items-center gap-2 rounded-lg border border-emerald-500/25 bg-emerald-950/30 px-2 py-1.5">
                         <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-emerald-400/35 bg-emerald-500/15">
-                          <Cpu className="h-3.5 w-3.5 text-emerald-400" />
+                          <ResourceIcon type="nanites" size={14} />
                         </div>
                         <div className="min-w-0">
                           <div className="truncate text-[10px] text-slate-400">Наниты</div>
@@ -3705,7 +4348,7 @@ export default function App() {
                       </div>
                       <div className="flex items-center gap-2 rounded-lg border border-rose-500/25 bg-rose-950/30 px-2 py-1.5">
                         <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-rose-400/35 bg-rose-500/15">
-                          <Hexagon className="h-3.5 w-3.5 text-rose-400" />
+                          <ResourceIcon type="swarmCores" size={14} />
                         </div>
                         <div className="min-w-0">
                           <div className="truncate text-[10px] text-slate-400">Ядра Роя</div>
@@ -3831,8 +4474,8 @@ export default function App() {
                       <span>Полигон</span>
                     </span>
                     {reflexNextPreview.isDiamondMilestone ? (
-                      <span className="mt-0.5 rounded bg-sky-400/25 px-1 font-mono-num text-[8.5px] font-extrabold text-sky-200">
-                        💎+{reflexNextPreview.reward.diamonds}
+                      <span className="mt-0.5 inline-flex items-center gap-0.5 rounded bg-sky-400/25 px-1 font-mono-num text-[8.5px] font-extrabold text-sky-200 tabular-nums">
+                        <ResourceIcon type="diamonds" size={9} />+{reflexNextPreview.reward.diamonds}
                       </span>
                     ) : (
                       <span className="mt-0.5 font-mono-num text-[8.5px] text-cyan-300/90">
@@ -3898,6 +4541,7 @@ export default function App() {
                   soundEngine.uiClick();
                   setShowDailyRiftBriefing(true);
                 }}
+                adminUnlockAll={adminConfig.enabled && adminConfig.unlockAllContent}
               />
             )}
             {activeTab === 'map' && mapSubMode === 'endless' && (
@@ -3910,6 +4554,10 @@ export default function App() {
                 onStartEndless={handleStartEndless}
                 onClaimMilestone={handleClaimEndlessMilestone}
                 onResetEndless={handleResetEndlessProgress}
+                adminMode={adminConfig.enabled}
+                adminBattleBuild={adminBattleBuild}
+                onChangeAdminBattleBuild={setAdminBattleBuild}
+                onApplyAdminBattleBuildToProfile={handleApplyAdminBattleBuildToProfile}
               />
             )}
             {activeTab === 'map' && mapSubMode === 'reflex' && (
@@ -3918,6 +4566,11 @@ export default function App() {
                 onStartTrial={(level) => {
                   setActiveReflexLevel(level);
                 }}
+                adminMode={adminConfig.enabled}
+                adminUnlockAll={adminConfig.enabled && adminConfig.unlockAllContent}
+                adminBattleBuild={adminBattleBuild}
+                onChangeAdminBattleBuild={setAdminBattleBuild}
+                onApplyAdminBattleBuildToProfile={handleApplyAdminBattleBuildToProfile}
               />
             )}
             {activeTab === 'map' && mapSubMode === 'deep_raid' && (
@@ -3928,6 +4581,11 @@ export default function App() {
                 onSelectSupportHero={handleSelectSupportHero}
                 onStartDeepRaid={handleStartDeepRaid}
                 onClaimRatingMilestone={handleClaimDeepRaidMilestone}
+                adminMode={adminConfig.enabled}
+                adminUnlockAll={adminConfig.enabled && adminConfig.unlockAllContent}
+                adminBattleBuild={adminBattleBuild}
+                onChangeAdminBattleBuild={setAdminBattleBuild}
+                onApplyAdminBattleBuildToProfile={handleApplyAdminBattleBuildToProfile}
               />
             )}
             {activeTab === 'base' && (
@@ -3967,6 +4625,15 @@ export default function App() {
                 onStartBaseSiege={handleStartBaseSiege}
                 onSubTabChange={setBaseSubTab}
                 onLockedNotice={showLockedNotice}
+                adminMode={adminConfig.enabled}
+                adminFreeBuild={adminConfig.enabled && adminConfig.freeBuild}
+                adminUnlockAll={adminConfig.enabled && adminConfig.unlockAllContent}
+                adminBattleBuild={adminBattleBuild}
+                onChangeAdminBattleBuild={setAdminBattleBuild}
+                onApplyAdminBattleBuildToProfile={handleApplyAdminBattleBuildToProfile}
+                onAdminSetStructureLevel={handleAdminSetStructureLevel}
+                onAdminFinishStructure={handleAdminFinishStructure}
+                onAdminToggleMastery={handleAdminToggleMastery}
               />
             )}
             {activeTab === 'hero' && (
@@ -4166,6 +4833,10 @@ export default function App() {
                   setBriefingMission(null);
                   setActiveMission(target);
                 }}
+                adminMode={adminConfig.enabled}
+                adminBattleBuild={adminBattleBuild}
+                onChangeAdminBattleBuild={setAdminBattleBuild}
+                onApplyAdminBattleBuildToProfile={handleApplyAdminBattleBuildToProfile}
               />
             )}
 
@@ -4182,6 +4853,12 @@ export default function App() {
                   setShowDailyRiftBriefing(false);
                   setActiveMission(riftMission);
                 }}
+                adminMode={adminConfig.enabled}
+                adminPrimaryOverride={adminConfig.customDailyRiftPrimary}
+                adminTacticalOverride={adminConfig.customDailyRiftTactical}
+                adminBattleBuild={adminBattleBuild}
+                onChangeAdminBattleBuild={setAdminBattleBuild}
+                onApplyAdminBattleBuildToProfile={handleApplyAdminBattleBuildToProfile}
               />
             )}
 
@@ -4232,31 +4909,84 @@ export default function App() {
                     </button>
                   </div>
 
-                  {/* Карточка «Об игре» с официальной аватаркой */}
-                  <div className="mb-3.5 flex items-center gap-3 rounded-2xl border border-cyan-400/30 bg-gradient-to-br from-slate-900/95 via-[#0B1528] to-cyan-950/35 p-3 shadow-[0_8px_24px_rgba(2,6,23,0.45)]">
-                    <div className="h-16 w-16 shrink-0 overflow-hidden rounded-2xl border border-cyan-400/40 bg-[#050810] shadow-[0_0_18px_rgba(34,211,238,0.24)]">
-                      <img
-                        src={`${import.meta.env.BASE_URL}app-icon.png`}
-                        alt="Обложка игры Рубеж: Хроники Разлома"
-                        className="h-full w-full object-cover"
-                      />
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-[9.5px] font-semibold uppercase tracking-wider text-cyan-300">
-                          Об игре
-                        </span>
-                        <span className="rounded border border-cyan-400/35 bg-cyan-500/10 px-1.5 py-px font-mono-num text-[9.5px] font-semibold text-cyan-200">
-                          v{APP_VERSION}
-                        </span>
+                  {/* Карточка «Об игре» с официальной аватаркой (7 быстрых тапов — Режим Админа) */}
+                  <div
+                    onClick={handleAdminLogoTap}
+                    className="mb-3.5 cursor-pointer select-none rounded-2xl border border-cyan-400/30 bg-gradient-to-br from-slate-900/95 via-[#0B1528] to-cyan-950/35 p-3 shadow-[0_8px_24px_rgba(2,6,23,0.45)]"
+                  >
+                    <div className="flex items-center gap-3">
+                      <div className="h-16 w-16 shrink-0 overflow-hidden rounded-2xl border border-cyan-400/40 bg-[#050810] shadow-[0_0_18px_rgba(34,211,238,0.24)]">
+                        <img
+                          src={`${import.meta.env.BASE_URL}app-icon.png`}
+                          alt="Обложка игры Рубеж: Хроники Разлома"
+                          className="h-full w-full object-cover"
+                        />
                       </div>
-                      <div className="font-display mt-0.5 truncate text-xs font-bold text-slate-100">
-                        Рубеж: Хроники Разлома
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-[9.5px] font-semibold uppercase tracking-wider text-cyan-300">
+                            Об игре
+                          </span>
+                          <span className="rounded border border-cyan-400/35 bg-cyan-500/10 px-1.5 py-px font-mono-num text-[9.5px] font-semibold text-cyan-200">
+                            v{APP_VERSION}
+                          </span>
+                          {adminConfig.enabled && (
+                            <span className="rounded border border-fuchsia-400/50 bg-fuchsia-500/20 px-1.5 py-px text-[9px] font-extrabold text-fuchsia-200">
+                              АДМИН
+                            </span>
+                          )}
+                        </div>
+                        <div className="font-display mt-0.5 truncate text-xs font-bold text-slate-100">
+                          Рубеж: Хроники Разлома
+                        </div>
+                        <p className="mt-0.5 text-[10.5px] leading-snug text-slate-400">
+                          Тактическая sci-fi оборона мобильного ядра «Бастион» и штурм Разлома.
+                        </p>
                       </div>
-                      <p className="mt-0.5 text-[10.5px] leading-snug text-slate-400">
-                        Тактическая sci-fi оборона мобильного ядра «Бастион» и штурм Разлома.
-                      </p>
                     </div>
+                    {showAdminCodeInput && !adminConfig.enabled && (
+                      <div
+                        className="mt-2.5 flex items-center gap-1.5 border-t border-white/10 pt-2"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <input
+                          type="password"
+                          inputMode="numeric"
+                          placeholder="Код разработчика..."
+                          value={adminCodeInput}
+                          onChange={(e) => setAdminCodeInput(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') handleAdminCodeSubmit();
+                          }}
+                          className="flex-1 rounded-lg border border-fuchsia-400/35 bg-slate-950/90 px-2 py-1 font-mono-num text-xs text-fuchsia-100 outline-none focus:border-fuchsia-400"
+                        />
+                        <button
+                          type="button"
+                          onClick={handleAdminCodeSubmit}
+                          className="rounded-lg bg-fuchsia-500 px-2.5 py-1 text-[11px] font-bold text-slate-950 active:scale-95"
+                        >
+                          ОК
+                        </button>
+                      </div>
+                    )}
+                    {adminConfig.enabled && (
+                      <div
+                        className="mt-2.5 flex items-center gap-1.5 border-t border-fuchsia-500/25 pt-2"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => {
+                            soundEngine.uiClick();
+                            setShowSettings(false);
+                            setAdminPanelOpen(true);
+                          }}
+                          className="flex-1 rounded-lg border border-fuchsia-400/50 bg-fuchsia-500/20 py-1.5 text-[11px] font-bold text-fuchsia-100 active:scale-95"
+                        >
+                          🛠 Открыть Панель Админа
+                        </button>
+                      </div>
+                    )}
                   </div>
 
                   {/* Кнопка повторного показа обучающих подсказок */}
@@ -4501,16 +5231,16 @@ export default function App() {
             {retroDiamondsPopup > 0 && (
               <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 p-4 backdrop-blur-sm">
                 <div className="w-full max-w-[360px] rounded-2xl border border-sky-400/50 bg-gradient-to-b from-[#0E1830] to-[#0A1020] p-5 text-center shadow-[0_0_40px_rgba(56,189,248,0.22)]">
-                  <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border border-sky-400/50 bg-sky-500/15 text-3xl">
-                    💎
+                  <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border border-sky-400/50 bg-sky-500/15">
+                    <ResourceIcon type="diamonds" size={30} />
                   </div>
                   <h3 className="font-display mt-3 text-base font-bold text-slate-50">
                     Награда за пройденных Боссов!
                   </h3>
                   <p className="mt-2 text-xs leading-relaxed text-slate-300">
                     Начислена награда за пройденных Боссов:{' '}
-                    <strong className="font-mono-num text-sm text-sky-300">
-                      +{retroDiamondsPopup} 💎 Алмазов
+                    <strong className="inline-flex items-center gap-1 align-middle font-mono-num text-sm text-sky-300 tabular-nums">
+                      <ResourceIcon type="diamonds" size={14} />+{retroDiamondsPopup} Алмазов
                     </strong>
                     !
                   </p>
@@ -4525,9 +5255,10 @@ export default function App() {
                         setRetroDiamondsPopup(0);
                         setShowDiamondShop(true);
                       }}
-                      className="flex-1 rounded-xl border border-sky-400/45 bg-sky-500/15 py-2.5 text-xs font-bold text-sky-200 active:scale-95"
+                      className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-sky-400/45 bg-sky-500/15 py-2.5 text-xs font-bold text-sky-200 active:scale-95"
                     >
-                      В магазин 💎
+                      <ResourceIcon type="diamonds" size={13} />
+                      <span>В магазин</span>
                     </button>
                     <button
                       type="button"
@@ -4554,6 +5285,28 @@ export default function App() {
             setActiveMenuGuide(null);
           }}
         />
+        {adminConfig.enabled &&
+          activeReflexLevel === null &&
+          !activeBaseDefense &&
+          !activeMission &&
+          !adminPanelOpen && (
+            <AdminFloatingButton
+              onOpen={() => {
+                soundEngine.uiClick();
+                setAdminPanelOpen(true);
+              }}
+              label="АДМИН"
+            />
+          )}
+        {adminConfig.enabled && adminPanelOpen && (
+          <AdminPanel
+            config={adminConfig}
+            progress={progress}
+            backupSavedAt={adminBackupSavedAt}
+            onClose={() => setAdminPanelOpen(false)}
+            handlers={adminPanelHandlers}
+          />
+        )}
         </Suspense>
       </main>
     </div>

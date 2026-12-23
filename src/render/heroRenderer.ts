@@ -91,21 +91,33 @@ function drawWeaponMuzzleFlash(
 
   switch (style) {
     case 'cone': {
-      // Fiery directional blast cone + incandescent core + side vents
+      // Направленный конус вспышки + яркое ядро (без покадрового createLinearGradient)
       const len = 8 + f * 12;
       const spread = 3.5 + f * 5.2;
-      const coneGrad = ctx.createLinearGradient(0, 0, 0, -len);
-      coneGrad.addColorStop(0, '#FFFFFF');
-      coneGrad.addColorStop(0.35, '#FDE047');
-      coneGrad.addColorStop(0.75, color);
-      coneGrad.addColorStop(1, 'rgba(251, 146, 60, 0)');
-      ctx.fillStyle = coneGrad;
+      ctx.fillStyle = color;
+      ctx.globalAlpha = alpha * 0.45;
       ctx.beginPath();
       ctx.moveTo(0, 1);
       ctx.lineTo(-spread, -len * 0.78);
       ctx.lineTo(0, -len);
       ctx.lineTo(spread, -len * 0.78);
       ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = '#FDE047';
+      ctx.globalAlpha = alpha * 0.85;
+      ctx.beginPath();
+      ctx.moveTo(0, 1);
+      ctx.lineTo(-spread * 0.62, -len * 0.56);
+      ctx.lineTo(0, -len * 0.72);
+      ctx.lineTo(spread * 0.62, -len * 0.56);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = '#FFFFFF';
+      ctx.globalAlpha = alpha;
+      ctx.beginPath();
+      ctx.arc(0, -2, 2.2 + f * 1.4, 0, Math.PI * 2);
       ctx.fill();
 
       // Side muzzle brake gas jets
@@ -181,16 +193,24 @@ function drawWeaponMuzzleFlash(
     }
 
     case 'cryo': {
-      // Frosty icy mist cloud + crisp diamond ice crystals
+      // Морозное облако + кристаллы (без покадрового createRadialGradient)
       const cloudR = 5.5 + (1 - f) * 5.5;
-      const mist = ctx.createRadialGradient(0, -4, 1, 0, -4, cloudR);
-      mist.addColorStop(0, '#F0F9FF');
-      mist.addColorStop(0.55, 'rgba(125, 211, 252, 0.72)');
-      mist.addColorStop(1, 'rgba(56, 189, 248, 0)');
-      ctx.fillStyle = mist;
+      ctx.fillStyle = '#38BDF8';
+      ctx.globalAlpha = alpha * 0.25;
       ctx.beginPath();
       ctx.arc(0, -4, cloudR, 0, Math.PI * 2);
       ctx.fill();
+      ctx.fillStyle = '#7DD3FC';
+      ctx.globalAlpha = alpha * 0.55;
+      ctx.beginPath();
+      ctx.arc(0, -4, cloudR * 0.62, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#F0F9FF';
+      ctx.globalAlpha = alpha * 0.9;
+      ctx.beginPath();
+      ctx.arc(0, -4, cloudR * 0.3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = alpha;
 
       ctx.fillStyle = '#E0F2FE';
       for (const [cx, cy, s] of [
@@ -232,16 +252,24 @@ function drawWeaponMuzzleFlash(
     }
 
     case 'acid': {
-      // Pressurized lime-green bio-vapor spray + droplets
+      // Биокислотное распыление (без покадрового createRadialGradient)
       const r = 5 + f * 5.5;
-      const spray = ctx.createRadialGradient(0, -4, 1, 0, -4, r);
-      spray.addColorStop(0, '#ECFCCB');
-      spray.addColorStop(0.55, 'rgba(132, 204, 22, 0.78)');
-      spray.addColorStop(1, 'rgba(132, 204, 22, 0)');
-      ctx.fillStyle = spray;
+      ctx.fillStyle = '#84CC16';
+      ctx.globalAlpha = alpha * 0.28;
       ctx.beginPath();
       ctx.arc(0, -4, r, 0, Math.PI * 2);
       ctx.fill();
+      ctx.fillStyle = '#A3E635';
+      ctx.globalAlpha = alpha * 0.6;
+      ctx.beginPath();
+      ctx.arc(0, -4, r * 0.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ECFCCB';
+      ctx.globalAlpha = alpha * 0.92;
+      ctx.beginPath();
+      ctx.arc(0, -4, r * 0.3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = alpha;
       ctx.fillStyle = '#BEF264';
       ctx.beginPath();
       ctx.arc(-4, -8, 1.4, 0, Math.PI * 2);
