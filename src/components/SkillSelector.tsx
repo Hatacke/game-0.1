@@ -296,7 +296,7 @@ export const SkillSelector: React.FC<SkillSelectorProps> = ({
                 <SkillEmblem skill={def} size={22} />
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center justify-between gap-1 font-mono-num text-[9px] leading-tight">
-                    <span className="font-bold" style={{ color: def.accent }}>
+                    <span className="desktop-hotkey font-bold" style={{ color: def.accent }}>
                       {SLOT_KEYS[slotIdx]}
                     </span>
                     <span className="text-teal-300">{rating.powerPct}%</span>

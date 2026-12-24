@@ -105,3 +105,26 @@ export const ResourceIcon: React.FC<ResourceIconProps> = ({
       );
   }
 };
+
+/**
+ * Векторная иконка серии входов (визуально отлична от иконки Ядер Роя).
+ */
+export const StreakIcon: React.FC<{ size?: number; className?: string }> = ({
+  size = 14,
+  className = '',
+}) => (
+  <svg
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill="none"
+    xmlns="http://www.w3.org/2000/svg"
+    className={`shrink-0 inline-block align-middle ${className}`.trim()}
+    role="img"
+    aria-label="Серия входов"
+  >
+    <rect x="3" y="5" width="18" height="16" rx="3.5" fill="rgba(251,191,36,0.16)" stroke="#FBBF24" strokeWidth="1.8" />
+    <path d="M8 3V6.5M16 3V6.5" stroke="#FDE68A" strokeWidth="1.8" strokeLinecap="round" />
+    <path d="M8.5 13.5L11 16L15.8 10.5" stroke="#FEF08A" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+);

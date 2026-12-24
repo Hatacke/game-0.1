@@ -449,10 +449,23 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
     engineRef.current?.setPaused(next);
   };
 
+  const effectiveSpeed = adminMode ? adminRuntime.timeScale : speed;
+
   const toggleSpeed = () => {
     soundEngine.uiClick();
-    const next: 1 | 2 = speed === 1 ? 2 : 1;
+    if (adminMode && adminRuntime.timeScale !== 1 && adminRuntime.timeScale !== 2) {
+      setSpeed(1);
+      setAdminRuntime((prev) => ({ ...prev, timeScale: 1 }));
+      engineRef.current?.setAdminTimeScale(1);
+      engineRef.current?.setSpeed(1);
+      return;
+    }
+    const next: 1 | 2 = effectiveSpeed === 1 ? 2 : 1;
     setSpeed(next);
+    if (adminMode) {
+      setAdminRuntime((prev) => ({ ...prev, timeScale: next }));
+      engineRef.current?.setAdminTimeScale(next);
+    }
     engineRef.current?.setSpeed(next);
   };
 
@@ -629,8 +642,9 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5 text-[11px] text-slate-400">
               {mission.isDailyRift ? (
-                <span className="shrink-0 rounded border border-amber-400/50 bg-amber-500/15 px-1.5 py-px text-[10px] font-bold text-amber-200 whitespace-nowrap">
-                  ⚡ Разлом дня
+                <span className="inline-flex shrink-0 items-center gap-1 rounded border border-amber-400/50 bg-amber-500/15 px-1.5 py-px text-[10px] font-bold text-amber-200 whitespace-nowrap">
+                  <Zap className="h-3 w-3 shrink-0" />
+                  <span>Разлом дня</span>
                 </span>
               ) : (
                 !mission.isEndless &&
@@ -648,25 +662,30 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
                   </span>
                 )
               )}
-              <span className="truncate font-semibold text-slate-200">
+              <span
+                className={`font-semibold text-slate-200 ${
+                  mission.isDailyRift ? 'leading-tight' : 'truncate'
+                }`}
+              >
                 {mission.isDailyRift
                   ? (mission.dailyRift?.title ?? mission.name)
                   : mission.isEndless
                     ? sector.name
                     : mission.name}
               </span>
-              {!(mission.objectiveType === 'defeat_miniboss' || Boolean(mission.miniBoss)) && (
-                <>
-                  <span aria-hidden="true">·</span>
-                  <span
-                    className={`font-mono-num whitespace-nowrap ${
-                      hud?.blitz ? 'font-bold text-amber-300' : 'text-slate-300'
-                    }`}
-                  >
-                    {hud?.objectiveText || mission.objectiveLabel}
-                  </span>
-                </>
-              )}
+              {!(mission.objectiveType === 'defeat_miniboss' || Boolean(mission.miniBoss)) &&
+                Boolean(hud?.objectiveText || mission.objectiveLabel) && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span
+                      className={`font-mono-num whitespace-nowrap ${
+                        hud?.blitz ? 'font-bold text-amber-300' : 'text-slate-300'
+                      }`}
+                    >
+                      {hud?.objectiveText || mission.objectiveLabel}
+                    </span>
+                  </>
+                )}
               {mission.isEndless && hud && (
                 <>
                   <span aria-hidden="true">·</span>
@@ -683,13 +702,15 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
               type="button"
               onClick={toggleSpeed}
               aria-label="Переключить скорость боя"
-              className={`flex h-6 min-w-[32px] items-center justify-center rounded-md border px-1.5 font-mono-num text-[11px] font-bold transition-colors ${
-                speed === 2
+              className={`flex h-6 min-w-[34px] items-center justify-center rounded-md border px-1.5 font-mono-num text-[11px] font-bold transition-colors ${
+                effectiveSpeed > 1
                   ? 'border-amber-400/70 bg-amber-400/15 text-amber-300'
-                  : 'border-slate-700/80 bg-slate-900 text-slate-300 hover:text-white'
+                  : effectiveSpeed < 1
+                    ? 'border-fuchsia-400/70 bg-fuchsia-500/15 text-fuchsia-200'
+                    : 'border-slate-700/80 bg-slate-900 text-slate-300 hover:text-white'
               }`}
             >
-              ×{speed}
+              ×{effectiveSpeed}
             </button>
             <button
               type="button"
@@ -725,7 +746,8 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
           <div className="mt-1 rounded-md border border-amber-400/40 bg-gradient-to-r from-amber-950/35 via-slate-900/85 to-cyan-950/30 px-2 py-1">
             <div className="mb-0.5 flex items-center justify-between text-[10px]">
               <span className="flex items-center gap-1 font-bold text-amber-200">
-                <span>⚡ Блиц:</span>
+                <Zap className="h-3 w-3 shrink-0" />
+                <span>Блиц:</span>
                 <span className="font-mono-num text-amber-100">
                   {hud.blitz.defeated} / {hud.blitz.total}
                 </span>
@@ -1897,12 +1919,16 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
           </button>
 
           {(() => {
+            const isGlassCannon = Boolean(mission.dailyRift?.primaryId === 'glass_cannon');
             const hpFull = Boolean(hud && hud.bastionHp >= hud.bastionMaxHp);
             const shieldFull = Boolean(hud && hud.bastionShield >= hud.bastionMaxShield);
             const wallFull = Boolean(!hud?.isBaseSiege || hud.baseWallHp >= hud.baseWallMaxHp);
             const hasDebuffs = activeDebuffs.length > 0;
-            const barrierMaxed = hpFull && shieldFull && wallFull && !hasDebuffs;
-            const canBuyBarrier = Boolean(hud && hud.gold >= hud.tacticalCosts.repair && !barrierMaxed);
+            const barrierMaxed =
+              (outcome && isGlassCannon) ||
+              (hpFull && shieldFull && wallFull && !hasDebuffs);
+            const canBuyBarrier =
+              !outcome && Boolean(hud && hud.gold >= hud.tacticalCosts.repair && !barrierMaxed);
             const subLabel = barrierMaxed
               ? 'Макс.'
               : hasDebuffs && hpFull && shieldFull && wallFull
@@ -2254,8 +2280,9 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
                   {outcome.victory ? 'Победа' : 'Поражение'}
                 </h3>
                 {mission.isDailyRift ? (
-                  <p className="mt-1 text-xs font-medium text-amber-200">
-                    ⚡ Разлом дня · {mission.dailyRift?.title ?? mission.name}
+                  <p className="mt-1 inline-flex items-center justify-center gap-1 text-xs font-medium text-amber-200">
+                    <Zap className="h-3.5 w-3.5 shrink-0" />
+                    <span>Разлом дня · {mission.dailyRift?.title ?? mission.name}</span>
                   </p>
                 ) : (
                   !mission.isEndless &&

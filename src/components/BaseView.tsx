@@ -10,6 +10,7 @@ import {
   Radar,
   Shield,
   Sparkles,
+  Swords,
   Wrench,
   X,
   Zap,
@@ -2114,8 +2115,9 @@ export const BaseView: React.FC<BaseViewProps> = ({
                   {/* Campaign & Battles section (Amber-Violet accent) */}
                   <div className="rounded-xl border border-amber-400/35 bg-gradient-to-br from-purple-950/30 via-slate-950/80 to-amber-950/25 p-3 shadow-inner">
                     <div className="mb-2 flex items-center justify-between">
-                      <span className="font-display text-xs font-semibold tracking-tight text-amber-200">
-                        ⚔ Бонусы Кампании и Боёв
+                      <span className="inline-flex items-center gap-1.5 font-display text-xs font-semibold tracking-tight text-amber-200">
+                        <Swords className="h-3.5 w-3.5 shrink-0 text-amber-300" />
+                        <span>Бонусы Кампании и Боёв</span>
                       </span>
                       <span className="rounded-md bg-amber-500/15 px-1.5 py-0.5 font-mono-num text-[10px] font-semibold tabular-nums text-amber-300">
                         {masterySummary.campaignLines.length} эфф.

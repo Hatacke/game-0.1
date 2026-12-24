@@ -325,7 +325,7 @@ export const AdminPreBattleBuilder: React.FC<AdminPreBattleBuilderProps> = ({
               >
                 {WEAPONS.map((w) => (
                   <option key={w.id} value={w.id}>
-                    {w.unlockSource === 'diamond_shop' ? '💎 ' : w.isExotic ? '✦ ' : ''}
+                    {w.unlockSource === 'diamond_shop' ? '[АЛМ] ' : w.isExotic ? '✦ ' : ''}
                     {w.name}
                   </option>
                 ))}
@@ -538,7 +538,7 @@ export const AdminPreBattleBuilder: React.FC<AdminPreBattleBuilderProps> = ({
             >
               <span className="flex items-center gap-1.5">
                 <ShieldCheck className="h-3.5 w-3.5" />
-                <span>Бессмертие (God Mode) со старта</span>
+                <span>Бессмертие со старта</span>
               </span>
               <span className="font-mono-num text-[10px] font-bold">
                 {build.startGodMode ? 'ВКЛ' : 'ВЫКЛ'}

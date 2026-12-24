@@ -146,7 +146,7 @@ export const AudioSettingsPanel: React.FC<AudioSettingsPanelProps> = ({
                 sfxPct > 0 && !muted ? 'text-amber-300' : 'text-slate-500'
               }`}
             />
-            <span>Эффекты (SFX)</span>
+            <span>Эффекты (Звук)</span>
           </button>
           <span className="font-mono-num text-[11px] font-semibold text-amber-300">
             {sfxPct}%

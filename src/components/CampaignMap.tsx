@@ -667,11 +667,12 @@ export const CampaignMap: React.FC<CampaignMapProps> = ({
                         ) : (
                           <div className="mb-0.5 flex flex-wrap items-center gap-1.5 text-[10px] font-semibold text-slate-400">
                             <span style={{ color: sector.palette.accentHex }}>
-                              {activeAct.shortLabel} • Уровень {romanLevel}
+                              {activeAct.shortLabel} · Уровень {romanLevel}
                             </span>
                             {isBlitz && (
                               <span className="inline-flex items-center gap-0.5 rounded border border-amber-400/50 bg-gradient-to-r from-amber-500/20 to-cyan-500/15 px-1.5 py-px text-[9.5px] font-bold text-amber-200">
-                                ⚡ Блиц
+                                <Zap className="h-2.5 w-2.5 shrink-0" />
+                                <span>Блиц</span>
                               </span>
                             )}
                             {miniBoss && (

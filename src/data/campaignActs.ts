@@ -586,7 +586,7 @@ export const SECTOR_DEBUFF_DESCRIPTIONS: Record<string, string> = {
   chrono_rift: 'Каждые 15 сек. на 6 сек. хроно-разлом ускоряет движение врагов на 25%.',
   eternity_collapse: 'Каждые 15 сек. на 6 сек. коллапс ускоряет всех врагов на 20%.',
   lava_eruptions: 'Каждые 8.5 сек. лавовый выброс обжигает выделенную линию и наносит урон Бастиону, если Герой остался на ней.',
-  tailwind_storm: 'Встречный шторм ускоряет наступление всех врагов на 15%.',
+  tailwind_storm: 'Попутный шторм ускоряет наступление всех врагов на 15%.',
   digital_fog: 'Враги в верхней трети поля скрыты помехами и получают на 25% меньше урона, пока не спустятся ниже.',
   corrosion: 'Едкие испарения постепенно разъедают энергощит и корпус Бастиона.',
   polarity_shift: 'Каждые 9 сек. магнитная инверсия смещает опасную линию и ускоряет врагов на ней.',
@@ -794,19 +794,23 @@ export function formatSectorDebuffHud(
  */
 export function getCampaignBossHpMult(sectorId: number): number {
   const s = Math.max(1, Math.min(TOTAL_CAMPAIGN_SECTORS, sectorId));
-  const base = 1.65 + (Math.min(60, s) - 1) * 0.01;
-  if (s > 60) {
-    // Smooth continuation after sector 60 (1.904 -> 2.18 across sectors 61..100)
-    const base60 = base * 0.85;
-    return Number((base60 + (s - 60) * 0.007).toFixed(3));
+  // Smooth calibrated curve:
+  // - Act 1 (S1–S10): ~35–50s BaseTTK with honest Act 1 weapons & 25–45% meta
+  // - Acts 2–5 (S11–S50): smooth ramp from ~45s to ~65–80s as meta approaches 100%
+  // - Acts 6–10 (S51–S100): ~90–140s BaseTTK with 100% MAX meta & Act 6–10 weapons
+  if (s <= 10) {
+    return Number((0.98 + (s - 1) * 0.098).toFixed(3)); // 0.98 -> 1.862
   }
-  if (s > 30) {
-    // Плавно снижаем потолок HP боссов в Актах IV–VI на 10%..15%
-    const t = (s - 31) / 29;
-    const reduction = 0.1 + t * 0.05;
-    return Number((base * (1 - reduction)).toFixed(3));
+  if (s <= 50) {
+    const t = (s - 10) / 40;
+    return Number((1.865 + Math.pow(t, 1.15) * 3.05).toFixed(3)); // 1.865 -> 4.915
   }
-  return Number(base.toFixed(3));
+  if (s <= 70) {
+    const t = (s - 50) / 20;
+    return Number((4.915 + t * 2.45).toFixed(3)); // 4.915 -> 7.365
+  }
+  const t = (s - 70) / 30;
+  return Number((7.365 + t * 4.15).toFixed(3)); // 7.365 -> 11.515
 }
 
 /**

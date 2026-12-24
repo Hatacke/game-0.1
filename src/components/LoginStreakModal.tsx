@@ -7,7 +7,7 @@ import {
   X,
 } from 'lucide-react';
 import { soundEngine } from '../audio/soundEngine';
-import { ResourceIcon } from './ResourceIcon';
+import { ResourceIcon, StreakIcon } from './ResourceIcon';
 import {
   LOGIN_STREAK_MILESTONES,
   LoginStreakDailyGift,
@@ -185,17 +185,17 @@ export const LoginStreakModal: React.FC<LoginStreakModalProps> = ({
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2">
                 <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-amber-400/40 bg-amber-500/15 text-amber-300">
-                  <Flame className="h-5 w-5" />
+                  <StreakIcon size={18} />
                 </div>
                 <div className="min-w-0">
                   <h2 className="font-display text-sm font-bold leading-snug text-slate-50">
                     {status.effectiveDisplayStreak > 0 ? (
                       <>
-                        🔥 {status.effectiveDisplayStreak}{' '}
+                        {status.effectiveDisplayStreak}{' '}
                         {formatDaysRussian(status.effectiveDisplayStreak)} подряд
                       </>
                     ) : (
-                      '🔥 Серия входов'
+                      'Серия входов'
                     )}
                   </h2>
                   <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-400">

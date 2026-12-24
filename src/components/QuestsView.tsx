@@ -21,7 +21,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { soundEngine } from '../audio/soundEngine';
-import { ResourceIcon } from './ResourceIcon';
+import { ResourceIcon, StreakIcon } from './ResourceIcon';
 import {
   ACHIEVEMENT_CATEGORIES,
   Achievement100Icon,
@@ -160,11 +160,13 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
               Миссии, Задания и Архив
             </h2>
             <p className="mt-0.5 text-xs text-slate-400">
-              100 миссий всех режимов, достижения, контракты дня
+              {missionStatuses.length} миссий всех режимов, достижения, контракты дня
             </p>
           </div>
           <div className="font-mono-num text-xs font-semibold text-teal-300">
-            {mainTab === 'missions' ? `${completedMissionsCount}/100` : `${unlockedCount}/100`}
+            {mainTab === 'missions'
+              ? `${completedMissionsCount}/${missionStatuses.length}`
+              : `${unlockedCount}/${statuses.length}`}
           </div>
         </div>
 
@@ -182,8 +184,8 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
           }`}
         >
           <div className="flex min-w-0 items-center gap-2">
-            <span className="relative flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-amber-400/35 bg-amber-500/15 text-sm">
-              🔥
+            <span className="relative flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-amber-400/35 bg-amber-500/15">
+              <StreakIcon size={15} />
               {streakStatus.hasAnyUnclaimed && (
                 <span
                   aria-hidden="true"

@@ -247,7 +247,8 @@ export const ReflexCombatScreen: React.FC<ReflexCombatScreenProps> = ({
           <div className="flex items-center gap-1.5">
             {hud.overloadRemaining > 0 ? (
               <span className="inline-flex items-center gap-1 rounded-md border border-amber-400/60 bg-amber-500/20 px-2 py-0.5 font-mono-num text-[10px] font-extrabold text-amber-200">
-                ⚡×2 {hud.overloadRemaining.toFixed(1)}с
+                <Zap className="h-3 w-3 shrink-0" />
+                <span>×2 {hud.overloadRemaining.toFixed(1)}с</span>
               </span>
             ) : hud.chronoRemaining > 0 ? (
               <span className="inline-flex items-center gap-1 rounded-md border border-sky-400/50 bg-sky-500/20 px-2 py-0.5 font-mono-num text-[10px] font-bold text-sky-200">
@@ -563,7 +564,7 @@ export const ReflexCombatScreen: React.FC<ReflexCombatScreenProps> = ({
             {/* Defeat hint */}
             {!outcome.victory && (
               <div className="mt-3 rounded-xl border border-rose-500/20 bg-rose-950/25 px-3 py-2 text-center text-[11px] text-rose-200/90">
-                Следи за значками ⚠ и зелёными дорожками ✓, чтобы вовремя уворачиваться от атак!
+                Тапай прямо по линиям с быстрыми целями, береги щитоносцев на 2 выстрела и пропускай ложные цели с крестом (✕)!
               </div>
             )}
 

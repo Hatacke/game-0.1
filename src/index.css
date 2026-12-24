@@ -213,3 +213,13 @@
   line-height: 1.4;
 }
 
+/* Desktop keyboard hints (Q/W/E): hidden on touch/mobile devices */
+.desktop-hotkey {
+  display: none;
+}
+@media (hover: hover) and (pointer: fine) {
+  .desktop-hotkey {
+    display: inline-block;
+  }
+}
+

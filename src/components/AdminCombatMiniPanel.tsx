@@ -118,7 +118,7 @@ export const AdminCombatMiniPanel: React.FC<AdminCombatMiniPanelProps> = ({
               >
                 <span className="flex items-center gap-1.5">
                   <ShieldCheck className="h-4 w-4" />
-                  <span>Бессмертие (God Mode)</span>
+                  <span>Бессмертие</span>
                 </span>
                 <span className="font-mono-num text-[10.5px]">
                   {runtime.godMode ? 'ВКЛ' : 'ВЫКЛ'}
@@ -241,7 +241,7 @@ export const AdminCombatMiniPanel: React.FC<AdminCombatMiniPanelProps> = ({
                   className="flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-teal-400 to-emerald-400 py-2.5 text-xs font-extrabold text-slate-950 active:scale-95"
                 >
                   <Trophy className="h-3.5 w-3.5 shrink-0" />
-                  <span>Победа (Win)</span>
+                  <span>Победа</span>
                 </button>
                 <button
                   type="button"

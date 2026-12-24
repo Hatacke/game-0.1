@@ -2,7 +2,7 @@ import type { BossDefeatCinematicState } from '../engine/bossDefeatCinematic';
 import { drawBossFlagship } from './bossRenderer';
 
 /**
- * Pure Canvas 2D renderer for all 14 unique Boss Fatality Animations.
+ * Pure Canvas 2D renderer for all 20 unique Boss Fatality Animations.
  * Performance rules:
  * - STRICTLY ZERO `ctx.shadowBlur` anywhere in this module (layered translucent fills/strokes only).
  * - Decoupled from live `enemies` array: reads exclusively from the Boss Snapshot inside `state`.
@@ -1116,179 +1116,530 @@ export function renderBossFatalityCanvas(
       ctx.restore();
     }
   } else if (state.animType === 'chrono_fracture') {
-    // 10. «Хроно-распад»: 3–4 цветных временных эха сдвигаются в стороны и рассыпаются в платиновую пыль
+    // 10. «Хроно-распад»: 4 временных эха, трескающийся циферблат и разлёт осколков времени (0 shadowBlur)
     const climax = state.climaxTime;
     if (t < climax) {
       const p = Math.min(1, t / Math.max(0.01, climax));
-      const spread = p * 54;
+      const eased = p * p;
+      const spread = eased * 68;
+      // Cracking rotating chrono dial behind the Boss
+      ctx.save();
+      ctx.translate(state.x, state.y);
+      ctx.globalAlpha = 0.28 + p * 0.52;
+      const dialR = state.radius * (1.28 + p * 0.18);
+      ctx.strokeStyle = '#38BDF8';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.arc(0, 0, dialR, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = '#E879F9';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(0, 0, dialR * 0.84, 0, Math.PI * 2);
+      ctx.stroke();
+      for (let k = 0; k < 12; k++) {
+        const a = (k * Math.PI) / 6 + t * (1.8 - p * 1.3);
+        const tickLen = k % 3 === 0 ? 11 : 6;
+        ctx.strokeStyle = k % 3 === 0 ? '#E2E8F0' : '#7DD3FC';
+        ctx.lineWidth = k % 3 === 0 ? 2 : 1.1;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * (dialR - tickLen), Math.sin(a) * (dialR - tickLen));
+        ctx.lineTo(Math.cos(a) * dialR, Math.sin(a) * dialR);
+        ctx.stroke();
+      }
+      // Two slowing clock hands splitting apart
+      const slowRot = Math.sin(p * Math.PI) * 0.9;
+      ctx.strokeStyle = '#F8FAFC';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(Math.cos(-Math.PI / 2 + t * 5.2 * (1 - p * 0.72)) * dialR * 0.72, Math.sin(-Math.PI / 2 + t * 5.2 * (1 - p * 0.72)) * dialR * 0.72);
+      ctx.stroke();
+      ctx.strokeStyle = '#F0ABFC';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(Math.cos(Math.PI / 4 - slowRot * 2.4) * dialR * 0.55, Math.sin(Math.PI / 4 - slowRot * 2.4) * dialR * 0.55);
+      ctx.stroke();
+      // Fracture lines across dial near climax
+      if (p > 0.45) {
+        const cp = (p - 0.45) / 0.55;
+        for (let c = 0; c < 6; c++) {
+          const ca = c * 1.05 + 0.3;
+          ctx.strokeStyle = '#FFFFFF';
+          ctx.globalAlpha = cp * 0.85;
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.moveTo(Math.cos(ca) * state.radius * 0.25, Math.sin(ca) * state.radius * 0.25);
+          ctx.lineTo(Math.cos(ca + 0.14) * dialR * (0.55 + cp * 0.45), Math.sin(ca + 0.14) * dialR * (0.55 + cp * 0.45));
+          ctx.stroke();
+        }
+      }
+      ctx.restore();
+
+      // 4 displaced temporal echoes of the Boss
       const echoes = [
-        { dx: -spread, dy: -spread * 0.2, tint: 'rgba(56, 189, 248, 0.45)' },
-        { dx: spread, dy: spread * 0.2, tint: 'rgba(232, 121, 249, 0.45)' },
-        { dx: -spread * 0.5, dy: spread * 0.35, tint: 'rgba(226, 232, 240, 0.55)' },
+        { dx: -spread, dy: -spread * 0.26, tint: 'rgba(56, 189, 248, 0.36)', rot: -p * 0.16 },
+        { dx: spread, dy: spread * 0.24, tint: 'rgba(232, 121, 249, 0.36)', rot: p * 0.16 },
+        { dx: -spread * 0.55, dy: spread * 0.42, tint: 'rgba(226, 232, 240, 0.34)', rot: -p * 0.08 },
+        { dx: spread * 0.48, dy: -spread * 0.38, tint: 'rgba(125, 211, 252, 0.3)', rot: p * 0.1 },
       ];
       for (const ec of echoes) {
         ctx.save();
         ctx.translate(state.x + ec.dx, state.y + ec.dy);
-        ctx.globalAlpha = Math.max(0.15, (1 - p * 0.55) * 0.72);
-        drawBossSnapshotSilhouette(ctx, state, p > 0.75);
+        ctx.rotate(ec.rot);
+        ctx.globalAlpha = Math.max(0.14, (1 - p * 0.52) * 0.7);
+        drawBossSnapshotSilhouette(ctx, state, p > 0.78);
         ctx.fillStyle = ec.tint;
         ctx.beginPath();
-        ctx.arc(0, 0, state.radius * 0.9, 0, Math.PI * 2);
+        ctx.arc(0, 0, state.radius * 0.85, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
       }
       ctx.save();
       ctx.translate(state.x, state.y);
-      ctx.globalAlpha = Math.max(0.1, 1 - p * 0.85);
-      drawBossSnapshotSilhouette(ctx, state, inHitStop);
+      ctx.globalAlpha = Math.max(0.12, 1 - p * 0.78);
+      drawBossSnapshotSilhouette(ctx, state, inHitStop || (p > 0.65 && Math.sin(t * 28 * (1 - p * 0.5)) > 0.35));
       ctx.restore();
     } else {
-      const post = Math.min(1, (t - climax) / 1.1);
+      const post = Math.min(1, (t - climax) / 1.2);
       const alpha = Math.max(0, 1 - post);
-      drawStarFlare(ctx, state.x, state.y, 110 * alpha, 16 * alpha, '#E2E8F0', alpha * 0.9, -t * 2.2);
+      ctx.save();
+      // Expanding double chrono shockwave rings
+      ctx.globalAlpha = alpha * 0.65;
+      ctx.strokeStyle = '#38BDF8';
+      ctx.lineWidth = 4.5 * alpha;
+      ctx.beginPath();
+      ctx.arc(state.x, state.y, 18 + post * 155, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.globalAlpha = alpha * 0.8;
+      ctx.strokeStyle = '#F0ABFC';
+      ctx.lineWidth = 2.5 * alpha;
+      ctx.beginPath();
+      ctx.arc(state.x, state.y, 12 + post * 112, 0, Math.PI * 2);
+      ctx.stroke();
+      // 20 crystallized temporal shards flying outward
+      for (let i = 0; i < 20; i++) {
+        const a = i * 0.314159 + (i % 3) * 0.14;
+        const speed = 75 + (i % 5) * 32;
+        const dist = post * speed;
+        const sx = state.x + Math.cos(a) * dist;
+        const sy = state.y + Math.sin(a) * dist;
+        const sz = (5 + (i % 4) * 2.5) * alpha;
+        ctx.save();
+        ctx.translate(sx, sy);
+        ctx.rotate(a + post * 3.8);
+        ctx.globalAlpha = alpha * 0.9;
+        ctx.fillStyle = i % 3 === 0 ? '#E2E8F0' : i % 3 === 1 ? '#38BDF8' : '#E879F9';
+        ctx.beginPath();
+        ctx.moveTo(0, -sz * 1.4);
+        ctx.lineTo(sz * 0.65, 0);
+        ctx.lineTo(0, sz * 1.1);
+        ctx.lineTo(-sz * 0.65, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+      drawStarFlare(ctx, state.x, state.y, 128 * alpha, 18 * alpha, '#E2E8F0', alpha * 0.92, -t * 1.8);
+      ctx.restore();
     }
   } else if (state.animType === 'antimatter_collapse') {
-    // 11. «Антиматериальный коллапс»: негативная инверсия, сжатие в световую трещину и двойное кольцо
+    // 11. «Антиматериальный коллапс»: спиральные потоки антиматерии, двойной горизонт событий и двойной разрывной фронт (0 shadowBlur)
     const climax = state.climaxTime;
     if (t < climax) {
       const p = Math.min(1, t / Math.max(0.01, climax));
       const scaleX = Math.max(0.08, 1 - p * 0.92);
-      const scaleY = 1 + p * 0.65;
+      const scaleY = 1 + p * 0.72;
+      // Spiral infalling antimatter particles (24 max)
+      ctx.save();
+      for (let i = 0; i < 24; i++) {
+        const phase = ((i / 24) + p * 1.65) % 1;
+        const r = state.radius * (2.25 * (1 - phase) + 0.08);
+        const a = i * 0.52 + t * 4.8 + phase * 3.4;
+        const px = state.x + Math.cos(a) * r;
+        const py = state.y + Math.sin(a) * r;
+        ctx.globalAlpha = Math.sin(phase * Math.PI) * 0.85;
+        ctx.fillStyle = i % 2 === 0 ? '#E879F9' : '#FFFFFF';
+        ctx.beginPath();
+        ctx.arc(px, py, 2.2 + (1 - phase) * 2.4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#C084FC';
+        ctx.globalAlpha = Math.sin(phase * Math.PI) * 0.35;
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(px, py);
+        ctx.lineTo(state.x + Math.cos(a - 0.35) * (r + 14), state.y + Math.sin(a - 0.35) * (r + 14));
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // Double inverted event horizon rings
+      ctx.save();
+      const hzR = state.radius * (1.35 - p * 0.92);
+      ctx.strokeStyle = '#A855F7';
+      ctx.globalAlpha = 0.45 + p * 0.45;
+      ctx.lineWidth = 5.5;
+      ctx.beginPath();
+      ctx.arc(state.x, state.y, hzR + 8, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = '#090212';
+      ctx.globalAlpha = 0.55 + p * 0.4;
+      ctx.beginPath();
+      ctx.arc(state.x, state.y, Math.max(4, hzR * 0.65), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#FFFFFF';
+      ctx.globalAlpha = 0.9;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(state.x, state.y, Math.max(6, hzR), 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+
       ctx.save();
       ctx.translate(state.x, state.y);
       ctx.scale(scaleX, scaleY);
       drawBossSnapshotSilhouette(ctx, state, true);
       ctx.restore();
-      // Vertical antimatter slit
+
+      // Glowing antimatter rift slit
       ctx.save();
-      ctx.globalAlpha = 0.4 + p * 0.6;
+      ctx.globalAlpha = 0.35 + p * 0.5;
+      ctx.fillStyle = '#C084FC';
+      ctx.fillRect(state.x - 8, state.y - state.radius * scaleY, 16, state.radius * 2 * scaleY);
+      ctx.globalAlpha = 0.55 + p * 0.45;
       ctx.fillStyle = '#FFFFFF';
-      ctx.fillRect(state.x - 2.5, state.y - state.radius * scaleY, 5, state.radius * 2 * scaleY);
+      ctx.fillRect(state.x - 2.6, state.y - state.radius * scaleY, 5.2, state.radius * 2 * scaleY);
       ctx.restore();
     } else {
-      const post = Math.min(1, (t - climax) / 1.15);
+      const post = Math.min(1, (t - climax) / 1.25);
       const alpha = Math.max(0, 1 - post);
       ctx.save();
-      ctx.strokeStyle = '#FFFFFF';
-      ctx.globalAlpha = alpha;
-      ctx.lineWidth = 4 * alpha;
+      // Dual rupture shockwave front (white-violet outer + dark obsidian inner + violet mid)
+      ctx.globalAlpha = alpha * 0.42;
+      ctx.strokeStyle = '#A855F7';
+      ctx.lineWidth = 14 * alpha;
       ctx.beginPath();
-      ctx.arc(state.x, state.y, 24 + post * 155, 0, Math.PI * 2);
+      ctx.arc(state.x, state.y, 20 + post * 165, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.globalAlpha = alpha;
+      ctx.strokeStyle = '#FFFFFF';
+      ctx.lineWidth = 4.5 * alpha;
+      ctx.beginPath();
+      ctx.arc(state.x, state.y, 24 + post * 168, 0, Math.PI * 2);
       ctx.stroke();
       ctx.strokeStyle = '#0F172A';
-      ctx.lineWidth = 8 * alpha;
+      ctx.globalAlpha = alpha * 0.9;
+      ctx.lineWidth = 9 * alpha;
       ctx.beginPath();
-      ctx.arc(state.x, state.y, 12 + post * 115, 0, Math.PI * 2);
+      ctx.arc(state.x, state.y, 12 + post * 118, 0, Math.PI * 2);
       ctx.stroke();
+      ctx.strokeStyle = '#E879F9';
+      ctx.lineWidth = 2.5 * alpha;
+      ctx.beginPath();
+      ctx.arc(state.x, state.y, 16 + post * 124, 0, Math.PI * 2);
+      ctx.stroke();
+      // Radial antimatter sparks (18)
+      for (let k = 0; k < 18; k++) {
+        const a = (k / 18) * Math.PI * 2 + 0.15;
+        const r = 18 + post * (90 + (k % 3) * 42);
+        ctx.fillStyle = k % 2 === 0 ? '#FFFFFF' : '#E879F9';
+        ctx.globalAlpha = alpha * 0.85;
+        ctx.beginPath();
+        ctx.arc(state.x + Math.cos(a) * r, state.y + Math.sin(a) * r, 3.2 * alpha, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      drawStarFlare(ctx, state.x, state.y, 120 * alpha, 20 * alpha, '#F5D0FE', alpha * 0.9, t * 2.2);
       ctx.restore();
     }
   } else if (state.animType === 'orbital_barrage') {
-    // 12. «Орбитальный ковровый удар»: 8 быстрых наклонных микро-лучей с неба перед детонацией
+    // 12. «Орбитальный ковровый удар»: прицельные сетки, 6 каскадных косых попаданий с ударными кольцами и финальный залп в центр (0 shadowBlur)
     const climax = state.climaxTime;
     if (t < climax) {
       const p = Math.min(1, t / Math.max(0.01, climax));
+      const shake = p > 0.25 ? 6.5 * p : 0;
       ctx.save();
-      ctx.translate(state.x + (Math.random() - 0.5) * 6 * p, state.y + (Math.random() - 0.5) * 4 * p);
-      drawBossSnapshotSilhouette(ctx, state, p > 0.78 || Math.floor(t * 24) % 2 === 0);
+      ctx.translate(state.x + (Math.sin(t * 97) * shake), state.y + (Math.cos(t * 83) * shake * 0.7));
+      drawBossSnapshotSilhouette(ctx, state, p > 0.76 || (p > 0.2 && Math.floor(t * 22) % 2 === 0));
       ctx.restore();
-      const beamCount = 8;
-      for (let b = 0; b < beamCount; b++) {
-        const trigger = (b / beamCount) * 0.82;
-        if (p >= trigger && p <= trigger + 0.22) {
-          const ba = 1 - (p - trigger) / 0.22;
-          const bx = state.x - state.radius + (b / (beamCount - 1)) * state.radius * 2;
+
+      const targets = [
+        { ox: -0.62, oy: -0.35, trig: 0.18 },
+        { ox: 0.58, oy: -0.28, trig: 0.3 },
+        { ox: -0.38, oy: 0.32, trig: 0.42 },
+        { ox: 0.42, oy: 0.28, trig: 0.54 },
+        { ox: -0.1, oy: -0.45, trig: 0.65 },
+        { ox: 0, oy: 0, trig: 0.76 },
+      ];
+      // Pre-strike red targeting reticles across the hull
+      for (const tg of targets) {
+        const tx = state.x + tg.ox * state.radius;
+        const ty = state.y + tg.oy * state.radius;
+        if (p < tg.trig) {
+          const lockP = p / Math.max(0.01, tg.trig);
+          const rr = 22 - lockP * 9;
           ctx.save();
-          ctx.globalAlpha = ba * 0.45;
-          ctx.strokeStyle = '#38BDF8';
-          ctx.lineWidth = 9;
+          ctx.globalAlpha = 0.35 + lockP * 0.6;
+          ctx.strokeStyle = '#FB7185';
+          ctx.lineWidth = 1.6;
           ctx.beginPath();
-          ctx.moveTo(bx + 28, 0);
-          ctx.lineTo(bx - 12, state.y + state.radius * 0.6);
+          ctx.arc(tx, ty, rr, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(tx - rr - 4, ty);
+          ctx.lineTo(tx + rr + 4, ty);
+          ctx.moveTo(tx, ty - rr - 4);
+          ctx.lineTo(tx, ty + rr + 4);
+          ctx.stroke();
+          ctx.restore();
+        } else if (p <= tg.trig + 0.26) {
+          const hitP = (p - tg.trig) / 0.26;
+          const ba = 1 - hitP;
+          const isFinal = tg.ox === 0 && tg.oy === 0;
+          ctx.save();
+          ctx.globalAlpha = ba * 0.42;
+          ctx.strokeStyle = isFinal ? '#FB923C' : '#38BDF8';
+          ctx.lineWidth = isFinal ? 24 : 11;
+          ctx.beginPath();
+          ctx.moveTo(tx + 44, 0);
+          ctx.lineTo(tx, ty);
           ctx.stroke();
           ctx.globalAlpha = ba;
           ctx.strokeStyle = '#FFFFFF';
-          ctx.lineWidth = 3;
+          ctx.lineWidth = isFinal ? 6 : 3.2;
+          ctx.stroke();
+          // Impact shock ring on hull
+          ctx.strokeStyle = isFinal ? '#FEF08A' : '#7DD3FC';
+          ctx.globalAlpha = ba * 0.9;
+          ctx.lineWidth = 2.6 * ba;
+          ctx.beginPath();
+          ctx.arc(tx, ty, (isFinal ? 18 : 10) + hitP * (isFinal ? 68 : 42), 0, Math.PI * 2);
           ctx.stroke();
           ctx.restore();
         }
       }
-    } else {
-      const post = Math.min(1, (t - climax) / 1.1);
-      const alpha = Math.max(0, 1 - post);
-      drawStarFlare(ctx, state.x, state.y, 125 * alpha, 22 * alpha, '#38BDF8', alpha * 0.9, t * 2);
-    }
-  } else if (state.animType === 'acid_dissolve') {
-    // 13. «Кислотное растворение»: пузырящаяся изумрудная коррозия от краёв к центру
-    const climax = state.climaxTime;
-    if (t < climax) {
-      const p = Math.min(1, t / Math.max(0.01, climax));
-      ctx.save();
-      ctx.translate(state.x, state.y);
-      ctx.scale(Math.max(0.12, 1 - p * 0.65), Math.max(0.12, 1 - p * 0.65));
-      ctx.globalAlpha = Math.max(0.1, 1 - p * 0.8);
-      drawBossSnapshotSilhouette(ctx, state, false);
-      ctx.restore();
-      for (let k = 0; k < 10; k++) {
-        const a = k * 0.63 + t * 2.1;
-        const r = state.radius * (1 - p * 0.55) * (0.55 + (k % 3) * 0.2);
+      // Glowing hull fissure cracks appearing after barrage starts
+      if (p > 0.5) {
+        const cp = (p - 0.5) / 0.5;
         ctx.save();
-        ctx.globalAlpha = (0.35 + 0.45 * Math.sin(t * 14 + k)) * (1 - p * 0.35);
-        ctx.fillStyle = k % 2 === 0 ? '#4ADE80' : '#A3E635';
+        ctx.globalAlpha = cp * 0.9;
+        ctx.strokeStyle = '#FEF08A';
+        ctx.lineWidth = 2.2;
         ctx.beginPath();
-        ctx.arc(state.x + Math.cos(a) * r, state.y + Math.sin(a) * r, 4 + (k % 4) * 2.5, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.moveTo(state.x - state.radius * 0.7, state.y - 8);
+        ctx.lineTo(state.x - 10, state.y + 4);
+        ctx.lineTo(state.x + state.radius * 0.65, state.y - 6);
+        ctx.stroke();
         ctx.restore();
       }
     } else {
       const post = Math.min(1, (t - climax) / 1.15);
       const alpha = Math.max(0, 1 - post);
       ctx.save();
-      ctx.globalAlpha = alpha * 0.65;
-      ctx.fillStyle = '#22C55E';
+      ctx.globalAlpha = alpha * 0.7;
+      ctx.strokeStyle = '#38BDF8';
+      ctx.lineWidth = 6 * alpha;
       ctx.beginPath();
-      ctx.arc(state.x, state.y, 28 + post * 95, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.arc(state.x, state.y, 18 + post * 160, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = '#FB923C';
+      ctx.lineWidth = 3.5 * alpha;
+      ctx.beginPath();
+      ctx.arc(state.x, state.y, 10 + post * 110, 0, Math.PI * 2);
+      ctx.stroke();
+      for (let i = 0; i < 16; i++) {
+        const a = (i / 16) * Math.PI * 2 + 0.1;
+        const r = post * (85 + (i % 4) * 28);
+        ctx.fillStyle = i % 2 === 0 ? '#FEF08A' : '#38BDF8';
+        ctx.globalAlpha = alpha;
+        ctx.fillRect(state.x + Math.cos(a) * r - 2.5, state.y + Math.sin(a) * r - 2.5, 5 * alpha, 5 * alpha);
+      }
+      drawStarFlare(ctx, state.x, state.y, 138 * alpha, 24 * alpha, '#38BDF8', alpha * 0.92, t * 2);
       ctx.restore();
     }
-  } else if (state.animType === 'quantum_vaporize') {
-    // 14. «Квантовое испарение»: вертикальный луч-сканер сверху вниз превращает корпус в восходящие частицы
+  } else if (state.animType === 'acid_dissolve') {
+    // 13. «Кислотное растворение»: кислотные трещины по силуэту, зелёные пары/пузыри и распад ядра на шипящие капли (0 shadowBlur)
     const climax = state.climaxTime;
     if (t < climax) {
       const p = Math.min(1, t / Math.max(0.01, climax));
-      const scanY = state.y - state.radius - 10 + p * (state.radius * 2 + 20);
-      // Draw only the un-scanned bottom part of the Boss
       ctx.save();
-      ctx.beginPath();
-      ctx.rect(state.x - state.radius * 2, scanY, state.radius * 4, state.radius * 3);
-      ctx.clip();
       ctx.translate(state.x, state.y);
+      ctx.scale(Math.max(0.16, 1 - p * 0.62), Math.max(0.16, 1 - p * 0.62));
+      ctx.globalAlpha = Math.max(0.12, 1 - p * 0.78);
       drawBossSnapshotSilhouette(ctx, state, false);
       ctx.restore();
 
-      // Horizontal quantum scanner laser line
+      // Spreading emerald corrosion cracks across silhouette
       ctx.save();
-      ctx.globalAlpha = 0.42;
-      ctx.fillStyle = '#C084FC';
-      ctx.fillRect(state.x - state.radius * 1.4, scanY - 5, state.radius * 2.8, 10);
-      ctx.globalAlpha = 0.95;
-      ctx.fillStyle = '#FFFFFF';
-      ctx.fillRect(state.x - state.radius * 1.3, scanY - 1.5, state.radius * 2.6, 3);
+      ctx.globalAlpha = 0.35 + p * 0.58;
+      ctx.strokeStyle = '#4ADE80';
+      ctx.lineWidth = 2.6;
+      for (let c = 0; c < 6; c++) {
+        const ca = c * 1.04 + 0.2;
+        const len = state.radius * (0.28 + p * 0.78);
+        ctx.beginPath();
+        ctx.moveTo(state.x, state.y);
+        ctx.lineTo(state.x + Math.cos(ca) * len * 0.5, state.y + Math.sin(ca) * len * 0.5);
+        ctx.lineTo(state.x + Math.cos(ca + 0.22) * len, state.y + Math.sin(ca + 0.22) * len);
+        ctx.stroke();
+      }
       ctx.restore();
 
-      // Ascending digital particles above scanner
-      for (let k = 0; k < 12; k++) {
-        const px = state.x - state.radius + ((k * 37) % Math.max(10, Math.round(state.radius * 2)));
-        const py = scanY - ((t * 95 + k * 19) % 72);
+      // Bubbling acid pools & rising vapor puffs (20 total)
+      for (let k = 0; k < 20; k++) {
+        const isVapor = k >= 12;
+        if (!isVapor) {
+          const a = k * 0.52 + t * 1.9;
+          const r = state.radius * (1 - p * 0.48) * (0.45 + (k % 3) * 0.24);
+          const bx = state.x + Math.cos(a) * r;
+          const by = state.y + Math.sin(a) * r;
+          const br = 3.5 + (k % 4) * 2.4 + Math.sin(t * 16 + k) * 1.8;
+          ctx.save();
+          ctx.globalAlpha = (0.32 + 0.42 * Math.sin(t * 13 + k)) * (1 - p * 0.25);
+          ctx.fillStyle = k % 2 === 0 ? '#4ADE80' : '#A3E635';
+          ctx.beginPath();
+          ctx.arc(bx, by, Math.max(1.5, br), 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = '#ECFCCB';
+          ctx.lineWidth = 1.1;
+          ctx.stroke();
+          ctx.restore();
+        } else {
+          const vi = k - 12;
+          const cycle = (t * 0.9 + vi * 0.14) % 1;
+          const vx = state.x + (vi - 3.5) * (state.radius * 0.24) + Math.sin(t * 4 + vi) * 8;
+          const vy = state.y + state.radius * 0.15 - cycle * 88;
+          ctx.save();
+          ctx.globalAlpha = Math.sin(cycle * Math.PI) * 0.45;
+          ctx.fillStyle = '#86EFAC';
+          ctx.beginPath();
+          ctx.arc(vx, vy, 6 + cycle * 9, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+      }
+    } else {
+      const post = Math.min(1, (t - climax) / 1.2);
+      const alpha = Math.max(0, 1 - post);
+      ctx.save();
+      ctx.globalAlpha = alpha * 0.55;
+      ctx.fillStyle = '#22C55E';
+      ctx.beginPath();
+      ctx.arc(state.x, state.y, 26 + post * 102, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = alpha * 0.85;
+      ctx.strokeStyle = '#A3E635';
+      ctx.lineWidth = 3.5 * alpha;
+      ctx.beginPath();
+      ctx.arc(state.x, state.y, 22 + post * 128, 0, Math.PI * 2);
+      ctx.stroke();
+      // 18 sizzling acid droplets bursting outward & sagging downward
+      for (let d = 0; d < 18; d++) {
+        const a = (d / 18) * Math.PI * 2 + 0.12;
+        const dx = state.x + Math.cos(a) * post * (72 + (d % 4) * 26);
+        const dy = state.y + Math.sin(a) * post * (64 + (d % 3) * 24) + post * post * 38;
+        ctx.fillStyle = d % 2 === 0 ? '#A3E635' : '#4ADE80';
+        ctx.globalAlpha = alpha;
+        ctx.beginPath();
+        ctx.arc(dx, dy, 2.8 + (d % 3) * 1.6 * alpha, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+  } else if (state.animType === 'quantum_vaporize') {
+    // 14. «Квантовое испарение»: глитч-сдвиги срезов корпуса, вспыхивающая квантовая матрица и бирюзовые воксели (0 shadowBlur)
+    const climax = state.climaxTime;
+    if (t < climax) {
+      const p = Math.min(1, t / Math.max(0.01, climax));
+      const scanY = state.y - state.radius - 12 + p * (state.radius * 2 + 24);
+      // Horizontal glitch slices of the un-scanned bottom part of the Boss
+      const slices = 4;
+      const sliceH = (state.radius * 2.4) / slices;
+      for (let s = 0; s < slices; s++) {
+        const syTop = Math.max(scanY, state.y - state.radius * 1.2 + s * sliceH);
+        const syBot = state.y - state.radius * 1.2 + (s + 1) * sliceH;
+        if (syBot <= scanY) continue;
+        const jitterX = Math.sin(t * 42 + s * 2.7) * (4 + p * 12) * (s % 2 === 0 ? 1 : -1);
         ctx.save();
-        ctx.globalAlpha = 0.65;
-        ctx.fillStyle = k % 2 === 0 ? '#E879F9' : '#38BDF8';
-        ctx.fillRect(px, py, 3.5, 3.5);
+        ctx.beginPath();
+        ctx.rect(state.x - state.radius * 2.2, syTop, state.radius * 4.4, syBot - syTop);
+        ctx.clip();
+        ctx.translate(state.x + jitterX, state.y);
+        drawBossSnapshotSilhouette(ctx, state, p > 0.72 && s === 1);
+        ctx.restore();
+      }
+
+      // Flashing quantum matrix grid over scanned region
+      ctx.save();
+      ctx.strokeStyle = '#22D3EE';
+      ctx.globalAlpha = 0.25 + 0.25 * Math.sin(t * 24);
+      ctx.lineWidth = 1;
+      const left = state.x - state.radius * 1.1;
+      const right = state.x + state.radius * 1.1;
+      const top = state.y - state.radius;
+      for (let gx = left; gx <= right; gx += 16) {
+        ctx.beginPath();
+        ctx.moveTo(gx, top);
+        ctx.lineTo(gx, Math.max(top, scanY));
+        ctx.stroke();
+      }
+      for (let gy = top; gy <= scanY; gy += 16) {
+        ctx.beginPath();
+        ctx.moveTo(left, gy);
+        ctx.lineTo(right, gy);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // Horizontal quantum scanner laser line (3-layer, 0 shadowBlur)
+      ctx.save();
+      ctx.globalAlpha = 0.3;
+      ctx.fillStyle = '#22D3EE';
+      ctx.fillRect(state.x - state.radius * 1.5, scanY - 7, state.radius * 3, 14);
+      ctx.globalAlpha = 0.52;
+      ctx.fillStyle = '#C084FC';
+      ctx.fillRect(state.x - state.radius * 1.4, scanY - 3.5, state.radius * 2.8, 7);
+      ctx.globalAlpha = 0.96;
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(state.x - state.radius * 1.35, scanY - 1.4, state.radius * 2.7, 2.8);
+      ctx.restore();
+
+      // Ascending turquoise/violet digital voxels above scanner (22)
+      for (let k = 0; k < 22; k++) {
+        const px = state.x - state.radius * 1.05 + ((k * 37) % Math.max(12, Math.round(state.radius * 2.1)));
+        const py = scanY - ((t * 105 + k * 21) % 88);
+        const sz = k % 3 === 0 ? 5.5 : 3.5;
+        ctx.save();
+        ctx.globalAlpha = 0.72;
+        ctx.fillStyle = k % 3 === 0 ? '#22D3EE' : k % 3 === 1 ? '#E879F9' : '#FFFFFF';
+        ctx.fillRect(px, py, sz, sz);
         ctx.restore();
       }
     } else {
-      const post = Math.min(1, (t - climax) / 1.0);
+      const post = Math.min(1, (t - climax) / 1.15);
       const alpha = Math.max(0, 1 - post);
-      drawStarFlare(ctx, state.x, state.y, 95 * alpha, 15 * alpha, '#C084FC', alpha * 0.85, -t * 1.6);
+      ctx.save();
+      // Residual energy ring + scattering cyan voxels
+      ctx.globalAlpha = alpha * 0.75;
+      ctx.strokeStyle = '#22D3EE';
+      ctx.lineWidth = 4 * alpha;
+      ctx.beginPath();
+      ctx.arc(state.x, state.y, 16 + post * 145, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = '#C084FC';
+      ctx.lineWidth = 2.2 * alpha;
+      ctx.beginPath();
+      ctx.arc(state.x, state.y, 12 + post * 102, 0, Math.PI * 2);
+      ctx.stroke();
+      for (let v = 0; v < 20; v++) {
+        const a = (v / 20) * Math.PI * 2 + 0.2;
+        const r = post * (65 + (v % 4) * 30);
+        const sz = (5 + (v % 3) * 2) * alpha;
+        ctx.fillStyle = v % 2 === 0 ? '#22D3EE' : '#E879F9';
+        ctx.globalAlpha = alpha;
+        ctx.fillRect(state.x + Math.cos(a) * r - sz * 0.5, state.y + Math.sin(a) * r - sz * 0.5, sz, sz);
+      }
+      drawStarFlare(ctx, state.x, state.y, 108 * alpha, 16 * alpha, '#22D3EE', alpha * 0.88, -t * 1.6);
+      ctx.restore();
     }
   }
 

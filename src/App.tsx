@@ -18,7 +18,7 @@ import {
   XCircle,
   Zap,
 } from 'lucide-react';
-import { ResourceIcon } from './components/ResourceIcon';
+import { ResourceIcon, StreakIcon } from './components/ResourceIcon';
 import {
   DiagnosticCheckResult,
   runBalanceDiagnostics,
@@ -449,6 +449,7 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<MenuTab>('map');
   const [mapSubMode, setMapSubMode] = useState<'campaign' | 'endless' | 'reflex' | 'deep_raid'>('campaign');
   const [activeReflexLevel, setActiveReflexLevel] = useState<number | null>(null);
+  const [lastReflexLevel, setLastReflexLevel] = useState<number | null>(null);
   const [briefingMission, setBriefingMission] = useState<MissionConfig | null>(null);
   const [showDailyRiftBriefing, setShowDailyRiftBriefing] = useState(false);
   const [activeMission, setActiveMission] = useState<MissionConfig | null>(null);
@@ -2297,7 +2298,11 @@ export default function App() {
 
   const adminPanelHandlers: AdminPanelHandlers = {
     onUpdateConfig: (partial) => {
-      setAdminConfig((prev) => ({ ...prev, ...partial }));
+      setAdminConfig((prev) => {
+        const next = { ...prev, ...partial };
+        adminConfigRef.current = next;
+        return next;
+      });
     },
     onLaunchCampaignMission: (mission) => {
       setAdminPanelOpen(false);
@@ -2327,6 +2332,7 @@ export default function App() {
       setActiveBaseDefense(false);
       setActiveMission(null);
       setBriefingMission(null);
+      setLastReflexLevel(lv);
       setActiveReflexLevel(lv);
     },
     onLaunchEndlessWave: (startWave) => {
@@ -4292,7 +4298,7 @@ export default function App() {
                         : 'border-slate-700/90 bg-slate-900/90 text-amber-300 hover:border-slate-600'
                     }`}
                   >
-                    <span className="text-[11px] leading-none">🔥</span>
+                    <StreakIcon size={12} />
                     <span className="tabular-nums">{loginStreakStatus.effectiveDisplayStreak}</span>
                     {loginStreakStatus.hasAnyUnclaimed && (
                       <span
@@ -4563,7 +4569,9 @@ export default function App() {
             {activeTab === 'map' && mapSubMode === 'reflex' && (
               <ReflexPolygonView
                 progress={progress}
+                initialSelectedLevel={lastReflexLevel}
                 onStartTrial={(level) => {
+                  setLastReflexLevel(level);
                   setActiveReflexLevel(level);
                 }}
                 adminMode={adminConfig.enabled}

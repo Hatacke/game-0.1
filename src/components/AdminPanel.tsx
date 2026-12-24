@@ -219,7 +219,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               <div className="flex items-center gap-1.5">
                 <Wrench className="h-4 w-4 shrink-0 text-fuchsia-300" />
                 <h2 className="font-display truncate text-sm font-extrabold text-fuchsia-100">
-                  Режим Админа (Dev Sandbox)
+                  Режим Админа (Песочница)
                 </h2>
               </div>
               <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[10px]">
@@ -570,7 +570,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               <div className="space-y-2 rounded-xl border border-amber-500/35 bg-amber-950/15 p-3">
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-display text-xs font-bold text-amber-300">
-                    ⚡ Разлом дня (выбор модификаторов)
+                    Разлом дня (выбор модификаторов)
                   </span>
                   <button
                     type="button"
@@ -840,7 +840,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                 </span>
                                 {isDiamond && (
                                   <span className="shrink-0 rounded bg-sky-500/20 px-1 py-px text-[9px] font-bold text-sky-300">
-                                    💎
+                                    <ResourceIcon type="diamonds" size={11} />
                                   </span>
                                 )}
                               </div>

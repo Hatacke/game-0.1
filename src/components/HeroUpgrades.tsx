@@ -180,8 +180,8 @@ export const HeroUpgrades: React.FC<HeroUpgradesProps> = ({
           <div className="grid flex-1 grid-cols-2 gap-x-3 gap-y-2 text-xs">
             <div>
               <div className="text-slate-400">Урон · Темп</div>
-              <div className="font-mono-num text-sm font-semibold text-slate-100">
-                {weaponShotDmg} <span className="text-xs font-normal text-slate-400">· {weaponFireRate}/с</span>
+              <div className="font-mono-num whitespace-nowrap text-sm font-semibold text-slate-100">
+                {weaponShotDmg} <span className="whitespace-nowrap text-xs font-normal text-slate-400">· {weaponFireRate}/с</span>
               </div>
             </div>
             <div>

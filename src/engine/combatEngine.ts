@@ -7126,6 +7126,22 @@ export class CombatEngine {
     this.callbacks.onIskraMessage('Гравитационный сдвиг! Враги сместились, урон навыков +40%!', 'calm');
   }
 
+  /**
+   * Enemies pulled into the dead center (WORLD_W / 2) on 4-lane maps sit between lanes 1 and 2,
+   * so allow targeting and hitting them from BOTH middle lanes (1 and 2).
+   */
+  private isEnemyTargetableFromLane(e: EnemyEntity, lane: LaneIndex): boolean {
+    if (e.lane === lane) return true;
+    if (
+      this.laneCount === 4 &&
+      (lane === 1 || lane === 2) &&
+      Math.abs(e.x - WORLD_W / 2) <= this.getLaneWidth() * 0.45
+    ) {
+      return true;
+    }
+    return false;
+  }
+
   private getActiveLaneTarget(): {
     enemy?: EnemyEntity;
     fieldObject?: FieldObjectEntity;
@@ -7136,7 +7152,13 @@ export class CombatEngine {
     const lane = this.activeLane;
 
     const urgentSapper = this.enemies
-      .filter((e) => !e.isBoss && e.lane === lane && e.type === 'sapper' && e.y > 410)
+      .filter(
+        (e) =>
+          !e.isBoss &&
+          this.isEnemyTargetableFromLane(e, lane) &&
+          e.type === 'sapper' &&
+          e.y > 410
+      )
       .sort((a, b) => b.y - a.y)[0];
     if (urgentSapper) {
       return { enemy: urgentSapper };
@@ -7150,7 +7172,7 @@ export class CombatEngine {
       .filter(
         (e) =>
           !e.isBoss &&
-          e.lane === lane &&
+          this.isEnemyTargetableFromLane(e, lane) &&
           e.y > -12 &&
           e.y <= BASTION_Y + 40 &&
           !(e.miniBoss && e.miniBoss.stealthTimer > 0)
@@ -7514,7 +7536,13 @@ export class CombatEngine {
 
   private tryFireTurret(lane: LaneIndex, dmgMult = 0.6, color?: string): boolean {
     const laneEnemy = this.enemies
-      .filter((e) => !e.isBoss && e.lane === lane && e.y > 0 && e.y <= BASTION_Y + 40)
+      .filter(
+        (e) =>
+          !e.isBoss &&
+          this.isEnemyTargetableFromLane(e, lane) &&
+          e.y > 0 &&
+          e.y <= BASTION_Y + 40
+      )
       .sort((a, b) => b.y - a.y)[0];
     const activeBoss = !laneEnemy ? this.enemies.find((e) => e.isBoss && e.y > 10) : undefined;
     const bossMod = activeBoss?.bossModules.find((m) => !m.destroyed && m.lane === lane);
@@ -11413,7 +11441,7 @@ export class CombatEngine {
               tgt = e;
               break;
             }
-            if (!e.isBoss && e.y > 10 && e.lane === p.lane) {
+            if (!e.isBoss && e.y > 10 && this.isEnemyTargetableFromLane(e, p.lane)) {
               if (!fallback || e.y > fallback.y) fallback = e;
             }
           }
@@ -11422,7 +11450,7 @@ export class CombatEngine {
             if (chosen.isBoss) {
               aimX = laneCenterX;
               aimY = chosen.y;
-            } else if (p.isRicochet || chosen.lane === p.lane) {
+            } else if (p.isRicochet || this.isEnemyTargetableFromLane(chosen, p.lane)) {
               aimX = chosen.x;
               aimY = chosen.y;
             }

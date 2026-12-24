@@ -1,6 +1,7 @@
 import React, { useMemo } from 'react';
-import { Crosshair, Play, Sparkles, Star, X } from 'lucide-react';
+import { Crosshair, Play, Sparkles, Star, X, Zap } from 'lucide-react';
 import { ResourceIcon } from './ResourceIcon';
+import { pluralize } from '../utils/pluralize';
 import { getEnemyArchiveEntry, getSectorById, getWeaponForMission } from '../data/campaign';
 import { formatActLevelLabel } from '../data/campaignActs';
 import { getBossDiamondKey, getBossDiamondReward } from '../data/diamondContent';
@@ -123,8 +124,12 @@ export const BriefingModal: React.FC<BriefingModalProps> = ({
             {isBlitz ? (
               <div className="space-y-1">
                 <div className="flex flex-wrap items-center gap-1.5 text-[10.5px]">
-                  <span className="rounded-md border border-amber-400/50 bg-gradient-to-r from-amber-500/20 to-cyan-500/15 px-2 py-0.5 font-bold text-amber-200">
-                    ⚡ Блиц-прорыв • 1 волна ({blitzEnemyCount} врагов)
+                  <span className="inline-flex items-center gap-1 rounded-md border border-amber-400/50 bg-gradient-to-r from-amber-500/20 to-cyan-500/15 px-2 py-0.5 font-bold text-amber-200">
+                    <Zap className="h-3 w-3 shrink-0" />
+                    <span>
+                      Блиц-прорыв · 1 волна ({blitzEnemyCount}{' '}
+                      {pluralize(blitzEnemyCount, ['враг', 'врага', 'врагов'])})
+                    </span>
                   </span>
                 </div>
                 <p className="text-[10.5px] leading-snug text-slate-300">
@@ -143,17 +148,18 @@ export const BriefingModal: React.FC<BriefingModalProps> = ({
                   {mission.objectiveLabel}
                 </span>
                 <span className="ml-auto font-mono-num text-[10px] text-slate-400">
-                  {mission.waves.length} волн
+                  {mission.waves.length}{' '}
+                  {pluralize(mission.waves.length, ['волна', 'волны', 'волн'])}
                 </span>
               </div>
             )}
 
             {sector.modifierType !== 'none' && (
-              <div className="flex items-start gap-1.5 rounded-lg border border-rose-500/30 bg-rose-950/20 px-2 py-1 text-[10px] leading-snug">
-                <span className="shrink-0 font-bold text-rose-300">
-                  Дебафф · {sector.modifierName}:
-                </span>
-                <span className="min-w-0 text-slate-300">{sector.modifierDescription}</span>
+              <div className="space-y-0.5 rounded-lg border border-rose-500/30 bg-rose-950/20 px-2.5 py-1.5 text-[10.5px] leading-snug">
+                <div className="font-bold text-rose-300">
+                  Дебафф · {sector.modifierName}
+                </div>
+                <div className="text-slate-300">{sector.modifierDescription}</div>
               </div>
             )}
 

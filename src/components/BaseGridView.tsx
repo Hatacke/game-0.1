@@ -3099,16 +3099,6 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                   Перетащите призрак и подтвердите установку
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={() => {
-                  soundEngine.uiClick();
-                  cancelPlacementMode();
-                }}
-                className="shrink-0 rounded-lg border border-white/15 bg-slate-950/80 px-2.5 py-1 text-[11px] font-semibold text-slate-200 whitespace-nowrap"
-              >
-                Отмена
-              </button>
             </div>
           )}
 
@@ -3326,7 +3316,7 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                   }`}
                 >
                   {(() => {
-                    const sec = getBuildTimeSeconds(gDef.id, 1);
+                    const sec = adminFreeBuild ? 0 : getBuildTimeSeconds(gDef.id, 1);
                     return sec > 0 ? `✓ Построить · ${formatDuration(sec)}` : '✓ Построить';
                   })()}
                 </button>

@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { soundEngine } from '../audio/soundEngine';
 import { ResourceIcon } from './ResourceIcon';
+import { pluralize } from '../utils/pluralize';
 import {
   getNextDiamondMilestone,
   getReflexLevelConfig,
@@ -26,6 +27,7 @@ import { AdminBattleBuildConfig } from '../state/adminSandbox';
 interface ReflexPolygonViewProps {
   progress: PlayerProgress;
   onStartTrial: (level: number) => void;
+  initialSelectedLevel?: number | null;
   adminMode?: boolean;
   adminUnlockAll?: boolean;
   adminBattleBuild?: AdminBattleBuildConfig;
@@ -93,6 +95,7 @@ function RewardChips({ reward, compact = false }: { reward: ReflexLevelReward; c
 export const ReflexPolygonView: React.FC<ReflexPolygonViewProps> = ({
   progress,
   onStartTrial,
+  initialSelectedLevel = null,
   adminMode = false,
   adminUnlockAll = false,
   adminBattleBuild,
@@ -105,7 +108,11 @@ export const ReflexPolygonView: React.FC<ReflexPolygonViewProps> = ({
   );
   const realUnlockedLevel = Math.min(MAX_REFLEX_LEVEL, reflexState.highestCompletedLevel + 1);
   const currentUnlockedLevel = adminUnlockAll ? MAX_REFLEX_LEVEL : realUnlockedLevel;
-  const [selectedLevel, setSelectedLevel] = useState<number>(realUnlockedLevel);
+  const [selectedLevel, setSelectedLevel] = useState<number>(() =>
+    typeof initialSelectedLevel === 'number' && initialSelectedLevel >= 1
+      ? Math.min(MAX_REFLEX_LEVEL, initialSelectedLevel)
+      : realUnlockedLevel
+  );
 
   // Keep selectedLevel valid if player advances
   const activeLevel =
@@ -159,11 +166,11 @@ export const ReflexPolygonView: React.FC<ReflexPolygonViewProps> = ({
               <p className="text-[11px] text-slate-400">
                 {levelConfig.isBossLevel && levelConfig.bossConfig ? (
                   <>
-                    {levelConfig.sectorLabel} · <span className="font-semibold text-rose-300">Босс-бой · {levelConfig.bossConfig.maxHp} HP</span>
+                    {levelConfig.sectorLabel} · <span className="font-semibold text-rose-300">Босс-бой · {levelConfig.bossConfig.maxHp} ОЗ</span>
                   </>
                 ) : (
                   <>
-                    {levelConfig.sectorLabel} · <span className="font-semibold text-slate-200">{levelConfig.totalWaves} волн (~{levelConfig.targetKills} врагов)</span>
+                    {levelConfig.sectorLabel} · <span className="font-semibold text-slate-200">{levelConfig.totalWaves} {pluralize(levelConfig.totalWaves, ['волна', 'волны', 'волн'])} (~{levelConfig.targetKills} {pluralize(levelConfig.targetKills, ['враг', 'врага', 'врагов'])})</span>
                   </>
                 )}
               </p>
@@ -216,7 +223,7 @@ export const ReflexPolygonView: React.FC<ReflexPolygonViewProps> = ({
             </div>
             <div className="flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-900/70 px-2 py-1.5 text-slate-300">
               <Heart className="h-3.5 w-3.5 shrink-0 text-rose-400" />
-              <span>Лимит: {levelConfig.maxLives} жизней</span>
+              <span>Лимит: {levelConfig.maxLives} {pluralize(levelConfig.maxLives, ['жизнь', 'жизни', 'жизней'])}</span>
             </div>
             <div className="flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-900/70 px-2 py-1.5 text-slate-300">
               <Flame className="h-3.5 w-3.5 shrink-0 text-amber-400" />

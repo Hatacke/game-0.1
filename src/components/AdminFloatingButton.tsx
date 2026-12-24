@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Wrench } from 'lucide-react';
 import { soundEngine } from '../audio/soundEngine';
 
@@ -13,38 +13,61 @@ interface AdminFloatingButtonProps {
 
 const POS_STORAGE_KEY = 'rubezh_admin_fab_pos_v1';
 
+function clampFabPos(x: number, y: number, compact: boolean): { x: number; y: number } {
+  const vw = typeof window !== 'undefined' ? window.innerWidth : 390;
+  const vh = typeof window !== 'undefined' ? window.innerHeight : 780;
+  const btnW = compact ? 38 : 74;
+  const btnH = compact ? 38 : 30;
+  return {
+    x: Math.max(6, Math.min(Math.max(6, vw - btnW - 6), x)),
+    y: Math.max(6, Math.min(Math.max(6, vh - btnH - 6), y)),
+  };
+}
+
 /**
- * Компактная полупрозрачная перетаскиваемая кнопка «🛠 АДМИН» (или «🛠» в бою).
+ * Компактная полупрозрачная перетаскиваемая кнопка «АДМИН» (или иконка в бою).
  * Не мешает джойстику и кнопкам управления; различает перетаскивание и тап.
+ * Автоматически прижимается к границам экрана при изменении размера окна.
  */
 export const AdminFloatingButton: React.FC<AdminFloatingButtonProps> = ({
   onClick,
   onOpen,
   label = 'АДМИН',
   compact = false,
-  initialTop = 64,
-  initialRight = 10,
+  initialTop,
+  initialRight = 6,
 }) => {
   const [pos, setPos] = useState<{ x: number; y: number }>(() => {
+    const vw = typeof window !== 'undefined' ? window.innerWidth : 390;
+    const vh = typeof window !== 'undefined' ? window.innerHeight : 780;
+    const defaultTop = initialTop ?? Math.round(vh * 0.46);
+    const defaultX = vw - (compact ? 38 : 74) - initialRight;
     try {
       const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(POS_STORAGE_KEY) : null;
       if (raw) {
         const parsed = JSON.parse(raw) as { x?: number; y?: number };
         if (typeof parsed.x === 'number' && typeof parsed.y === 'number') {
-          const vw = typeof window !== 'undefined' ? window.innerWidth : 390;
-          const vh = typeof window !== 'undefined' ? window.innerHeight : 780;
-          return {
-            x: Math.max(8, Math.min(vw - 88, parsed.x)),
-            y: Math.max(8, Math.min(vh - 54, parsed.y)),
-          };
+          return clampFabPos(parsed.x, parsed.y, compact);
         }
       }
     } catch {
       // ignore
     }
-    const vw = typeof window !== 'undefined' ? window.innerWidth : 390;
-    return { x: Math.max(8, vw - (compact ? 48 : 96) - initialRight), y: initialTop };
+    return clampFabPos(defaultX, defaultTop, compact);
   });
+
+  useEffect(() => {
+    const handleResize = () => {
+      setPos((prev) => clampFabPos(prev.x, prev.y, compact));
+    };
+    handleResize();
+    window.addEventListener('resize', handleResize);
+    window.addEventListener('orientationchange', handleResize);
+    return () => {
+      window.removeEventListener('resize', handleResize);
+      window.removeEventListener('orientationchange', handleResize);
+    };
+  }, [compact]);
 
   const dragRef = useRef<{
     pointerId: number;
@@ -77,13 +100,7 @@ export const AdminFloatingButton: React.FC<AdminFloatingButtonProps> = ({
       d.moved = true;
     }
     if (d.moved) {
-      const vw = window.innerWidth;
-      const vh = window.innerHeight;
-      const btnW = compact ? 42 : 92;
-      const btnH = 34;
-      const nx = Math.max(6, Math.min(vw - btnW - 6, d.originX + dx));
-      const ny = Math.max(6, Math.min(vh - btnH - 6, d.originY + dy));
-      setPos({ x: nx, y: ny });
+      setPos(clampFabPos(d.originX + dx, d.originY + dy, compact));
     }
   };
 
@@ -122,8 +139,8 @@ export const AdminFloatingButton: React.FC<AdminFloatingButtonProps> = ({
         touchAction: 'none',
       }}
       aria-label="Открыть панель Админа"
-      className={`fixed z-[75] flex select-none items-center justify-center gap-1 rounded-full border border-fuchsia-400/70 bg-fuchsia-950/75 font-mono-num text-[11px] font-extrabold text-fuchsia-100 shadow-[0_4px_16px_rgba(192,38,211,0.38)] backdrop-blur-md transition-colors hover:bg-fuchsia-900/85 active:scale-95 ${
-        compact ? 'h-9 w-9 p-0' : 'h-8 px-2.5'
+      className={`fixed z-[75] flex select-none items-center justify-center gap-1 rounded-full border border-fuchsia-400/70 bg-fuchsia-950/75 font-mono-num text-[10px] font-extrabold text-fuchsia-100 shadow-[0_4px_16px_rgba(192,38,211,0.38)] backdrop-blur-md transition-colors hover:bg-fuchsia-900/85 active:scale-95 ${
+        compact ? 'h-9 w-9 p-0' : 'h-7 px-2'
       }`}
     >
       <Wrench className="h-3.5 w-3.5 shrink-0 text-fuchsia-300" />
