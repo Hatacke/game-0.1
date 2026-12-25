@@ -1890,7 +1890,7 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
               </div>
             </div>
             <span className="font-mono-num text-[11px] font-bold text-amber-300">
-              {hud?.tacticalCosts.damage ?? 40}
+              {hud?.tacticalCosts.damage ?? 48}
             </span>
           </button>
 
@@ -1914,7 +1914,7 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
               </div>
             </div>
             <span className="font-mono-num text-[11px] font-bold text-amber-300">
-              {hud?.tacticalCosts.speed ?? 40}
+              {hud?.tacticalCosts.speed ?? 48}
             </span>
           </button>
 

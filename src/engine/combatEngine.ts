@@ -2150,6 +2150,30 @@ export class CombatEngine {
     );
   }
 
+  /**
+   * Суммарный множитель тактического апгрейда «Урон» с убывающей отдачей:
+   * Ур. 1–3: +10% за уровень, Ур. 4–5: +7%, Ур. 6+: +5%.
+   */
+  private getTacticalDamageMult(): number {
+    let bonus = 0;
+    for (let lv = 1; lv <= this.tacticalDamageLv; lv++) {
+      bonus += lv <= 3 ? 0.1 : lv <= 5 ? 0.07 : 0.05;
+    }
+    return 1 + bonus;
+  }
+
+  /**
+   * Суммарный множитель тактического апгрейда «Темп» с убывающей отдачей:
+   * Ур. 1–3: +8% за уровень, Ур. 4–5: +6%, Ур. 6+: +4%.
+   */
+  private getTacticalSpeedMult(): number {
+    let bonus = 0;
+    for (let lv = 1; lv <= this.tacticalSpeedLv; lv++) {
+      bonus += lv <= 3 ? 0.08 : lv <= 5 ? 0.06 : 0.04;
+    }
+    return 1 + bonus;
+  }
+
   private getHeroBaseDamage(): number {
     const metaLv = this.progress.metaUpgrades.attack || 0;
     const garrisonDmgMult = getGarrisonBonuses(this.progress.garrison).campaignDamageMult;
@@ -2175,7 +2199,7 @@ export class CombatEngine {
             : 1.0;
     return (
       base *
-      (1 + this.tacticalDamageLv * 0.1) *
+      this.getTacticalDamageMult() *
       reactorBonus *
       indestructibilityBonus *
       weakenMult *
@@ -2190,7 +2214,7 @@ export class CombatEngine {
 
   private getHeroFireRate(): number {
     const base = 2.6;
-    const tac = 1 + this.tacticalSpeedLv * 0.08;
+    const tac = this.getTacticalSpeedMult();
     const overdriveBonus = this.overdriveActiveTimer > 0 ? 1.6 : 1.0;
     const reactorBonus = this.reactorOverdriveTimer > 0 ? 1.5 : 1.0;
     const beaconBonus = this.beaconOverclockTimer > 0 ? 1.45 : 1.0;
@@ -2270,25 +2294,28 @@ export class CombatEngine {
   private getGoldMultiplier(): number {
     const metaLv = this.progress.metaUpgrades.goldIncome || 0;
     const rogueLv = this.upgradeStacks['gold'] || 0;
+    const masteryAdd = Math.max(0, this.masteryBonuses.campaignCombatGoldMult - 1);
     const goldImpulseMult = this.goldImpulseTimer > 0 ? 2.0 : 1.0;
-    return (
-      (1 + metaLv * 0.1) *
-      (1 + rogueLv * 0.25) *
-      goldImpulseMult *
-      this.masteryBonuses.campaignCombatGoldMult
-    );
+    // Аддитивное сложение меты, Roguelite-карт и Модулей Мастерства Завода Сплавов (без мультипликативного перекрута)
+    return (1 + metaLv * 0.1 + rogueLv * 0.25 + masteryAdd) * goldImpulseMult;
   }
 
   private getTacticalCosts() {
     const dmgLv = this.tacticalDamageLv;
     const spdLv = this.tacticalSpeedLv;
     const tbLv = this.tacticalTurretBoostLv;
-    const costMult = this.masteryBonuses.campaignTacticalUpgradeCostMult;
+    const costMult = Math.max(0.75, this.masteryBonuses.campaignTacticalUpgradeCostMult);
+    // Плавный скейлинг цены по секторам Кампании компенсирует рост goldValue врагов и goldIncome в поздних Актах,
+    // удерживая число тактических покупок в рамках 3–6 осмысленных решений за уровень.
+    const sectorCostScale = this.isCampaignMode()
+      ? 1 + Math.max(0, this.mission.sectorId - 1) * 0.045
+      : 1.0;
+    const mult = costMult * sectorCostScale;
     return {
-      damage: Math.max(15, Math.round((40 + dmgLv * 28 + Math.floor(dmgLv * dmgLv * 5)) * costMult)),
-      speed: Math.max(15, Math.round((40 + spdLv * 28 + Math.floor(spdLv * spdLv * 5)) * costMult)),
-      repair: Math.max(15, Math.round((45 + this.tacticalRepairCount * 25) * costMult)),
-      turretBoost: Math.max(15, Math.round((50 + tbLv * 35) * costMult)),
+      damage: Math.max(35, Math.round(48 * Math.pow(1.75, dmgLv) * mult)),
+      speed: Math.max(35, Math.round(48 * Math.pow(1.75, spdLv) * mult)),
+      repair: Math.max(35, Math.round(45 * Math.pow(1.45, this.tacticalRepairCount) * mult)),
+      turretBoost: Math.max(35, Math.round((50 + tbLv * 35) * costMult)),
     };
   }
 
@@ -2379,15 +2406,17 @@ export class CombatEngine {
       this.goldSpentInMatch += cost;
       this.tacticalUpgradesBoughtInMatch += 1;
       this.tacticalDamageLv += 1;
+      const stepPct = this.tacticalDamageLv <= 3 ? 10 : this.tacticalDamageLv <= 5 ? 7 : 5;
       soundEngine.upgradePick();
-      this.spawnFloatingText(this.heroX, HERO_Y - 26, 'УРОН +10%', '#FBBF24', 1.05);
+      this.spawnFloatingText(this.heroX, HERO_Y - 26, `УРОН +${stepPct}%`, '#FBBF24', 1.05);
     } else if (kind === 'speed') {
       this.gold -= cost;
       this.goldSpentInMatch += cost;
       this.tacticalUpgradesBoughtInMatch += 1;
       this.tacticalSpeedLv += 1;
+      const stepPct = this.tacticalSpeedLv <= 3 ? 8 : this.tacticalSpeedLv <= 5 ? 6 : 4;
       soundEngine.upgradePick();
-      this.spawnFloatingText(this.heroX, HERO_Y - 26, 'ТЕМП +8%', '#38BDF8', 1.05);
+      this.spawnFloatingText(this.heroX, HERO_Y - 26, `ТЕМП +${stepPct}%`, '#38BDF8', 1.05);
     } else if (kind === 'turret_boost') {
       this.gold -= cost;
       this.goldSpentInMatch += cost;
@@ -4930,6 +4959,23 @@ export class CombatEngine {
     if (!isBoss) {
       // Boost regular enemy HP (+18%) so enemies reach mid-field instead of melting at top edge
       hp = Math.round(hp * 1.18);
+      // Внутриуровневая эскалация прочности на обычных уровнях Кампании (Ур. 1 и Ур. 2 Блиц-прорыв),
+      // компенсирующая покупки тактических апгрейдов за золото к финалу уровня
+      if (this.isBlitzMission && this.isCampaignMode() && this.blitzTotalEnemies > 0) {
+        const blitzProgress = this.blitzSpawnedCount / Math.max(1, this.blitzTotalEnemies);
+        const blitzHpRamp =
+          blitzProgress >= 0.75 ? 1.25 : blitzProgress >= 0.4 ? 1.12 : 1.0;
+        if (blitzHpRamp > 1.0) {
+          hp = Math.round(hp * blitzHpRamp);
+        }
+      } else if (this.isRegularLevel1Campaign()) {
+        const regularLv1RampTable = [1.0, 1.08, 1.17, 1.28, 1.38];
+        const lv1Ramp =
+          regularLv1RampTable[Math.min(regularLv1RampTable.length - 1, Math.max(0, waveIdx))] ?? 1.0;
+        if (lv1Ramp > 1.0) {
+          hp = Math.round(hp * lv1Ramp);
+        }
+      }
       if (
         this.sector.modifierType === 'act2_monolith_shadow' ||
         this.sector.modifierType === 'act2_swarm_bastion' ||
@@ -12760,17 +12806,34 @@ export class CombatEngine {
     );
   }
 
+  private isRegularLevel1Campaign(): boolean {
+    return (
+      this.isCampaignMode() &&
+      !this.isBlitzMission &&
+      this.mission.numberInSector === 1 &&
+      this.mission.objectiveType !== 'defeat_boss' &&
+      this.mission.objectiveType !== 'defeat_miniboss' &&
+      !this.mission.miniBoss
+    );
+  }
+
   /**
    * Начисление боевого золота в бою.
-   * В Кампании (10 Актов) применяется балансовый множитель ×0.90 (-10%),
-   * при этом Бездна, Глубокий Рейд, Ежедневный Разлом и Осада Базы не затрагиваются.
+   * - В Кампании базовый множитель ×0.90 (-10%).
+   * - На Ур. 1 (Обычный): дополнительное снижение -22% (×0.78).
+   * - На Ур. 2 («Блиц-прорыв», 70–150 врагов): коэффициент ×0.65 (прежний бонус +15% убран).
+   * - На Мини-боссах (Ур. 3), Боссах (Ур. 4), в Глубоком Рейде, Бездне, Разломе дня и Осаде базовый приток не режется.
    */
   private grantCombatGold(rawAmount: number): number {
     if (rawAmount <= 0) return 0;
-    const blitzGoldMult = this.isBlitzMission ? 1.15 : 1.0;
+    const modeGoldMult = this.isBlitzMission
+      ? 0.65
+      : this.isRegularLevel1Campaign()
+        ? 0.78
+        : 1.0;
     const adjusted = this.isCampaignMode()
-      ? Math.max(1, Math.round(rawAmount * 0.9 * blitzGoldMult))
-      : Math.max(1, Math.round(rawAmount * blitzGoldMult));
+      ? Math.max(1, Math.round(rawAmount * 0.9 * modeGoldMult))
+      : Math.max(1, Math.round(rawAmount * modeGoldMult));
     this.gold += adjusted;
     this.goldEarnedInMatch += adjusted;
     return adjusted;

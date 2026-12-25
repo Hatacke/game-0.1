@@ -14,6 +14,7 @@ export default defineConfig(() => {
         registerType: 'autoUpdate',
         includeAssets: [
           'app-icon.png',
+          'splash-screen.jpg',
           'favicon.png',
           'apple-touch-icon.png',
           'pwa-192x192.png',
@@ -22,8 +23,8 @@ export default defineConfig(() => {
         ],
         manifest: {
           id: '/',
-          name: 'Рубеж: Хроники Разлома',
-          short_name: 'Рубеж',
+          name: 'Coreward',
+          short_name: 'Coreward',
           description:
             'Вертикальная тактическая PvE-стратегия о защите мобильного ядра «Бастион» и прорыве к Центральному Реактору.',
           lang: 'ru',

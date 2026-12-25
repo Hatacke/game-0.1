@@ -179,6 +179,23 @@
   animation: victory-modal-in 0.42s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
+@keyframes splash-camera-breathe {
+  0% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.045);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.animate-splash-camera {
+  animation: splash-camera-breathe 7.2s ease-in-out infinite;
+  will-change: transform;
+}
+
 /* Global mobile-friendly readable typography floor for micro UI labels & hints */
 .text-\[7\.5px\],
 .text-\[8px\] {

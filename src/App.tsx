@@ -19,6 +19,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { ResourceIcon, StreakIcon } from './components/ResourceIcon';
+import { CorewardSplashScreen } from './components/CorewardSplashScreen';
 import {
   DiagnosticCheckResult,
   runBalanceDiagnostics,
@@ -450,6 +451,7 @@ export default function App() {
   const [mapSubMode, setMapSubMode] = useState<'campaign' | 'endless' | 'reflex' | 'deep_raid'>('campaign');
   const [activeReflexLevel, setActiveReflexLevel] = useState<number | null>(null);
   const [lastReflexLevel, setLastReflexLevel] = useState<number | null>(null);
+  const [showSplashScreen, setShowSplashScreen] = useState<boolean>(true);
   const [briefingMission, setBriefingMission] = useState<MissionConfig | null>(null);
   const [showDailyRiftBriefing, setShowDailyRiftBriefing] = useState(false);
   const [activeMission, setActiveMission] = useState<MissionConfig | null>(null);
@@ -4131,6 +4133,9 @@ export default function App() {
 
   return (
     <div className="relative flex h-full w-full items-center justify-center overflow-hidden bg-[#050810]">
+      {showSplashScreen && (
+        <CorewardSplashScreen onDone={() => setShowSplashScreen(false)} />
+      )}
       <div
         className="pointer-events-none fixed inset-0 opacity-45"
         style={{
@@ -4226,18 +4231,18 @@ export default function App() {
                     soundEngine.uiClick();
                     setActiveTab('hero');
                   }}
-                  title="Рубеж: Хроники Разлома · Профиль Героя"
+                  title="Coreward · Профиль Героя"
                   aria-label="Аватар игры: открыть экран Героя"
                   className="relative h-10 w-10 shrink-0 overflow-hidden rounded-xl border border-cyan-400/40 bg-[#060B14] shadow-[0_0_14px_rgba(34,211,238,0.25)] transition-transform hover:border-cyan-300 active:scale-95"
                 >
                   <img
                     src={`${import.meta.env.BASE_URL}app-icon.png`}
-                    alt="Аватар игры Рубеж: Хроники Разлома"
+                    alt="Аватар игры Coreward"
                     className="h-full w-full object-cover"
                   />
                 </button>
-                <h1 className="font-display hidden min-[410px]:block truncate text-xs font-bold tracking-tight text-slate-100">
-                  Рубеж: Хроники Разлома
+                <h1 className="font-display hidden min-[410px]:block truncate text-xs font-bold tracking-wider text-slate-100">
+                  COREWARD
                 </h1>
               </div>
 
@@ -4926,7 +4931,7 @@ export default function App() {
                       <div className="h-16 w-16 shrink-0 overflow-hidden rounded-2xl border border-cyan-400/40 bg-[#050810] shadow-[0_0_18px_rgba(34,211,238,0.24)]">
                         <img
                           src={`${import.meta.env.BASE_URL}app-icon.png`}
-                          alt="Обложка игры Рубеж: Хроники Разлома"
+                          alt="Обложка игры Coreward"
                           className="h-full w-full object-cover"
                         />
                       </div>
@@ -4944,8 +4949,8 @@ export default function App() {
                             </span>
                           )}
                         </div>
-                        <div className="font-display mt-0.5 truncate text-xs font-bold text-slate-100">
-                          Рубеж: Хроники Разлома
+                        <div className="font-display mt-0.5 truncate text-xs font-bold tracking-wider text-slate-100">
+                          COREWARD
                         </div>
                         <p className="mt-0.5 text-[10.5px] leading-snug text-slate-400">
                           Тактическая sci-fi оборона мобильного ядра «Бастион» и штурм Разлома.
