@@ -458,7 +458,11 @@ export function createBossDefeatCinematic(params: {
 
   const bannerTitle = 'БОСС УНИЧТОЖЕН!';
   const finisherLabel = getBossDefeatFinisherLabel(animType);
-  const r = Math.max(38, params.radius || 46);
+  const safeX = Number.isFinite(params.x) ? params.x : 180;
+  const safeY = Number.isFinite(params.y) ? params.y : 165;
+  const r = Number.isFinite(params.radius) && params.radius > 0
+    ? Math.max(38, Math.min(90, params.radius))
+    : 46;
   const now = performance.now();
 
   // Build sub-blast / audio cue timeline for pre-climax escalation
@@ -739,8 +743,8 @@ export function createBossDefeatCinematic(params: {
     bossId: params.bossId || `${params.bossType}_${Math.round(now)}`,
     bossType: params.bossType,
     bossName: params.bossName,
-    x: params.x,
-    y: params.y,
+    x: safeX,
+    y: safeY,
     width: r * 2,
     height: r * 2,
     radius: r,
@@ -777,8 +781,8 @@ export function createBossDefeatCinematic(params: {
     cracks,
     shockwaves: [
       {
-        x: params.x,
-        y: params.y,
+        x: safeX,
+        y: safeY,
         radius: r * 0.5,
         maxRadius: r * 2.3,
         age: 0,
@@ -2061,5 +2065,15 @@ export function renderBossDefeatCinematic(
   worldW: number,
   worldH: number
 ) {
-  renderBossFatalityCanvas(ctx, state, worldW, worldH);
+  ctx.save();
+  try {
+    renderBossFatalityCanvas(ctx, state, worldW, worldH);
+  } catch (err) {
+    console.error('[bossDefeatCinematic] render error:', err);
+  } finally {
+    ctx.restore();
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.shadowBlur = 0;
+  }
 }

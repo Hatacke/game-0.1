@@ -122,10 +122,18 @@ export function renderBossFatalityCanvas(
   worldW: number,
   worldH: number
 ) {
+  if (!Number.isFinite(worldW) || !Number.isFinite(worldH) || worldW <= 0 || worldH <= 0) {
+    return;
+  }
+  if (!Number.isFinite(state.x)) state.x = worldW / 2;
+  if (!Number.isFinite(state.y)) state.y = Math.min(180, worldH * 0.28);
+  if (!Number.isFinite(state.radius) || state.radius <= 0) state.radius = 46;
+
   const inHitStop = state.elapsed < state.hitStopDuration;
-  const t = state.elapsed;
+  const t = Number.isFinite(state.elapsed) ? Math.max(0, state.elapsed) : 0;
 
   ctx.save();
+  try {
 
   // Subtle dark cinematic radial focus vignette
   const vigAlpha =
@@ -295,9 +303,9 @@ export function renderBossFatalityCanvas(
     if (state.climaxTriggered && !state.vortexSnapTriggered) {
       const vp = Math.min(1, (t - state.climaxTime) / (2.38 - state.climaxTime));
       const openFactor =
-        vp < 0.78 ? Math.min(1, vp / 0.25) : Math.max(0.05, 1 - (vp - 0.78) / 0.22);
-      const rx = 74 * openFactor;
-      const ry = 28 * openFactor;
+        vp < 0.78 ? Math.min(1, Math.max(0.05, vp / 0.25)) : Math.max(0.05, 1 - (vp - 0.78) / 0.22);
+      const rx = Math.max(4, 74 * openFactor);
+      const ry = Math.max(2, 28 * openFactor);
 
       ctx.save();
       ctx.translate(vortexX, vortexY);
@@ -352,28 +360,34 @@ export function renderBossFatalityCanvas(
         if (flickerHide) continue;
 
         ctx.save();
-        ctx.translate(state.x, curY);
-        ctx.rotate(spin);
-        ctx.scale(curScale, curScale * (1 - pullProgress * 0.35));
+        try {
+          ctx.translate(state.x, curY);
+          ctx.rotate(spin);
+          ctx.scale(curScale, curScale * (1 - pullProgress * 0.35));
 
-        ctx.beginPath();
-        ctx.rect(-state.radius * 2, yTop, state.radius * 4, sliceH + 0.5);
-        ctx.clip();
+          ctx.beginPath();
+          ctx.rect(-state.radius * 2, yTop, state.radius * 4, Math.max(1, sliceH + 0.5));
+          ctx.clip();
 
-        ctx.save();
-        ctx.translate(shift, 0);
-        drawBossSnapshotSilhouette(ctx, state, inHitStop);
-        ctx.restore();
+          ctx.save();
+          try {
+            ctx.translate(shift, 0);
+            drawBossSnapshotSilhouette(ctx, state, inHitStop);
+          } finally {
+            ctx.restore();
+          }
 
-        ctx.globalAlpha = 0.45 * glitchIntensity;
-        ctx.fillStyle = s % 2 === 0 ? '#22D3EE' : '#EC4899';
-        ctx.fillRect(
-          -state.radius * 1.2 + shift * 1.35,
-          yTop + 1,
-          state.radius * 2.4,
-          Math.max(2, sliceH * 0.36)
-        );
-        ctx.restore();
+          ctx.globalAlpha = 0.45 * glitchIntensity;
+          ctx.fillStyle = s % 2 === 0 ? '#22D3EE' : '#EC4899';
+          ctx.fillRect(
+            -state.radius * 1.2 + shift * 1.35,
+            yTop + 1,
+            state.radius * 2.4,
+            Math.max(2, sliceH * 0.36)
+          );
+        } finally {
+          ctx.restore();
+        }
       }
     }
   }
@@ -639,19 +653,22 @@ export function renderBossFatalityCanvas(
 
         // Diagonal half-plane clip along `slashAngle`
         ctx.save();
-        ctx.rotate(slashAngle);
-        const clipExtent = state.radius * 3.2;
-        ctx.beginPath();
-        if (side === -1) {
-          ctx.rect(-clipExtent, -clipExtent, clipExtent * 2, clipExtent);
-        } else {
-          ctx.rect(-clipExtent, 0, clipExtent * 2, clipExtent);
-        }
-        ctx.clip();
-        ctx.rotate(-slashAngle);
+        try {
+          ctx.rotate(slashAngle);
+          const clipExtent = Math.max(40, state.radius * 3.2);
+          ctx.beginPath();
+          if (side === -1) {
+            ctx.rect(-clipExtent, -clipExtent, clipExtent * 2, clipExtent);
+          } else {
+            ctx.rect(-clipExtent, 0, clipExtent * 2, clipExtent);
+          }
+          ctx.clip();
+          ctx.rotate(-slashAngle);
 
-        drawBossSnapshotSilhouette(ctx, state, inHitStop || (t > 1.85 && Math.sin(t * 50) > 0));
-        ctx.restore();
+          drawBossSnapshotSilhouette(ctx, state, inHitStop || (t > 1.85 && Math.sin(t * 50) > 0));
+        } finally {
+          ctx.restore();
+        }
 
         // Glowing seared crimson-white cut edge on each half once split begins
         if (t >= 0.25) {
@@ -1557,15 +1574,18 @@ export function renderBossFatalityCanvas(
       for (let s = 0; s < slices; s++) {
         const syTop = Math.max(scanY, state.y - state.radius * 1.2 + s * sliceH);
         const syBot = state.y - state.radius * 1.2 + (s + 1) * sliceH;
-        if (syBot <= scanY) continue;
+        if (syBot - syTop <= 1) continue;
         const jitterX = Math.sin(t * 42 + s * 2.7) * (4 + p * 12) * (s % 2 === 0 ? 1 : -1);
         ctx.save();
-        ctx.beginPath();
-        ctx.rect(state.x - state.radius * 2.2, syTop, state.radius * 4.4, syBot - syTop);
-        ctx.clip();
-        ctx.translate(state.x + jitterX, state.y);
-        drawBossSnapshotSilhouette(ctx, state, p > 0.72 && s === 1);
-        ctx.restore();
+        try {
+          ctx.beginPath();
+          ctx.rect(state.x - state.radius * 2.2, syTop, state.radius * 4.4, syBot - syTop);
+          ctx.clip();
+          ctx.translate(state.x + jitterX, state.y);
+          drawBossSnapshotSilhouette(ctx, state, p > 0.72 && s === 1);
+        } finally {
+          ctx.restore();
+        }
       }
 
       // Flashing quantum matrix grid over scanned region
@@ -1837,12 +1857,15 @@ export function renderBossFatalityCanvas(
       const eatRadius = Math.max(4, state.radius * 1.32 * (1 - Math.pow(p, 1.18)));
       if (p < 0.96) {
         ctx.save();
-        ctx.beginPath();
-        ctx.arc(state.x, state.y, eatRadius, 0, Math.PI * 2);
-        ctx.clip();
-        ctx.translate(state.x + (Math.random() - 0.5) * 2.5, state.y + (Math.random() - 0.5) * 2.5);
-        drawBossSnapshotSilhouette(ctx, state, inHitStop || p > 0.85);
-        ctx.restore();
+        try {
+          ctx.beginPath();
+          ctx.arc(state.x, state.y, eatRadius, 0, Math.PI * 2);
+          ctx.clip();
+          ctx.translate(state.x + (Math.random() - 0.5) * 2.5, state.y + (Math.random() - 0.5) * 2.5);
+          drawBossSnapshotSilhouette(ctx, state, inHitStop || p > 0.85);
+        } finally {
+          ctx.restore();
+        }
 
         // Glowing emerald erosion rim along the shrinking perimeter
         ctx.save();
@@ -2037,12 +2060,15 @@ export function renderBossFatalityCanvas(
       for (const q of quads) {
         if (t >= q.blastT + 0.08) continue;
         ctx.save();
-        ctx.translate(state.x + q.ox, state.y + q.oy);
-        ctx.beginPath();
-        ctx.rect(q.qx, q.qy, r * 1.6, r * 1.6);
-        ctx.clip();
-        drawBossSnapshotSilhouette(ctx, state, t >= q.blastT - 0.06);
-        ctx.restore();
+        try {
+          ctx.translate(state.x + q.ox, state.y + q.oy);
+          ctx.beginPath();
+          ctx.rect(q.qx, q.qy, Math.max(10, r * 1.6), Math.max(10, r * 1.6));
+          ctx.clip();
+          drawBossSnapshotSilhouette(ctx, state, t >= q.blastT - 0.06);
+        } finally {
+          ctx.restore();
+        }
       }
     }
 
@@ -2225,14 +2251,15 @@ export function renderBossFatalityCanvas(
     ctx.strokeStyle = sw.color;
     ctx.globalAlpha = alpha * 0.28;
     ctx.lineWidth = coreW * 2.6;
+    const swR = Math.max(1, Number.isFinite(sw.radius) ? sw.radius : 1);
     ctx.beginPath();
-    ctx.arc(sw.x, sw.y, sw.radius, 0, Math.PI * 2);
+    ctx.arc(sw.x, sw.y, swR, 0, Math.PI * 2);
     ctx.stroke();
 
     ctx.globalAlpha = alpha;
     ctx.lineWidth = coreW;
     ctx.beginPath();
-    ctx.arc(sw.x, sw.y, sw.radius, 0, Math.PI * 2);
+    ctx.arc(sw.x, sw.y, swR, 0, Math.PI * 2);
     ctx.stroke();
     ctx.restore();
   }
@@ -2319,6 +2346,10 @@ export function renderBossFatalityCanvas(
     ctx.fillRect(0, 0, worldW, worldH);
     ctx.restore();
   }
-
-  ctx.restore();
+  } finally {
+    ctx.restore();
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.shadowBlur = 0;
+  }
 }

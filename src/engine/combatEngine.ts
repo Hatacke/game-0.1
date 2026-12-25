@@ -14736,9 +14736,16 @@ export class CombatEngine {
     }
 
     const ctx = this.ctx;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.shadowBlur = 0;
+    ctx.clearRect(0, 0, targetW, targetH);
+
     ctx.save();
-    ctx.scale(targetW / WORLD_W, targetH / WORLD_H);
-    ctx.translate(this.shakeX, this.shakeY);
+    try {
+      ctx.scale(targetW / WORLD_W, targetH / WORLD_H);
+      ctx.translate(this.shakeX, this.shakeY);
 
     const pal = this.sector.palette;
 
@@ -16694,12 +16701,17 @@ export class CombatEngine {
       ctx.restore();
     }
 
-    // 14. Boss Defeat Cinematic overlay (4 unique boss death sequences + shockwaves + debris + flash)
+    // 14. Boss Defeat Cinematic overlay (20 unique boss death sequences + shockwaves + debris + flash)
     if (this.bossDefeatCinematic) {
       renderBossDefeatCinematic(ctx, this.bossDefeatCinematic, WORLD_W, WORLD_H);
     }
-
-    ctx.restore();
+    } finally {
+      ctx.restore();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.globalAlpha = 1;
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.shadowBlur = 0;
+    }
   }
 
   private renderArchitecturalBackdrop(ctx: CanvasRenderingContext2D, dimForTelegraph = false) {
