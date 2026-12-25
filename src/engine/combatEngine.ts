@@ -34,6 +34,7 @@ import {
   getCampaignBossHpMult,
   getCampaignEnemyDmgScale,
   getCampaignEnemyHpScale,
+  getCampaignRegularLevelBoost,
   getCampaignMissionLaneCount,
   isActFinaleMission,
 } from '../data/campaignActs';
@@ -2085,6 +2086,7 @@ export class CombatEngine {
       this.sector.modifierType === 'act2_plasma_storm' && this.act2BurstActive ? 0.65 : 1.0;
     const prismHorizonOdMult =
       this.sector.modifierType === 'act4_prism_horizon' && this.act4SurgeActive ? 0.65 : 1.0;
+    const blitzOdMult = this.isBlitzMission ? 1.1 : 1.0;
     this.overdriveCharge = Math.min(
       100,
       this.overdriveCharge +
@@ -2094,6 +2096,7 @@ export class CombatEngine {
           solarMult *
           plasmaStormOdMult *
           prismHorizonOdMult *
+          blitzOdMult *
           this.masteryBonuses.campaignOverdriveGainMult
     );
   }
@@ -3714,9 +3717,11 @@ export class CombatEngine {
       }
 
       const sectorId = this.mission.sectorId;
+      const blitzBoost = this.getCampaignRegularBoost();
       const baseInterval = Math.max(
-        0.74,
-        (this.laneCount === 4 ? 0.88 : 0.98) - Math.min(0.14, sectorId * 0.0022)
+        0.64,
+        ((this.laneCount === 4 ? 0.88 : 0.98) - Math.min(0.14, sectorId * 0.0022)) *
+          blitzBoost.spawnIntervalMult
       );
       let cursorTime = 0.55;
       let prevLane: LaneIndex = -1 as LaneIndex;
@@ -3810,19 +3815,49 @@ export class CombatEngine {
           this.laneCount === 4
             ? 3.35 + (index % 2) * 0.3
             : 2.95 + (index % 2) * 0.25;
-        echelonGap = Math.max(
-          REGULAR_WAVE_PACING.minEchelonGapSec,
-          Math.min(REGULAR_WAVE_PACING.maxEchelonGapSec, rawGap)
-        );
+        const regBoost = this.getCampaignRegularBoost();
+        echelonGap =
+          Math.max(
+            REGULAR_WAVE_PACING.minEchelonGapSec,
+            Math.min(REGULAR_WAVE_PACING.maxEchelonGapSec, rawGap)
+          ) * regBoost.spawnIntervalMult;
         startTime = 0.55;
         const rawSpan =
           12.6 + Math.min(2.2, index * 0.55) + (this.laneCount === 4 ? 1.05 : 0);
-        desiredSpawnSpan = Math.max(
-          REGULAR_WAVE_PACING.minActiveSpawnSpanSec,
-          Math.min(REGULAR_WAVE_PACING.maxActiveSpawnSpanSec, rawSpan)
-        );
-        minIntra = 0.22;
-        maxIntra = 0.72;
+        desiredSpawnSpan =
+          Math.max(
+            REGULAR_WAVE_PACING.minActiveSpawnSpanSec,
+            Math.min(REGULAR_WAVE_PACING.maxActiveSpawnSpanSec, rawSpan)
+          ) * regBoost.spawnIntervalMult;
+        minIntra = 0.20;
+        maxIntra = 0.72 * regBoost.spawnIntervalMult;
+        // Тактическое усиление финальной волны Ур. 1 (с 3-го сектора): 1–2 элитных врага
+        if (
+          regBoost.finalWaveElites > 0 &&
+          index === this.mission.waves.length - 1 &&
+          regularUnits.length > 0
+        ) {
+          let toPromote = regBoost.finalWaveElites;
+          const preferredTypes = new Set<EnemyType>([
+            'shieldbearer',
+            'sniper',
+            'phase_jumper',
+            'juggernaut',
+            'mortar',
+          ]);
+          for (let ui = regularUnits.length - 1; ui >= 0 && toPromote > 0; ui--) {
+            if (!regularUnits[ui].elite && preferredTypes.has(regularUnits[ui].type)) {
+              regularUnits[ui].elite = true;
+              toPromote--;
+            }
+          }
+          for (let ui = regularUnits.length - 1; ui >= 0 && toPromote > 0; ui--) {
+            if (!regularUnits[ui].elite) {
+              regularUnits[ui].elite = true;
+              toPromote--;
+            }
+          }
+        }
       } else {
         const isCampaignPreBossWave = isCampaignBossMission && !hasBossInWave;
         const preBossPaceMult = isCampaignPreBossWave
@@ -3926,6 +3961,22 @@ export class CombatEngine {
       this.fieldSpawnQueue.push({ time: 8.5, kind: chosen });
     }
     this.fieldSpawnQueue.sort((a, b) => a.time - b.time);
+  }
+
+  private getCampaignRegularBoost() {
+    const isRegularCampaign =
+      !this.mission.isEndless &&
+      !this.mission.isDailyRift &&
+      !this.mission.isDeepRaid &&
+      !this.isBaseSiege &&
+      this.mission.objectiveType !== 'defeat_boss' &&
+      this.mission.objectiveType !== 'defeat_miniboss' &&
+      !this.mission.miniBoss;
+    return getCampaignRegularLevelBoost(
+      this.mission.sectorId,
+      this.mission.numberInSector,
+      isRegularCampaign
+    );
   }
 
   private isBlitzHeavyOrSapper(type: EnemyType): boolean {
@@ -4035,16 +4086,17 @@ export class CombatEngine {
     const waveSpeedScale = endlessScaling ? endlessScaling.speedMult : 1 + waveIdx * 0.035;
     const waveDmgScale = endlessScaling ? endlessScaling.dmgMult : 1 + waveIdx * 0.08;
     const sectorId = this.mission.sectorId;
+    const regBoost = this.getCampaignRegularBoost();
     const hpSectorScale = isEndless
       ? 1.0
       : this.isBaseSiege
         ? 1 + (this.siegeLevel - 1) * 0.28
-        : getCampaignEnemyHpScale(sectorId, this.mission.numberInSector);
+        : getCampaignEnemyHpScale(sectorId, this.mission.numberInSector) * regBoost.hpMult;
     const dmgScale = isEndless
       ? 1.0
       : this.isBaseSiege
         ? 1 + (this.siegeLevel - 1) * 0.16
-        : getCampaignEnemyDmgScale(sectorId, this.mission.numberInSector);
+        : getCampaignEnemyDmgScale(sectorId, this.mission.numberInSector) * regBoost.dmgMult;
     const speedSectorOffset = isEndless ? 0 : Math.min(10, sectorId - 1);
     const hpBaseBoost = 1.0;
     const campaignBossHpMult = getCampaignBossHpMult(sectorId);
@@ -12715,9 +12767,10 @@ export class CombatEngine {
    */
   private grantCombatGold(rawAmount: number): number {
     if (rawAmount <= 0) return 0;
+    const blitzGoldMult = this.isBlitzMission ? 1.15 : 1.0;
     const adjusted = this.isCampaignMode()
-      ? Math.max(1, Math.round(rawAmount * 0.9))
-      : Math.max(1, Math.round(rawAmount));
+      ? Math.max(1, Math.round(rawAmount * 0.9 * blitzGoldMult))
+      : Math.max(1, Math.round(rawAmount * blitzGoldMult));
     this.gold += adjusted;
     this.goldEarnedInMatch += adjusted;
     return adjusted;
@@ -12793,19 +12846,9 @@ export class CombatEngine {
     }
     if (enemy.isBoss) this.bossDefeatedInMatch = true;
 
-    // «⚡ Блиц-прорыв»: счётчик убитых врагов + 2 выбора Рогалик-усилений на 33% и 66% потока
+    // «Блиц-прорыв»: единый непрерывный поток без пауз и без всплывающего выбора карт
     if (this.isBlitzMission && enemy.fromBlitzWave && this.blitzTotalEnemies > 0) {
       this.blitzDefeatedCount = Math.min(this.blitzTotalEnemies, this.blitzDefeatedCount + 1);
-      const card1Target = Math.max(1, Math.floor(this.blitzTotalEnemies * BLITZ_BREAKTHROUGH_CONFIG.card1Ratio));
-      const card2Target = Math.max(card1Target + 1, Math.floor(this.blitzTotalEnemies * BLITZ_BREAKTHROUGH_CONFIG.card2Ratio));
-      const hasMoreRemaining = this.spawnQueue.length > 0 || this.enemies.length > 0;
-      if (!this.blitzCard33Triggered && this.blitzDefeatedCount >= card1Target && hasMoreRemaining) {
-        this.blitzCard33Triggered = true;
-        this.triggerBlitzMidWaveUpgrade();
-      } else if (!this.blitzCard66Triggered && this.blitzDefeatedCount >= card2Target && hasMoreRemaining) {
-        this.blitzCard66Triggered = true;
-        this.triggerBlitzMidWaveUpgrade();
-      }
     }
 
     const goldEarned = this.grantCombatGold(enemy.goldValue * this.getGoldMultiplier());

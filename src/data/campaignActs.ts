@@ -464,6 +464,77 @@ export function getCampaignEnemyDmgScale(
   return Number((1 + 0.145 * u + 0.0005 * u * u).toFixed(3));
 }
 
+export interface CampaignRegularLevelBoost {
+  hpMult: number;
+  dmgMult: number;
+  spawnIntervalMult: number;
+  /** Дополнительные элитные враги в финальной волне Ур. 1 (начиная с Сектора 3) */
+  finalWaveElites: number;
+}
+
+/**
+ * Ступенчатое усиление обычных уровней Кампании (Ур. 1 «Обычный» и Ур. 2 «Блиц-прорыв»).
+ * НЕ применяется к Мини-боссам (Ур. 3), Боссам (Ур. 4), Бездне, Разлому дня, Глубокому Рейду и Осаде.
+ * Приводит все 10 Актов (включая Акт 4) к единой плавной кривой без двойного наложения.
+ */
+export function getCampaignRegularLevelBoost(
+  sectorId: number,
+  numberInSector: number,
+  isCampaignRegularMission: boolean
+): CampaignRegularLevelBoost {
+  if (!isCampaignRegularMission || (numberInSector !== 1 && numberInSector !== 2)) {
+    return { hpMult: 1, dmgMult: 1, spawnIntervalMult: 1, finalWaveElites: 0 };
+  }
+  const s = Math.max(1, Math.min(TOTAL_CAMPAIGN_SECTORS, Math.floor(sectorId)));
+  // Акт 1 — Секторы 1–2 (вход в игру): HP +6%..+8%, урон и спавн не трогаем
+  if (s <= 2) {
+    return {
+      hpMult: s === 1 ? 1.06 : 1.08,
+      dmgMult: 1.0,
+      spawnIntervalMult: 1.0,
+      finalWaveElites: 0,
+    };
+  }
+  // Акт 1 — Секторы 3–10: HP +12%..+16%, урон +10%, интервал спавна -6%..-8%
+  if (s <= 10) {
+    const t = (s - 3) / 7;
+    return {
+      hpMult: Number((1.12 + t * 0.04).toFixed(3)),
+      dmgMult: 1.1,
+      spawnIntervalMult: Number((0.94 - t * 0.02).toFixed(3)),
+      finalWaveElites: numberInSector === 1 ? 1 : 0,
+    };
+  }
+  // Акты 2–3 — Секторы 11–30: HP +18%..+22%, урон +12%..+15%, интервал спавна -8%..-10%
+  if (s <= 30) {
+    const t = (s - 11) / 19;
+    return {
+      hpMult: Number((1.18 + t * 0.04).toFixed(3)),
+      dmgMult: Number((1.12 + t * 0.03).toFixed(3)),
+      spawnIntervalMult: Number((0.92 - t * 0.02).toFixed(3)),
+      finalWaveElites: numberInSector === 1 ? (s >= 21 ? 2 : 1) : 0,
+    };
+  }
+  // Акт 4 — Секторы 31–40: HP +22%..+26%, урон +15%, интервал спавна -10%..-12%
+  if (s <= 40) {
+    const t = (s - 31) / 9;
+    return {
+      hpMult: Number((1.22 + t * 0.04).toFixed(3)),
+      dmgMult: 1.15,
+      spawnIntervalMult: Number((0.90 - t * 0.02).toFixed(3)),
+      finalWaveElites: numberInSector === 1 ? 2 : 0,
+    };
+  }
+  // Акты 5–10 — Секторы 41–100: HP +24%..+30%, урон +15%..+18%, интервал спавна -10%..-12%
+  const t = (s - 41) / 59;
+  return {
+    hpMult: Number((1.24 + t * 0.06).toFixed(3)),
+    dmgMult: Number((1.15 + t * 0.03).toFixed(3)),
+    spawnIntervalMult: Number((0.90 - t * 0.02).toFixed(3)),
+    finalWaveElites: numberInSector === 1 ? 2 : 0,
+  };
+}
+
 /**
  * Калибровка 4-линейных карт под пошаговое перемещение (1 свайп = 1 линия)
  * и правила предбоссовой подготовки / призыва миньонов Боссом.
@@ -523,47 +594,53 @@ export const REGULAR_WAVE_PACING = {
 } as const;
 
 /**
- * Конфигурация режима «⚡ Блиц-прорыв» для каждого 2-го уровня каждого сектора:
- * 1 непрерывная быстрая волна на 50–100 мобов со 100% стандартного HP.
+ * Конфигурация режима «Блиц-прорыв» для каждого 2-го уровня каждого сектора:
+ * 1 непрерывная быстрая волна на 70–150 мобов со 100% стандартного HP,
+ * БЕЗ пауз и БЕЗ всплывающего выбора Roguelite-карт.
  */
 export const BLITZ_BREAKTHROUGH_CONFIG = {
-  minEnemies: 50,
-  maxEnemies: 100,
-  /** Мягкий лимит одновременно живых врагов (защита от перегруза экрана) */
-  maxConcurrent3Lane: 9,
-  maxConcurrent4Lane: 11,
-  /** Короткая пауза спавна (0.4–0.6 сек), если поле заполнено до лимита */
-  overflowPauseSec: 0.45,
+  minEnemies: 70,
+  maxEnemies: 150,
+  /** Мягкий лимит одновременно живых врагов (защита от перегруза экрана и просадок FPS) */
+  maxConcurrent3Lane: 10,
+  maxConcurrent4Lane: 12,
+  /** Минимальная пауза спавна, если поле заполнено до лимита (без «пустых окон») */
+  overflowPauseSec: 0.25,
   /** Дозировка тяжёлых врагов и сапёров: не чаще 1 на 8–10 мобов */
   heavyMinGap: 8,
   heavyMaxGap: 10,
-  maxSimultaneousHeavies3Lane: 1,
+  maxSimultaneousHeavies3Lane: 2,
   maxSimultaneousHeavies4Lane: 2,
   /** Скрытые фазы темпа внутри одной непрерывной волны */
   phase2Ratio: 0.3,
   phase3Ratio: 0.75,
-  /** Моменты выдачи 2 рогалик-карточек (на 33% и 66% убитых врагов) */
-  card1Ratio: 0.33,
-  card2Ratio: 0.66,
+  /** Отключённые отметки карточек (сохранены поля для совместимости типов/импортов) */
+  card1Ratio: 1,
+  card2Ratio: 1,
 } as const;
 
 /**
- * Плавное масштабирование числа врагов в «⚡ Блиц-прорыв» (50–100):
- * - Ранние сектора Акта I (1–3, 3 линии, стартовое оружие): 50–60 врагов;
- * - Середина и финал Акта I (4–10): 65–75 врагов;
- * - Акт II и выше (11–100, пушки Кузницы/Боссов, навыки Лаборатории, 4 линии): 80–100 врагов.
+ * Плавное масштабирование числа врагов в «Блиц-прорыве» (70–150):
+ * - Ранний Акт 1 (Секторы 1–4, 3 линии): 70–85 врагов;
+ * - Середина и конец Акта 1 (Секторы 5–10, 3 линии): 90–110 врагов;
+ * - Акты 2–5 (Секторы 11–50, 4 линии): 115–135 врагов;
+ * - Акты 6–10 (Секторы 51–100, 4 линии): 135–150 врагов.
  */
 export function getBlitzEnemyCountForSector(sectorId: number): number {
   const s = Math.max(1, Math.min(TOTAL_CAMPAIGN_SECTORS, Math.floor(sectorId)));
-  if (s <= 3) {
-    return 50 + (s - 1) * 5;
+  if (s <= 4) {
+    return 70 + (s - 1) * 5;
   }
   if (s <= 10) {
-    const t = (s - 4) / 6;
-    return Math.round(65 + t * 10);
+    const t = (s - 5) / 5;
+    return Math.round(90 + t * 20);
   }
-  const t = Math.min(1, (s - 11) / 49);
-  return Math.min(100, Math.max(80, Math.round(80 + t * 20)));
+  if (s <= 50) {
+    const t = (s - 11) / 39;
+    return Math.round(115 + t * 20);
+  }
+  const t = Math.min(1, (s - 51) / 49);
+  return Math.min(150, Math.max(135, Math.round(135 + t * 15)));
 }
 
 /**

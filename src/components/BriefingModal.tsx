@@ -127,13 +127,13 @@ export const BriefingModal: React.FC<BriefingModalProps> = ({
                   <span className="inline-flex items-center gap-1 rounded-md border border-amber-400/50 bg-gradient-to-r from-amber-500/20 to-cyan-500/15 px-2 py-0.5 font-bold text-amber-200">
                     <Zap className="h-3 w-3 shrink-0" />
                     <span>
-                      Блиц-прорыв · 1 волна ({blitzEnemyCount}{' '}
-                      {pluralize(blitzEnemyCount, ['враг', 'врага', 'врагов'])})
+                      Блиц-прорыв · {blitzEnemyCount}{' '}
+                      {pluralize(blitzEnemyCount, ['враг', 'врага', 'врагов'])}
                     </span>
                   </span>
                 </div>
                 <p className="text-[10.5px] leading-snug text-slate-300">
-                  Одна непрерывная быстрая волна. Удержите рубеж!
+                  Непрерывный шквал без пауз и выбора карт. Усиливайтесь за золото прямо в бою!
                 </p>
               </div>
             ) : (
