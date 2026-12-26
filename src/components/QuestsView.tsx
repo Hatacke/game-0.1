@@ -428,6 +428,7 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
                         {ready ? (
                           <button
                             type="button"
+                            data-story-target="quest-claim-first"
                             onClick={() => onClaimMission100(def.id)}
                             className="shrink-0 rounded-lg bg-amber-400 px-2.5 py-1 text-[11px] font-bold text-slate-950 transition-transform active:scale-95"
                           >

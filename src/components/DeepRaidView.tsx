@@ -257,6 +257,78 @@ export function createDeepRaidMissionConfig(
   };
 }
 
+/**
+ * Short 3-wave interactive tutorial mission for Deep Raid onboarding
+ * (Vanguard + Mutator intro -> Elite surge -> Compact Raid Boss).
+ */
+export function createDeepRaidTutorialMissionConfig(nowMs = Date.now()): MissionConfig {
+  const rot = getHourlyDeepRaidRotation(nowMs);
+  const [e0, e1, e2] = rot.roster;
+  const waves: WaveConfig[] = [
+    {
+      spawns: [
+        { type: e0, count: 6, interval: 1.25 },
+        { type: e1, count: 3, interval: 1.7, delay: 1.8 },
+      ],
+      crystals: 2,
+      empCells: 0,
+      repairPods: 0,
+      fieldItems: { overclock_beacon: 1 },
+      iskraHint:
+        'Тренировочный Рейд · Волна 1/3: активен мутатор «Форсаж Роя» (+20% к награде). Перехватывай ускоренных врагов!',
+    },
+    {
+      spawns: [
+        { type: e1, count: 6, interval: 1.15 },
+        { type: e2, count: 3, interval: 1.65, delay: 1.5, elite: true },
+      ],
+      crystals: 1,
+      empCells: 1,
+      repairPods: 0,
+      fieldItems: { plasma_barrel: 1 },
+      iskraHint:
+        'Волна 2/3: элитный авангард! Используй энергоячейки на поле и копи Овердрайв к выходу Босса.',
+    },
+    {
+      spawns: [
+        { type: rot.bossType, count: 1, interval: 1.0, lanes: [1] },
+        { type: e0, count: 3, interval: 2.2, delay: 2.2 },
+      ],
+      crystals: 2,
+      empCells: 1,
+      repairPods: 1,
+      fieldItems: { cooldown_reset: 1 },
+      iskraHint: `Финал тренировочного Рейда: Босс «${rot.bossName}»!`,
+    },
+  ];
+
+  return {
+    id: 'deep_raid_tutorial',
+    index: 998,
+    sectorId: rot.sectorId,
+    numberInSector: 5,
+    name: 'Тренировочный Рейд · Разведка',
+    objectiveType: 'defeat_boss',
+    objectiveLabel: `Победить ${rot.bossName} (Обучение Рейду)`,
+    targetCount: 1,
+    bossType: rot.bossType,
+    bossIsOmega: false,
+    crystalRewardFirst: 120,
+    crystalRewardReplay: 100,
+    alloyReward: 80,
+    techDataReward: 40,
+    briefing: `Короткий тренировочный прорыв (3 волны + Босс) в секторе «${rot.sectorName}» с мутатором «Форсаж Роя».`,
+    bossIntroLine: `Тренировочный Рейд: ${rot.bossName} выходит на перехват!`,
+    bossPhaseTwoLine: `${rot.bossName} ускоряется — прожимай Овердрайв и навыки!`,
+    waves,
+    isDeepRaid: true,
+    deepRaidDepth: 1,
+    deepRaidMutators: ['swift_swarm'],
+    deepRaidRewardMult: 1.2,
+    deepRaidSectorName: rot.sectorName,
+  };
+}
+
 function formatCountdown(sec: number): string {
   const m = Math.floor(sec / 60);
   const s = sec % 60;
@@ -291,6 +363,8 @@ interface DeepRaidViewProps {
     depth: number,
     mutators: DeepRaidMutatorId[]
   ) => void;
+  onStartTutorialRaid?: () => void;
+  storyRaidTutorial?: boolean;
   onClaimRatingMilestone: (rating: number) => void;
   adminMode?: boolean;
   adminUnlockAll?: boolean;
@@ -305,6 +379,8 @@ export const DeepRaidView: React.FC<DeepRaidViewProps> = ({
   onEquipSkill,
   onSelectSupportHero,
   onStartDeepRaid,
+  onStartTutorialRaid,
+  storyRaidTutorial = false,
   onClaimRatingMilestone,
   adminMode = false,
   adminUnlockAll = false,
@@ -581,16 +657,34 @@ export const DeepRaidView: React.FC<DeepRaidViewProps> = ({
                 )}
               </div>
             </div>
+            {storyRaidTutorial && (
+              <div className="mb-2.5 rounded-lg border border-fuchsia-400/50 bg-fuchsia-950/35 px-2.5 py-1.5 text-[11px] leading-snug text-fuchsia-100">
+                <span className="font-bold text-amber-300">Обучение Рейду:</span> 3 быстрые волны + Босс ротации с мутатором «Форсаж Роя» (+20% к награде).
+              </div>
+            )}
             <button
               type="button"
+              data-story-target="deep-raid-start-btn"
               onClick={() => {
                 soundEngine.uiClick();
-                onStartDeepRaid(depth, selectedMutators);
+                if (storyRaidTutorial && onStartTutorialRaid) {
+                  onStartTutorialRaid();
+                } else {
+                  onStartDeepRaid(depth, selectedMutators);
+                }
               }}
-              className="flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-teal-400 py-2.5 text-sm font-bold text-slate-950 transition-transform hover:bg-teal-300 active:scale-[0.98]"
+              className={`flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-bold text-slate-950 transition-transform active:scale-[0.98] ${
+                storyRaidTutorial
+                  ? 'bg-gradient-to-r from-fuchsia-400 via-amber-300 to-teal-300 shadow-[0_0_18px_rgba(232,121,249,0.45)]'
+                  : 'bg-teal-400 hover:bg-teal-300'
+              }`}
             >
               <Play className="h-4 w-4 fill-slate-950" />
-              <span>Начать Глубокий Рейд · Угроза {depth}</span>
+              <span>
+                {storyRaidTutorial
+                  ? 'Начать тренировочный Рейд (3 волны)'
+                  : `Начать Глубокий Рейд · Угроза ${depth}`}
+              </span>
             </button>
           </div>
         </div>

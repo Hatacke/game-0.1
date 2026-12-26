@@ -1320,7 +1320,7 @@ export class ReflexEngine {
           entity.fireCd -= dt;
           if (entity.fireCd <= 0) {
             // Ускорение пуль стреляющих мобов на +55–62% (без двойного хроно-замедления)
-            const boltSpeed = Math.min(1080, this.config.baseSpeed * 3.45);
+            const boltSpeed = Math.min(640, this.config.baseSpeed * 2.15);
             if (entity.kind === 'shooter') {
               // Не выпускаем пулю прямо перед другим мобом ниже 40% высоты поля
               if (entity.y > 520 || this.hasLowMobOnLane(entity.lane, entity.id)) {
@@ -1952,7 +1952,7 @@ export class ReflexEngine {
     const avgPerWave = Math.round(this.config.targetKills / this.totalWaves);
     const waveWeight = isFinalWave ? 1.25 : 0.85 + (this.currentWave / this.totalWaves) * 0.25;
     const waveHostiles = Math.max(14, Math.round(avgPerWave * waveWeight));
-    const baseGap = this.config.spawnInterval * (isFinalWave ? 0.78 : 1.0);
+    const baseGap = Math.max(0.47, this.config.spawnInterval * (isFinalWave ? 0.88 : 1.0));
     const speedMult = isFinalWave ? 1.08 : 1.0;
 
     const queue: Array<{ kind: ReflexEntityKind; lane: number; delay: number; speedMult?: number }> = [];
@@ -2049,7 +2049,7 @@ export class ReflexEngine {
 
   private spawnEntity(kind: ReflexEntityKind, lane: number, waveSpeedMult = 1) {
     let speed = this.config.baseSpeed * waveSpeedMult;
-    if (kind === 'sprinter') speed *= 1.44;
+    if (kind === 'sprinter') speed = Math.min(450, speed * 1.28);
     else if (kind === 'zigzag') speed *= 1.08;
     else if (kind === 'armored') speed *= 0.82;
     else if (kind === 'shooter' || kind === 'twin_gunner') speed *= 0.9;

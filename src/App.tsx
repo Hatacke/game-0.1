@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { App as CapacitorApp } from '@capacitor/app';
 import { IS_STORE_BUILD } from './config/appVersion';
 import {
@@ -34,6 +34,7 @@ import { CloudConflictModal } from './components/CloudConflictModal';
 import { DailyRiftBriefingModal } from './components/DailyRiftBriefingModal';
 import {
   createDeepRaidMissionConfig,
+  createDeepRaidTutorialMissionConfig,
   DEEP_RAID_RATING_MILESTONES,
   DeepRaidView,
 } from './components/DeepRaidView';
@@ -51,6 +52,22 @@ import {
 import { LoginStreakModal } from './components/LoginStreakModal';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton';
 import { TutorialOverlay } from './components/TutorialOverlay';
+import { StoryOnboardingOverlay } from './components/StoryOnboardingOverlay';
+import {
+  STORY_BUILDING_INTROS,
+  STORY_MODE_INTROS,
+  StoryOnboardingState,
+  StoryPostEventId,
+  StoryUnlockBanner,
+  createCompletedStoryOnboardingState,
+  createFreshStoryOnboardingState,
+  isBottomNavVisibleInOnboarding,
+  isCurrencyVisibleInOnboarding,
+  isTabVisibleInOnboarding,
+  resolveInitialStoryOnboarding,
+  resolveStoryMenuSpotlight,
+  saveStoryOnboardingToLocal,
+} from './systems/storyOnboarding';
 import { OnboardingTipModal } from './components/OnboardingTipModal';
 import {
   OnboardingGuideId,
@@ -80,34 +97,15 @@ import {
 } from './state/adminSandbox';
 import { buildDailyRiftMissionConfig } from './utils/dailyRiftScaling';
 
-// Lazy-loaded heavy screens for faster Android cold start (code-splitting)
-const BaseDefenseView = lazy(() =>
-  import('./components/BaseDefenseView').then((m) => ({ default: m.BaseDefenseView }))
-);
-const BaseView = lazy(() =>
-  import('./components/BaseView').then((m) => ({ default: m.BaseView }))
-);
-const CombatScreen = lazy(() =>
-  import('./components/CombatScreen').then((m) => ({ default: m.CombatScreen }))
-);
-const DiamondShopModal = lazy(() =>
-  import('./components/DiamondShopModal').then((m) => ({ default: m.DiamondShopModal }))
-);
-const EndlessView = lazy(() =>
-  import('./components/EndlessView').then((m) => ({ default: m.EndlessView }))
-);
-const HeroUpgrades = lazy(() =>
-  import('./components/HeroUpgrades').then((m) => ({ default: m.HeroUpgrades }))
-);
-const QuestsView = lazy(() =>
-  import('./components/QuestsView').then((m) => ({ default: m.QuestsView }))
-);
-const ReflexCombatScreen = lazy(() =>
-  import('./components/ReflexCombatScreen').then((m) => ({ default: m.ReflexCombatScreen }))
-);
-const ReflexPolygonView = lazy(() =>
-  import('./components/ReflexPolygonView').then((m) => ({ default: m.ReflexPolygonView }))
-);
+import { BaseDefenseView } from './components/BaseDefenseView';
+import { BaseView } from './components/BaseView';
+import { CombatScreen } from './components/CombatScreen';
+import { DiamondShopModal } from './components/DiamondShopModal';
+import { EndlessView } from './components/EndlessView';
+import { HeroUpgrades } from './components/HeroUpgrades';
+import { QuestsView } from './components/QuestsView';
+import { ReflexCombatScreen } from './components/ReflexCombatScreen';
+import { ReflexPolygonView } from './components/ReflexPolygonView';
 import {
   applyReflexLevelVictory,
   getReflexLevelConfig,
@@ -597,6 +595,84 @@ export default function App() {
   const [adminConfig, setAdminConfig] = useState<AdminSandboxConfig>(() =>
     loadAdminSandboxConfig()
   );
+  const [storyState, setStoryState] = useState<StoryOnboardingState>(() =>
+    resolveInitialStoryOnboarding(progress)
+  );
+  const [storyUnlockBanner, setStoryUnlockBanner] = useState<StoryUnlockBanner | null>(null);
+  const [baseBuildModeOpen, setBaseBuildModeOpen] = useState(false);
+  const [cascadeRevealAct, setCascadeRevealAct] = useState<import('./data/campaignActs').CampaignActId | null>(null);
+  const [showDeepRaidUnlockAnim, setShowDeepRaidUnlockAnim] = useState(false);
+  const [raidPreviewMode, setRaidPreviewMode] = useState(false);
+  const [raidPreviewSpotlightActive, setRaidPreviewSpotlightActive] = useState(false);
+  const storyStateRef = useRef(storyState);
+  storyStateRef.current = storyState;
+
+  const updateStoryState = useCallback(
+    (updater: (prev: StoryOnboardingState) => StoryOnboardingState) => {
+      setStoryState((prev) => {
+        const next = updater(prev);
+        if (next === prev) return prev;
+        saveStoryOnboardingToLocal(next);
+        setProgress((p) => ({
+          ...p,
+          storyOnboarding: next,
+        }));
+        return next;
+      });
+    },
+    []
+  );
+
+  const triggerPostEvent = useCallback(
+    (evId: StoryPostEventId, banner?: StoryUnlockBanner) => {
+      const cur = storyStateRef.current;
+      if ((cur.completedPostEvents || []).includes(evId)) return;
+      updateStoryState((prev) => ({
+        ...prev,
+        activePostEvent: evId,
+      }));
+      if (banner) {
+        setStoryUnlockBanner(banner);
+      }
+    },
+    [updateStoryState]
+  );
+
+  const completePostEvent = useCallback(
+    (evId: StoryPostEventId, nextEvId?: StoryPostEventId | null, nextBanner?: StoryUnlockBanner) => {
+      updateStoryState((prev) => {
+        const done = prev.completedPostEvents || [];
+        return {
+          ...prev,
+          activePostEvent: nextEvId ?? null,
+          completedPostEvents: done.includes(evId) ? done : [...done, evId],
+        };
+      });
+      if (nextBanner) {
+        setStoryUnlockBanner(nextBanner);
+      }
+    },
+    [updateStoryState]
+  );
+
+  const activeStoryBuildTarget: GridStructureId | null = useMemo(() => {
+    if (storyState.step === 'base_build_alloy') return 'alloy_factory';
+    if (storyState.step === 'base_build_turret') return 'turret_perimeter';
+    switch (storyState.activePostEvent) {
+      case 'post_2_1_reactor':
+        return 'energy_reactor';
+      case 'post_2_2_forge':
+        return 'weapon_forge';
+      case 'post_3_1_ult_lab':
+        return 'consumables_workshop';
+      case 'post_3_2_drones':
+        return 'expedition_hangar';
+      case 'post_3_4_lab_build':
+        return 'synthesis_lab';
+      default:
+        return null;
+    }
+  }, [storyState.step, storyState.activePostEvent]);
   const [adminPanelOpen, setAdminPanelOpen] = useState(false);
   const [adminBackupSavedAt, setAdminBackupSavedAt] = useState<number | null>(() =>
     getAdminBackupTimestamp()
@@ -620,10 +696,18 @@ export default function App() {
   cloudUserRef.current = cloudUser;
   cloudConflictRef.current = cloudConflict;
 
+  const adminUnlockAll = adminConfig.enabled && adminConfig.unlockAllContent;
   const baseUnlocks = useMemo(() => getFeatureUnlocks(progress), [progress]);
+  const storyForceUnlockSiege =
+    !storyState.completed &&
+    (storyState.step === 'base_siege_alarm' ||
+      storyState.step === 'base_siege_combat' ||
+      storyState.step === 'return_map_level_3' ||
+      storyState.step === 'after_1_3_quests_unlock' ||
+      storyState.step === 'before_1_4_boss_intro');
   const unlocks = useMemo(
     () =>
-      adminConfig.enabled && adminConfig.unlockAllContent
+      adminUnlockAll
         ? {
             ...baseUnlocks,
             baseUnlocked: true,
@@ -632,8 +716,14 @@ export default function App() {
             labCraftExpeditionsUnlocked: true,
             specialModesUnlocked: true,
           }
-        : baseUnlocks,
-    [baseUnlocks, adminConfig.enabled, adminConfig.unlockAllContent]
+        : {
+            ...baseUnlocks,
+            baseUnlocked:
+              baseUnlocks.baseUnlocked || storyState.unlockedTabs.includes('base'),
+            citadelDefenseUnlocked:
+              baseUnlocks.citadelDefenseUnlocked || storyForceUnlockSiege,
+          },
+    [baseUnlocks, adminUnlockAll, storyState.unlockedTabs, storyForceUnlockSiege]
   );
 
   const showLockedNotice = useCallback((message: string) => {
@@ -1020,10 +1110,26 @@ export default function App() {
     if (activeTab === 'map' && mapSubMode === 'endless' && !unlocks.endlessAndDeepRaidUnlocked) {
       setMapSubMode('campaign');
     }
-    if (activeTab === 'map' && mapSubMode === 'deep_raid' && !unlocks.deepRaidUnlocked) {
+    if (
+      activeTab === 'map' &&
+      mapSubMode === 'deep_raid' &&
+      !unlocks.deepRaidUnlocked &&
+      !raidPreviewMode &&
+      !showDeepRaidUnlockAnim &&
+      storyState.activePostEvent !== 'post_30_deep_raid'
+    ) {
       setMapSubMode('campaign');
     }
-  }, [activeTab, mapSubMode, unlocks.baseUnlocked, unlocks.endlessAndDeepRaidUnlocked, unlocks.deepRaidUnlocked]);
+  }, [
+    activeTab,
+    mapSubMode,
+    unlocks.baseUnlocked,
+    unlocks.endlessAndDeepRaidUnlocked,
+    unlocks.deepRaidUnlocked,
+    raidPreviewMode,
+    showDeepRaidUnlockAnim,
+    storyState.activePostEvent,
+  ]);
 
   // Live real-time construction completion ticker
   const hasActiveConstructions = useMemo(
@@ -1281,11 +1387,13 @@ export default function App() {
   const handleBuyMetaUpgrade = (key: MetaUpgradeKey) => {
     const def = META_UPGRADES.find((u) => u.key === key);
     if (!def) return;
+    let upgraded = false;
     setProgress((prev) => {
       const currentLv = prev.metaUpgrades[key] || 0;
       if (currentLv >= def.maxLevel) return prev;
       const cost = getMetaUpgradeCost(def, currentLv);
       if (prev.crystals < cost) return prev;
+      upgraded = true;
       soundEngine.upgradePick();
       return {
         ...prev,
@@ -1296,6 +1404,17 @@ export default function App() {
         },
       };
     });
+    if (
+      upgraded &&
+      key === 'attack' &&
+      storyStateRef.current.step === 'hero_upgrade_attack'
+    ) {
+      updateStoryState((prev) => ({
+        ...prev,
+        step: 'return_map_level_2',
+        lastRevealedMissionIndex: Math.max(prev.lastRevealedMissionIndex, 1),
+      }));
+    }
   };
 
   const handleSelectWeapon = (weaponId: WeaponId) => {
@@ -1385,10 +1504,23 @@ export default function App() {
         unlockedSkins: evaluateUnlockedSkins(next),
       };
     });
+    if (storyStateRef.current.activePostEvent === 'post_3_4_skill_synth') {
+      completePostEvent('post_3_4_skill_synth', 'post_3_4_skill_upgrade', {
+        id: 'story_post_skill_upgrade',
+        tag: 'СИСТЕМА РАЗБЛОКИРОВАНА',
+        title: 'Навык создан — пора усилить!',
+        subtitle: 'Улучшение навыков во вкладке «Герой»',
+        speaker: 'iskra',
+        accent: 'amber',
+        dialogue:
+          'Новый навык синтезирован! Переходи во вкладку «Герой → Навыки», чтобы экипировать его и повысить уровень навыков.',
+      });
+    }
   };
 
   const handleUpgradeSkill = (skillId: SkillId) => {
     const def = getSkillById(skillId);
+    let upgraded = false;
     setProgress((prev) => {
       if (!prev.unlockedSkills.includes(skillId)) return prev;
       const currentLv = prev.skillLevels[skillId] || 1;
@@ -1396,6 +1528,7 @@ export default function App() {
       const crystalCost = getSkillUpgradeCost(def, currentLv);
       const alloyCost = getSkillUpgradeAlloyCost(def, currentLv);
       if (prev.crystals < crystalCost || prev.alloy < alloyCost) return prev;
+      upgraded = true;
       soundEngine.upgradePick();
       return {
         ...prev,
@@ -1407,6 +1540,10 @@ export default function App() {
         },
       };
     });
+    if (upgraded && storyStateRef.current.activePostEvent === 'post_3_4_skill_upgrade') {
+      completePostEvent('post_3_4_skill_upgrade');
+      showLockedNotice('Навык усилен! Обучение навыкам завершено.');
+    }
   };
 
   // ==================== CITADEL 3.0 / 4.0 GRID & BASE HANDLERS ====================
@@ -1416,12 +1553,24 @@ export default function App() {
     if (def.id === 'command_center') return false;
 
     const freeBuild = adminConfigRef.current.enabled && adminConfigRef.current.freeBuild;
+    const isStoryInstantAlloy =
+      storyStateRef.current.step === 'base_build_alloy' && defId === 'alloy_factory';
+    const isStoryInstantTurret =
+      storyStateRef.current.step === 'base_build_turret' && def.category === 'defense';
+    const postEv = storyStateRef.current.activePostEvent;
+    const isPostEventGuidedBuild =
+      (postEv === 'post_2_1_reactor' && defId === 'energy_reactor') ||
+      (postEv === 'post_2_2_forge' && defId === 'weapon_forge') ||
+      (postEv === 'post_3_1_ult_lab' && defId === 'consumables_workshop') ||
+      (postEv === 'post_3_2_drones' && defId === 'expedition_hangar') ||
+      (postEv === 'post_3_4_lab_build' && defId === 'synthesis_lab');
+    const isStoryInstant = isStoryInstantAlloy || isStoryInstantTurret || isPostEventGuidedBuild;
     const ccLv = progress.base.buildings.command_center || 1;
     const expStage = progress.base.expansionStage ?? 0;
     const count = progress.base.gridItems.filter((i) => i.defId === defId).length;
     if (!freeBuild && count >= getStructureMaxCount(defId, ccLv, expStage)) return false;
 
-    const rawBuildSec = freeBuild ? 0 : getBuildTimeSeconds(defId, 1);
+    const rawBuildSec = freeBuild || isStoryInstant ? 0 : getBuildTimeSeconds(defId, 1);
     const buildTimeMult = getTechProtocolBonuses(progress.techProtocols).buildTimeMult;
     const buildSec = rawBuildSec > 0 ? Math.max(1, Math.round(rawBuildSec * buildTimeMult)) : 0;
     if (!freeBuild && buildSec > 0) {
@@ -1517,7 +1666,7 @@ export default function App() {
 
       const isTimed = buildSec > 0;
       const collectorInit = isCollectorBuildingId(defId)
-        ? { storedAmount: 0, lastCollectedAt: now }
+        ? { storedAmount: isStoryInstantAlloy ? 25 : 0, lastCollectedAt: now }
         : {};
       const newItem: BaseGridItem = isTimed
         ? {
@@ -1605,6 +1754,75 @@ export default function App() {
         unlockedSkins: evaluateUnlockedSkins(nextDraft),
       };
     });
+    if (isStoryInstantAlloy) {
+      updateStoryState((prev) => ({
+        ...prev,
+        step: 'base_collect_alloy',
+        unlockedCurrencies: prev.unlockedCurrencies.includes('alloy')
+          ? prev.unlockedCurrencies
+          : [...prev.unlockedCurrencies, 'alloy'],
+      }));
+    } else if (isStoryInstantTurret) {
+      updateStoryState((prev) => ({
+        ...prev,
+        step: 'base_siege_alarm',
+      }));
+      setStoryUnlockBanner({
+        id: 'story_swarm_siege_alarm',
+        tag: 'ПЕРЕХВАТ РОЯ',
+        title: 'Тревога: Штурм аванпоста!',
+        subtitle: 'Режим «Оборона базы» активирован',
+        speaker: 'swarm',
+        accent: 'crimson',
+        dialogue:
+          '«Обнаружен источник энергии на поверхности. Высылаю штурмовой отряд на аванпост!»',
+        secondaryDialogue:
+          'Искра: Первая турель готова! Переходи во вкладку «Оборона» — выводим боевой экзокостюм на защиту аванпоста!',
+      });
+    } else if (isPostEventGuidedBuild && postEv) {
+      if (postEv === 'post_3_4_lab_build') {
+        setProgress((prev) => ({
+          ...prev,
+          alloy: Math.max(prev.alloy, 80),
+          techData: Math.max(prev.techData, 40),
+          crystals: Math.max(prev.crystals, 120),
+        }));
+        completePostEvent('post_3_4_lab_build', 'post_3_4_skill_synth', {
+          id: 'story_post_lab_built',
+          tag: 'СИСТЕМА РАЗБЛОКИРОВАНА',
+          title: 'Лаборатория Синтеза готова!',
+          subtitle: 'Создание и улучшение активных навыков',
+          speaker: 'iskra',
+          accent: 'violet',
+          dialogue:
+            'Лаборатория запущена! Открой вкладку «Синтез → Навыки», чтобы создать новый боевой навык за Сплав и Техноданные.',
+          resourceIcon: 'techData',
+        });
+      } else {
+        completePostEvent(postEv);
+        showLockedNotice(`Постройка «${def.name}» завершена мгновенно!`);
+      }
+    } else if (storyStateRef.current.completed) {
+      const bKey =
+        defId === 'weapon_forge'
+          ? 'weapon_forge'
+          : defId === 'consumables_workshop'
+            ? 'ult_lab'
+            : defId === 'diamond_mine'
+              ? 'diamond_mine'
+              : null;
+      if (
+        bKey &&
+        STORY_BUILDING_INTROS[bKey] &&
+        !storyStateRef.current.seenBuildingIntros.includes(bKey)
+      ) {
+        updateStoryState((prev) => ({
+          ...prev,
+          seenBuildingIntros: [...prev.seenBuildingIntros, bKey],
+        }));
+        setStoryUnlockBanner(STORY_BUILDING_INTROS[bKey]);
+      }
+    }
     return true;
   };
 
@@ -2071,6 +2289,12 @@ export default function App() {
     if (blockedNotice) {
       showLockedNotice(blockedNotice);
     }
+    if (storyStateRef.current.step === 'base_collect_alloy') {
+      updateStoryState((prev) => ({
+        ...prev,
+        step: 'base_build_turret',
+      }));
+    }
   };
 
   const handleCollectResource = (
@@ -2108,6 +2332,12 @@ export default function App() {
     });
     if (blockedNotice) {
       showLockedNotice(blockedNotice);
+    }
+    if (kind === 'alloy' && storyStateRef.current.step === 'base_collect_alloy') {
+      updateStoryState((prev) => ({
+        ...prev,
+        step: 'base_build_turret',
+      }));
     }
   };
 
@@ -2738,7 +2968,89 @@ export default function App() {
       }
       setProgress(rec.progress);
       setEndlessProgress(rec.endlessProgress);
+      const restoredStory = resolveInitialStoryOnboarding(rec.progress);
+      setStoryState(restoredStory);
+      saveStoryOnboardingToLocal(restoredStory);
+      setStoryUnlockBanner(null);
       showLockedNotice('Сейв восстановлен из локального бэкапа');
+    },
+    onRestartStoryOnboarding: () => {
+      const rec = saveAdminBackup(progressRef.current, endlessProgressRef.current);
+      if (rec) {
+        setAdminBackupSavedAt(rec.savedAt);
+      }
+      const freshStory = createFreshStoryOnboardingState();
+      saveStoryOnboardingToLocal(freshStory);
+      const rawFresh = resetProgress();
+      const freshGridItems = rawFresh.base.gridItems.filter((i) => i.defId !== 'alloy_factory');
+      const freshProgress: PlayerProgress = {
+        ...rawFresh,
+        tutorialCompleted: false,
+        storyOnboarding: freshStory,
+        base: {
+          ...rawFresh.base,
+          gridItems: freshGridItems,
+          buildings: syncBuildingsSummary(freshGridItems, {
+            ...rawFresh.base.buildings,
+            alloy_factory: 0,
+          }),
+        },
+      };
+      saveProgress(freshProgress);
+      setProgress(freshProgress);
+      setStoryState(freshStory);
+      setStoryUnlockBanner(null);
+      setBaseBuildModeOpen(false);
+      setActiveMission(null);
+      setActiveBaseDefense(false);
+      setActiveReflexLevel(null);
+      setBriefingMission(null);
+      setShowDailyRiftBriefing(false);
+      setShowLoginStreakModal(false);
+      setActiveMenuGuide(null);
+      setShowSplashScreen(false);
+      setActiveTab('map');
+      setMapSubMode('campaign');
+      setFocusMissionId(MISSIONS[0].id);
+      setAdminPanelOpen(false);
+      setAdminConfig((prev) => ({
+        ...prev,
+        unlockAllContent: false,
+      }));
+      showLockedNotice('Сюжетное обучение запущено с нуля (бэкап сейва сохранён)');
+    },
+    onPreviewActReveal: (actId) => {
+      setAdminPanelOpen(false);
+      setActiveMission(null);
+      setActiveBaseDefense(false);
+      setActiveReflexLevel(null);
+      setBriefingMission(null);
+      setShowDailyRiftBriefing(false);
+      setStoryUnlockBanner(null);
+      setShowDeepRaidUnlockAnim(false);
+      setShowSplashScreen(false);
+      setActiveTab('map');
+      setMapSubMode('campaign');
+      setCascadeRevealAct(null);
+      window.setTimeout(() => {
+        setCascadeRevealAct(actId);
+      }, 45);
+    },
+    onPreviewDeepRaidUnlock: () => {
+      setAdminPanelOpen(false);
+      setActiveMission(null);
+      setActiveBaseDefense(false);
+      setActiveReflexLevel(null);
+      setBriefingMission(null);
+      setShowDailyRiftBriefing(false);
+      setStoryUnlockBanner(null);
+      setCascadeRevealAct(null);
+      setShowSplashScreen(false);
+      setActiveTab('map');
+      setMapSubMode('campaign');
+      setRaidPreviewMode(true);
+      setRaidPreviewSpotlightActive(false);
+      setShowDeepRaidUnlockAnim(true);
     },
     onDisableAdminMode: () => {
       setAdminPanelOpen(false);
@@ -3276,6 +3588,12 @@ export default function App() {
     }
     soundEngine.uiClick();
     handleMarkTutorialFlag('citadelDefenseSeen');
+    if (storyStateRef.current.step === 'base_siege_alarm') {
+      updateStoryState((prev) => ({
+        ...prev,
+        step: 'base_siege_combat',
+      }));
+    }
     setBaseDefenseRunKey((k) => k + 1);
     setActiveBaseDefense(true);
   };
@@ -3333,6 +3651,23 @@ export default function App() {
         },
       };
     });
+    if (
+      storyStateRef.current.step === 'base_siege_combat' ||
+      storyStateRef.current.step === 'base_siege_alarm'
+    ) {
+      if (outcome.victory) {
+        updateStoryState((prev) => ({
+          ...prev,
+          step: 'return_map_level_3',
+          lastRevealedMissionIndex: Math.max(prev.lastRevealedMissionIndex, 2),
+        }));
+      } else {
+        updateStoryState((prev) => ({
+          ...prev,
+          step: 'base_siege_alarm',
+        }));
+      }
+    }
     triggerImportantCloudSync();
   };
 
@@ -3565,6 +3900,215 @@ export default function App() {
         };
       });
       if (outcome.victory) {
+        const curStep = storyStateRef.current.step;
+        if (mission.id === '1-1' && curStep === 'combat_1_1') {
+          setProgress((prev) => ({
+            ...prev,
+            crystals: Math.max(prev.crystals, 40),
+          }));
+          updateStoryState((prev) => ({
+            ...prev,
+            step: 'after_1_1_hero_unlock',
+            unlockedTabs: prev.unlockedTabs.includes('hero')
+              ? prev.unlockedTabs
+              : [...prev.unlockedTabs, 'hero'],
+            lastRevealedMissionIndex: Math.max(prev.lastRevealedMissionIndex, 1),
+          }));
+          setStoryUnlockBanner({
+            id: 'story_unlock_hero',
+            tag: 'СИСТЕМА РАЗБЛОКИРОВАНА',
+            title: 'Отсек «Герой» открыт',
+            subtitle: 'Модули усиления Бастиона и орудий',
+            speaker: 'iskra',
+            accent: 'teal',
+            dialogue:
+              'Первая волна разбита! Собраны Кристаллы — открой вкладку «Герой» и усиль модуль «Урон» перед следующим боем.',
+            resourceIcon: 'crystals',
+          });
+        } else if (
+          mission.id === '1-2' &&
+          (curStep === 'return_map_level_2' || curStep === 'combat_1_2_blitz')
+        ) {
+          setProgress((prev) => ({
+            ...prev,
+            alloy: Math.max(prev.alloy, 120),
+          }));
+          updateStoryState((prev) => ({
+            ...prev,
+            step: 'after_1_2_base_unlock',
+            unlockedTabs: prev.unlockedTabs.includes('base')
+              ? prev.unlockedTabs
+              : [...prev.unlockedTabs, 'base'],
+            unlockedCurrencies: prev.unlockedCurrencies.includes('alloy')
+              ? prev.unlockedCurrencies
+              : [...prev.unlockedCurrencies, 'alloy'],
+            lastRevealedMissionIndex: Math.max(prev.lastRevealedMissionIndex, 2),
+          }));
+          setStoryUnlockBanner({
+            id: 'story_unlock_base',
+            tag: 'СИСТЕМА РАЗБЛОКИРОВАНА',
+            title: 'Аванпост «База» и Сплав',
+            subtitle: 'Добыча ресурсов и фортификации',
+            speaker: 'iskra',
+            accent: 'amber',
+            dialogue:
+              'Блиц-прорыв выдержан! Мы получили стартовый запас Сплава. Переходи на «Базу», чтобы построить Завод Сплавов и первую турель.',
+            resourceIcon: 'alloy',
+          });
+        } else if (mission.id === '1-3' && curStep === 'return_map_level_3') {
+          updateStoryState((prev) => ({
+            ...prev,
+            step: 'after_1_3_quests_unlock',
+            unlockedTabs: prev.unlockedTabs.includes('quests')
+              ? prev.unlockedTabs
+              : [...prev.unlockedTabs, 'quests'],
+            unlockedCurrencies: prev.unlockedCurrencies.includes('streak')
+              ? prev.unlockedCurrencies
+              : [...prev.unlockedCurrencies, 'streak'],
+            lastRevealedMissionIndex: Math.max(prev.lastRevealedMissionIndex, 3),
+          }));
+          setStoryUnlockBanner({
+            id: 'story_unlock_quests',
+            tag: 'СИСТЕМА РАЗБЛОКИРОВАНА',
+            title: 'Журнал «Задания» и Серия входов',
+            subtitle: 'Боевые контракты, достижения и ежедневные награды',
+            speaker: 'iskra',
+            accent: 'teal',
+            dialogue:
+              'Мини-босс ликвидирован! Открыт журнал «Задания» — забери награды перед выходом на Командира Сектора 1.',
+            resourceIcon: 'crystals',
+          });
+        } else if (mission.id === '1-4' && (!storyStateRef.current.completed || !progressRef.current.clearedSectors.includes(1))) {
+          setCascadeRevealAct(1);
+          if (!storyStateRef.current.completed) {
+            updateStoryState(() => createCompletedStoryOnboardingState(progressRef.current));
+            setStoryUnlockBanner({
+              id: 'story_complete_sector_1',
+              tag: 'ДОСТУП ОТКРЫТ',
+              title: 'Сектор 1 освобождён!',
+              subtitle: 'Весь Акт I развёрнут — Секторы 2–10 открыты!',
+              speaker: 'iskra',
+              accent: 'teal',
+              dialogue:
+                'Командир Сектора пал! Все секторы Акта I открыты на Карте, а базовые системы аванпоста полностью активны. Вперёд к победе над Роем!',
+            });
+          }
+        } else if (mission.id === '2-1') {
+          if (!progressRef.current.base.gridItems.some((i) => i.defId === 'energy_reactor')) {
+            setProgress((prev) => ({ ...prev, alloy: Math.max(prev.alloy, 40) }));
+            triggerPostEvent('post_2_1_reactor', {
+              id: 'story_post_2_1_reactor',
+              tag: 'ДОСТУП ОТКРЫТ',
+              title: 'Энергия базы (МВт)',
+              subtitle: 'Постройка Энергореактора',
+              speaker: 'iskra',
+              accent: 'teal',
+              dialogue:
+                'Чтобы ставить больше турелей и цехов, аванпосту нужна энергия! Загляни на Базу и построй Энергореактор (соберётся мгновенно).',
+              resourceIcon: 'alloy',
+            });
+          }
+        } else if (mission.id === '2-2') {
+          if (!progressRef.current.base.gridItems.some((i) => i.defId === 'weapon_forge')) {
+            setProgress((prev) => ({ ...prev, alloy: Math.max(prev.alloy, 65) }));
+            triggerPostEvent('post_2_2_forge', {
+              id: 'story_post_2_2_forge',
+              tag: 'СИСТЕМА РАЗБЛОКИРОВАНА',
+              title: 'Оружейная Кузница',
+              subtitle: 'Новое оружие и шанс крита',
+              speaker: 'iskra',
+              accent: 'amber',
+              dialogue:
+                'Враги в Секторе 2 крепче! Построй на Базе Оружейную Кузницу — она сразу откроет новое оружие в Арсенале Героя.',
+              resourceIcon: 'alloy',
+            });
+          }
+        } else if (mission.id === '2-4') {
+          triggerPostEvent('post_2_4_daily_rift', {
+            id: 'story_post_2_4_rift',
+            tag: 'ДОСТУП ОТКРЫТ',
+            title: 'Разлом дня открыт!',
+            subtitle: 'Ежедневный особый бой с модификаторами',
+            speaker: 'iskra',
+            accent: 'amber',
+            dialogue:
+              'Второй Босс повержен! На Карте открылся «Разлом дня» — особый ежедневный бой с наградой в Алмазах, Кристаллах и Ядрах Роя.',
+            resourceIcon: 'diamonds',
+          });
+        } else if (mission.id === '3-1') {
+          if (!progressRef.current.base.gridItems.some((i) => i.defId === 'consumables_workshop')) {
+            setProgress((prev) => ({ ...prev, alloy: Math.max(prev.alloy, 60) }));
+            triggerPostEvent('post_3_1_ult_lab', {
+              id: 'story_post_3_1_ult',
+              tag: 'СИСТЕМА РАЗБЛОКИРОВАНА',
+              title: 'Лаборатория Ульт',
+              subtitle: '10 боевых Ульт для Обороны базы',
+              speaker: 'iskra',
+              accent: 'violet',
+              dialogue:
+                'Построй на Базе Лабораторию Ульт — каждый её уровень открывает новую разрушительную Ульту для Обороны базы!',
+              resourceIcon: 'alloy',
+            });
+          }
+        } else if (mission.id === '3-2') {
+          if (!progressRef.current.base.gridItems.some((i) => i.defId === 'expedition_hangar')) {
+            setProgress((prev) => ({ ...prev, alloy: Math.max(prev.alloy, 45) }));
+            triggerPostEvent('post_3_2_drones', {
+              id: 'story_post_3_2_drones',
+              tag: 'СИСТЕМА РАЗБЛОКИРОВАНА',
+              title: 'Ангар Экспедиций (Дроны)',
+              subtitle: 'Пассивная добыча ресурсов',
+              speaker: 'iskra',
+              accent: 'teal',
+              dialogue:
+                'Построй на Базе Ангар Экспедиций и отправляй дронов в автономные вылазки за Кристаллами, Сплавом и Техноданными!',
+              resourceIcon: 'alloy',
+            });
+          }
+        } else if (mission.id === '3-4') {
+          const hasLab = progressRef.current.base.gridItems.some(
+            (i) => i.defId === 'synthesis_lab'
+          );
+          if (!hasLab) {
+            setProgress((prev) => ({
+              ...prev,
+              alloy: Math.max(prev.alloy, 60),
+              techData: Math.max(prev.techData, 35),
+            }));
+            triggerPostEvent('post_3_4_lab_build', {
+              id: 'story_post_3_4_lab',
+              tag: 'СИСТЕМА РАЗБЛОКИРОВАНА',
+              title: 'Лаборатория Синтеза и Навыки',
+              subtitle: 'Древо 33 активных навыков',
+              speaker: 'iskra',
+              accent: 'violet',
+              dialogue:
+                'Третий Босс пал! Построй на Базе Лабораторию Синтеза — научимся создавать новые боевые навыки и улучшать их.',
+              resourceIcon: 'techData',
+            });
+          } else {
+            triggerPostEvent('post_3_4_skill_synth', {
+              id: 'story_post_3_4_synth_direct',
+              tag: 'ДОСТУП ОТКРЫТ',
+              title: 'Создание и улучшение навыков',
+              subtitle: 'Центр Синтеза активен',
+              speaker: 'iskra',
+              accent: 'violet',
+              dialogue:
+                'Открой на Базе вкладку «Синтез → Навыки», чтобы создать новый навык, а затем усилить его у Героя!',
+              resourceIcon: 'techData',
+            });
+          }
+        } else if (
+          mission.objectiveType === 'defeat_boss' &&
+          mission.sectorId % 10 === 0 &&
+          mission.sectorId < 100 &&
+          !progressRef.current.clearedSectors.includes(mission.sectorId)
+        ) {
+          const nextAct = (Math.floor(mission.sectorId / 10) + 1) as import('./data/campaignActs').CampaignActId;
+          setCascadeRevealAct(nextAct);
+        }
+
         try {
           triggerImportantCloudSync();
         } catch (cloudErr) {
@@ -3584,7 +4128,19 @@ export default function App() {
     depth: number,
     mutators: DeepRaidMutatorId[]
   ) => {
+    if (storyStateRef.current.activePostEvent === 'post_30_deep_raid') {
+      completePostEvent('post_30_deep_raid');
+    }
+    setRaidPreviewSpotlightActive(false);
     setActiveMission(createDeepRaidMissionConfig(depth, mutators));
+  };
+
+  const handleStartTutorialDeepRaid = () => {
+    if (storyStateRef.current.activePostEvent === 'post_30_deep_raid') {
+      completePostEvent('post_30_deep_raid');
+    }
+    setRaidPreviewSpotlightActive(false);
+    setActiveMission(createDeepRaidTutorialMissionConfig());
   };
 
   const handleClaimDeepRaidMilestone = (rating: number) => {
@@ -3656,6 +4212,25 @@ export default function App() {
         },
       };
     });
+    if (storyStateRef.current.step === 'after_1_3_quests_unlock') {
+      updateStoryState((prev) => ({
+        ...prev,
+        step: 'before_1_4_boss_intro',
+        lastRevealedMissionIndex: Math.max(prev.lastRevealedMissionIndex, 3),
+      }));
+      setStoryUnlockBanner({
+        id: 'story_boss_1_4_intro',
+        tag: 'ПЕРЕХВАТ РОЯ',
+        title: 'Командир Сектора 1 на подходе!',
+        subtitle: 'Финал Сектора 1 · Уровень 4 (Босс)',
+        speaker: 'swarm',
+        accent: 'crimson',
+        dialogue:
+          '«Назойливый страж... Я лично сотру твой аванпост в пыль. Приготовься к полному штурму!»',
+        secondaryDialogue:
+          'Искра: Возвращайся на «Карту» и запускай Уровень 4 — пора сломать командный узел Роя в этом секторе!',
+      });
+    }
   };
 
   const handleClaimAllAchievements = () => {
@@ -3778,6 +4353,25 @@ export default function App() {
         },
       };
     });
+    if (storyStateRef.current.step === 'after_1_3_quests_unlock') {
+      updateStoryState((prev) => ({
+        ...prev,
+        step: 'before_1_4_boss_intro',
+        lastRevealedMissionIndex: Math.max(prev.lastRevealedMissionIndex, 3),
+      }));
+      setStoryUnlockBanner({
+        id: 'story_boss_1_4_intro',
+        tag: 'ПЕРЕХВАТ РОЯ',
+        title: 'Командир Сектора 1 на подходе!',
+        subtitle: 'Финал Сектора 1 · Уровень 4 (Босс)',
+        speaker: 'swarm',
+        accent: 'crimson',
+        dialogue:
+          '«Назойливый страж... Я лично сотру твой аванпост в пыль. Приготовься к полному штурму!»',
+        secondaryDialogue:
+          'Искра: Возвращайся на «Карту» и запускай Уровень 4 — пора сломать командный узел Роя в этом секторе!',
+      });
+    }
   };
 
   const handleClaimAllMissions100 = () => {
@@ -3858,6 +4452,7 @@ export default function App() {
   // Auto-open Login Streak modal on main Map/Base screens if today's gift is not claimed yet
   useEffect(() => {
     if (
+      !storyState.completed ||
       activeMission ||
       activeBaseDefense ||
       activeReflexLevel !== null ||
@@ -4107,9 +4702,172 @@ export default function App() {
     mapScrollTopRef.current = 0;
   };
 
+  // Story Onboarding automatic tab transitions & contextual one-time mode intros
+  useEffect(() => {
+    if (storyState.step === 'after_1_1_hero_unlock' && activeTab === 'hero') {
+      updateStoryState((prev) => ({
+        ...prev,
+        step: 'hero_upgrade_attack',
+      }));
+    } else if (storyState.step === 'after_1_2_base_unlock' && activeTab === 'base') {
+      // Ensure starter pre-placed alloy_factory_1 doesn't block building the first Alloy Factory during onboarding
+      setProgress((prev) => {
+        const hasStarter = prev.base.gridItems.some((i) => i.uid === 'alloy_factory_1');
+        if (!hasStarter) return prev;
+        const cleaned = prev.base.gridItems.filter((i) => i.uid !== 'alloy_factory_1');
+        return {
+          ...prev,
+          alloy: Math.max(prev.alloy, 120),
+          base: {
+            ...prev.base,
+            gridItems: cleaned,
+            buildings: syncBuildingsSummary(cleaned, {
+              ...prev.base.buildings,
+              alloy_factory: 0,
+            }),
+          },
+        };
+      });
+      updateStoryState((prev) => ({
+        ...prev,
+        step: 'base_build_alloy',
+      }));
+    } else if (storyState.step === 'base_build_alloy' && activeTab === 'base') {
+      setProgress((prev) => {
+        const hasStarter = prev.base.gridItems.some((i) => i.uid === 'alloy_factory_1');
+        if (!hasStarter) return prev;
+        const cleaned = prev.base.gridItems.filter((i) => i.uid !== 'alloy_factory_1');
+        return {
+          ...prev,
+          alloy: Math.max(prev.alloy, 120),
+          base: {
+            ...prev.base,
+            gridItems: cleaned,
+            buildings: syncBuildingsSummary(cleaned, {
+              ...prev.base.buildings,
+              alloy_factory: 0,
+            }),
+          },
+        };
+      });
+    }
+  }, [storyState.step, activeTab, updateStoryState]);
+
+  useEffect(() => {
+    if (!storyState.completed || activeMission || activeBaseDefense || activeReflexLevel !== null) {
+      return;
+    }
+    let modeKey: string | null = null;
+    if (showDailyRiftBriefing) {
+      modeKey = 'daily_rift';
+    } else if (activeTab === 'map') {
+      if (mapSubMode === 'reflex') modeKey = 'reflex';
+      else if (mapSubMode === 'deep_raid') modeKey = 'deep_raid';
+      else if (mapSubMode === 'endless') modeKey = 'endless';
+    } else if (activeTab === 'base') {
+      if (baseSubTab === 'lab') modeKey = 'synthesis';
+      else if (baseSubTab === 'ops') modeKey = 'drones';
+    }
+    if (!modeKey) return;
+    const banner = STORY_MODE_INTROS[modeKey] || STORY_BUILDING_INTROS[modeKey];
+    if (!banner) return;
+    if (
+      storyState.seenModeIntros.includes(modeKey) ||
+      storyState.seenBuildingIntros.includes(modeKey)
+    ) {
+      return;
+    }
+    updateStoryState((prev) => ({
+      ...prev,
+      seenModeIntros: STORY_MODE_INTROS[modeKey!]
+        ? [...prev.seenModeIntros, modeKey!]
+        : prev.seenModeIntros,
+      seenBuildingIntros: STORY_BUILDING_INTROS[modeKey!]
+        ? [...prev.seenBuildingIntros, modeKey!]
+        : prev.seenBuildingIntros,
+    }));
+    setStoryUnlockBanner(banner);
+  }, [
+    storyState.completed,
+    storyState.seenModeIntros,
+    storyState.seenBuildingIntros,
+    activeMission,
+    activeBaseDefense,
+    activeReflexLevel,
+    activeTab,
+    mapSubMode,
+    baseSubTab,
+    showDailyRiftBriefing,
+    updateStoryState,
+  ]);
+
+  const storyMenuSpotlight = useMemo(
+    () =>
+      resolveStoryMenuSpotlight({
+        state: raidPreviewSpotlightActive
+          ? {
+              ...storyState,
+              completed: true,
+              activePostEvent: 'post_30_deep_raid',
+            }
+          : storyState,
+        progress,
+        activeTab,
+        mapSubMode,
+        baseSubTab,
+        heroSubTab,
+        hasPendingAlloyCollect: hasPendingBaseResources,
+        adminUnlockAll,
+        forcePostEventSpotlight: raidPreviewSpotlightActive,
+        inCombat: Boolean(activeMission || activeBaseDefense || activeReflexLevel !== null),
+        hasModalOpen: Boolean(
+          showSplashScreen ||
+            storyUnlockBanner ||
+            showDeepRaidUnlockAnim ||
+            briefingMission ||
+            showDailyRiftBriefing ||
+            showSettings ||
+            showDiagnostics ||
+            showDiamondShop ||
+            showLoginStreakModal ||
+            weaponUnlockPopup ||
+            adminPanelOpen ||
+            baseBuildModeOpen ||
+            cascadeRevealAct !== null
+        ),
+      }),
+    [
+      storyState,
+      raidPreviewSpotlightActive,
+      showDeepRaidUnlockAnim,
+      progress,
+      activeTab,
+      mapSubMode,
+      baseSubTab,
+      heroSubTab,
+      hasPendingBaseResources,
+      adminUnlockAll,
+      activeMission,
+      activeBaseDefense,
+      activeReflexLevel,
+      showSplashScreen,
+      storyUnlockBanner,
+      briefingMission,
+      showDailyRiftBriefing,
+      showSettings,
+      showDiagnostics,
+      showDiamondShop,
+      showLoginStreakModal,
+      weaponUnlockPopup,
+      adminPanelOpen,
+      baseBuildModeOpen,
+      cascadeRevealAct,
+    ]
+  );
+
   // Trigger contextual first-time onboarding guides when player opens a new mode or tab
   useEffect(() => {
-    if (activeMission || activeBaseDefense || activeReflexLevel !== null) return;
+    if (!storyState.completed || activeMission || activeBaseDefense || activeReflexLevel !== null) return;
     let candidate: OnboardingGuideId | null = null;
     if (showDailyRiftBriefing) {
       candidate = 'daily_rift';
@@ -4158,13 +4916,6 @@ export default function App() {
       />
 
       <main className="relative flex h-full w-full max-w-[430px] flex-col overflow-hidden bg-[#0A101D] shadow-[0_0_60px_rgba(0,0,0,0.75)] sm:border-x sm:border-slate-800/80">
-        <Suspense
-          fallback={
-            <div className="flex flex-1 items-center justify-center bg-[#0A101D] text-xs font-semibold text-teal-300">
-              Загрузка сектора...
-            </div>
-          }
-        >
         {activeReflexLevel !== null ? (
           <ReflexCombatScreen
             key={`reflex_${activeReflexLevel}`}
@@ -4198,6 +4949,7 @@ export default function App() {
             }}
             adminMode={adminConfig.enabled}
             adminBattleBuild={adminBattleBuild}
+            storySiegeTutorial={!storyState.completed}
           />
         ) : activeMission ? (
           <CombatScreen
@@ -4219,7 +4971,13 @@ export default function App() {
             onMarkIntelSeen={handleMarkIntelSeen}
             onMissionComplete={handleMissionComplete}
             onEquipWeapon={handleSelectWeapon}
-            onExitToMap={() => setActiveMission(null)}
+            onExitToMap={() => {
+              if (activeMission?.id === 'deep_raid_tutorial' && raidPreviewMode) {
+                setRaidPreviewMode(false);
+                setRaidPreviewSpotlightActive(false);
+              }
+              setActiveMission(null);
+            }}
             onLaunchMission={(next) => {
               if (next.isBaseSiege) {
                 setActiveMission(next);
@@ -4232,6 +4990,7 @@ export default function App() {
             onSkipTutorial={handleSkipTutorial}
             adminMode={adminConfig.enabled}
             adminBattleBuild={adminBattleBuild}
+            storyOnboardingStep={storyState.step}
           />
         ) : (
           <>
@@ -4261,70 +5020,81 @@ export default function App() {
 
               <div className="relative flex min-w-0 shrink-0 items-center gap-1">
                 <div className="flex items-center gap-1.5 font-mono-num text-[11px] font-semibold tabular-nums">
-                  <span className="flex items-center gap-1 whitespace-nowrap text-amber-300" title="Сплав">
-                    <ResourceIcon type="alloy" size={12} />
-                    {progress.alloy}
-                  </span>
+                  {isCurrencyVisibleInOnboarding('alloy', storyState, progress, adminUnlockAll) && (
+                    <span className="story-tab-slide flex items-center gap-1 whitespace-nowrap text-amber-300" title="Сплав">
+                      <ResourceIcon type="alloy" size={12} />
+                      {progress.alloy}
+                    </span>
+                  )}
                   <span className="flex items-center gap-1 whitespace-nowrap text-cyan-300" title="Кристаллы">
                     <ResourceIcon type="crystals" size={12} />
                     {progress.crystals}
                   </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      soundEngine.uiClick();
-                      setShowDiamondShop(true);
-                    }}
-                    title="Алмазы · Открыть Алмазный магазин"
-                    className="flex shrink-0 items-center gap-1 rounded-md border border-sky-400/45 bg-gradient-to-r from-sky-500/20 to-violet-500/20 px-1.5 py-0.5 text-sky-200 whitespace-nowrap transition-transform hover:border-sky-300 active:scale-95"
-                  >
-                    <ResourceIcon type="diamonds" size={12} />
-                    <span className="tabular-nums">{progress.diamonds || 0}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      soundEngine.uiClick();
-                      setShowResourceVault((v) => !v);
-                    }}
-                    title="Склад редких ресурсов"
-                    aria-label="Открыть склад ресурсов"
-                    className={`flex shrink-0 items-center gap-0.5 rounded-md border px-1.5 py-0.5 text-[10.5px] font-bold transition-colors active:scale-95 ${
-                      showResourceVault
-                        ? 'border-teal-400/70 bg-teal-500/20 text-teal-200'
-                        : 'border-slate-700/90 bg-slate-900/90 text-slate-300 hover:border-slate-600'
-                    }`}
-                  >
-                    <ResourceIcon type="techData" size={12} />
-                    <span>▾</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      soundEngine.uiClick();
-                      setShowLoginStreakModal(true);
-                    }}
-                    aria-label="Серия входов"
-                    title={
-                      loginStreakStatus.hasAnyUnclaimed
-                        ? 'Серия входов · Доступна награда!'
-                        : `Серия входов: ${loginStreakStatus.effectiveDisplayStreak} дн.`
-                    }
-                    className={`relative flex shrink-0 items-center gap-0.5 rounded-md border px-1.5 py-0.5 whitespace-nowrap transition-transform active:scale-95 ${
-                      loginStreakStatus.hasAnyUnclaimed
-                        ? 'border-amber-400/65 bg-amber-500/20 text-amber-200 hover:border-amber-300'
-                        : 'border-slate-700/90 bg-slate-900/90 text-amber-300 hover:border-slate-600'
-                    }`}
-                  >
-                    <StreakIcon size={12} />
-                    <span className="tabular-nums">{loginStreakStatus.effectiveDisplayStreak}</span>
-                    {loginStreakStatus.hasAnyUnclaimed && (
-                      <span
-                        aria-hidden="true"
-                        className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full border border-slate-950 bg-rose-500 shadow-[0_0_6px_rgba(244,63,94,0.85)]"
-                      />
-                    )}
-                  </button>
+                  {isCurrencyVisibleInOnboarding('diamonds', storyState, progress, adminUnlockAll) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        soundEngine.uiClick();
+                        setShowDiamondShop(true);
+                      }}
+                      title="Алмазы · Открыть Алмазный магазин"
+                      className="story-tab-slide flex shrink-0 items-center gap-1 rounded-md border border-sky-400/45 bg-gradient-to-r from-sky-500/20 to-violet-500/20 px-1.5 py-0.5 text-sky-200 whitespace-nowrap transition-transform hover:border-sky-300 active:scale-95"
+                    >
+                      <ResourceIcon type="diamonds" size={12} />
+                      <span className="tabular-nums">{progress.diamonds || 0}</span>
+                    </button>
+                  )}
+                  {(isCurrencyVisibleInOnboarding('techData', storyState, progress, adminUnlockAll) ||
+                    isCurrencyVisibleInOnboarding('plasma', storyState, progress, adminUnlockAll) ||
+                    isCurrencyVisibleInOnboarding('nanites', storyState, progress, adminUnlockAll) ||
+                    isCurrencyVisibleInOnboarding('swarmCores', storyState, progress, adminUnlockAll)) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        soundEngine.uiClick();
+                        setShowResourceVault((v) => !v);
+                      }}
+                      title="Склад редких ресурсов"
+                      aria-label="Открыть склад ресурсов"
+                      className={`story-tab-slide flex shrink-0 items-center gap-0.5 rounded-md border px-1.5 py-0.5 text-[10.5px] font-bold transition-colors active:scale-95 ${
+                        showResourceVault
+                          ? 'border-teal-400/70 bg-teal-500/20 text-teal-200'
+                          : 'border-slate-700/90 bg-slate-900/90 text-slate-300 hover:border-slate-600'
+                      }`}
+                    >
+                      <ResourceIcon type="techData" size={12} />
+                      <span>▾</span>
+                    </button>
+                  )}
+                  {isCurrencyVisibleInOnboarding('streak', storyState, progress, adminUnlockAll) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        soundEngine.uiClick();
+                        setShowLoginStreakModal(true);
+                      }}
+                      aria-label="Серия входов"
+                      title={
+                        loginStreakStatus.hasAnyUnclaimed
+                          ? 'Серия входов · Доступна награда!'
+                          : `Серия входов: ${loginStreakStatus.effectiveDisplayStreak} дн.`
+                      }
+                      className={`story-tab-slide relative flex shrink-0 items-center gap-0.5 rounded-md border px-1.5 py-0.5 whitespace-nowrap transition-transform active:scale-95 ${
+                        loginStreakStatus.hasAnyUnclaimed
+                          ? 'border-amber-400/65 bg-amber-500/20 text-amber-200 hover:border-amber-300'
+                          : 'border-slate-700/90 bg-slate-900/90 text-amber-300 hover:border-slate-600'
+                      }`}
+                    >
+                      <StreakIcon size={12} />
+                      <span className="tabular-nums">{loginStreakStatus.effectiveDisplayStreak}</span>
+                      {loginStreakStatus.hasAnyUnclaimed && (
+                        <span
+                          aria-hidden="true"
+                          className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full border border-slate-950 bg-rose-500 shadow-[0_0_6px_rgba(244,63,94,0.85)]"
+                        />
+                      )}
+                    </button>
+                  )}
                 </div>
 
                 {/* Collapsible Resource Vault Popover */}
@@ -4421,11 +5191,12 @@ export default function App() {
             </header>
 
             {/* Map Tab: Campaign / Endless / Reflex Polygon / Deep Raid Switcher */}
-            {activeTab === 'map' && (
+            {activeTab === 'map' && (storyState.completed || adminUnlockAll) && (
               <div className="shrink-0 border-b border-slate-800/80 bg-[#0D1526]/95 px-2.5 py-2">
                 <div className="grid grid-cols-4 gap-1 rounded-xl border border-slate-800 bg-slate-950/80 p-1">
                   <button
                     type="button"
+                    data-story-target="map-mode-campaign"
                     onClick={() => {
                       soundEngine.uiClick();
                       setMapSubMode('campaign');
@@ -4480,6 +5251,7 @@ export default function App() {
                   {/* Strictly between Рубеж and Рейд: ⚡ Полигон Реакции */}
                   <button
                     type="button"
+                    data-story-target="map-mode-reflex"
                     onClick={() => {
                       soundEngine.uiClick();
                       setMapSubMode('reflex');
@@ -4507,42 +5279,57 @@ export default function App() {
                       </span>
                     )}
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      soundEngine.uiClick();
-                      if (!unlocks.deepRaidUnlocked) {
-                        showLockedNotice(UNLOCK_MESSAGES.deepRaid);
-                        return;
-                      }
-                      setMapSubMode('deep_raid');
-                    }}
-                    className={`flex flex-col items-center justify-center rounded-lg px-1 py-1.5 text-[10.5px] leading-tight font-semibold whitespace-nowrap transition-colors ${
-                      !unlocks.deepRaidUnlocked
-                        ? 'text-slate-500 opacity-75'
-                        : mapSubMode === 'deep_raid'
-                          ? 'bg-fuchsia-400/15 text-fuchsia-300'
-                          : 'text-slate-400 hover:text-slate-200'
-                    }`}
-                  >
-                    <span className="flex items-center gap-0.5">
-                      {!unlocks.deepRaidUnlocked && <Lock className="h-2.5 w-2.5 shrink-0" />}
-                      <span>Рейд</span>
-                    </span>
-                    {!unlocks.deepRaidUnlocked ? (
-                      <span className="mt-0.5 rounded bg-slate-800 px-1 font-mono-num text-[8.5px] font-semibold text-slate-400">
-                        {UNLOCK_BADGES.deepRaid}
-                      </span>
-                    ) : unclaimedDeepRaidMilestones > 0 ? (
-                      <span className="mt-0.5 rounded bg-amber-400 px-1 font-mono-num text-[8.5px] font-bold text-slate-950">
-                        +{unclaimedDeepRaidMilestones}
-                      </span>
-                    ) : (
-                      <span className="mt-0.5 font-mono-num text-[9px] text-slate-400">
-                        Боссы
-                      </span>
-                    )}
-                  </button>
+                  {(() => {
+                    const raidTabUnlocked =
+                      unlocks.deepRaidUnlocked ||
+                      raidPreviewMode ||
+                      showDeepRaidUnlockAnim ||
+                      storyState.activePostEvent === 'post_30_deep_raid';
+                    const raidHighlight =
+                      storyState.activePostEvent === 'post_30_deep_raid' ||
+                      raidPreviewSpotlightActive;
+                    return (
+                      <button
+                        type="button"
+                        data-story-target="map-mode-deep-raid"
+                        onClick={() => {
+                          soundEngine.uiClick();
+                          if (!raidTabUnlocked) {
+                            showLockedNotice(UNLOCK_MESSAGES.deepRaid);
+                            return;
+                          }
+                          setMapSubMode('deep_raid');
+                        }}
+                        className={`flex flex-col items-center justify-center rounded-lg px-1 py-1.5 text-[10.5px] leading-tight font-semibold whitespace-nowrap transition-colors ${
+                          raidHighlight ? 'story-unlock-materialize' : ''
+                        } ${
+                          !raidTabUnlocked
+                            ? 'text-slate-500 opacity-75'
+                            : mapSubMode === 'deep_raid'
+                              ? 'bg-fuchsia-400/15 text-fuchsia-300'
+                              : 'text-slate-400 hover:text-slate-200'
+                        }`}
+                      >
+                        <span className="flex items-center gap-0.5">
+                          {!raidTabUnlocked && <Lock className="h-2.5 w-2.5 shrink-0" />}
+                          <span>Рейд</span>
+                        </span>
+                        {!raidTabUnlocked ? (
+                          <span className="mt-0.5 rounded bg-slate-800 px-1 font-mono-num text-[8.5px] font-semibold text-slate-400">
+                            {UNLOCK_BADGES.deepRaid}
+                          </span>
+                        ) : unclaimedDeepRaidMilestones > 0 ? (
+                          <span className="mt-0.5 rounded bg-amber-400 px-1 font-mono-num text-[8.5px] font-bold text-slate-950">
+                            +{unclaimedDeepRaidMilestones}
+                          </span>
+                        ) : (
+                          <span className="mt-0.5 font-mono-num text-[9px] text-slate-400">
+                            Боссы
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })()}
                 </div>
               </div>
             )}
@@ -4563,9 +5350,42 @@ export default function App() {
                 }}
                 onOpenDailyRift={() => {
                   soundEngine.uiClick();
+                  if (storyStateRef.current.activePostEvent === 'post_2_4_daily_rift') {
+                    completePostEvent('post_2_4_daily_rift');
+                  }
                   setShowDailyRiftBriefing(true);
                 }}
-                adminUnlockAll={adminConfig.enabled && adminConfig.unlockAllContent}
+                adminUnlockAll={adminUnlockAll}
+                storyOnboardingActive={!storyState.completed}
+                cascadeRevealAct={
+                  !activeMission && !storyUnlockBanner && !showSplashScreen && activeTab === 'map'
+                    ? cascadeRevealAct
+                    : null
+                }
+                onConsumeCascadeReveal={() => {
+                  const finishedAct = cascadeRevealAct;
+                  setCascadeRevealAct(null);
+                  if (finishedAct === 1 && progressRef.current.clearedSectors.includes(1)) {
+                    triggerPostEvent('post_1_4_reflex', {
+                      id: 'story_post_1_4_reflex',
+                      tag: 'ДОСТУП ОТКРЫТ',
+                      title: 'Полигон Реакции открыт!',
+                      subtitle: 'Тренировка переключения линий · Награды в Алмазах',
+                      speaker: 'iskra',
+                      accent: 'teal',
+                      dialogue:
+                        'Весь Акт I открыт, а вместе с ним заработал «Полигон Реакции»! Попробуй пройти 1-е испытание — за рекорды выдают Алмазы.',
+                      resourceIcon: 'diamonds',
+                    });
+                  } else if (
+                    finishedAct === 4 &&
+                    progressRef.current.clearedSectors.includes(30) &&
+                    !(storyStateRef.current.completedPostEvents || []).includes('post_30_deep_raid')
+                  ) {
+                    setRaidPreviewMode(false);
+                    setShowDeepRaidUnlockAnim(true);
+                  }
+                }}
               />
             )}
             {activeTab === 'map' && mapSubMode === 'endless' && (
@@ -4589,6 +5409,9 @@ export default function App() {
                 progress={progress}
                 initialSelectedLevel={lastReflexLevel}
                 onStartTrial={(level) => {
+                  if (storyStateRef.current.activePostEvent === 'post_1_4_reflex') {
+                    completePostEvent('post_1_4_reflex');
+                  }
                   setLastReflexLevel(level);
                   setActiveReflexLevel(level);
                 }}
@@ -4606,6 +5429,11 @@ export default function App() {
                 onEquipSkill={handleEquipSkill}
                 onSelectSupportHero={handleSelectSupportHero}
                 onStartDeepRaid={handleStartDeepRaid}
+                onStartTutorialRaid={handleStartTutorialDeepRaid}
+                storyRaidTutorial={
+                  storyState.activePostEvent === 'post_30_deep_raid' ||
+                  raidPreviewSpotlightActive
+                }
                 onClaimRatingMilestone={handleClaimDeepRaidMilestone}
                 adminMode={adminConfig.enabled}
                 adminUnlockAll={adminConfig.enabled && adminConfig.unlockAllContent}
@@ -4660,6 +5488,9 @@ export default function App() {
                 onAdminSetStructureLevel={handleAdminSetStructureLevel}
                 onAdminFinishStructure={handleAdminFinishStructure}
                 onAdminToggleMastery={handleAdminToggleMastery}
+                storyForceUnlockSiege={storyForceUnlockSiege}
+                onBuildModeChange={setBaseBuildModeOpen}
+                storyBuildTarget={activeStoryBuildTarget}
               />
             )}
             {activeTab === 'hero' && (
@@ -4701,18 +5532,35 @@ export default function App() {
               />
             )}
 
-            {/* Bottom Navigation Bar */}
+            {/* Bottom Navigation Bar (progressively revealed during Story Onboarding) */}
+            {isBottomNavVisibleInOnboarding(storyState, adminUnlockAll) && (() => {
+              const showMap = isTabVisibleInOnboarding('map', storyState, adminUnlockAll);
+              const showBase = isTabVisibleInOnboarding('base', storyState, adminUnlockAll);
+              const showHero = isTabVisibleInOnboarding('hero', storyState, adminUnlockAll);
+              const showQuests = isTabVisibleInOnboarding('quests', storyState, adminUnlockAll);
+              const visibleCount = [showMap, showBase, showHero, showQuests].filter(Boolean).length;
+              const gridColsClass =
+                visibleCount <= 1
+                  ? 'grid-cols-1'
+                  : visibleCount === 2
+                    ? 'grid-cols-2'
+                    : visibleCount === 3
+                      ? 'grid-cols-3'
+                      : 'grid-cols-4';
+              return (
             <nav
               aria-label="Основная навигация"
-              className="grid shrink-0 grid-cols-4 border-t border-slate-800/90 bg-[#0B1220] px-2 py-1.5"
+              className={`grid shrink-0 ${gridColsClass} border-t border-slate-800/90 bg-[#0B1220] px-2 py-1.5`}
             >
+              {showMap && (
               <button
                 type="button"
+                data-story-target="nav-map"
                 onClick={() => {
                   soundEngine.uiClick();
                   setActiveTab('map');
                 }}
-                className={`flex min-h-[46px] flex-col items-center justify-center gap-1 rounded-lg transition-colors whitespace-nowrap ${
+                className={`story-tab-slide flex min-h-[46px] flex-col items-center justify-center gap-1 rounded-lg transition-colors whitespace-nowrap ${
                   activeTab === 'map'
                     ? 'bg-teal-400/12 text-teal-300'
                     : 'text-slate-400 hover:text-slate-200'
@@ -4730,7 +5578,9 @@ export default function App() {
                 </div>
                 <span className="text-[11px] font-semibold">Карта</span>
               </button>
+              )}
 
+              {showBase && (
               <button
                 type="button"
                 data-tutorial-target="nav-base"
@@ -4742,7 +5592,7 @@ export default function App() {
                   }
                   setActiveTab('base');
                 }}
-                className={`flex min-h-[46px] flex-col items-center justify-center gap-0.5 rounded-lg transition-colors whitespace-nowrap ${
+                className={`story-tab-slide flex min-h-[46px] flex-col items-center justify-center gap-0.5 rounded-lg transition-colors whitespace-nowrap ${
                   !unlocks.baseUnlocked
                     ? 'text-slate-500 opacity-75'
                     : activeTab === 'base'
@@ -4771,7 +5621,9 @@ export default function App() {
                   {unlocks.baseUnlocked ? 'База' : `База · ${UNLOCK_BADGES.base}`}
                 </span>
               </button>
+              )}
 
+              {showHero && (
               <button
                 type="button"
                 data-tutorial-target="nav-hero"
@@ -4779,7 +5631,7 @@ export default function App() {
                   soundEngine.uiClick();
                   setActiveTab('hero');
                 }}
-                className={`flex min-h-[46px] flex-col items-center justify-center gap-1 rounded-lg transition-colors whitespace-nowrap ${
+                className={`story-tab-slide flex min-h-[46px] flex-col items-center justify-center gap-1 rounded-lg transition-colors whitespace-nowrap ${
                   activeTab === 'hero'
                     ? 'bg-teal-400/12 text-teal-300'
                     : 'text-slate-400 hover:text-slate-200'
@@ -4788,9 +5640,12 @@ export default function App() {
                 <Shield className="h-4 w-4" />
                 <span className="text-[11px] font-semibold">Герой</span>
               </button>
+              )}
 
+              {showQuests && (
               <button
                 type="button"
+                data-story-target="nav-quests"
                 onClick={() => {
                   soundEngine.uiClick();
                   setProgress((prev) => {
@@ -4800,7 +5655,7 @@ export default function App() {
                   });
                   setActiveTab('quests');
                 }}
-                className={`relative flex min-h-[46px] flex-col items-center justify-center gap-1 rounded-lg transition-colors whitespace-nowrap ${
+                className={`story-tab-slide relative flex min-h-[46px] flex-col items-center justify-center gap-1 rounded-lg transition-colors whitespace-nowrap ${
                   activeTab === 'quests'
                     ? 'bg-teal-400/12 text-teal-300'
                     : 'text-slate-400 hover:text-slate-200'
@@ -4819,7 +5674,10 @@ export default function App() {
                 </div>
                 <span className="text-[11px] font-semibold">Задания</span>
               </button>
+              )}
             </nav>
+              );
+            })()}
 
             {/* Offline Mode Indicator */}
             <OfflineIndicator />
@@ -4834,11 +5692,96 @@ export default function App() {
               </div>
             )}
 
-            {/* Interactive Iskra Spotlight Onboarding Overlay */}
+            {/* Interactive Iskra Spotlight Onboarding Overlay (legacy, active only after Story Onboarding) */}
             <TutorialOverlay
-              hint={activeMenuTutorialHint}
+              hint={storyState.completed ? activeMenuTutorialHint : null}
               onSkip={handleSkipTutorial}
               onAcknowledge={handleAcknowledgeTutorialHint}
+            />
+
+            {/* Scripted Story Onboarding Overlay (Phase 0 Cinematic, Holo Banners, Hard Spotlight) */}
+            <StoryOnboardingOverlay
+              showIntroCinematic={
+                !showSplashScreen &&
+                !adminUnlockAll &&
+                storyState.step === 'intro_cinematic' &&
+                !activeMission &&
+                !activeBaseDefense &&
+                activeReflexLevel === null
+              }
+              onFinishIntroCinematic={() => {
+                soundEngine.uiClick();
+                updateStoryState((prev) => ({
+                  ...prev,
+                  step: 'combat_1_1',
+                }));
+                setFocusMissionId(MISSIONS[0].id);
+                setActiveMission(MISSIONS[0]);
+              }}
+              showDeepRaidUnlockAnim={
+                !showSplashScreen &&
+                !activeMission &&
+                !activeBaseDefense &&
+                activeReflexLevel === null &&
+                showDeepRaidUnlockAnim
+              }
+              onFinishDeepRaidUnlockAnim={() => {
+                setShowDeepRaidUnlockAnim(false);
+                setActiveTab('map');
+                setMapSubMode('campaign');
+                if (raidPreviewMode) {
+                  setRaidPreviewSpotlightActive(true);
+                } else {
+                  triggerPostEvent('post_30_deep_raid');
+                }
+              }}
+              unlockBanner={!showSplashScreen && !activeMission && !activeBaseDefense ? storyUnlockBanner : null}
+              onDismissUnlockBanner={() => {
+                soundEngine.uiClick();
+                setStoryUnlockBanner(null);
+              }}
+              spotlight={storyMenuSpotlight}
+              onSpotlightAction={() => {
+                soundEngine.uiClick();
+                const step = storyStateRef.current.step;
+                const postEv = storyStateRef.current.activePostEvent;
+                if (step === 'base_collect_alloy') {
+                  updateStoryState((prev) => ({ ...prev, step: 'base_build_turret' }));
+                } else if (step === 'after_1_3_quests_unlock') {
+                  updateStoryState((prev) => ({
+                    ...prev,
+                    step: 'before_1_4_boss_intro',
+                    lastRevealedMissionIndex: Math.max(prev.lastRevealedMissionIndex, 3),
+                  }));
+                  setStoryUnlockBanner({
+                    id: 'story_boss_1_4_intro',
+                    tag: 'ПЕРЕХВАТ РОЯ',
+                    title: 'Командир Сектора 1 на подходе!',
+                    subtitle: 'Финал Сектора 1 · Уровень 4 (Босс)',
+                    speaker: 'swarm',
+                    accent: 'crimson',
+                    dialogue:
+                      '«Назойливый страж... Я лично сотру твой аванпост в пыль. Приготовься к полному штурму!»',
+                    secondaryDialogue:
+                      'Искра: Возвращайся на «Карту» и запускай Уровень 4 — пора сломать командный узел Роя в этом секторе!',
+                  });
+                } else if (postEv === 'post_3_4_skill_synth') {
+                  completePostEvent('post_3_4_skill_synth', 'post_3_4_skill_upgrade');
+                } else if (postEv === 'post_3_4_skill_upgrade') {
+                  completePostEvent('post_3_4_skill_upgrade');
+                }
+              }}
+              onDismissSpotlightLater={() => {
+                if (raidPreviewSpotlightActive) {
+                  setRaidPreviewSpotlightActive(false);
+                  setRaidPreviewMode(false);
+                  return;
+                }
+                const postEv = storyStateRef.current.activePostEvent;
+                if (postEv) {
+                  completePostEvent(postEv);
+                }
+              }}
             />
 
             {/* Pre-Mission Briefing Modal */}
@@ -4860,6 +5803,15 @@ export default function App() {
                   setFocusMissionId(target.id);
                   mapScrollTopRef.current = null;
                   setBriefingMission(null);
+                  if (
+                    target.id === '1-2' &&
+                    storyStateRef.current.step === 'return_map_level_2'
+                  ) {
+                    updateStoryState((prev) => ({
+                      ...prev,
+                      step: 'combat_1_2_blitz',
+                    }));
+                  }
                   setActiveMission(target);
                 }}
                 adminMode={adminConfig.enabled}
@@ -5336,7 +6288,6 @@ export default function App() {
             handlers={adminPanelHandlers}
           />
         )}
-        </Suspense>
       </main>
     </div>
   );

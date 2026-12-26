@@ -125,6 +125,9 @@ interface BaseViewProps {
   onAdminSetStructureLevel?: (uid: string, level: number) => void;
   onAdminFinishStructure?: (uid: string) => void;
   onAdminToggleMastery?: (buildingId: GridStructureId, tier: MasteryTier) => void;
+  storyForceUnlockSiege?: boolean;
+  onBuildModeChange?: (open: boolean) => void;
+  storyBuildTarget?: GridStructureId | null;
 }
 
 export const BaseView: React.FC<BaseViewProps> = ({
@@ -172,6 +175,9 @@ export const BaseView: React.FC<BaseViewProps> = ({
   onAdminSetStructureLevel,
   onAdminFinishStructure,
   onAdminToggleMastery,
+  storyForceUnlockSiege = false,
+  onBuildModeChange,
+  storyBuildTarget = null,
 }) => {
   const [subTab, setSubTab] = useState<'grid' | 'lab' | 'ops' | 'siege'>('grid');
   const [labSection, setLabSection] = useState<'convert' | 'protocols' | 'garrison' | 'skills'>('convert');
@@ -191,8 +197,14 @@ export const BaseView: React.FC<BaseViewProps> = ({
             labCraftExpeditionsUnlocked: true,
             specialModesUnlocked: true,
           }
-        : baseUnlocks,
-    [baseUnlocks, adminUnlockAll]
+        : storyForceUnlockSiege
+          ? {
+              ...baseUnlocks,
+              baseUnlocked: true,
+              citadelDefenseUnlocked: true,
+            }
+          : baseUnlocks,
+    [baseUnlocks, adminUnlockAll, storyForceUnlockSiege]
   );
 
   useEffect(() => {
@@ -623,6 +635,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
 
           <button
             type="button"
+            data-story-target="base-tab-lab"
             onClick={() => {
               soundEngine.uiClick();
               if (!unlocks.labCraftExpeditionsUnlocked) {
@@ -823,6 +836,8 @@ export const BaseView: React.FC<BaseViewProps> = ({
             onAdminSetStructureLevel={onAdminSetStructureLevel}
             onAdminFinishStructure={onAdminFinishStructure}
             onAdminToggleMastery={onAdminToggleMastery}
+            onBuildModeChange={onBuildModeChange}
+            storyBuildTarget={storyBuildTarget}
           />
         </div>
       )}
@@ -871,6 +886,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
                       <button
                         key={t.id}
                         type="button"
+                        data-story-target={t.id === 'skills' ? 'lab-section-skills' : undefined}
                         onClick={() => {
                           soundEngine.uiClick();
                           setLabSection(t.id);
@@ -2006,6 +2022,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
               <button
                 type="button"
                 data-tutorial-target="base-start-siege"
+                data-story-target="base-siege-start"
                 onClick={() => {
                   soundEngine.uiClick();
                   onStartBaseSiege();

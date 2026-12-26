@@ -31,7 +31,7 @@ export interface ReflexBossConfig {
 
 export interface ReflexLevelConfig {
   level: number;
-  laneCount: 6 | 7 | 8;
+  laneCount: 5 | 6 | 7;
   sectorLabel: string;
   totalWaves: number;
   maxLives: number;
@@ -161,11 +161,11 @@ export function sanitizeReflexMode(raw: unknown): ReflexModeState {
   };
 }
 
-export function getReflexLaneCount(level: number): 6 | 7 | 8 {
+export function getReflexLaneCount(level: number): 5 | 6 | 7 {
   const safeLevel = Math.max(1, Math.min(MAX_REFLEX_LEVEL, Math.floor(level)));
-  if (safeLevel <= 10) return 6;
-  if (safeLevel <= 20) return 7;
-  return 8;
+  if (safeLevel <= 10) return 5;
+  if (safeLevel <= 20) return 6;
+  return 7;
 }
 
 export function getReflexMilestoneDiamonds(level: number): number {
@@ -231,11 +231,11 @@ export function getReflexLevelConfig(level: number): ReflexLevelConfig {
   const laneCount = getReflexLaneCount(L);
 
   const sectorLabel =
-    laneCount === 6
-      ? 'Сектор I · 6 линий'
-      : laneCount === 7
-        ? 'Сектор II · 7 линий'
-        : 'Сектор III · 8 линий';
+    laneCount === 5
+      ? 'Сектор I · 5 линий'
+      : laneCount === 6
+        ? 'Сектор II · 6 линий'
+        : 'Сектор III · 7 линий';
 
   const isBossLevel = L % 10 === 0;
   const totalWaves = isBossLevel ? 1 : L <= 4 ? 4 : 5;
@@ -243,21 +243,25 @@ export function getReflexLevelConfig(level: number): ReflexLevelConfig {
 
   const targetKills = isBossLevel
     ? 1
-    : Math.min(200, Math.round(totalWaves * 16 + (L - 1) * 1.4));
+    : Math.min(180, Math.round(totalWaves * 15 + (L - 1) * 1.15));
 
-  // Speed in logical units/sec (arena vertical range 0..920)
+  // Calibrated for fair human reaction across all 100 trials (arena vertical range 0..920)
   const baseSpeed = Math.min(
-    455,
-    Math.round(205 + (L - 1) * 3.4 + Math.min(45, Math.floor((L - 1) / 10) * 6))
+    335,
+    Math.round(195 + (L - 1) * 2.1 + Math.min(28, Math.floor((L - 1) / 10) * 3.5))
   );
 
-  // Spawn interval shrinks deterministically down to 0.34s
+  // Spawn interval shrinks deterministically down to a human-playable 0.54s floor
   const spawnInterval = Math.max(
-    0.34,
-    Number((0.96 - Math.min(0.46, (L - 1) * 0.012) - (L > 35 ? Math.min(0.16, (L - 35) * 0.0025) : 0)).toFixed(3))
+    0.54,
+    Number((1.0 - Math.min(0.36, (L - 1) * 0.009) - (L > 40 ? Math.min(0.10, (L - 40) * 0.0018) : 0)).toFixed(3))
   );
 
-  const maxSimultaneous = Math.min(laneCount, 3 + Math.floor((L - 1) / 5));
+  // Always keep at least 1–2 breathing lanes open for dodging
+  const maxSimultaneous = Math.min(
+    Math.max(3, Math.min(5, laneCount - 1)),
+    3 + Math.floor((L - 1) / 12)
+  );
 
   // Progressive mob & counter-fire mix probabilities (combined sum stays < 0.9 even on final wave)
   const shooterChance = L < 2 ? 0 : Math.min(0.11, 0.04 + (L - 2) * 0.0012);
@@ -280,8 +284,8 @@ export function getReflexLevelConfig(level: number): ReflexLevelConfig {
     const bossTier = Math.floor(L / 10); // 1..10
     const rosterEntry = REFLEX_BOSS_ROSTER[(bossTier - 1) % REFLEX_BOSS_ROSTER.length];
     const maxHp = Math.min(260, 60 + (bossTier - 1) * 20);
-    const dodgeInterval = Math.max(1.35, Number((2.55 - (bossTier - 1) * 0.12).toFixed(2)));
-    const attackInterval = Math.max(1.4, Number((2.35 - (bossTier - 1) * 0.1).toFixed(2)));
+    const dodgeInterval = Math.max(1.75, Number((2.65 - (bossTier - 1) * 0.1).toFixed(2)));
+    const attackInterval = Math.max(1.75, Number((2.5 - (bossTier - 1) * 0.085).toFixed(2)));
 
     bossConfig = {
       name: rosterEntry.name,

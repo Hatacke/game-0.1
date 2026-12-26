@@ -1371,6 +1371,7 @@ export interface PlayerProgress {
   tutorialStep?: TutorialStepId;
   tutorialCompleted?: boolean;
   tutorialFlags?: TutorialFlags;
+  storyOnboarding?: import('../systems/storyOnboarding').StoryOnboardingState;
   dailyRift?: DailyRiftProgress;
   buildingMasteryBuffs?: BuildingMasteryBuffsMap;
   diamondWeaponLevels?: Record<string, number>;

@@ -250,6 +250,7 @@ export const ReflexPolygonView: React.FC<ReflexPolygonViewProps> = ({
           {/* Primary Launch Button */}
           <button
             type="button"
+            data-story-target="reflex-start-btn"
             onClick={() => {
               soundEngine.uiClick();
               onStartTrial(activeLevel);
@@ -281,7 +282,7 @@ export const ReflexPolygonView: React.FC<ReflexPolygonViewProps> = ({
                   : 'border-slate-800 bg-slate-950/60 text-slate-400'
               }`}
             >
-              <div className="font-bold">6 линий</div>
+              <div className="font-bold">5 линий</div>
               <div className="font-mono-num text-[9.5px] opacity-80">Ур. 1–10</div>
             </div>
             <div
@@ -291,7 +292,7 @@ export const ReflexPolygonView: React.FC<ReflexPolygonViewProps> = ({
                   : 'border-slate-800 bg-slate-950/60 text-slate-400'
               }`}
             >
-              <div className="font-bold">7 линий</div>
+              <div className="font-bold">6 линий</div>
               <div className="font-mono-num text-[9.5px] opacity-80">Ур. 11–20</div>
             </div>
             <div
@@ -301,7 +302,7 @@ export const ReflexPolygonView: React.FC<ReflexPolygonViewProps> = ({
                   : 'border-slate-800 bg-slate-950/60 text-slate-400'
               }`}
             >
-              <div className="font-bold">8 линий</div>
+              <div className="font-bold">7 линий</div>
               <div className="font-mono-num text-[9.5px] opacity-80">Ур. 21+</div>
             </div>
           </div>

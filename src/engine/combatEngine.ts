@@ -1370,8 +1370,9 @@ export class CombatEngine {
           now - this.defeatStartedAt >= BOSS_DEFEAT_FAILSAFE_MS
         ) {
           this.forceCompleteBossDefeat();
-        } else if (this.bossDefeatCinematic && !this.ended && !this.paused) {
-          // Run boss defeat cinematic strictly on realDt, never blocked by discovery/upgrade flags
+        } else if (this.bossDefeatCinematic && !this.ended) {
+          // Run boss defeat cinematic strictly on realDt, never blocked by pause/discovery/upgrade flags
+          this.paused = false;
           this.updateBossDefeatCinematic(clampedDt);
         } else if (
           !this.paused &&
@@ -4922,12 +4923,14 @@ export class CombatEngine {
       }
     }
 
-    // Deep Raid Adaptive Scaling (calibrated to player profile + Depth 1..10 + Risk Mutators)
+    // Deep Raid Adaptive Scaling (calibrated to player profile from Act 3+ floor, Depth 1..10 + Risk Mutators)
     if (this.mission.isDeepRaid) {
       const depth = this.mission.deepRaidDepth || 1;
       const depthHpMult = 1 + (depth - 1) * 0.22;
       const depthDmgMult = 1 + (depth - 1) * 0.12;
       const profile = computePlayerCombatProfile(this.progress);
+      // Adaptive scaling floor calibrated to Act 3 weapons & progression (~650 effective DPS)
+      const raidScaledDps = Math.max(650, profile.effectiveDps);
       const muts = this.mission.deepRaidMutators || [];
       const isHeavyType =
         type === 'juggernaut' ||
@@ -4943,12 +4946,12 @@ export class CombatEngine {
 
       if (isBoss) {
         const omegaMult = isOmegaBoss ? 1.22 : 1.0;
-        hp = Math.max(2400, Math.round(profile.effectiveDps * 36 * depthHpMult * omegaMult));
+        hp = Math.max(2400, Math.round(raidScaledDps * 36 * depthHpMult * omegaMult));
         damage = Math.max(12, Math.round(profile.rawBastionMaxHp * 0.14 * depthDmgMult));
       } else {
         const roleMult = elite ? 1.55 : isHeavyType ? 1.45 : 1.0;
         const waveRamp = 1 + Math.min(0.32, this.currentWaveIdx * 0.08);
-        hp = Math.max(40, Math.round(profile.effectiveDps * 1.15 * roleMult * waveRamp * depthHpMult));
+        hp = Math.max(40, Math.round(raidScaledDps * 1.15 * roleMult * waveRamp * depthHpMult));
         damage = Math.max(6, Math.round(profile.rawBastionMaxHp * (isHeavyType ? 0.11 : 0.08) * depthDmgMult));
       }
       if (muts.includes('iron_carapace')) hp = Math.round(hp * 1.35);
@@ -5976,16 +5979,36 @@ export class CombatEngine {
           : kind === 'gold_safe'
             ? 68
             : 48;
-    const rawHp = this.mission.isEndless
-      ? baseHp + this.sector.id * 14 + this.currentWaveIdx * 10
-      : this.mission.sectorId >= 9
-        ? baseHp *
-          Math.max(
-            1,
-            getCampaignEnemyHpScale(this.mission.sectorId, this.mission.numberInSector) * 0.45
-          )
-        : baseHp + this.mission.sectorId * 16;
-    const hp = kind === 'crystal' ? Math.round(rawHp * 0.7) : Math.round(rawHp);
+    let hp: number;
+    if (this.mission.isDeepRaid) {
+      const depth = this.mission.deepRaidDepth || 1;
+      const depthHpMult = 1 + (depth - 1) * 0.16;
+      const profile = computePlayerCombatProfile(this.progress);
+      // Same Act 3+ adaptive DPS floor as Deep Raid enemies so field objects match enemy TTK
+      const raidScaledDps = Math.max(650, profile.effectiveDps);
+      const ttkFactor =
+        kind === 'crystal'
+          ? 0.7
+          : kind === 'emp_cell' || kind === 'emp_mine' || kind === 'plasma_barrel'
+            ? 0.85
+            : kind === 'repair_pod' || kind === 'repair_container'
+              ? 0.95
+              : kind === 'gold_safe'
+                ? 1.35
+                : 0.9;
+      hp = Math.max(60, Math.round(raidScaledDps * ttkFactor * depthHpMult));
+    } else {
+      const rawHp = this.mission.isEndless
+        ? baseHp + this.sector.id * 14 + this.currentWaveIdx * 10
+        : this.mission.sectorId >= 9
+          ? baseHp *
+            Math.max(
+              1,
+              getCampaignEnemyHpScale(this.mission.sectorId, this.mission.numberInSector) * 0.45
+            )
+          : baseHp + this.mission.sectorId * 16;
+      hp = kind === 'crystal' ? Math.round(rawHp * 0.7) : Math.round(rawHp);
+    }
     const fo: FieldObjectEntity = {
       id: this.entityCounter++,
       kind,

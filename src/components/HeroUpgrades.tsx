@@ -242,6 +242,7 @@ export const HeroUpgrades: React.FC<HeroUpgradesProps> = ({
         </button>
         <button
           type="button"
+          data-story-target="hero-tab-skills"
           onClick={() => {
             if (!unlocks.labCraftExpeditionsUnlocked) {
               soundEngine.uiClick();
@@ -284,6 +285,7 @@ export const HeroUpgrades: React.FC<HeroUpgradesProps> = ({
         </button>
         <button
           type="button"
+          data-story-target="hero-tab-modules"
           onClick={() => setSubTab('modules')}
           className={`flex flex-col items-center justify-center gap-0.5 rounded-lg px-0.5 py-1.5 text-[9.5px] font-semibold transition-colors whitespace-nowrap sm:flex-row sm:gap-1 sm:py-2 sm:text-[10.5px] ${
             subTab === 'modules'
@@ -551,6 +553,7 @@ export const HeroUpgrades: React.FC<HeroUpgradesProps> = ({
 
                   <button
                     type="button"
+                    data-story-target={`hero-upgrade-${def.key}`}
                     disabled={!canAfford}
                     onClick={() => onBuyUpgrade(def.key)}
                     className={`flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold whitespace-nowrap transition-all duration-150 ${

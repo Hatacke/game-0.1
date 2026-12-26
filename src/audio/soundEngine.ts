@@ -665,6 +665,45 @@ class SoundEngine {
       this.playTone(n, n * 0.94, 0.28, 'sawtooth', 0.055, i * 0.14);
     });
   }
+
+  /** Deep seismic rumble + energy breach explosion when a new Campaign Act unlocks */
+  actUnlockRumble() {
+    try {
+      this.playTone(92, 34, 1.05, 'sawtooth', 0.11, 0);
+      this.playTone(62, 28, 1.15, 'triangle', 0.12, 0.04);
+      this.playFilteredNoise(1.1, 0.16, 'lowpass', 480, 95, 0, 0.9);
+      // Breach impact blast at 0.32s
+      this.playTone(340, 48, 0.55, 'sawtooth', 0.12, 0.32);
+      this.playFilteredNoise(0.58, 0.18, 'bandpass', 1100, 180, 0.32, 1.0);
+    } catch {
+      // ignore Web Audio failures
+    }
+  }
+
+  /** Punchy rising explosion + lock-break ping as each Sector cascades open */
+  actSectorBlast(sectorStepIndex: number) {
+    try {
+      const pitchBoost = 1 + Math.min(10, sectorStepIndex) * 0.065;
+      this.playTone(170 * pitchBoost, 48, 0.24, 'sawtooth', 0.085, 0);
+      this.playFilteredNoise(0.22, 0.11, 'bandpass', 950 * pitchBoost, 240, 0, 1.1);
+      this.playTone(420 * pitchBoost, 680 * pitchBoost, 0.18, 'triangle', 0.06, 0.03);
+    } catch {
+      // ignore Web Audio failures
+    }
+  }
+
+  /** Triumphant resonant finale chord once all Sectors of the Act finish cascading */
+  actUnlockFinale() {
+    try {
+      const notes = [329.63, 440.0, 554.37, 659.25, 880.0];
+      notes.forEach((f, idx) => {
+        this.playTone(f, f * 1.006, 0.85, idx % 2 === 0 ? 'triangle' : 'sine', 0.062, idx * 0.045);
+      });
+      this.playFilteredNoise(0.45, 0.09, 'highpass', 1400, 500, 0.05, 1.2);
+    } catch {
+      // ignore Web Audio failures
+    }
+  }
 }
 
 export const soundEngine = new SoundEngine();

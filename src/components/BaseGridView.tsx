@@ -152,6 +152,8 @@ interface BaseGridViewProps {
   onAdminSetStructureLevel?: (uid: string, level: number) => void;
   onAdminFinishStructure?: (uid: string) => void;
   onAdminToggleMastery?: (buildingId: GridStructureId, tier: MasteryTier) => void;
+  onBuildModeChange?: (open: boolean) => void;
+  storyBuildTarget?: GridStructureId | null;
 }
 
 const CELL_PX = 24;
@@ -292,6 +294,8 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
   onAdminSetStructureLevel,
   onAdminFinishStructure,
   onAdminToggleMastery,
+  onBuildModeChange,
+  storyBuildTarget = null,
 }) => {
   const gridItems = progress.base.gridItems;
   const expansionStage = Math.max(0, Math.min(4, progress.base.expansionStage ?? 0));
@@ -303,6 +307,22 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
   const [mode, setMode] = useState<'inspect' | 'place' | 'move'>('inspect');
   const [buildModalOpen, setBuildModalOpen] = useState(false);
   const [resetModalOpen, setResetModalOpen] = useState(false);
+
+  useEffect(() => {
+    onBuildModeChange?.(buildModalOpen || mode === 'place');
+    return () => {
+      onBuildModeChange?.(false);
+    };
+  }, [buildModalOpen, mode, onBuildModeChange]);
+
+  // Auto-select the required catalog tab when opening Build menu during Story Onboarding
+  useEffect(() => {
+    if (!buildModalOpen || !storyBuildTarget) return;
+    const def = getGridStructureById(storyBuildTarget);
+    if (def) {
+      setBuildTab(getCatalogTabForCategory(def.category));
+    }
+  }, [buildModalOpen, storyBuildTarget]);
   const [expandModalOpen, setExpandModalOpen] = useState(false);
   const [forgeBlueprintsOpen, setForgeBlueprintsOpen] = useState(false);
   const [ultLabModalOpen, setUltLabModalOpen] = useState(false);
@@ -3065,6 +3085,11 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
 
         {/* FLOATING TOP STRIP: Active Mode or Compact Guided Onboarding */}
         <div className="pointer-events-none absolute inset-x-2.5 top-2 z-10 flex flex-col gap-1.5">
+          {mode === 'place' && placingDefId && placingDefId !== 'energy_wall' && storyBuildTarget && (
+            <div className="story-holo-pop pointer-events-none flex items-center justify-center gap-2 rounded-xl border border-amber-300/80 bg-[#0A1324]/95 px-3 py-2 text-center text-xs font-bold text-amber-200 shadow-xl">
+              <span>Нажми на свободную клетку рядом со Штабом, чтобы поставить здание!</span>
+            </div>
+          )}
           {mode === 'place' && placingDefId === 'energy_wall' && (
             <div className="pointer-events-auto flex items-center justify-between gap-2 rounded-xl border border-cyan-400/50 bg-slate-900/90 px-3 py-2 shadow-xl backdrop-blur-md">
               <div className="min-w-0">
@@ -3132,7 +3157,7 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
             </div>
           )}
 
-          {mode === 'inspect' && !draggingUid && !bottomSheetVisible && activeOnboarding && (
+          {mode === 'inspect' && !draggingUid && !bottomSheetVisible && activeOnboarding && !storyBuildTarget && (
             <div className="pointer-events-auto flex items-center justify-between gap-2 rounded-xl border border-teal-400/40 bg-slate-900/85 px-2.5 py-2 shadow-lg backdrop-blur-md">
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5 text-[10.5px] font-bold text-teal-300">
@@ -3365,6 +3390,7 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
               <button
                 type="button"
                 data-tutorial-target="base-build-btn"
+                data-story-target="base-build-open"
                 onClick={() => {
                   soundEngine.uiClick();
                   cancelPlacementMode();
@@ -3590,18 +3616,28 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                           (progress.swarmCores || 0) >= buildCost.swarmCores;
                     const canPlace =
                       !isLocked && !atLimit && !needsEnergy && !needsBuilder && canAfford;
+                    const isStoryHighlighted = Boolean(
+                      storyBuildTarget && def.id === storyBuildTarget
+                    );
 
                     return (
                       <div
                         key={def.id}
                         className={`relative flex flex-col justify-between rounded-xl border p-2.5 transition-colors ${
-                          isLocked
-                            ? 'border-slate-800/80 bg-slate-950/60 opacity-75'
-                            : canPlace
-                              ? 'border-white/12 bg-slate-950/85 hover:border-teal-400/45'
-                              : 'border-slate-800 bg-slate-950/75'
+                          isStoryHighlighted
+                            ? 'border-amber-300 bg-amber-950/35 ring-2 ring-amber-300 shadow-[0_0_20px_rgba(251,191,36,0.35)]'
+                            : isLocked
+                              ? 'border-slate-800/80 bg-slate-950/60 opacity-75'
+                              : canPlace
+                                ? 'border-white/12 bg-slate-950/85 hover:border-teal-400/45'
+                                : 'border-slate-800 bg-slate-950/75'
                         }`}
                       >
+                        {isStoryHighlighted && (
+                          <div className="pointer-events-none absolute -top-2.5 left-1/2 z-10 -translate-x-1/2 animate-bounce rounded-full border border-amber-100 bg-amber-400 px-2 py-0.5 font-mono-num text-[9px] font-extrabold tracking-wider text-slate-950 uppercase shadow-lg whitespace-nowrap">
+                            ПОСТРОЙ ▼
+                          </div>
+                        )}
                         {/* Top Meta Row: Size + Build Time + Built Counter */}
                         <div className="flex items-center justify-between gap-1 font-mono-num text-[10px]">
                           <span className="rounded bg-slate-800/90 px-1.5 py-0.5 text-slate-300">

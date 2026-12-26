@@ -153,7 +153,7 @@ export const ONBOARDING_GUIDES: Record<OnboardingGuideId, OnboardingGuideDef> = 
   reflex_polygon: {
     id: 'reflex_polygon',
     badge: 'Режим · Полигон Реакции',
-    title: 'Испытание скорости на 6–8 линиях',
+    title: 'Испытание скорости на 5–7 линиях',
     subtitle: 'Чистый скилл без прокачки',
     accent: '#38BDF8',
     mood: 'calm',

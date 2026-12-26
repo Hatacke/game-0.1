@@ -46,6 +46,9 @@ interface CampaignMapProps {
   onSelectMission: (mission: MissionConfig) => void;
   onOpenDailyRift?: () => void;
   adminUnlockAll?: boolean;
+  storyOnboardingActive?: boolean;
+  cascadeRevealAct?: CampaignActId | null;
+  onConsumeCascadeReveal?: () => void;
 }
 
 export const CampaignMap: React.FC<CampaignMapProps> = ({
@@ -56,6 +59,9 @@ export const CampaignMap: React.FC<CampaignMapProps> = ({
   onSelectMission,
   onOpenDailyRift,
   adminUnlockAll = false,
+  storyOnboardingActive = false,
+  cascadeRevealAct = null,
+  onConsumeCascadeReveal,
 }) => {
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const missionRefs = useRef<Record<string, HTMLButtonElement | null>>({});
@@ -87,15 +93,157 @@ export const CampaignMap: React.FC<CampaignMapProps> = ({
     MISSIONS.find((m) => m.id === resolvedFocusId)?.sectorId ?? 1;
 
   const [actTab, setActTab] = useState<CampaignActId>(() => getActForSector(resolvedFocusSector).id);
+  const [activeCascadeAct, setActiveCascadeAct] = useState<CampaignActId | null>(null);
+  const [cascadeRevealedCount, setCascadeRevealedCount] = useState<number>(10);
+  const [cascadeCurrentSectorLevels, setCascadeCurrentSectorLevels] = useState<number>(4);
+  const [shakeTick, setShakeTick] = useState<number>(0);
+  const [flashTick, setFlashTick] = useState<number>(0);
 
   useEffect(() => {
-    if (!focusMissionId) return;
+    if (!focusMissionId || activeCascadeAct !== null) return;
     const targetSector = MISSIONS.find((m) => m.id === focusMissionId)?.sectorId;
     if (!targetSector) return;
     setActTab(getActForSector(targetSector).id);
-  }, [focusMissionId]);
+  }, [focusMissionId, activeCascadeAct]);
 
-  const activeAct = CAMPAIGN_ACTS.find((a) => a.id === actTab) || CAMPAIGN_ACTS[0];
+  // Cinematic Sector-by-Sector Focus Camera:
+  // Smoothly glides to each sector, dissolves dark fog, then reveals levels 1 -> 2 -> 3 -> BOSS one by one right in front of the player!
+  useEffect(() => {
+    if (!cascadeRevealAct) return;
+    setActTab(cascadeRevealAct);
+    setActiveCascadeAct(cascadeRevealAct);
+    const startCount = cascadeRevealAct === 1 ? 1 : 0;
+    setCascadeRevealedCount(startCount);
+    setCascadeCurrentSectorLevels(4);
+    setShakeTick((n) => n + 1);
+    setFlashTick((n) => n + 1);
+    soundEngine.actUnlockRumble();
+
+    if (scrollContainerRef.current) {
+      scrollContainerRef.current.scrollTop = 0;
+    }
+
+    let cancelled = false;
+    let rafId = 0;
+    const timers: number[] = [];
+
+    const easeInOutCubic = (t: number) =>
+      t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+
+    const smoothScrollTo = (targetY: number, durationMs: number) => {
+      const container = scrollContainerRef.current;
+      if (!container) return;
+      if (rafId) window.cancelAnimationFrame(rafId);
+      const startY = container.scrollTop;
+      const maxScroll = Math.max(0, container.scrollHeight - container.clientHeight);
+      const clampedTarget = Math.max(0, Math.min(maxScroll, targetY));
+      const t0 = performance.now();
+      const step = (now: number) => {
+        if (cancelled) return;
+        const p = Math.min(1, (now - t0) / Math.max(1, durationMs));
+        container.scrollTop = startY + (clampedTarget - startY) * easeInOutCubic(p);
+        if (p < 1) {
+          rafId = window.requestAnimationFrame(step);
+        }
+      };
+      rafId = window.requestAnimationFrame(step);
+    };
+
+    const getSectorScrollTop = (sectorId: number): number => {
+      const container = scrollContainerRef.current;
+      const el = sectorRefs.current[sectorId];
+      if (!container || !el) return 0;
+      const cRect = container.getBoundingClientRect();
+      const eRect = el.getBoundingClientRect();
+      // Center the emerging sector nicely in the viewport
+      const topInScroll = eRect.top - cRect.top + container.scrollTop;
+      return Math.max(0, topInScroll - Math.max(24, (container.clientHeight - el.offsetHeight) * 0.35));
+    };
+
+    const actStartSector = (cascadeRevealAct - 1) * 10 + 1;
+    const totalToReveal = 10 - startCount;
+    const perSectorMs = 1520; // 450ms camera glide + 1070ms fog dissolve & 4-level step-by-step pop-in
+    const introMs = 650;
+
+    for (let stepIdx = 0; stepIdx < totalToReveal; stepIdx++) {
+      const sectorIndexInAct = startCount + stepIdx; // 0..9
+      const sectorId = actStartSector + sectorIndexInAct;
+      const baseTime = introMs + stepIdx * perSectorMs;
+
+      // 1. Glide camera smoothly to this sector
+      timers.push(
+        window.setTimeout(() => {
+          if (cancelled) return;
+          smoothScrollTo(getSectorScrollTop(sectorId), 480);
+        }, baseTime)
+      );
+
+      // 2. Once sector is centered: dissolve dark fog & show sector frame (0 levels yet!)
+      timers.push(
+        window.setTimeout(() => {
+          if (cancelled) return;
+          setCascadeRevealedCount(sectorIndexInAct + 1);
+          setCascadeCurrentSectorLevels(0);
+          soundEngine.actSectorBlast(stepIdx);
+        }, baseTime + 320)
+      );
+
+      // 3. Pop in levels 1 -> 2 -> 3 -> BOSS one by one while camera holds steady on the sector
+      [1, 2, 3, 4].forEach((lvCount, lvIdx) => {
+        timers.push(
+          window.setTimeout(() => {
+            if (cancelled) return;
+            setCascadeCurrentSectorLevels(lvCount);
+          }, baseTime + 560 + lvIdx * 210)
+        );
+      });
+    }
+
+    // Finale chord & smooth glide back to the first newly unlocked sector
+    const finaleTime = introMs + totalToReveal * perSectorMs + 420;
+    timers.push(
+      window.setTimeout(() => {
+        if (cancelled) return;
+        soundEngine.actUnlockFinale();
+        setFlashTick((n) => n + 1);
+        const firstNewSectorId = cascadeRevealAct === 1 ? 2 : actStartSector;
+        smoothScrollTo(getSectorScrollTop(firstNewSectorId), 1150);
+      }, finaleTime)
+    );
+
+    timers.push(
+      window.setTimeout(() => {
+        if (cancelled) return;
+        setActiveCascadeAct(null);
+        setCascadeRevealedCount(10);
+        setCascadeCurrentSectorLevels(4);
+        onConsumeCascadeReveal?.();
+      }, finaleTime + 1300)
+    );
+
+    return () => {
+      cancelled = true;
+      if (rafId) window.cancelAnimationFrame(rafId);
+      for (const id of timers) window.clearTimeout(id);
+    };
+  }, [cascadeRevealAct, onConsumeCascadeReveal]);
+
+  const visibleActs = adminUnlockAll
+    ? CAMPAIGN_ACTS
+    : CAMPAIGN_ACTS.filter(
+        (a) =>
+          isActUnlocked(a.id, progress) ||
+          a.id === activeCascadeAct ||
+          a.id === cascadeRevealAct
+      );
+
+  useEffect(() => {
+    if (!visibleActs.some((a) => a.id === actTab)) {
+      setActTab(visibleActs[visibleActs.length - 1]?.id ?? 1);
+    }
+  }, [visibleActs, actTab]);
+
+  const activeAct = visibleActs.find((a) => a.id === actTab) || visibleActs[0] || CAMPAIGN_ACTS[0];
   const activeActUnlocked = adminUnlockAll || isActUnlocked(activeAct.id, progress);
   const activeActStats = getActProgressStats(activeAct, MISSIONS, progress);
   const actCompletionPct =
@@ -103,11 +251,19 @@ export const CampaignMap: React.FC<CampaignMapProps> = ({
       ? Math.round((activeActStats.clearedMissions / activeActStats.totalMissions) * 100)
       : 0;
 
-  const visibleSectors = SECTORS.filter(
+  const isFirstBossDefeated = adminUnlockAll || progress.clearedSectors.includes(1);
+  const rawActSectors = SECTORS.filter(
     (s) => s.id >= activeAct.sectorStart && s.id <= activeAct.sectorEnd
   );
+  const visibleSectors =
+    activeCascadeAct === activeAct.id
+      ? rawActSectors
+      : !isFirstBossDefeated && activeAct.id === 1
+        ? rawActSectors.filter((s) => s.id === 1)
+        : rawActSectors;
 
   useLayoutEffect(() => {
+    if (activeCascadeAct !== null) return;
     const container = scrollContainerRef.current;
     if (!container) return;
 
@@ -152,8 +308,41 @@ export const CampaignMap: React.FC<CampaignMapProps> = ({
     <div
       ref={scrollContainerRef}
       onScroll={(e) => onSaveScrollTop(e.currentTarget.scrollTop)}
-      className="flex-1 overflow-y-auto custom-scroll px-4 pb-6 pt-3"
+      className="relative flex-1 overflow-y-auto custom-scroll px-4 pb-6 pt-3"
     >
+      {/* Full-viewport energetic flash burst & receding bottom dark mist during Act reveal */}
+      {flashTick > 0 && activeCascadeAct !== null && (
+        <div
+          key={`flash_${flashTick}`}
+          aria-hidden="true"
+          className="act-flash-burst pointer-events-none fixed inset-0 z-50 bg-gradient-to-b from-teal-300/35 via-amber-300/15 to-transparent"
+        />
+      )}
+      {activeCascadeAct !== null && (
+        <>
+          <div
+            aria-hidden="true"
+            className="pointer-events-none sticky bottom-0 left-0 right-0 z-30 -mb-32 h-32 bg-gradient-to-t from-[#04070F] via-[#060B17]/92 to-transparent backdrop-blur-[4px]"
+          />
+          <button
+            type="button"
+            onClick={() => {
+              soundEngine.uiClick();
+              setActiveCascadeAct(null);
+              setCascadeRevealedCount(10);
+              onConsumeCascadeReveal?.();
+              if (scrollContainerRef.current) {
+                scrollContainerRef.current.scrollTo({ top: 0, behavior: 'smooth' });
+              }
+            }}
+            className="fixed bottom-20 right-4 z-50 rounded-full border border-slate-600/80 bg-slate-950/90 px-3 py-1.5 font-mono-num text-[10.5px] font-bold text-slate-200 shadow-xl backdrop-blur-md active:scale-95"
+          >
+            Пропустить ▸
+          </button>
+        </>
+      )}
+
+      <div className={shakeTick > 0 && activeCascadeAct !== null ? 'act-screen-shake' : ''}>
       {/* Compact campaign progress summary */}
       <div className="mb-3 flex items-baseline justify-between border-b border-slate-800/80 pb-3">
         <div>
@@ -161,7 +350,9 @@ export const CampaignMap: React.FC<CampaignMapProps> = ({
             Карта прорыва
           </h2>
           <p className="mt-0.5 text-xs text-slate-400">
-            {CAMPAIGN_ACTS.length} актов · {SECTORS.length} боссов · {MISSIONS.length} уровней
+            {!isFirstBossDefeated
+              ? 'Акт I · Сектор 1 · Прорыв периметра'
+              : `${visibleActs.length} ${visibleActs.length === 1 ? 'акт' : visibleActs.length <= 4 ? 'акта' : 'актов'} · ${visibleActs.length * 10} боссов`}
           </p>
         </div>
         <div className="flex items-center gap-1.5 font-mono-num text-xs text-amber-300">
@@ -172,10 +363,11 @@ export const CampaignMap: React.FC<CampaignMapProps> = ({
         </div>
       </div>
 
-      {/* Daily Rift Featured Card («⚡ Разлом дня») */}
-      {onOpenDailyRift && (
+      {/* Daily Rift Featured Card («⚡ Разлом дня») — revealed after Sector 2 Boss (2-4) */}
+      {onOpenDailyRift && (adminUnlockAll || progress.clearedSectors.includes(2)) && (
         <button
           type="button"
+          data-story-target="daily-rift-card"
           onClick={() => {
             soundEngine.uiClick();
             onOpenDailyRift();
@@ -262,18 +454,44 @@ export const CampaignMap: React.FC<CampaignMapProps> = ({
         </button>
       )}
 
-      {/* Dynamic Segmented Switcher for all Campaign Acts (Act I..VI) */}
-      <div className="mb-3 grid grid-cols-3 sm:grid-cols-6 gap-1 rounded-xl border border-slate-800 bg-slate-950/80 p-1">
-        {CAMPAIGN_ACTS.map((act) => {
-          const unlocked = isActUnlocked(act.id, progress);
+      {/* Cascade Act Unlock Celebration Banner */}
+      {activeCascadeAct === activeAct.id && (
+        <div className="story-unlock-materialize mb-3 overflow-hidden rounded-xl border border-teal-400/75 bg-gradient-to-r from-teal-950/90 via-cyan-950/85 to-slate-950/95 px-3.5 py-2.5 shadow-[0_0_24px_rgba(45,212,191,0.3)]">
+          <div className="font-mono-num text-[10px] font-extrabold tracking-[0.2em] text-teal-300 uppercase">
+            {activeCascadeAct === 1 ? 'АКТ I РАЗВЁРНУТ' : `НОВЫЙ АКТ ОТКРЫТ · ${activeAct.shortLabel}`}
+          </div>
+          <div className="font-display mt-0.5 text-xs font-bold text-white">
+            {activeCascadeAct === 1
+              ? 'Секторы 2–10 открыты! Продолжай прорыв через весь Акт I.'
+              : `«${activeAct.title}» — все секторы ${activeAct.romanRange} разблокированы!`}
+          </div>
+        </div>
+      )}
+
+      {/* Dynamic Segmented Switcher for UNLOCKED Campaign Acts only (no spoilers for future acts!) */}
+      {visibleActs.length > 1 && (
+      <div
+        className={`mb-3 grid gap-1 rounded-xl border border-slate-800 bg-slate-950/80 p-1 ${
+          visibleActs.length === 2
+            ? 'grid-cols-2'
+            : visibleActs.length === 3
+              ? 'grid-cols-3'
+              : 'grid-cols-3 sm:grid-cols-5'
+        }`}
+      >
+        {visibleActs.map((act) => {
+          const unlocked = adminUnlockAll || isActUnlocked(act.id, progress);
           const isSelected = actTab === act.id;
           const actDone = progress.clearedSectors.includes(act.sectorEnd);
+          const isJustUnlocked = activeCascadeAct === act.id;
           return (
             <button
               key={act.id}
               type="button"
               onClick={() => handleSelectAct(act.id)}
-              className={`flex flex-col items-center justify-center rounded-lg px-1.5 py-1.5 transition-colors ${
+              className={`relative flex flex-col items-center justify-center rounded-lg px-1.5 py-1.5 transition-colors ${
+                isJustUnlocked ? 'story-unlock-materialize ring-2 ring-teal-300' : ''
+              } ${
                 isSelected
                   ? 'bg-slate-800 shadow-inner'
                   : 'text-slate-400 hover:bg-slate-900/70 hover:text-slate-200'
@@ -300,6 +518,7 @@ export const CampaignMap: React.FC<CampaignMapProps> = ({
           );
         })}
       </div>
+      )}
 
       {/* Active Act Progress Header: Bosses X/10 & Levels Y/50 */}
       <div
@@ -395,9 +614,10 @@ export const CampaignMap: React.FC<CampaignMapProps> = ({
         </div>
       )}
 
-      {/* Quick Sector Jump Bar (10 Sectors in current Act) */}
+      {/* Quick Sector Jump Bar (hidden until Sector 1 Boss is defeated) */}
+      {visibleSectors.length > 1 && (
       <div className="mb-4 grid grid-cols-5 sm:grid-cols-10 gap-1">
-        {visibleSectors.map((s) => {
+        {visibleSectors.map((s, sIdx) => {
           const firstMission = MISSIONS.find((m) => m.sectorId === s.id);
           const unlocked =
             adminUnlockAll ||
@@ -409,27 +629,33 @@ export const CampaignMap: React.FC<CampaignMapProps> = ({
               type="button"
               onClick={() => jumpToSector(s.id)}
               className={`rounded-md border px-1.5 py-1 font-mono-num text-[10px] font-bold transition-colors whitespace-nowrap text-center ${
+                activeCascadeAct === activeAct.id ? 'story-node-reveal' : ''
+              } ${
                 cleared
                   ? 'border-teal-500/45 bg-teal-500/12 text-teal-200'
                   : unlocked
                     ? 'border-slate-700 bg-slate-900 text-slate-200 hover:border-slate-500'
                     : 'border-slate-800/60 bg-slate-950/60 text-slate-500'
               }`}
-              style={
-                unlocked && !cleared
+              style={{
+                ...(unlocked && !cleared
                   ? { borderColor: `${s.palette.accentHex}66`, color: s.palette.accentHex }
-                  : undefined
-              }
+                  : {}),
+                ...(activeCascadeAct === activeAct.id
+                  ? { animationDelay: `${sIdx * 75}ms`, opacity: 0 }
+                  : {}),
+              }}
             >
               {s.id}
             </button>
           );
         })}
       </div>
+      )}
 
       {/* Vertical campaign progression */}
       <div className="space-y-6">
-        {visibleSectors.map((sector) => {
+        {visibleSectors.map((sector, sectorIdx) => {
           const sectorMissions = MISSIONS.filter((m) => m.sectorId === sector.id);
           const sectorUnlocked =
             adminUnlockAll ||
@@ -437,6 +663,12 @@ export const CampaignMap: React.FC<CampaignMapProps> = ({
               sectorMissions[0].index <= progress.unlockedMissionIndex);
           const bossInAct = getBossNumberInAct(sector.id);
           const sectorCleared = progress.clearedSectors.includes(sector.id);
+          const isCascading =
+            activeCascadeAct === activeAct.id && (activeCascadeAct > 1 || sector.id > 1);
+          const isFogHidden = isCascading && sectorIdx >= cascadeRevealedCount;
+          const isFogEmerging = isCascading && sectorIdx < cascadeRevealedCount;
+          const isNewestBlasted =
+            isFogEmerging && sectorIdx === cascadeRevealedCount - 1;
 
           return (
             <section
@@ -444,11 +676,30 @@ export const CampaignMap: React.FC<CampaignMapProps> = ({
               ref={(el) => {
                 sectorRefs.current[sector.id] = el;
               }}
-              className="rounded-xl border border-slate-800/90 bg-slate-900/55 p-3.5"
+              className={`relative overflow-hidden rounded-xl border bg-slate-900/55 p-3.5 transition-colors duration-500 ${
+                isFogHidden
+                  ? 'act-sector-fog-hidden'
+                  : isFogEmerging
+                    ? 'act-sector-fog-emerge'
+                    : ''
+              } ${
+                isNewestBlasted
+                  ? 'border-teal-300/85 ring-1 ring-teal-300/60'
+                  : 'border-slate-800/90'
+              }`}
               style={{
                 backgroundImage: `linear-gradient(180deg, ${sector.palette.surfaceTint} 0%, rgba(15,23,42,0.45) 100%)`,
               }}
             >
+              {/* Dissolving dark blurred fog veil over each emerging sector */}
+              {isFogEmerging && (
+                <div
+                  aria-hidden="true"
+                  className="act-fog-veil-dissolve pointer-events-none absolute inset-0 z-20 rounded-xl bg-gradient-to-b from-[#060A14]/95 via-[#091224]/88 to-[#050811]/95 backdrop-blur-md"
+                >
+                  <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-teal-300/90 to-transparent" />
+                </div>
+              )}
               {/* Sector header */}
               <div className="mb-3 flex items-start justify-between gap-2">
                 <div>
@@ -494,16 +745,33 @@ export const CampaignMap: React.FC<CampaignMapProps> = ({
 
               {/* Vertical connected mission nodes */}
               <div className="relative space-y-2.5">
-                {/* Vertical connector line */}
+                {/* Vertical connector line (glows turquoise during Story Onboarding route reveal) */}
                 <div
-                  className="pointer-events-none absolute bottom-5 left-[19px] top-5 w-px"
-                  style={{ backgroundColor: 'rgba(148, 163, 184, 0.22)' }}
+                  className="pointer-events-none absolute bottom-5 left-[19px] top-5 w-px transition-colors duration-500"
+                  style={{
+                    backgroundColor:
+                      storyOnboardingActive && !adminUnlockAll && sector.id === 1
+                        ? 'rgba(45, 212, 191, 0.55)'
+                        : 'rgba(148, 163, 184, 0.22)',
+                  }}
                 />
 
-                {sectorMissions.map((mission) => {
+                {sectorMissions
+                  .filter((mission) => {
+                    if (activeCascadeAct !== null) return true;
+                    if (!storyOnboardingActive || adminUnlockAll) return true;
+                    if (sector.id !== 1) return false;
+                    return mission.index <= progress.unlockedMissionIndex;
+                  })
+                  .map((mission, missionIdx) => {
                   const unlocked =
                     adminUnlockAll || mission.index <= progress.unlockedMissionIndex;
                   const stars = progress.missionStars[mission.id] || 0;
+                  const isNewlyRevealed =
+                    storyOnboardingActive &&
+                    !adminUnlockAll &&
+                    mission.index === progress.unlockedMissionIndex &&
+                    stars === 0;
                   const isCurrent =
                     (mission.index === progress.unlockedMissionIndex && stars === 0) ||
                     mission.id === resolvedFocusId;
@@ -528,9 +796,19 @@ export const CampaignMap: React.FC<CampaignMapProps> = ({
                   const isFourLaneAct1Boss =
                     isBoss && mission.sectorId >= 8 && mission.sectorId <= 10;
 
+                  const isActiveRevealingSector =
+                    isFogEmerging && sectorIdx === cascadeRevealedCount - 1;
+                  const isLevelHiddenByCascade =
+                    isFogHidden ||
+                    (isActiveRevealingSector && missionIdx >= cascadeCurrentSectorLevels);
+                  const isLevelJustPopped =
+                    isActiveRevealingSector && missionIdx < cascadeCurrentSectorLevels;
+                  const isCascadingLevel = isFogEmerging;
+
                   return (
                     <button
                       key={mission.id}
+                      data-story-target={`mission-${mission.id}`}
                       ref={(el) => {
                         missionRefs.current[mission.id] = el;
                       }}
@@ -538,23 +816,31 @@ export const CampaignMap: React.FC<CampaignMapProps> = ({
                       disabled={!unlocked}
                       onClick={() => onSelectMission(mission)}
                       className={`group relative flex w-full items-center gap-3 rounded-lg border text-left transition-all duration-150 ${
+                        isLevelHiddenByCascade
+                          ? 'opacity-0 invisible pointer-events-none'
+                          : isLevelJustPopped
+                            ? 'act-level-pop-in'
+                            : isNewlyRevealed
+                              ? 'story-node-reveal'
+                              : ''
+                      } ${
                         isBoss ? 'p-3' : 'p-2.5'
                       } ${
-                        unlocked
+                        unlocked || isCascadingLevel
                           ? isBoss
-                            ? isCurrent
-                              ? 'border-amber-400/75 bg-gradient-to-r from-amber-950/45 via-slate-900/95 to-slate-900/95 shadow-[0_0_20px_rgba(251,191,36,0.16)] hover:border-amber-300 active:scale-[0.99]'
+                            ? isCurrent || isCascadingLevel
+                              ? 'border-amber-400/80 bg-gradient-to-r from-amber-950/50 via-slate-900/95 to-slate-900/95 shadow-[0_0_20px_rgba(251,191,36,0.2)] hover:border-amber-300 active:scale-[0.99]'
                               : 'border-amber-500/40 bg-gradient-to-r from-amber-950/25 via-slate-950/80 to-slate-950/75 hover:border-amber-400/70 active:scale-[0.99]'
                             : miniBoss
-                              ? isCurrent
-                                ? 'border-purple-400/65 bg-gradient-to-r from-purple-950/35 via-slate-900/95 to-amber-950/20 shadow-[0_0_16px_rgba(168,85,247,0.14)] hover:border-purple-300/80 active:scale-[0.99]'
+                              ? isCurrent || isCascadingLevel
+                                ? 'border-purple-400/70 bg-gradient-to-r from-purple-950/40 via-slate-900/95 to-amber-950/20 shadow-[0_0_16px_rgba(168,85,247,0.16)] hover:border-purple-300/80 active:scale-[0.99]'
                                 : 'border-purple-500/35 bg-gradient-to-r from-purple-950/20 via-slate-950/75 to-amber-950/15 hover:border-purple-400/60 active:scale-[0.99]'
                               : isBlitz
-                                ? isCurrent
-                                  ? 'border-amber-400/65 bg-gradient-to-r from-amber-950/30 via-slate-900/95 to-cyan-950/25 shadow-[0_0_16px_rgba(251,191,36,0.14)] hover:border-amber-300/80 active:scale-[0.99]'
+                                ? isCurrent || isCascadingLevel
+                                  ? 'border-amber-400/70 bg-gradient-to-r from-amber-950/35 via-slate-900/95 to-cyan-950/25 shadow-[0_0_16px_rgba(251,191,36,0.16)] hover:border-amber-300/80 active:scale-[0.99]'
                                   : 'border-amber-500/30 bg-gradient-to-r from-amber-950/15 via-slate-950/75 to-cyan-950/15 hover:border-amber-400/55 active:scale-[0.99]'
-                                : isCurrent
-                                  ? 'border-teal-400/55 bg-slate-900/95 shadow-[0_0_16px_rgba(45,212,191,0.1)] hover:border-teal-300/80 active:scale-[0.99]'
+                                : isCurrent || isCascadingLevel
+                                  ? 'border-teal-400/60 bg-slate-900/95 shadow-[0_0_16px_rgba(45,212,191,0.12)] hover:border-teal-300/80 active:scale-[0.99]'
                                   : 'border-slate-800/90 bg-slate-950/65 hover:border-slate-600/80 active:scale-[0.99]'
                           : isBoss
                             ? 'cursor-not-allowed border-amber-500/20 bg-amber-950/10 opacity-65'
@@ -774,6 +1060,7 @@ export const CampaignMap: React.FC<CampaignMapProps> = ({
             </section>
           );
         })}
+      </div>
       </div>
     </div>
   );

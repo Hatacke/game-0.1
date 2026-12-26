@@ -95,6 +95,9 @@ export interface AdminPanelHandlers {
   // Вкладка 5: Сейв и Тест-флаги
   onSaveBackup: () => void;
   onRestoreBackup: () => void;
+  onRestartStoryOnboarding?: () => void;
+  onPreviewActReveal?: (actId: import('../data/campaignActs').CampaignActId) => void;
+  onPreviewDeepRaidUnlock?: () => void;
   onDisableAdminMode: () => void;
 }
 
@@ -1417,6 +1420,82 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                   <span>Восстановить бэкап</span>
                 </button>
               </div>
+
+              {handlers.onRestartStoryOnboarding && (
+                <div className="space-y-2 rounded-xl border border-teal-400/45 bg-teal-950/20 p-3">
+                  <div className="font-display text-xs font-bold text-teal-200">
+                    Сюжетное обучение (Story Onboarding)
+                  </div>
+                  <p className="text-[11px] leading-relaxed text-slate-300">
+                    Создаёт безопасный бэкап текущего сейва, сбрасывает прогресс обучения на шаг 0
+                    и запускает вступительную сцену с первого боя 1.1.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      soundEngine.uiClick();
+                      handlers.onRestartStoryOnboarding?.();
+                      onClose();
+                    }}
+                    className="flex w-full items-center justify-center gap-2 rounded-xl border border-teal-400/70 bg-teal-400/20 py-2.5 text-xs font-extrabold text-teal-100 active:scale-[0.98]"
+                  >
+                    <RotateCcw className="h-4 w-4 text-teal-300" />
+                    <span>Перезапустить сюжетное обучение с нуля</span>
+                  </button>
+                </div>
+              )}
+
+              {handlers.onPreviewActReveal && (
+                <div className="space-y-2 rounded-xl border border-amber-400/45 bg-amber-950/20 p-3">
+                  <div className="font-display text-xs font-bold text-amber-200">
+                    Предпросмотр анимации открытия Актов
+                  </div>
+                  <p className="text-[11px] leading-relaxed text-slate-300">
+                    Запускает на Карте кинематографичную сцену раскрытия выбранного Акта (грохот,
+                    взрывы, плавный скролл и рассеивание тёмного тумана) без изменения сейва.
+                  </p>
+                  <div className="grid grid-cols-5 gap-1.5">
+                    {([1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const).map((actNum) => (
+                      <button
+                        key={actNum}
+                        type="button"
+                        onClick={() => {
+                          soundEngine.uiClick();
+                          handlers.onPreviewActReveal?.(actNum);
+                          onClose();
+                        }}
+                        className="rounded-lg border border-amber-400/50 bg-amber-500/15 py-1.5 font-mono-num text-[11px] font-bold text-amber-200 transition-transform hover:bg-amber-500/25 active:scale-95"
+                      >
+                        Акт {actNum}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {handlers.onPreviewDeepRaidUnlock && (
+                <div className="space-y-2 rounded-xl border border-fuchsia-400/45 bg-fuchsia-950/20 p-3">
+                  <div className="font-display text-xs font-bold text-fuchsia-200">
+                    Открытие и обучение «Глубокого Рейда»
+                  </div>
+                  <p className="text-[11px] leading-relaxed text-slate-300">
+                    Запускает анимацию прорыва Разлома, подсветку вкладки «Рейд» и короткую
+                    интерактивную тренировочную миссию (3 волны + Босс) без изменения сейва.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      soundEngine.uiClick();
+                      handlers.onPreviewDeepRaidUnlock?.();
+                      onClose();
+                    }}
+                    className="flex w-full items-center justify-center gap-2 rounded-xl border border-fuchsia-400/70 bg-gradient-to-r from-fuchsia-500/30 to-rose-500/30 py-2.5 text-xs font-extrabold text-fuchsia-100 transition-transform active:scale-[0.98]"
+                  >
+                    <Flame className="h-4 w-4 text-fuchsia-300" />
+                    <span>Предпросмотр анимации и обучения Рейда</span>
+                  </button>
+                </div>
+              )}
 
               <div className="rounded-xl border border-rose-500/35 bg-rose-950/20 p-3">
                 <button

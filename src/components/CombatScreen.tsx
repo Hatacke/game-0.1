@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Check,
+  ChevronDown,
   Clock,
   Crosshair,
   Flame,
@@ -74,6 +75,7 @@ import { SkillEmblem } from './SkillSelector';
 import { CombatTutorialBanner } from './TutorialOverlay';
 import { WeaponArtwork } from './WeaponArtwork';
 import { AdminCombatMiniPanel } from './AdminCombatMiniPanel';
+import { StoryOnboardingStep } from '../systems/storyOnboarding';
 import {
   AdminBattleBuildConfig,
   AdminCombatRuntimeState,
@@ -104,6 +106,7 @@ interface CombatScreenProps {
   onSkipTutorial?: () => void;
   adminMode?: boolean;
   adminBattleBuild?: AdminBattleBuildConfig;
+  storyOnboardingStep?: StoryOnboardingStep;
 }
 
 interface IskraToast {
@@ -136,6 +139,7 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
   onSkipTutorial,
   adminMode = false,
   adminBattleBuild,
+  storyOnboardingStep,
 }) => {
   const battlefieldContainerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -161,15 +165,99 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
   const [showControlsHint, setShowControlsHint] = useState(false);
   const [showSkillHint, setShowSkillHint] = useState(false);
   const [bossHintRemaining, setBossHintRemaining] = useState<number | null>(null);
+  const [runKey, setRunKey] = useState(0);
+  const [startedInStoryOnboarding] = useState<boolean>(() =>
+    Boolean(storyOnboardingStep && storyOnboardingStep !== 'completed')
+  );
+  const [storyLaneDone, setStoryLaneDone] = useState(false);
+  const [storySkillDone, setStorySkillDone] = useState(false);
+  const [storyTacticalDone, setStoryTacticalDone] = useState(false);
+  const [storyOverdriveDone, setStoryOverdriveDone] = useState(false);
+  const [storyDoneToast, setStoryDoneToast] = useState<string | null>(null);
+  const storyLaneChangesRef = useRef(0);
+  const storyPrevLaneRef = useRef<number | null>(null);
+  const storyDoneTimerRef = useRef<number | null>(null);
   const bossHintTriggeredRef = useRef(false);
   const skillHintArmedRef = useRef(false);
+
+  const triggerStoryDoneToast = (msg: string) => {
+    setStoryDoneToast(msg);
+    if (storyDoneTimerRef.current !== null) {
+      window.clearTimeout(storyDoneTimerRef.current);
+    }
+    storyDoneTimerRef.current = window.setTimeout(() => {
+      setStoryDoneToast(null);
+      storyDoneTimerRef.current = null;
+    }, 1700);
+  };
+
+  useEffect(() => {
+    setStoryLaneDone(false);
+    setStorySkillDone(false);
+    setStoryTacticalDone(false);
+    setStoryOverdriveDone(false);
+    setStoryDoneToast(null);
+    storyLaneChangesRef.current = 0;
+    storyPrevLaneRef.current = null;
+    return () => {
+      if (storyDoneTimerRef.current !== null) {
+        window.clearTimeout(storyDoneTimerRef.current);
+      }
+    };
+  }, [mission.id, runKey]);
+
+  const [raidCalloutWave, setRaidCalloutWave] = useState<number | null>(null);
+  useEffect(() => {
+    if (mission.id !== 'deep_raid_tutorial') {
+      setRaidCalloutWave(null);
+      return;
+    }
+    const w = hud?.waveIndex ?? 1;
+    setRaidCalloutWave(w);
+    const timer = window.setTimeout(() => {
+      setRaidCalloutWave((prev) => (prev === w ? null : prev));
+    }, 6500);
+    return () => window.clearTimeout(timer);
+  }, [mission.id, hud?.waveIndex, runKey]);
+
+  // Track lane switches on Story 1.1 Wave 1 so the swipe hint disappears automatically once learned
+  useEffect(() => {
+    if (storyOnboardingStep !== 'combat_1_1' || mission.id !== '1-1' || storyLaneDone) return;
+    if (hud?.activeLane === undefined) return;
+    if (storyPrevLaneRef.current === null) {
+      storyPrevLaneRef.current = hud.activeLane;
+      return;
+    }
+    if (storyPrevLaneRef.current !== hud.activeLane) {
+      storyPrevLaneRef.current = hud.activeLane;
+      storyLaneChangesRef.current += 1;
+      if (storyLaneChangesRef.current >= 2) {
+        setStoryLaneDone(true);
+        triggerStoryDoneToast('Отличный перехват!');
+      }
+    }
+  }, [hud?.activeLane, storyOnboardingStep, mission.id, storyLaneDone]);
+
+  // Auto-dismiss tactical upgrade hint as soon as player buys ANY tactical upgrade (damage/speed/repair)
+  const totalTacticalLevels =
+    (hud?.tacticalLevels.damage ?? 0) + (hud?.tacticalLevels.speed ?? 0);
+  useEffect(() => {
+    if (
+      storyOnboardingStep === 'combat_1_1' &&
+      mission.id === '1-1' &&
+      !storyTacticalDone &&
+      totalTacticalLevels > 0
+    ) {
+      setStoryTacticalDone(true);
+      triggerStoryDoneToast('Усиление орудия активно!');
+    }
+  }, [storyOnboardingStep, mission.id, storyTacticalDone, totalTacticalLevels]);
   const [discoveryQueue, setDiscoveryQueue] = useState<DiscoveryEvent[]>([]);
   const [outcome, setOutcome] = useState<MissionOutcome | null>(null);
   const [showEpilogue, setShowEpilogue] = useState(false);
   const [showFourLaneHint, setShowFourLaneHint] = useState(false);
   const [showRiftTooltip, setShowRiftTooltip] = useState(false);
   const [activeGuideId, setActiveGuideId] = useState<OnboardingGuideId | null>(null);
-  const [runKey, setRunKey] = useState(0);
 
   const toastTimerRef = useRef<number | null>(null);
   const waveBannerTimerRef = useRef<number | null>(null);
@@ -214,15 +302,17 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
 
     // Determine if this mission has an interactive first-time onboarding guide (Sector 1 Levels 1-4)
     const guideCandidate: OnboardingGuideId | null =
-      mission.id === '1-1'
-        ? 'campaign_1_1'
-        : mission.id === '1-2'
-          ? 'campaign_1_2'
-          : mission.objectiveType === 'defeat_miniboss'
-            ? 'campaign_1_3_miniboss'
-            : mission.objectiveType === 'defeat_boss'
-              ? 'campaign_1_4_boss'
-              : null;
+      mission.id === 'deep_raid_tutorial'
+        ? null
+        : mission.id === '1-1'
+          ? 'campaign_1_1'
+          : mission.id === '1-2'
+            ? 'campaign_1_2'
+            : mission.objectiveType === 'defeat_miniboss'
+              ? 'campaign_1_3_miniboss'
+              : mission.objectiveType === 'defeat_boss'
+                ? 'campaign_1_4_boss'
+                : null;
     const showGuideNow = guideCandidate && shouldShowOnboardingGuide(guideCandidate) ? guideCandidate : null;
     setActiveGuideId(showGuideNow);
 
@@ -360,6 +450,9 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
   const bossCinematicActive = Boolean(hud?.bossDefeatCinematic?.active);
   useEffect(() => {
     if (!bossCinematicActive || outcome) return;
+    setBossHintRemaining(null);
+    setDiscoveryQueue([]);
+    setPaused(false);
     const failsafeId = window.setTimeout(() => {
       engineRef.current?.forceCompleteBossDefeat();
     }, 3400);
@@ -476,6 +569,10 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
 
   const handleSkillClick = (id: SkillId) => {
     engineRef.current?.useSkill(id);
+    if (storyOnboardingStep === 'combat_1_1' && mission.id === '1-1' && !storySkillDone) {
+      setStorySkillDone(true);
+      triggerStoryDoneToast('Навык применён!');
+    }
     if (showSkillHint) {
       setShowSkillHint(false);
       onMarkTutorialFlag?.('combatSkillSeen', 'go_base');
@@ -1361,8 +1458,127 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
           </div>
         )}
 
+        {/* Story Onboarding Progressive Combat Callout (reactive: auto-dismisses once action is performed!) */}
+        {!outcome &&
+          !bossCinematic &&
+          !rogueliteCards &&
+          storyDoneToast && (
+            <div className="pointer-events-none absolute inset-x-3 top-2.5 z-25 flex justify-center">
+              <div className="story-holo-pop flex items-center gap-2 rounded-full border border-emerald-400/75 bg-emerald-950/92 px-3.5 py-1.5 text-xs font-bold text-emerald-200 shadow-xl">
+                <Check className="h-3.5 w-3.5 text-emerald-300" />
+                <span>{storyDoneToast}</span>
+              </div>
+            </div>
+          )}
+
+        {!outcome &&
+          !bossCinematic &&
+          !rogueliteCards &&
+          !storyDoneToast &&
+          ((storyOnboardingStep === 'combat_1_1' && mission.id === '1-1') ||
+            (storyOnboardingStep === 'combat_1_2_blitz' &&
+              mission.id === '1-2' &&
+              overdriveReady &&
+              !storyOverdriveDone)) && (() => {
+            const waveNum = hud?.waveIndex ?? 1;
+            const isBlitzOverdrive =
+              storyOnboardingStep === 'combat_1_2_blitz' && overdriveReady && !storyOverdriveDone;
+            const showWave1 = !isBlitzOverdrive && waveNum === 1 && !storyLaneDone;
+            const showWave2 = !isBlitzOverdrive && waveNum === 2 && !storySkillDone;
+            const showWave3 = !isBlitzOverdrive && waveNum >= 3 && !storyTacticalDone;
+            if (!isBlitzOverdrive && !showWave1 && !showWave2 && !showWave3) return null;
+
+            const label = isBlitzOverdrive
+              ? 'ИСКРА · ОВЕРДРАЙВ ГОТОВ'
+              : showWave1
+                ? 'ИСКРА · ВОЛНА 1 · ПЕРЕХВАТ'
+                : showWave2
+                  ? 'ИСКРА · ВОЛНА 2 · НАВЫК ОТКРЫТ'
+                  : 'ИСКРА · ВОЛНА 3 · ПРОКАЧКА В БОЮ';
+            const text = isBlitzOverdrive
+              ? 'Овердрайв ядра заряжен на 100%! Нажми золотую полосу снизу для ×1.6 темпа огня!'
+              : showWave1
+                ? 'Нажимай на линию или свайпай влево/вправо, чтобы перехватывать врагов. Стрельба идёт автоматически.'
+                : showWave2
+                  ? 'Открыт первый активный навык! Нажми подсвеченную кнопку снизу, чтобы ударить по линии.'
+                  : 'С врагов падает боевое золото! Нажми «Урон» или «Темп» на нижней панели, чтобы усилиться.';
+            return (
+              <div
+                key={label}
+                className="story-holo-pop pointer-events-none absolute inset-x-3 top-2.5 z-20 flex items-center gap-2.5 overflow-hidden rounded-xl border border-teal-400/70 bg-[#081222]/94 px-3 py-2 shadow-[0_8px_24px_rgba(2,6,23,0.75)]"
+              >
+                <div
+                  aria-hidden="true"
+                  className="story-scan-sweep pointer-events-none absolute inset-y-0 w-1/3 bg-gradient-to-r from-transparent via-teal-300/25 to-transparent"
+                />
+                <IskraAvatar size={30} accentColor={isBlitzOverdrive ? '#FBBF24' : '#2DD4BF'} mood="calm" className="relative z-10 shrink-0" />
+                <div className="relative z-10 min-w-0">
+                  <div className={`font-mono-num text-[9.5px] font-bold tracking-wider ${isBlitzOverdrive ? 'text-amber-300' : 'text-teal-300'}`}>
+                    {label}
+                  </div>
+                  <p className="mt-0.5 text-[11px] leading-snug text-slate-100">{text}</p>
+                </div>
+              </div>
+            );
+          })()}
+
+        {/* Deep Raid interactive tutorial non-blocking Iskra wave callouts */}
+        {!outcome &&
+          !bossCinematic &&
+          !rogueliteCards &&
+          mission.id === 'deep_raid_tutorial' &&
+          raidCalloutWave !== null && (() => {
+            const label =
+              raidCalloutWave <= 1
+                ? 'ИСКРА · РЕЙД · ВОЛНА 1/3 · МУТАТОР'
+                : raidCalloutWave === 2
+                  ? 'ИСКРА · РЕЙД · ВОЛНА 2/3 · ЭЛИТА'
+                  : 'ИСКРА · РЕЙД · БОСС РОТАЦИИ';
+            const text =
+              raidCalloutWave <= 1
+                ? 'В Глубоком Рейде активны мутаторы риска! «Форсаж Роя» ускоряет врагов, но даёт +20% к наградам.'
+                : raidCalloutWave === 2
+                  ? 'Элитная волна! Сбивай энергоячейки на поле, прожимай навыки и копи Овердрайв перед Боссом.'
+                  : 'Финал тренировочного Рейда! Победи Босса ротации, чтобы получить Рейтинг Рейда и Ядра Роя!';
+            return (
+              <div
+                key={`raid_callout_${raidCalloutWave}`}
+                className="story-holo-pop pointer-events-none absolute inset-x-3 top-2.5 z-20 flex items-center gap-2.5 overflow-hidden rounded-xl border border-fuchsia-400/75 bg-[#120820]/94 px-3 py-2 shadow-[0_8px_24px_rgba(2,6,23,0.75)]"
+              >
+                <div
+                  aria-hidden="true"
+                  className="story-scan-sweep pointer-events-none absolute inset-y-0 w-1/3 bg-gradient-to-r from-transparent via-fuchsia-300/25 to-transparent"
+                />
+                <IskraAvatar size={30} accentColor="#E879F9" mood={raidCalloutWave >= 3 ? 'alert' : 'calm'} className="relative z-10 shrink-0" />
+                <div className="relative z-10 min-w-0">
+                  <div className="font-mono-num text-[9.5px] font-bold tracking-wider text-fuchsia-300">
+                    {label}
+                  </div>
+                  <p className="mt-0.5 text-[11px] leading-snug text-slate-100">{text}</p>
+                </div>
+              </div>
+            );
+          })()}
+
+        {/* Animated swipe / lane-switch visual guide directly on the battlefield during Story 1.1 Wave 1 */}
+        {!outcome &&
+          !bossCinematic &&
+          !rogueliteCards &&
+          storyOnboardingStep === 'combat_1_1' &&
+          mission.id === '1-1' &&
+          (hud?.waveIndex ?? 1) === 1 &&
+          !storyLaneDone && (
+            <div className="pointer-events-none absolute inset-x-0 bottom-16 z-20 flex flex-col items-center">
+              <div className="story-swipe-hand flex items-center gap-2 rounded-full border border-teal-300/80 bg-[#071324]/90 px-3.5 py-1.5 text-[11px] font-extrabold tracking-wide text-teal-200 shadow-lg">
+                <span>←</span>
+                <span>ТАП ПО ЛИНИИ / СВАЙП</span>
+                <span>→</span>
+              </div>
+            </div>
+          )}
+
         {/* Step 1a: Interactive Controls Hint on Level 1 (2.4s non-blocking) */}
-        {showControlsHint && !outcome && (
+        {showControlsHint && !outcome && storyOnboardingStep !== 'combat_1_1' && (
           <CombatTutorialBanner
             variant="controls"
             title="Искра · Управление (1/5)"
@@ -1376,7 +1592,7 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
         )}
 
         {/* Step 1b: First Active Skill Ready Callout */}
-        {showSkillHint && !showControlsHint && !outcome && !paused && !rogueliteCards && discoveryQueue.length === 0 && (
+        {showSkillHint && !showControlsHint && !outcome && !paused && !rogueliteCards && discoveryQueue.length === 0 && storyOnboardingStep !== 'combat_1_1' && (
           <CombatTutorialBanner
             variant="skill"
             title="Искра · Навык заряжен (1/5)"
@@ -1575,16 +1791,48 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
           </div>
         )}
 
-        {/* Overdrive Strip + Companion Support Hero Button */}
-        <div className="flex items-stretch gap-1.5">
+        {/* Overdrive Strip + Companion Support Hero Button (hidden on Story 1.1; animated materialize & pointer on Story 1.2) */}
+        {!(storyOnboardingStep === 'combat_1_1' && mission.id === '1-1') && (
+        <div
+          className={`relative flex items-stretch gap-1.5 ${
+            storyOnboardingStep === 'combat_1_2_blitz' && mission.id === '1-2'
+              ? 'story-unlock-materialize'
+              : ''
+          }`}
+        >
+          {storyOnboardingStep === 'combat_1_2_blitz' &&
+            mission.id === '1-2' &&
+            overdriveReady &&
+            !storyOverdriveDone && (
+              <div className="story-pointer-down pointer-events-none absolute -top-9 left-1/2 z-30 flex flex-col items-center">
+                <span className="rounded-full border border-amber-100 bg-amber-400 px-2.5 py-0.5 font-mono-num text-[9.5px] font-extrabold tracking-wider text-slate-950 uppercase shadow-lg whitespace-nowrap">
+                  ЖМИ ОВЕРДРАЙВ
+                </span>
+                <ChevronDown className="h-4 w-4 -mt-1 text-amber-300" />
+              </div>
+            )}
           <button
             type="button"
             disabled={!overdriveReady}
-            onClick={() => engineRef.current?.activateOverdrive()}
+            onClick={() => {
+              engineRef.current?.activateOverdrive();
+              if (
+                storyOnboardingStep === 'combat_1_2_blitz' &&
+                mission.id === '1-2' &&
+                !storyOverdriveDone
+              ) {
+                setStoryOverdriveDone(true);
+                triggerStoryDoneToast('Овердрайв ×1.6 запущен!');
+              }
+            }}
             title="Овердрайв ядра (×1.6 темп на 100%)"
             className={`relative flex h-8 min-w-0 flex-1 items-center justify-between overflow-hidden rounded-md border px-2 text-[10px] font-semibold transition-all ${
               overdriveReady
-                ? 'border-amber-200 bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-400 text-slate-950 shadow-[0_0_14px_rgba(251,191,36,0.45)] hover:brightness-105 active:scale-[0.99]'
+                ? storyOnboardingStep === 'combat_1_2_blitz' &&
+                  mission.id === '1-2' &&
+                  !storyOverdriveDone
+                  ? 'border-amber-100 bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-400 text-slate-950 ring-2 ring-amber-300 animate-pulse'
+                  : 'border-amber-200 bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-400 text-slate-950 shadow-[0_0_14px_rgba(251,191,36,0.45)] hover:brightness-105 active:scale-[0.99]'
                 : overdriveActive
                   ? 'border-amber-300 bg-gradient-to-r from-amber-500/35 via-yellow-400/35 to-amber-500/35 text-amber-100 shadow-[0_0_14px_rgba(251,191,36,0.35)] cursor-default'
                   : 'border-slate-800 bg-slate-950/90 text-slate-400 cursor-default'
@@ -1700,10 +1948,31 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
             </button>
           )}
         </div>
+        )}
 
-        {/* 3 Active Equipped Hero Skills */}
-        <div className="grid grid-cols-3 gap-1.5">
+        {/* 3 Active Equipped Hero Skills (Story 1.1: hidden Wave 1, materialized Wave 2+ with moving pointer) */}
+        {(!(storyOnboardingStep === 'combat_1_1' && mission.id === '1-1') || (hud?.waveIndex ?? 1) >= 2) && (
+        <div
+          className={`relative grid grid-cols-3 gap-1.5 ${
+            storyOnboardingStep === 'combat_1_1' && mission.id === '1-1'
+              ? 'story-unlock-materialize'
+              : ''
+          }`}
+        >
+          {storyOnboardingStep === 'combat_1_1' &&
+            mission.id === '1-1' &&
+            (hud?.waveIndex ?? 1) >= 2 &&
+            !storySkillDone && (
+              <div className="story-pointer-down pointer-events-none absolute -top-9 left-[16.5%] z-30 flex flex-col items-center">
+                <span className="rounded-full border border-teal-100 bg-teal-400 px-2 py-0.5 font-mono-num text-[9.5px] font-extrabold tracking-wider text-slate-950 uppercase shadow-lg whitespace-nowrap">
+                  НАВЫК
+                </span>
+                <ChevronDown className="h-4 w-4 -mt-1 text-teal-300" />
+              </div>
+            )}
           {activeSkillOrder.map((skillId, idx) => {
+            const storyLockedSlot =
+              storyOnboardingStep === 'combat_1_1' && mission.id === '1-1' && idx > 0;
             const def = SKILLS[skillId] || getSkillById(skillId);
             const st = hud?.skills[skillId];
             const level = st?.level ?? progress.skillLevels[skillId] ?? 1;
@@ -1739,10 +2008,17 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
                 hud.jammedSkill.skillId === skillId &&
                 hud.jammedSkill.remaining > 0
             );
-            const blockedByDebuff = isSkillsLocked || isHeroStunned || isJammed;
+            const blockedByDebuff = isSkillsLocked || isHeroStunned || isJammed || storyLockedSlot;
             const clickable = ready && !blockedByDebuff;
 
-            const isTutorialSkillHighlight = showSkillHint && idx === 0 && clickable;
+            const isTutorialSkillHighlight =
+              (showSkillHint ||
+                (storyOnboardingStep === 'combat_1_1' &&
+                  mission.id === '1-1' &&
+                  (hud?.waveIndex ?? 1) >= 2 &&
+                  !storySkillDone)) &&
+              idx === 0 &&
+              clickable;
 
             return (
               <button
@@ -1865,18 +2141,51 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
             );
           })}
         </div>
+        )}
 
-        {/* Quick Tactical Upgrade Bar (in-match gold; 4th Turret Boost in Base Siege) */}
+        {/* Quick Tactical Upgrade Bar (Story 1.1: materialized Wave 3+ with reactive pointer that disappears after purchase) */}
+        {(!(storyOnboardingStep === 'combat_1_1' && mission.id === '1-1') || (hud?.waveIndex ?? 1) >= 3) && (() => {
+          const highlightStoryTactical =
+            storyOnboardingStep === 'combat_1_1' &&
+            mission.id === '1-1' &&
+            (hud?.waveIndex ?? 1) >= 3 &&
+            !storyTacticalDone;
+          const canBuyDmg = Boolean(hud && hud.gold >= hud.tacticalCosts.damage);
+          const canBuySpd = Boolean(hud && hud.gold >= hud.tacticalCosts.speed);
+          return (
         <div
-          className={`grid gap-1.5 ${hud?.isBaseSiege ? 'grid-cols-4' : 'grid-cols-3'}`}
+          className={`relative grid gap-1.5 ${hud?.isBaseSiege ? 'grid-cols-4' : 'grid-cols-3'} ${
+            storyOnboardingStep === 'combat_1_1' && mission.id === '1-1'
+              ? 'story-unlock-materialize'
+              : ''
+          }`}
         >
+          {highlightStoryTactical && (canBuyDmg || canBuySpd) && (
+            <div
+              className="story-pointer-down pointer-events-none absolute -top-9 z-30 flex flex-col items-center"
+              style={{ left: canBuyDmg ? '16.5%' : '50%' }}
+            >
+              <span className="rounded-full border border-amber-100 bg-amber-400 px-2 py-0.5 font-mono-num text-[9.5px] font-extrabold tracking-wider text-slate-950 uppercase shadow-lg whitespace-nowrap">
+                УСИЛЬ
+              </span>
+              <ChevronDown className="h-4 w-4 -mt-1 text-amber-300" />
+            </div>
+          )}
           <button
             type="button"
             disabled={!hud || hud.gold < hud.tacticalCosts.damage}
-            onClick={() => engineRef.current?.buyTacticalUpgrade('damage')}
-            className={`flex items-center justify-between rounded-lg border px-2 py-1.5 text-left transition-all ${
+            onClick={() => {
+              engineRef.current?.buyTacticalUpgrade('damage');
+              if (highlightStoryTactical) {
+                setStoryTacticalDone(true);
+                triggerStoryDoneToast('Урон усилен!');
+              }
+            }}
+            className={`relative flex items-center justify-between rounded-lg border px-2 py-1.5 text-left transition-all ${
               hud && hud.gold >= hud.tacticalCosts.damage
-                ? 'border-amber-400/45 bg-slate-900/90 text-slate-100 hover:bg-slate-800 active:scale-[0.98]'
+                ? highlightStoryTactical
+                  ? 'border-amber-200 bg-amber-950/55 text-slate-100 ring-2 ring-amber-300 animate-pulse'
+                  : 'border-amber-400/45 bg-slate-900/90 text-slate-100 hover:bg-slate-800 active:scale-[0.98]'
                 : 'border-slate-800/80 bg-slate-950/60 text-slate-500 cursor-not-allowed'
             }`}
           >
@@ -1897,10 +2206,18 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
           <button
             type="button"
             disabled={!hud || hud.gold < hud.tacticalCosts.speed}
-            onClick={() => engineRef.current?.buyTacticalUpgrade('speed')}
-            className={`flex items-center justify-between rounded-lg border px-2 py-1.5 text-left transition-all ${
+            onClick={() => {
+              engineRef.current?.buyTacticalUpgrade('speed');
+              if (highlightStoryTactical) {
+                setStoryTacticalDone(true);
+                triggerStoryDoneToast('Темп огня усилен!');
+              }
+            }}
+            className={`relative flex items-center justify-between rounded-lg border px-2 py-1.5 text-left transition-all ${
               hud && hud.gold >= hud.tacticalCosts.speed
-                ? 'border-sky-400/45 bg-slate-900/90 text-slate-100 hover:bg-slate-800 active:scale-[0.98]'
+                ? highlightStoryTactical && !canBuyDmg
+                  ? 'border-sky-200 bg-sky-950/55 text-slate-100 ring-2 ring-sky-300 animate-pulse'
+                  : 'border-sky-400/45 bg-slate-900/90 text-slate-100 hover:bg-slate-800 active:scale-[0.98]'
                 : 'border-slate-800/80 bg-slate-950/60 text-slate-500 cursor-not-allowed'
             }`}
           >
@@ -1944,7 +2261,13 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
               <button
                 type="button"
                 disabled={!canBuyBarrier}
-                onClick={() => engineRef.current?.buyTacticalUpgrade('repair')}
+                onClick={() => {
+                  engineRef.current?.buyTacticalUpgrade('repair');
+                  if (highlightStoryTactical) {
+                    setStoryTacticalDone(true);
+                    triggerStoryDoneToast('Барьер усилен!');
+                  }
+                }}
                 className={`flex items-center justify-between rounded-lg border px-2 py-1.5 text-left transition-all ${
                   canBuyBarrier
                     ? hasDebuffs
@@ -2011,6 +2334,8 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
             </button>
           )}
         </div>
+          );
+        })()}
       </footer>
 
       {/* ==================== ROGUELITE WAVE UPGRADE MODAL ==================== */}
@@ -2604,8 +2929,14 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
                         );
                       }
 
-                      // Кампания: «На карту» + «Следующий уровень» (или одна кнопка на всю ширину)
-                      if (nextMission) {
+                      // Во время сюжетного обучения (включая победу над первым Боссом 1-4) и после финального босса Акта
+                      // убираем кнопку «Следующий уровень», чтобы игрок вернулся на Карту и увидел раскрытие Акта
+                      const isStoryOrActBoss =
+                        startedInStoryOnboarding ||
+                        Boolean(storyOnboardingStep && storyOnboardingStep !== 'completed') ||
+                        mission.id === '1-4' ||
+                        (mission.objectiveType === 'defeat_boss' && mission.sectorId % 10 === 0);
+                      if (nextMission && !isStoryOrActBoss) {
                         return (
                           <div className="grid grid-cols-2 gap-2.5">
                             <button

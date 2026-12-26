@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  Check,
+  ChevronDown,
   Crosshair,
   Crown,
   FastForward,
@@ -30,6 +32,7 @@ import {
 } from '../data/baseDefenseUlts';
 import { BaseDefenseOutcome, PlayerProgress } from '../types/game';
 import { OnboardingTipModal } from './OnboardingTipModal';
+import { IskraAvatar } from './IskraAvatar';
 import {
   OnboardingGuideId,
   shouldShowOnboardingGuide,
@@ -50,6 +53,7 @@ interface BaseDefenseViewProps {
   onNextSiege: () => void;
   adminMode?: boolean;
   adminBattleBuild?: AdminBattleBuildConfig;
+  storySiegeTutorial?: boolean;
 }
 
 export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
@@ -61,6 +65,7 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
   onNextSiege,
   adminMode = false,
   adminBattleBuild,
+  storySiegeTutorial = false,
 }) => {
   const arenaWrapperRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -87,8 +92,44 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
 
   const [paused, setPaused] = useState(false);
   const [activeGuideId, setActiveGuideId] = useState<OnboardingGuideId | null>(() =>
-    shouldShowOnboardingGuide('base_defense_2d') ? 'base_defense_2d' : null
+    !storySiegeTutorial && shouldShowOnboardingGuide('base_defense_2d')
+      ? 'base_defense_2d'
+      : null
   );
+  const [siegeTutStep, setSiegeTutStep] = useState<'joy' | 'skills' | 'ult' | 'done'>(() =>
+    storySiegeTutorial ? 'joy' : 'done'
+  );
+  const [siegeDoneToast, setSiegeDoneToast] = useState<string | null>(null);
+  const siegeToastTimerRef = useRef<number | null>(null);
+
+  const showSiegeToast = (msg: string) => {
+    setSiegeDoneToast(msg);
+    if (siegeToastTimerRef.current !== null) {
+      window.clearTimeout(siegeToastTimerRef.current);
+    }
+    siegeToastTimerRef.current = window.setTimeout(() => {
+      setSiegeDoneToast(null);
+      siegeToastTimerRef.current = null;
+    }, 1700);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (siegeToastTimerRef.current !== null) {
+        window.clearTimeout(siegeToastTimerRef.current);
+      }
+    };
+  }, []);
+
+  // Step 1 -> 2: advance once player uses joystick
+  useEffect(() => {
+    if (!storySiegeTutorial || siegeTutStep !== 'joy' || !joyActive) return;
+    const t = window.setTimeout(() => {
+      setSiegeTutStep('skills');
+      showSiegeToast('Джойстик освоен!');
+    }, 850);
+    return () => window.clearTimeout(t);
+  }, [storySiegeTutorial, siegeTutStep, joyActive]);
   const [speedMult, setSpeedMult] = useState<1 | 2>(1);
   const [adminRuntime, setAdminRuntime] = useState<AdminCombatRuntimeState>(() => ({
     godMode: Boolean(adminMode && adminBattleBuild?.enabled && adminBattleBuild.startGodMode),
@@ -139,6 +180,19 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
     bannerText: '',
     elapsedSec: 0,
   });
+
+  // Step 2 -> 3: advance once player uses any tactical skill (Dash / Shield / Trap / Bomb)
+  const anySkillOnCooldown =
+    hud.dashCooldown > 0 ||
+    hud.shieldCooldown > 0 ||
+    hud.trapCooldown > 0 ||
+    hud.bombCooldown > 0;
+  useEffect(() => {
+    if (!storySiegeTutorial || siegeTutStep !== 'skills' || !anySkillOnCooldown) return;
+    setSiegeTutStep('ult');
+    showSiegeToast('Навык применён! Ульта заряжена!');
+    engineRef.current?.adminFullCharge();
+  }, [storySiegeTutorial, siegeTutStep, anySkillOnCooldown]);
 
   // Boot Action Engine & ResizeObserver
   useEffect(() => {
@@ -591,6 +645,49 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
           className="absolute inset-0 block h-full w-full touch-none select-none"
         />
 
+        {/* Interactive Story Tutorial Banners inside Base Defense */}
+        {storySiegeTutorial && !outcome && siegeDoneToast && (
+          <div className="pointer-events-none absolute inset-x-3 top-3 z-25 flex justify-center">
+            <div className="story-holo-pop flex items-center gap-2 rounded-full border border-emerald-400/75 bg-emerald-950/92 px-3.5 py-1.5 text-xs font-bold text-emerald-200 shadow-xl">
+              <Check className="h-3.5 w-3.5 text-emerald-300" />
+              <span>{siegeDoneToast}</span>
+            </div>
+          </div>
+        )}
+
+        {storySiegeTutorial && !outcome && !siegeDoneToast && siegeTutStep !== 'done' && (() => {
+          const title =
+            siegeTutStep === 'joy'
+              ? 'ИСКРА · УПРАВЛЕНИЕ ЭКЗОКОСТЮМОМ'
+              : siegeTutStep === 'skills'
+                ? 'ИСКРА · ТАКТИЧЕСКИЕ НАВЫКИ'
+                : 'ИСКРА · БОЕВАЯ УЛЬТА';
+          const text =
+            siegeTutStep === 'joy'
+              ? 'Двигай джойстиком слева! Герой автоматически ведёт огонь по ближайшим целям.'
+              : siegeTutStep === 'skills'
+                ? 'Примени любой навык справа: Рывок, Щит, Ловушку (свайп) или Бомбу (свайп)!'
+                : 'Ульта заряжена на 100%! Нажми золотую кнопку Ульты справа для мощного удара!';
+          return (
+            <div
+              key={siegeTutStep}
+              className="story-holo-pop pointer-events-none absolute inset-x-3 top-3 z-25 flex items-center gap-2.5 overflow-hidden rounded-xl border border-teal-400/75 bg-[#081222]/94 px-3 py-2 shadow-2xl"
+            >
+              <div
+                aria-hidden="true"
+                className="story-scan-sweep pointer-events-none absolute inset-y-0 w-1/3 bg-gradient-to-r from-transparent via-teal-300/25 to-transparent"
+              />
+              <IskraAvatar size={30} mood="calm" className="relative z-10 shrink-0" />
+              <div className="relative z-10 min-w-0">
+                <div className="font-mono-num text-[9.5px] font-bold tracking-wider text-teal-300">
+                  {title}
+                </div>
+                <p className="mt-0.5 text-[11px] leading-snug text-slate-100">{text}</p>
+              </div>
+            </div>
+          );
+        })()}
+
         {/* Floating Translucent Controls directly over lower map */}
         <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex items-end justify-between gap-2 px-3 pb-[max(44px,calc(env(safe-area-inset-bottom,0px)+36px))]">
           {/* Left: Dynamic Translucent Virtual Joystick */}
@@ -600,8 +697,26 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
             onPointerMove={handleJoyMove}
             onPointerUp={handleJoyUp}
             onPointerCancel={handleJoyUp}
-            className="pointer-events-auto relative flex h-36 w-36 shrink-0 items-center justify-center rounded-full border border-white/15 bg-slate-950/35 touch-none select-none backdrop-blur-[2px]"
+            className={`pointer-events-auto relative flex h-36 w-36 shrink-0 items-center justify-center rounded-full border bg-slate-950/35 touch-none select-none backdrop-blur-[2px] ${
+              storySiegeTutorial && siegeTutStep === 'joy'
+                ? 'border-teal-300 ring-2 ring-teal-300 shadow-[0_0_24px_rgba(45,212,191,0.55)]'
+                : 'border-white/15'
+            }`}
           >
+            {storySiegeTutorial && siegeTutStep === 'joy' && (
+              <>
+                <div
+                  aria-hidden="true"
+                  className="story-sonar-ring pointer-events-none absolute -inset-1.5 rounded-full border-2 border-teal-300"
+                />
+                <div className="story-pointer-down pointer-events-none absolute -top-10 left-1/2 z-30 flex flex-col items-center">
+                  <span className="rounded-full border border-teal-100 bg-teal-400 px-2.5 py-0.5 font-mono-num text-[9.5px] font-extrabold tracking-wider text-slate-950 uppercase shadow-lg whitespace-nowrap">
+                    ДВИГАЙ
+                  </span>
+                  <ChevronDown className="h-4 w-4 -mt-1 text-teal-300" />
+                </div>
+              </>
+            )}
             <div className="pointer-events-none absolute inset-4 rounded-full border border-dashed border-white/15" />
             <div
               ref={joyKnobRef}
@@ -621,7 +736,15 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
           {/* Right: Ultimate Bar + 2×2 Tactical Skills (Dash, Shield, Trap, Bomb) */}
           <div className="pointer-events-auto flex shrink-0 flex-col items-end gap-1.5">
             {/* Compact Ultimate Trigger + Switcher (cycles only unlocked Ults) */}
-            <div className="flex items-center gap-1.5">
+            <div className="relative flex items-center gap-1.5">
+              {storySiegeTutorial && siegeTutStep === 'ult' && overdriveReady && (
+                <div className="story-pointer-down pointer-events-none absolute -top-9 right-2 z-30 flex flex-col items-center">
+                  <span className="rounded-full border border-amber-100 bg-amber-400 px-2.5 py-0.5 font-mono-num text-[9.5px] font-extrabold tracking-wider text-slate-950 uppercase shadow-lg whitespace-nowrap">
+                    ЖМИ УЛЬТУ
+                  </span>
+                  <ChevronDown className="h-4 w-4 -mt-1 text-amber-300" />
+                </div>
+              )}
               {(() => {
                 const activeUlt = getBaseDefenseUltById(hud.ultimateId);
                 const canCycle = hud.unlockedUltimateIds.length > 1 && hud.ultPhase === 'idle';
@@ -650,11 +773,19 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
                 disabled={!overdriveReady}
                 onPointerDown={(e) => {
                   e.stopPropagation();
-                  if (overdriveReady) engineRef.current?.triggerOverdrive();
+                  if (overdriveReady) {
+                    engineRef.current?.triggerOverdrive();
+                    if (storySiegeTutorial && siegeTutStep === 'ult') {
+                      setSiegeTutStep('done');
+                      showSiegeToast('Ульта применена! Удержи Штаб!');
+                    }
+                  }
                 }}
-                className={`flex h-8 min-w-[78px] touch-none select-none items-center justify-center gap-1 rounded-xl border px-2 font-mono-num text-[10.5px] font-extrabold backdrop-blur-xs transition-all active:scale-95 ${
+                className={`relative flex h-8 min-w-[78px] touch-none select-none items-center justify-center gap-1 rounded-xl border px-2 font-mono-num text-[10.5px] font-extrabold backdrop-blur-xs transition-all active:scale-95 ${
                   overdriveReady
-                    ? 'border-amber-300 bg-amber-400/95 text-slate-950'
+                    ? storySiegeTutorial && siegeTutStep === 'ult'
+                      ? 'border-amber-100 bg-amber-400 text-slate-950 ring-2 ring-amber-300 animate-pulse'
+                      : 'border-amber-300 bg-amber-400/95 text-slate-950'
                     : hud.overdriveActiveTimer > 0 || hud.ultPhase !== 'idle'
                       ? 'border-purple-400/80 bg-purple-500/35 text-purple-100'
                       : 'border-white/15 bg-slate-950/65 text-slate-300'
@@ -674,7 +805,21 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
             </div>
 
             {/* 2×2 Translucent Skills Grid: Dash, Shield, Trap (swipe), Bomb (swipe) */}
-            <div className="grid grid-cols-2 gap-1.5">
+            <div
+              className={`relative grid grid-cols-2 gap-1.5 rounded-2xl ${
+                storySiegeTutorial && siegeTutStep === 'skills'
+                  ? 'p-1 ring-2 ring-amber-300 shadow-[0_0_20px_rgba(251,191,36,0.45)]'
+                  : ''
+              }`}
+            >
+              {storySiegeTutorial && siegeTutStep === 'skills' && (
+                <div className="story-pointer-down pointer-events-none absolute -top-9 left-1/2 z-30 flex flex-col items-center">
+                  <span className="rounded-full border border-amber-100 bg-amber-400 px-2.5 py-0.5 font-mono-num text-[9.5px] font-extrabold tracking-wider text-slate-950 uppercase shadow-lg whitespace-nowrap">
+                    НАВЫКИ
+                  </span>
+                  <ChevronDown className="h-4 w-4 -mt-1 text-amber-300" />
+                </div>
+              )}
               {/* 1. Dash */}
               <button
                 type="button"
@@ -931,6 +1076,17 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
               )}
             </div>
 
+            {storySiegeTutorial && outcome.victory ? (
+              <div className="mt-4">
+                <button
+                  type="button"
+                  onClick={onExit}
+                  className="flex w-full items-center justify-center rounded-xl bg-gradient-to-r from-teal-400 to-cyan-400 px-2 py-3 text-xs font-extrabold text-slate-950 transition-transform active:scale-[0.98]"
+                >
+                  На Базу
+                </button>
+              </div>
+            ) : (
             <div className="mt-4 grid grid-cols-2 gap-2.5">
               <button
                 type="button"
@@ -954,6 +1110,7 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
                 )}
               </button>
             </div>
+            )}
           </div>
         </div>
       )}
