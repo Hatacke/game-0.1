@@ -4957,6 +4957,10 @@ export class CombatEngine {
       if (muts.includes('iron_carapace')) hp = Math.round(hp * 1.35);
       if (muts.includes('swift_swarm')) speed *= 1.22;
       if (muts.includes('overclocked_foes')) damage = Math.round(damage * 1.35);
+      if (this.mission.id === 'deep_raid_tutorial') {
+        hp = Math.round(hp * 0.8);
+        damage = Math.max(4, Math.round(damage * 0.65));
+      }
     }
 
     if (!isBoss) {
@@ -6054,6 +6058,13 @@ export class CombatEngine {
   ) {
     if (this.seenIntelIds.has(event.id)) return;
     this.seenIntelIds.add(event.id);
+    // Do not interrupt pacing with blocking discovery popups during scripted 1-1 onboarding or 3-wave Deep Raid tutorial
+    if (
+      this.mission.id === 'deep_raid_tutorial' ||
+      (this.mission.id === '1-1' && !this.progress.storyOnboarding?.completed)
+    ) {
+      return;
+    }
     this.awaitingDiscovery = true;
     this.discoveryHighlights.push({ x, y, radius, color });
     this.syncMusic();
@@ -9605,8 +9616,23 @@ export class CombatEngine {
       boss.bossVulnerableLane = null;
     }
 
-    this.bossPhaseBannerText = targetPhase === 2 ? 'ФАЗА 2' : 'ФАЗА 3';
-    this.bossPhaseBannerTimer = 1.8;
+    this.bossPhaseBannerText =
+      targetPhase === 2
+        ? 'ФАЗА II · УСИЛЕНИЕ!'
+        : boss.type === 'boss_rift_overlord'
+          ? 'ФАЗА III · СЕРДЦЕ РАЗЛОМА!'
+          : boss.type === 'boss_astral_colossus'
+            ? 'ФАЗА III · АСТРАЛЬНЫЙ КОЛЛАПС!'
+            : boss.type === 'boss_eternal_horizon'
+              ? 'ФАЗА III · ГОРИЗОНТ ВЕЧНОСТИ!'
+              : boss.type === 'boss_beyond_absolute'
+                ? 'ФАЗА III · ГОРИЗОНТ ПРЕДЕЛА!'
+                : boss.type === 'boss_primal_source'
+                  ? 'ФАЗА III · ПРОБУЖДЕНИЕ ИСТОКА!'
+                  : boss.type === 'boss_nexus_abs'
+                    ? 'ФАЗА III · АБСОЛЮТНЫЙ СИНГУЛЯР!'
+                    : 'ФАЗА III · ПРЕДЕЛ МОЩНОСТИ!';
+    this.bossPhaseBannerTimer = 2.0;
     this.bossWarningText = null;
     this.bossWarningTimer = 0;
 
@@ -9707,24 +9733,9 @@ export class CombatEngine {
       return;
     }
 
-    // Phase 3 transition (33% HP)
+    // Phase 3 transition (33% HP) — full title is already shown cleanly in DOM bossPhaseBannerText (no duplicate overlapping Canvas floating text)
     const rightLane: LaneIndex = this.laneCount === 4 ? 3 : 2;
     boss.bossSubPhase3 = true;
-    const p3Text =
-      boss.type === 'boss_rift_overlord'
-        ? 'ФАЗА III · СЕРДЦЕ РАЗЛОМА!'
-        : boss.type === 'boss_astral_colossus'
-          ? 'ФАЗА III · АСТРАЛЬНЫЙ КОЛЛАПС!'
-          : boss.type === 'boss_eternal_horizon'
-            ? 'ФАЗА III · ГОРИЗОНТ ВЕЧНОСТИ!'
-            : boss.type === 'boss_beyond_absolute'
-              ? 'ФАЗА III · ГОРИЗОНТ ПРЕДЕЛА!'
-              : boss.type === 'boss_primal_source'
-                ? 'ФАЗА III · ПРОБУЖДЕНИЕ ИСТОКА!'
-                : boss.type === 'boss_nexus_abs'
-                  ? 'ФАЗА III · АБСОЛЮТНЫЙ СИНГУЛЯР!'
-                  : 'ФАЗА III · ПРЕДЕЛ МОЩНОСТИ!';
-    this.spawnFloatingText(boss.x, boss.y + 34, p3Text, '#F43F5E', 1.14);
     this.callbacks.onIskraMessage(
       `${boss.bossName || 'Босс'} в критическом режиме (Фаза III) — уклоняйтесь от залпов!`,
       'alert'
@@ -11504,6 +11515,7 @@ export class CombatEngine {
 
   /** Быстрое удаление снаряда swap-and-pop без сдвига массива и аллокаций. */
   private removeProjectileAt(idx: number) {
+    if (idx < 0 || idx >= this.projectiles.length) return;
     const last = this.projectiles.length - 1;
     if (idx !== last) {
       this.projectiles[idx] = this.projectiles[last];
@@ -16036,6 +16048,7 @@ export class CombatEngine {
     // 10. Снаряды Героя (нулевой shadowBlur и нулевые покадровые градиенты — только лёгкие слои globalAlpha)
     for (let pi = 0; pi < this.projectiles.length; pi++) {
       const p = this.projectiles[pi];
+      if (!p) continue;
       ctx.save();
       ctx.translate(p.x, p.y);
       const angle = Math.atan2(p.vy, p.vx);
@@ -16793,6 +16806,7 @@ export class CombatEngine {
     // 12. Particles & Geometric Shards (lightly dimmed during Boss telegraphs for crisp readability)
     const particleTelegraphMult = isBossTelegraphing ? 0.38 : 1;
     for (const pt of this.particles) {
+      if (!pt) continue;
       ctx.save();
       ctx.globalAlpha = Math.max(0, pt.alpha * particleTelegraphMult);
       ctx.translate(pt.x, pt.y);
@@ -16839,6 +16853,7 @@ export class CombatEngine {
 
     // 13. Floating damage numbers
     for (const ft of this.floatingTexts) {
+      if (!ft) continue;
       const alpha = 1 - Math.pow(ft.life / ft.maxLife, 1.8);
       ctx.save();
       ctx.globalAlpha = Math.max(0, alpha);
@@ -18767,6 +18782,7 @@ export class CombatEngine {
         for (let k = 1; k < ef.points.length; k++) {
           const prev = ef.points[k - 1];
           const curr = ef.points[k];
+          if (!prev || !curr) continue;
           const midX = (prev.x + curr.x) * 0.5 + (Math.random() * 14 - 7);
           const midY = (prev.y + curr.y) * 0.5 + (Math.random() * 14 - 7);
           ctx.lineTo(midX, midY);

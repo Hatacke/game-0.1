@@ -98,6 +98,9 @@ export interface AdminPanelHandlers {
   onRestartStoryOnboarding?: () => void;
   onPreviewActReveal?: (actId: import('../data/campaignActs').CampaignActId) => void;
   onPreviewDeepRaidUnlock?: () => void;
+  onPreviewSplashScreen?: () => void;
+  onPreviewUnlockBanner?: () => void;
+  onPreviewPostEvent?: (evId: import('../systems/storyOnboarding').StoryPostEventId) => void;
   onDisableAdminMode: () => void;
 }
 
@@ -1494,6 +1497,75 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     <Flame className="h-4 w-4 text-fuchsia-300" />
                     <span>Предпросмотр анимации и обучения Рейда</span>
                   </button>
+                </div>
+              )}
+
+              {(handlers.onPreviewSplashScreen ||
+                handlers.onPreviewUnlockBanner ||
+                handlers.onPreviewPostEvent) && (
+                <div className="space-y-2 rounded-xl border border-cyan-400/45 bg-cyan-950/20 p-3">
+                  <div className="font-display text-xs font-bold text-cyan-200">
+                    Предпросмотр экранов, баннеров и событий обучения
+                  </div>
+                  <p className="text-[11px] leading-relaxed text-slate-300">
+                    Позволяет глазами проверить загрузочный экран, голографические баннеры и
+                    подсветки-прожекторы всех событий обучения (Глава II) без изменения сейва.
+                  </p>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {handlers.onPreviewSplashScreen && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          soundEngine.uiClick();
+                          handlers.onPreviewSplashScreen?.();
+                          onClose();
+                        }}
+                        className="rounded-lg border border-cyan-400/50 bg-cyan-500/15 px-2 py-2 text-[11px] font-bold text-cyan-100 active:scale-95"
+                      >
+                        Загрузочный экран
+                      </button>
+                    )}
+                    {handlers.onPreviewUnlockBanner && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          soundEngine.uiClick();
+                          handlers.onPreviewUnlockBanner?.();
+                          onClose();
+                        }}
+                        className="rounded-lg border border-teal-400/50 bg-teal-500/15 px-2 py-2 text-[11px] font-bold text-teal-100 active:scale-95"
+                      >
+                        Голо-баннер открытия
+                      </button>
+                    )}
+                  </div>
+                  {handlers.onPreviewPostEvent && (
+                    <div className="grid grid-cols-3 gap-1.5 pt-1">
+                      {(
+                        [
+                          ['post_1_4_reflex', 'Полигон'],
+                          ['post_2_4_daily_rift', 'Разлом дня'],
+                          ['post_2_2_forge', 'Кузница'],
+                          ['post_3_1_ult_lab', 'Лаб. Ульт'],
+                          ['post_3_2_drones', 'Дроны'],
+                          ['post_3_4_skill_synth', 'Синтез'],
+                        ] as const
+                      ).map(([evId, label]) => (
+                        <button
+                          key={evId}
+                          type="button"
+                          onClick={() => {
+                            soundEngine.uiClick();
+                            handlers.onPreviewPostEvent?.(evId);
+                            onClose();
+                          }}
+                          className="rounded-lg border border-slate-700 bg-slate-900/80 px-1.5 py-1.5 text-[10.5px] font-semibold text-slate-200 hover:border-cyan-400/60 active:scale-95"
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
               )}
 

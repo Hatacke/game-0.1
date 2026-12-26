@@ -326,14 +326,9 @@ export const WeaponSelector: React.FC<WeaponSelectorProps> = ({
                 : undefined
             }
           >
-            {/* Верхняя тактическая витрина оружия (боковой профиль на сетке) */}
-            <div className="relative mb-2.5 overflow-hidden rounded-lg">
-              <WeaponArtwork
-                weaponId={w.id}
-                accentColor={w.projectileColor}
-                className="h-[88px] w-full"
-              />
-              <div className="pointer-events-none absolute left-2 top-1.5 flex items-center gap-1.5 font-mono-num text-[10px] font-semibold text-slate-400">
+            {/* Верхняя тактическая витрина оружия (чистая шапка над чертежом — без наезда на рамку) */}
+            <div className="mb-1.5 flex items-center justify-between gap-2 font-mono-num text-[10.5px]">
+              <div className="flex items-center gap-1.5 font-semibold text-slate-400">
                 <span>Тир {stats.tier}</span>
                 {w.isExotic && (
                   <>
@@ -345,7 +340,7 @@ export const WeaponSelector: React.FC<WeaponSelectorProps> = ({
                   </>
                 )}
               </div>
-              <div className="pointer-events-none absolute right-2 top-1.5 flex items-center gap-1.5 font-mono-num text-[10.5px]">
+              <div className="flex shrink-0 items-center gap-1.5">
                 <span className="font-bold text-teal-300">Мощь {stats.powerPct}%</span>
                 {!selected && (
                   <>
@@ -354,8 +349,15 @@ export const WeaponSelector: React.FC<WeaponSelectorProps> = ({
                   </>
                 )}
               </div>
+            </div>
+            <div className="relative mb-2.5 overflow-hidden rounded-lg">
+              <WeaponArtwork
+                weaponId={w.id}
+                accentColor={w.projectileColor}
+                className="h-[84px] w-full"
+              />
               {!unlocked && (
-                <div className="pointer-events-none absolute bottom-1.5 right-2 flex items-center gap-1 text-[10px] font-semibold text-slate-400">
+                <div className="pointer-events-none absolute bottom-1.5 right-2 flex items-center gap-1 rounded bg-slate-950/80 px-1.5 py-0.5 text-[10px] font-semibold text-slate-300">
                   <Lock className="h-3 w-3" />
                   <span>Закрыто</span>
                 </div>

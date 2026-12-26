@@ -114,7 +114,7 @@ export const StoryOnboardingOverlay: React.FC<StoryOnboardingOverlayProps> = ({
       if (lastScrolledRef.current !== selector) {
         lastScrolledRef.current = selector;
         try {
-          target.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
+          target.scrollIntoView({ behavior: 'auto', block: 'center', inline: 'nearest' });
         } catch {
           // ignore
         }
@@ -124,7 +124,7 @@ export const StoryOnboardingOverlay: React.FC<StoryOnboardingOverlayProps> = ({
         setRect(null);
         return;
       }
-      const pad = 5;
+      const pad = 6;
       const left = Math.max(2, tRect.left - cRect.left - pad);
       const top = Math.max(2, tRect.top - cRect.top - pad);
       const right = Math.min(cRect.width - 2, tRect.right - cRect.left + pad);
@@ -173,13 +173,13 @@ export const StoryOnboardingOverlay: React.FC<StoryOnboardingOverlayProps> = ({
           }}
         />
 
-        {/* Diagonal dimensional rift tear */}
+        {/* Diagonal dimensional rift tear — strictly behind top ambiance, never slicing the title or skull */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-x-[-20%] top-[28%] h-[3px] -rotate-12 bg-gradient-to-r from-transparent via-fuchsia-400 to-transparent transition-all duration-700"
+          className="pointer-events-none absolute inset-x-[-20%] top-[11%] h-[2px] -rotate-6 bg-gradient-to-r from-transparent via-fuchsia-400/55 to-transparent transition-all duration-700"
           style={{
-            opacity: raidBeat >= 1 ? 0.9 : 0.25,
-            transform: `rotate(-12deg) scaleX(${raidBeat >= 1 ? 1 : 0.2})`,
+            opacity: raidBeat >= 1 ? 0.65 : 0.15,
+            transform: `rotate(-6deg) scaleX(${raidBeat >= 1 ? 1 : 0.2})`,
           }}
         />
 
@@ -326,11 +326,11 @@ export const StoryOnboardingOverlay: React.FC<StoryOnboardingOverlayProps> = ({
         aria-label="Аварийное пробуждение"
         className="absolute inset-0 z-[70] flex flex-col items-center justify-center overflow-hidden bg-[#04070F] px-5 text-center"
       >
-        {/* Subtle horizontal turquoise scanline */}
+        {/* Subtle horizontal turquoise scanline — stays in upper ambiance, never slices button hint */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 h-[2px] bg-gradient-to-r from-transparent via-teal-400/80 to-transparent animate-pulse"
-          style={{ top: introBeat === 0 ? '28%' : introBeat === 1 ? '50%' : '72%', transition: 'top 0.7s ease-out' }}
+          className="pointer-events-none absolute inset-x-0 h-[2px] bg-gradient-to-r from-transparent via-teal-400/55 to-transparent animate-pulse"
+          style={{ top: introBeat === 0 ? '14%' : introBeat === 1 ? '18%' : '22%', transition: 'top 0.7s ease-out' }}
         />
 
         <div className="relative z-10 w-full max-w-[330px] space-y-3.5">
@@ -578,25 +578,25 @@ export const StoryOnboardingOverlay: React.FC<StoryOnboardingOverlayProps> = ({
             style={{ top: holeTop, height: holeHeight, left: Math.max(0, holeRight) }}
           />
 
-          {/* Expanding double radar sonar rings around target */}
+          {/* Expanding double radar sonar rings around target — clamped inside viewport edges */}
           <div
             aria-hidden="true"
             className={`story-sonar-ring pointer-events-none absolute rounded-2xl border-2 ${ringBorder}`}
             style={{
-              left: holeLeft - 3,
-              top: holeTop - 3,
-              width: holeWidth + 6,
-              height: holeHeight + 6,
+              left: Math.max(4, holeLeft - 1),
+              top: Math.max(4, holeTop - 1),
+              width: Math.min(containerW - 8, holeWidth + 2),
+              height: Math.min(containerH - 8, holeHeight + 2),
             }}
           />
           <div
             aria-hidden="true"
             className={`story-sonar-ring-delayed pointer-events-none absolute rounded-2xl border-2 ${ringBorder}`}
             style={{
-              left: holeLeft - 3,
-              top: holeTop - 3,
-              width: holeWidth + 6,
-              height: holeHeight + 6,
+              left: Math.max(4, holeLeft - 1),
+              top: Math.max(4, holeTop - 1),
+              width: Math.min(containerW - 8, holeWidth + 2),
+              height: Math.min(containerH - 8, holeHeight + 2),
             }}
           />
 

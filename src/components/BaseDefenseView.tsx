@@ -510,18 +510,26 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
           </div>
 
           <div className="flex shrink-0 items-center gap-1">
-            <button
-              type="button"
-              onClick={handleToggleSpeed}
-              className={`flex h-7 items-center gap-0.5 rounded-md border px-1.5 font-mono-num text-[10px] font-bold ${
-                speedMult === 2
-                  ? 'border-amber-400/60 bg-amber-500/20 text-amber-200'
-                  : 'border-slate-700 bg-slate-900 text-slate-300'
-              }`}
-            >
-              <FastForward className="h-3 w-3" />
-              <span>×{speedMult}</span>
-            </button>
+            {(() => {
+              const effectiveSpeed =
+                adminMode && adminRuntime.timeScale !== 1 ? adminRuntime.timeScale : speedMult;
+              return (
+                <button
+                  type="button"
+                  onClick={handleToggleSpeed}
+                  className={`flex h-7 items-center gap-0.5 rounded-md border px-1.5 font-mono-num text-[10px] font-bold ${
+                    effectiveSpeed > 1
+                      ? 'border-amber-400/60 bg-amber-500/20 text-amber-200'
+                      : effectiveSpeed < 1
+                        ? 'border-fuchsia-400/65 bg-fuchsia-500/20 text-fuchsia-200'
+                        : 'border-slate-700 bg-slate-900 text-slate-300'
+                  }`}
+                >
+                  <FastForward className="h-3 w-3" />
+                  <span>×{effectiveSpeed}</span>
+                </button>
+              );
+            })()}
             <button
               type="button"
               onClick={onToggleMute}

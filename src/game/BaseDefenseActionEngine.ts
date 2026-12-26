@@ -5074,6 +5074,89 @@ export class BaseDefenseActionEngine {
   private renderHeroUltEffects(ctx: CanvasRenderingContext2D) {
     const st = this.heroUltState;
 
+    // 0. High-impact Hero Ult Activation Aura, Multi-Ring Shockwave & Radial Energy Rays (ZERO shadowBlur)
+    if (st.activeUltId && (st.phase === 'charge' || st.phase === 'active') && this.heroRespawnTimer <= 0) {
+      const ultAccent =
+        st.activeUltId === 'stasis_dome'
+          ? '#38BDF8'
+          : st.activeUltId === 'aegis_ward' || st.activeUltId === 'orbital_burn'
+            ? '#FBBF24'
+            : st.activeUltId === 'tesla_storm'
+              ? '#67E8F9'
+              : st.activeUltId === 'gravity_singularity' || st.activeUltId === 'supernova_collapse'
+                ? '#E879F9'
+                : '#FB923C';
+      const ultCore = '#FFFBEB';
+      const p = Math.max(0, Math.min(1, st.elapsed / Math.max(0.05, st.duration)));
+      const fadeOut = st.phase === 'active' ? Math.min(1, (1 - p) * 3.2) : 0.4 + p * 0.6;
+
+      ctx.save();
+      ctx.translate(this.heroX, this.heroY);
+
+      // Soft multi-stop radial plasma glow around Hero
+      const auraR = 54 + Math.sin(this.elapsedSec * 18) * 6;
+      const auraGrad = ctx.createRadialGradient(0, 0, 6, 0, 0, auraR);
+      auraGrad.addColorStop(0, `${ultCore}55`);
+      auraGrad.addColorStop(0.42, `${ultAccent}44`);
+      auraGrad.addColorStop(1, `${ultAccent}00`);
+      ctx.globalAlpha = fadeOut * 0.9;
+      ctx.fillStyle = auraGrad;
+      ctx.beginPath();
+      ctx.arc(0, 0, auraR, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Dual counter-rotating tactical energy rings around Hero
+      ctx.globalAlpha = fadeOut * 0.85;
+      ctx.strokeStyle = ultAccent;
+      ctx.lineWidth = 2.4;
+      for (let k = 0; k < 4; k++) {
+        const a0 = this.elapsedSec * 3.6 + (k * Math.PI) / 2;
+        ctx.beginPath();
+        ctx.arc(0, 0, 32, a0, a0 + 0.85);
+        ctx.stroke();
+      }
+      ctx.globalAlpha = fadeOut * 0.65;
+      ctx.strokeStyle = ultCore;
+      ctx.lineWidth = 1.6;
+      for (let k = 0; k < 3; k++) {
+        const a0 = -this.elapsedSec * 4.4 + (k * Math.PI * 2) / 3;
+        ctx.beginPath();
+        ctx.arc(0, 0, 42, a0, a0 + 0.72);
+        ctx.stroke();
+      }
+
+      // Triple expanding shockwave + 10 radial burst spears during initial 0.7s of active Ult
+      if (st.phase === 'active' && st.elapsed < 0.72) {
+        const bt = st.elapsed / 0.72;
+        const burstFade = 1 - bt;
+        for (let ring = 0; ring < 3; ring++) {
+          const rt = Math.max(0, bt - ring * 0.12);
+          if (rt <= 0 || rt >= 1) continue;
+          const rr = 26 + rt * (175 + ring * 26);
+          ctx.globalAlpha = (1 - rt) * (ring === 0 ? 0.75 : 0.45);
+          ctx.strokeStyle = ring === 0 ? ultCore : ultAccent;
+          ctx.lineWidth = (1 - rt) * (ring === 0 ? 5.5 : 3.2);
+          ctx.beginPath();
+          ctx.arc(0, 0, rr, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        // 10 sharp radiating energy spears from Hero core
+        ctx.globalAlpha = burstFade * 0.85;
+        ctx.strokeStyle = ultCore;
+        ctx.lineWidth = 2.2 * burstFade;
+        for (let s = 0; s < 10; s++) {
+          const ang = (Math.PI * 2 * s) / 10 + bt * 0.35;
+          const rIn = 18 + bt * 68;
+          const rOut = 48 + bt * 155;
+          ctx.beginPath();
+          ctx.moveTo(Math.cos(ang) * rIn, Math.sin(ang) * rIn);
+          ctx.lineTo(Math.cos(ang) * rOut, Math.sin(ang) * rOut);
+          ctx.stroke();
+        }
+      }
+      ctx.restore();
+    }
+
     // 1. Energy Repair & Containment Tethers from Hero's reactor (Aegis, Supernova, Singularity Return)
     for (const t of this.ultTethers) {
       const a = Math.max(0, t.life / t.maxLife);

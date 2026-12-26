@@ -46,6 +46,7 @@ interface CampaignMapProps {
   onSelectMission: (mission: MissionConfig) => void;
   onOpenDailyRift?: () => void;
   adminUnlockAll?: boolean;
+  forceShowDailyRift?: boolean;
   storyOnboardingActive?: boolean;
   cascadeRevealAct?: CampaignActId | null;
   onConsumeCascadeReveal?: () => void;
@@ -59,6 +60,7 @@ export const CampaignMap: React.FC<CampaignMapProps> = ({
   onSelectMission,
   onOpenDailyRift,
   adminUnlockAll = false,
+  forceShowDailyRift = false,
   storyOnboardingActive = false,
   cascadeRevealAct = null,
   onConsumeCascadeReveal,
@@ -319,27 +321,10 @@ export const CampaignMap: React.FC<CampaignMapProps> = ({
         />
       )}
       {activeCascadeAct !== null && (
-        <>
-          <div
-            aria-hidden="true"
-            className="pointer-events-none sticky bottom-0 left-0 right-0 z-30 -mb-32 h-32 bg-gradient-to-t from-[#04070F] via-[#060B17]/92 to-transparent backdrop-blur-[4px]"
-          />
-          <button
-            type="button"
-            onClick={() => {
-              soundEngine.uiClick();
-              setActiveCascadeAct(null);
-              setCascadeRevealedCount(10);
-              onConsumeCascadeReveal?.();
-              if (scrollContainerRef.current) {
-                scrollContainerRef.current.scrollTo({ top: 0, behavior: 'smooth' });
-              }
-            }}
-            className="fixed bottom-20 right-4 z-50 rounded-full border border-slate-600/80 bg-slate-950/90 px-3 py-1.5 font-mono-num text-[10.5px] font-bold text-slate-200 shadow-xl backdrop-blur-md active:scale-95"
-          >
-            Пропустить ▸
-          </button>
-        </>
+        <div
+          aria-hidden="true"
+          className="pointer-events-none sticky bottom-0 left-0 right-0 z-30 -mb-32 h-32 bg-gradient-to-t from-[#04070F] via-[#060B17]/92 to-transparent backdrop-blur-[4px]"
+        />
       )}
 
       <div className={shakeTick > 0 && activeCascadeAct !== null ? 'act-screen-shake' : ''}>
@@ -363,8 +348,10 @@ export const CampaignMap: React.FC<CampaignMapProps> = ({
         </div>
       </div>
 
-      {/* Daily Rift Featured Card («⚡ Разлом дня») — revealed after Sector 2 Boss (2-4) */}
-      {onOpenDailyRift && (adminUnlockAll || progress.clearedSectors.includes(2)) && (
+      {/* Daily Rift Featured Card («⚡ Разлом дня») — revealed after Sector 2 Boss (2-4); hidden during Act cascade reveal */}
+      {onOpenDailyRift &&
+        activeCascadeAct === null &&
+        (adminUnlockAll || forceShowDailyRift || progress.clearedSectors.includes(2)) && (
         <button
           type="button"
           data-story-target="daily-rift-card"
@@ -409,7 +396,7 @@ export const CampaignMap: React.FC<CampaignMapProps> = ({
                   </span>
                 )}
               </div>
-              <div className="font-display mt-1 truncate text-sm font-bold text-slate-50">
+              <div className="font-display mt-1 text-sm font-bold leading-snug text-slate-50">
                 {dailyRiftSelection.title}
               </div>
             </div>
@@ -434,15 +421,15 @@ export const CampaignMap: React.FC<CampaignMapProps> = ({
           </div>
 
           <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-slate-800/80 pt-2 text-[11px]">
-            <div className="flex flex-wrap items-center gap-2.5 font-mono-num font-semibold tabular-nums">
-              <span className="inline-flex items-center gap-1 text-sky-300">
-                <ResourceIcon type="diamonds" size={12} />+{dailyRiftRewards.diamonds}
+            <div className="flex flex-wrap items-center gap-2 font-mono-num font-semibold tabular-nums">
+              <span className="inline-flex items-center gap-1 rounded border border-sky-400/35 bg-sky-500/12 px-1.5 py-0.5 text-[10.5px] text-sky-200">
+                <ResourceIcon type="diamonds" size={11} />+{dailyRiftRewards.diamonds} Алм.
               </span>
-              <span className="inline-flex items-center gap-1 text-cyan-300">
-                <ResourceIcon type="crystals" size={12} />+{dailyRiftRewards.crystals}
+              <span className="inline-flex items-center gap-1 text-[10.5px] text-cyan-300">
+                <ResourceIcon type="crystals" size={11} />+{dailyRiftRewards.crystals} Кр.
               </span>
-              <span className="inline-flex items-center gap-1 text-rose-300">
-                <ResourceIcon type="swarmCores" size={12} />+{dailyRiftRewards.swarmCores}
+              <span className="inline-flex items-center gap-1 text-[10.5px] text-rose-300">
+                <ResourceIcon type="swarmCores" size={11} />+{dailyRiftRewards.swarmCores}
               </span>
             </div>
             <span className="text-[10px] text-slate-400">
@@ -454,16 +441,35 @@ export const CampaignMap: React.FC<CampaignMapProps> = ({
         </button>
       )}
 
-      {/* Cascade Act Unlock Celebration Banner */}
+      {/* Unified Sticky Act Unlock Banner — flush to top (-top-3 -mx-4) with opaque backdrop so scrolling content never peeks above */}
       {activeCascadeAct === activeAct.id && (
-        <div className="story-unlock-materialize mb-3 overflow-hidden rounded-xl border border-teal-400/75 bg-gradient-to-r from-teal-950/90 via-cyan-950/85 to-slate-950/95 px-3.5 py-2.5 shadow-[0_0_24px_rgba(45,212,191,0.3)]">
-          <div className="font-mono-num text-[10px] font-extrabold tracking-[0.2em] text-teal-300 uppercase">
-            {activeCascadeAct === 1 ? 'АКТ I РАЗВЁРНУТ' : `НОВЫЙ АКТ ОТКРЫТ · ${activeAct.shortLabel}`}
-          </div>
-          <div className="font-display mt-0.5 text-xs font-bold text-white">
-            {activeCascadeAct === 1
-              ? 'Секторы 2–10 открыты! Продолжай прорыв через весь Акт I.'
-              : `«${activeAct.title}» — все секторы ${activeAct.romanRange} разблокированы!`}
+        <div className="sticky -top-3 z-40 -mx-4 -mt-3 mb-3 bg-[#0A101D] px-4 pb-2 pt-3 shadow-[0_10px_28px_rgba(2,6,23,0.95)]">
+          <div className="story-unlock-materialize flex items-center justify-between gap-2 overflow-hidden rounded-xl border border-teal-400/80 bg-gradient-to-r from-[#071824] via-[#0B2436] to-[#081220] px-3 py-2">
+            <div className="min-w-0">
+              <div className="font-mono-num text-[9.5px] font-extrabold tracking-[0.16em] text-teal-300 uppercase">
+                {activeCascadeAct === 1
+                  ? `${activeAct.shortLabel} ОТКРЫТ · СЕКТОРЫ 2–10`
+                  : `${activeAct.shortLabel} ОТКРЫТ · СЕКТОРЫ ${activeAct.sectorStart}–${activeAct.sectorEnd}`}
+              </div>
+              <div className="font-display mt-0.5 truncate text-xs font-bold text-white">
+                {activeAct.title}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                soundEngine.uiClick();
+                setActiveCascadeAct(null);
+                setCascadeRevealedCount(10);
+                onConsumeCascadeReveal?.();
+                if (scrollContainerRef.current) {
+                  scrollContainerRef.current.scrollTo({ top: 0, behavior: 'smooth' });
+                }
+              }}
+              className="shrink-0 rounded-lg border border-teal-400/55 bg-slate-950 px-2.5 py-1 font-mono-num text-[10px] font-bold text-teal-200 transition-colors hover:bg-teal-950/70 active:scale-95"
+            >
+              Пропустить ▸
+            </button>
           </div>
         </div>
       )}
@@ -745,16 +751,18 @@ export const CampaignMap: React.FC<CampaignMapProps> = ({
 
               {/* Vertical connected mission nodes */}
               <div className="relative space-y-2.5">
-                {/* Vertical connector line (glows turquoise during Story Onboarding route reveal) */}
-                <div
-                  className="pointer-events-none absolute bottom-5 left-[19px] top-5 w-px transition-colors duration-500"
-                  style={{
-                    backgroundColor:
-                      storyOnboardingActive && !adminUnlockAll && sector.id === 1
-                        ? 'rgba(45, 212, 191, 0.55)'
-                        : 'rgba(148, 163, 184, 0.22)',
-                  }}
-                />
+                {/* Vertical connector line (hidden while sector is veiled in fog or its levels are still popping in) */}
+                {!isFogHidden && !(isNewestBlasted && cascadeCurrentSectorLevels < 4) && (
+                  <div
+                    className="pointer-events-none absolute bottom-5 left-[19px] top-5 w-px transition-colors duration-500"
+                    style={{
+                      backgroundColor:
+                        storyOnboardingActive && !adminUnlockAll && sector.id === 1
+                          ? 'rgba(45, 212, 191, 0.55)'
+                          : 'rgba(148, 163, 184, 0.22)',
+                    }}
+                  />
+                )}
 
                 {sectorMissions
                   .filter((mission) => {
@@ -969,16 +977,16 @@ export const CampaignMap: React.FC<CampaignMapProps> = ({
                             )}
                           </div>
                         )}
-                        <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-start justify-between gap-2">
                           <span
-                            className={`truncate text-sm font-semibold ${
-                              isBoss ? 'text-amber-50' : 'text-slate-100'
+                            className={`text-sm font-semibold leading-snug ${
+                              isBoss ? 'text-amber-50' : 'truncate text-slate-100'
                             }`}
                           >
                             {mission.name}
                           </span>
                           {/* Stars */}
-                          <div className="flex shrink-0 items-center gap-0.5">
+                          <div className="mt-0.5 flex shrink-0 items-center gap-0.5">
                             {[1, 2, 3].map((n) => (
                               <Star
                                 key={n}
@@ -991,8 +999,8 @@ export const CampaignMap: React.FC<CampaignMapProps> = ({
                             ))}
                           </div>
                         </div>
-                        <div className="mt-0.5 flex items-center justify-between gap-2 text-xs text-slate-400">
-                          <span className="truncate">{mission.objectiveLabel}</span>
+                        <div className="mt-0.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-xs text-slate-400">
+                          <span className="leading-snug">{mission.objectiveLabel}</span>
                           {unlocked && (
                             <span className="flex shrink-0 items-center gap-1.5 font-mono-num text-[11px] tabular-nums">
                               <span className="flex items-center gap-0.5 text-cyan-300">

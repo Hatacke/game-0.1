@@ -274,8 +274,6 @@ export function createDeepRaidTutorialMissionConfig(nowMs = Date.now()): Mission
       empCells: 0,
       repairPods: 0,
       fieldItems: { overclock_beacon: 1 },
-      iskraHint:
-        'Тренировочный Рейд · Волна 1/3: активен мутатор «Форсаж Роя» (+20% к награде). Перехватывай ускоренных врагов!',
     },
     {
       spawns: [
@@ -286,8 +284,6 @@ export function createDeepRaidTutorialMissionConfig(nowMs = Date.now()): Mission
       empCells: 1,
       repairPods: 0,
       fieldItems: { plasma_barrel: 1 },
-      iskraHint:
-        'Волна 2/3: элитный авангард! Используй энергоячейки на поле и копи Овердрайв к выходу Босса.',
     },
     {
       spawns: [
@@ -298,7 +294,6 @@ export function createDeepRaidTutorialMissionConfig(nowMs = Date.now()): Mission
       empCells: 1,
       repairPods: 1,
       fieldItems: { cooldown_reset: 1 },
-      iskraHint: `Финал тренировочного Рейда: Босс «${rot.bossName}»!`,
     },
   ];
 

@@ -398,15 +398,17 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
                     </div>
                     <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-400">
                       {discovered && activeRegularEntry.role && (
-                        <>
-                          <span>{activeRegularEntry.role}</span>
-                          <span>·</span>
-                        </>
+                        <span>{activeRegularEntry.role}</span>
+                      )}
+                      {discovered && activeRegularEntry.role && activeRegularEntry.threatLevel && (
+                        <span aria-hidden="true">·</span>
                       )}
                       {discovered ? (
-                        <span style={{ color: activeRegularEntry.accentColor }}>
-                          Угроза: {activeRegularEntry.threatLevel}
-                        </span>
+                        activeRegularEntry.threatLevel ? (
+                          <span style={{ color: activeRegularEntry.accentColor }}>
+                            Угроза: {activeRegularEntry.threatLevel}
+                          </span>
+                        ) : null
                       ) : (
                         <span>Скрыто</span>
                       )}
@@ -749,11 +751,11 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
                 >
                   <EnemyIllustration type={entry.type} locked={!discovered} size={46} />
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-center justify-between gap-1">
-                      <span className="truncate text-xs font-semibold text-slate-100">
+                    <div className="flex items-start justify-between gap-1">
+                      <span className="line-clamp-2 text-[11px] font-semibold leading-tight text-slate-100">
                         {discovered ? entry.name : 'Засекречено'}
                       </span>
-                      {!discovered && <Lock className="h-3 w-3 shrink-0 text-slate-500" />}
+                      {!discovered && <Lock className="mt-0.5 h-3 w-3 shrink-0 text-slate-500" />}
                     </div>
                     <div className="font-mono-num mt-0.5 text-[10px] text-rose-300/90">
                       Побед: {kills}

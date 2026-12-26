@@ -410,7 +410,7 @@ export const SkillSelector: React.FC<SkillSelectorProps> = ({
                   soundEngine.uiClick();
                   setActiveSlotIndex(slotIdx as 0 | 1 | 2);
                 }}
-                className={`flex flex-col items-start rounded-lg border p-2 text-left transition-all ${
+                className={`flex min-w-0 flex-col items-start overflow-hidden rounded-lg border p-1.5 text-left transition-all ${
                   isSlotSelected
                     ? 'bg-slate-800/95'
                     : 'border-slate-800 bg-slate-950/75 hover:border-slate-600'
@@ -424,25 +424,26 @@ export const SkillSelector: React.FC<SkillSelectorProps> = ({
                     : undefined
                 }
               >
-                <div className="flex w-full items-center justify-between gap-1">
-                  <SkillEmblem skill={def} size={24} />
+                <div className="flex w-full items-center justify-between gap-0.5">
+                  <SkillEmblem skill={def} size={22} />
                   <span
-                    className={`rounded border px-1 py-0.5 font-mono-num text-[9px] font-bold ${tierMeta.bgClass} ${tierMeta.borderClass} ${tierMeta.textClass}`}
+                    className={`rounded border px-1 py-0.5 font-mono-num text-[8.5px] font-bold ${tierMeta.bgClass} ${tierMeta.borderClass} ${tierMeta.textClass}`}
                   >
                     {tierMeta.shortLabel}
                   </span>
                   <span
-                    className="font-mono-num text-[10px] font-bold"
+                    className="font-mono-num text-[9.5px] font-bold"
                     style={{ color: def.accent }}
                   >
                     {SLOT_KEYS[slotIdx]}
                   </span>
                 </div>
-                <div className="mt-1.5 w-full truncate text-[11px] font-semibold text-slate-100">
+                <div className="mt-1 line-clamp-2 w-full text-[10px] font-semibold leading-tight text-slate-100">
                   {def.name}
                 </div>
-                <div className="font-mono-num text-[10px] text-slate-400">
-                  Ур.{lv} · {cd}с · <span className="text-teal-300">{rating.powerPct}%</span>
+                <div className="mt-0.5 flex w-full items-center justify-between gap-0.5 font-mono-num text-[8px] leading-none tracking-tighter text-slate-400">
+                  <span className="whitespace-nowrap">У{lv}·{cd}с</span>
+                  <span className="shrink-0 font-bold text-teal-300">{rating.powerPct}%</span>
                 </div>
               </button>
             );

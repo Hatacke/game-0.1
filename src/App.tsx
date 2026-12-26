@@ -604,6 +604,7 @@ export default function App() {
   const [showDeepRaidUnlockAnim, setShowDeepRaidUnlockAnim] = useState(false);
   const [raidPreviewMode, setRaidPreviewMode] = useState(false);
   const [raidPreviewSpotlightActive, setRaidPreviewSpotlightActive] = useState(false);
+  const [previewPostEventId, setPreviewPostEventId] = useState<StoryPostEventId | null>(null);
   const storyStateRef = useRef(storyState);
   storyStateRef.current = storyState;
 
@@ -3045,12 +3046,71 @@ export default function App() {
       setShowDailyRiftBriefing(false);
       setStoryUnlockBanner(null);
       setCascadeRevealAct(null);
+      setPreviewPostEventId(null);
       setShowSplashScreen(false);
       setActiveTab('map');
       setMapSubMode('campaign');
       setRaidPreviewMode(true);
       setRaidPreviewSpotlightActive(false);
       setShowDeepRaidUnlockAnim(true);
+    },
+    onPreviewSplashScreen: () => {
+      setAdminPanelOpen(false);
+      setActiveMission(null);
+      setActiveBaseDefense(false);
+      setActiveReflexLevel(null);
+      setBriefingMission(null);
+      setShowDailyRiftBriefing(false);
+      setStoryUnlockBanner(null);
+      setCascadeRevealAct(null);
+      setPreviewPostEventId(null);
+      setShowDeepRaidUnlockAnim(false);
+      setShowSplashScreen(true);
+    },
+    onPreviewUnlockBanner: () => {
+      setAdminPanelOpen(false);
+      setActiveMission(null);
+      setActiveBaseDefense(false);
+      setActiveReflexLevel(null);
+      setBriefingMission(null);
+      setShowDailyRiftBriefing(false);
+      setCascadeRevealAct(null);
+      setPreviewPostEventId(null);
+      setShowDeepRaidUnlockAnim(false);
+      setShowSplashScreen(false);
+      setStoryUnlockBanner({
+        id: 'admin_preview_unlock_banner',
+        tag: 'СИСТЕМА РАЗБЛОКИРОВАНА',
+        title: 'Оружейная Кузница и Центр Синтеза',
+        subtitle: 'Предпросмотр голографического баннера · Coreward',
+        speaker: 'iskra',
+        accent: 'teal',
+        dialogue:
+          'Командир, новые модули Бастиона выведены в боевой режим. Все системы работают штатно!',
+        secondaryDialogue:
+          'Перейдите на вкладку «База» или «Герой», чтобы оценить новые возможности.',
+        resourceIcon: 'diamonds',
+      });
+    },
+    onPreviewPostEvent: (evId) => {
+      setAdminPanelOpen(false);
+      setActiveMission(null);
+      setActiveBaseDefense(false);
+      setActiveReflexLevel(null);
+      setBriefingMission(null);
+      setShowDailyRiftBriefing(false);
+      setStoryUnlockBanner(null);
+      setCascadeRevealAct(null);
+      setShowDeepRaidUnlockAnim(false);
+      setRaidPreviewSpotlightActive(false);
+      setShowSplashScreen(false);
+      if (evId === 'post_2_4_daily_rift') {
+        setActiveTab('map');
+        setMapSubMode('campaign');
+      } else if (evId === 'post_1_4_reflex') {
+        setActiveTab('map');
+      }
+      setPreviewPostEventId(evId);
     },
     onDisableAdminMode: () => {
       setAdminPanelOpen(false);
@@ -4810,7 +4870,13 @@ export default function App() {
               completed: true,
               activePostEvent: 'post_30_deep_raid',
             }
-          : storyState,
+          : previewPostEventId
+            ? {
+                ...storyState,
+                completed: true,
+                activePostEvent: previewPostEventId,
+              }
+            : storyState,
         progress,
         activeTab,
         mapSubMode,
@@ -4818,7 +4884,7 @@ export default function App() {
         heroSubTab,
         hasPendingAlloyCollect: hasPendingBaseResources,
         adminUnlockAll,
-        forcePostEventSpotlight: raidPreviewSpotlightActive,
+        forcePostEventSpotlight: raidPreviewSpotlightActive || Boolean(previewPostEventId),
         inCombat: Boolean(activeMission || activeBaseDefense || activeReflexLevel !== null),
         hasModalOpen: Boolean(
           showSplashScreen ||
@@ -4839,6 +4905,7 @@ export default function App() {
     [
       storyState,
       raidPreviewSpotlightActive,
+      previewPostEventId,
       showDeepRaidUnlockAnim,
       progress,
       activeTab,
@@ -4915,7 +4982,7 @@ export default function App() {
         }}
       />
 
-      <main className="relative flex h-full w-full max-w-[430px] flex-col overflow-hidden bg-[#0A101D] shadow-[0_0_60px_rgba(0,0,0,0.75)] sm:border-x sm:border-slate-800/80">
+      <main className="relative flex h-full w-full min-w-0 max-w-[min(430px,100vw)] flex-col overflow-hidden bg-[#0A101D] shadow-[0_0_60px_rgba(0,0,0,0.75)] sm:border-x sm:border-slate-800/80">
         {activeReflexLevel !== null ? (
           <ReflexCombatScreen
             key={`reflex_${activeReflexLevel}`}
@@ -4995,8 +5062,8 @@ export default function App() {
         ) : (
           <>
             {/* Main Menu Top Bar */}
-            <header className="flex shrink-0 items-center justify-between gap-2.5 border-b border-slate-800/90 bg-[#0B1220] px-2.5 py-2.5">
-              <div className="flex min-w-10 items-center gap-2 overflow-hidden">
+            <header className="flex shrink-0 items-center justify-between gap-1.5 overflow-x-clip border-b border-slate-800/90 bg-[#0B1220] px-2 py-2">
+              <div className="flex shrink-0 items-center gap-1.5">
                 <button
                   type="button"
                   onClick={() => {
@@ -5005,7 +5072,7 @@ export default function App() {
                   }}
                   title="Coreward · Профиль Героя"
                   aria-label="Аватар игры: открыть экран Героя"
-                  className="relative h-10 w-10 shrink-0 overflow-hidden rounded-xl border border-cyan-400/40 bg-[#060B14] shadow-[0_0_14px_rgba(34,211,238,0.25)] transition-transform hover:border-cyan-300 active:scale-95"
+                  className="relative h-9 w-9 shrink-0 overflow-hidden rounded-xl border border-cyan-400/40 bg-[#060B14] shadow-[0_0_12px_rgba(34,211,238,0.22)] transition-transform hover:border-cyan-300 active:scale-95"
                 >
                   <img
                     src={`${import.meta.env.BASE_URL}app-icon.png`}
@@ -5013,22 +5080,22 @@ export default function App() {
                     className="h-full w-full object-cover"
                   />
                 </button>
-                <h1 className="font-display hidden min-[410px]:block truncate text-xs font-bold tracking-wider text-slate-100">
+                <h1 className="font-display hidden min-[440px]:block whitespace-nowrap text-xs font-bold tracking-wider text-slate-100">
                   COREWARD
                 </h1>
               </div>
 
-              <div className="relative flex min-w-0 shrink-0 items-center gap-1">
-                <div className="flex items-center gap-1.5 font-mono-num text-[11px] font-semibold tabular-nums">
+              <div className="relative flex min-w-0 shrink items-center gap-1">
+                <div className="flex min-w-0 items-center gap-1 font-mono-num text-[10.5px] font-semibold tabular-nums">
                   {isCurrencyVisibleInOnboarding('alloy', storyState, progress, adminUnlockAll) && (
-                    <span className="story-tab-slide flex items-center gap-1 whitespace-nowrap text-amber-300" title="Сплав">
-                      <ResourceIcon type="alloy" size={12} />
-                      {progress.alloy}
+                    <span className="story-tab-slide flex items-center gap-0.5 whitespace-nowrap text-amber-300" title={`Сплав: ${progress.alloy}`}>
+                      <ResourceIcon type="alloy" size={11} />
+                      {progress.alloy >= 10000 ? `${(progress.alloy / 1000).toFixed(1)}k` : progress.alloy}
                     </span>
                   )}
-                  <span className="flex items-center gap-1 whitespace-nowrap text-cyan-300" title="Кристаллы">
-                    <ResourceIcon type="crystals" size={12} />
-                    {progress.crystals}
+                  <span className="flex items-center gap-0.5 whitespace-nowrap text-cyan-300" title={`Кристаллы: ${progress.crystals}`}>
+                    <ResourceIcon type="crystals" size={11} />
+                    {progress.crystals >= 10000 ? `${(progress.crystals / 1000).toFixed(1)}k` : progress.crystals}
                   </span>
                   {isCurrencyVisibleInOnboarding('diamonds', storyState, progress, adminUnlockAll) && (
                     <button
@@ -5038,10 +5105,14 @@ export default function App() {
                         setShowDiamondShop(true);
                       }}
                       title="Алмазы · Открыть Алмазный магазин"
-                      className="story-tab-slide flex shrink-0 items-center gap-1 rounded-md border border-sky-400/45 bg-gradient-to-r from-sky-500/20 to-violet-500/20 px-1.5 py-0.5 text-sky-200 whitespace-nowrap transition-transform hover:border-sky-300 active:scale-95"
+                      className="story-tab-slide flex shrink-0 items-center gap-0.5 rounded-md border border-sky-400/45 bg-gradient-to-r from-sky-500/20 to-violet-500/20 px-1 py-0.5 text-sky-200 whitespace-nowrap transition-transform hover:border-sky-300 active:scale-95"
                     >
-                      <ResourceIcon type="diamonds" size={12} />
-                      <span className="tabular-nums">{progress.diamonds || 0}</span>
+                      <ResourceIcon type="diamonds" size={11} />
+                      <span className="tabular-nums">
+                        {(progress.diamonds || 0) >= 10000
+                          ? `${((progress.diamonds || 0) / 1000).toFixed(1)}k`
+                          : progress.diamonds || 0}
+                      </span>
                     </button>
                   )}
                   {(isCurrencyVisibleInOnboarding('techData', storyState, progress, adminUnlockAll) ||
@@ -5056,13 +5127,13 @@ export default function App() {
                       }}
                       title="Склад редких ресурсов"
                       aria-label="Открыть склад ресурсов"
-                      className={`story-tab-slide flex shrink-0 items-center gap-0.5 rounded-md border px-1.5 py-0.5 text-[10.5px] font-bold transition-colors active:scale-95 ${
+                      className={`story-tab-slide flex shrink-0 items-center gap-0.5 rounded-md border px-1 py-0.5 text-[10px] font-bold transition-colors active:scale-95 ${
                         showResourceVault
                           ? 'border-teal-400/70 bg-teal-500/20 text-teal-200'
                           : 'border-slate-700/90 bg-slate-900/90 text-slate-300 hover:border-slate-600'
                       }`}
                     >
-                      <ResourceIcon type="techData" size={12} />
+                      <ResourceIcon type="techData" size={11} />
                       <span>▾</span>
                     </button>
                   )}
@@ -5079,13 +5150,13 @@ export default function App() {
                           ? 'Серия входов · Доступна награда!'
                           : `Серия входов: ${loginStreakStatus.effectiveDisplayStreak} дн.`
                       }
-                      className={`story-tab-slide relative flex shrink-0 items-center gap-0.5 rounded-md border px-1.5 py-0.5 whitespace-nowrap transition-transform active:scale-95 ${
+                      className={`story-tab-slide relative flex shrink-0 items-center gap-0.5 rounded-md border px-1 py-0.5 whitespace-nowrap transition-transform active:scale-95 ${
                         loginStreakStatus.hasAnyUnclaimed
                           ? 'border-amber-400/65 bg-amber-500/20 text-amber-200 hover:border-amber-300'
                           : 'border-slate-700/90 bg-slate-900/90 text-amber-300 hover:border-slate-600'
                       }`}
                     >
-                      <StreakIcon size={12} />
+                      <StreakIcon size={11} />
                       <span className="tabular-nums">{loginStreakStatus.effectiveDisplayStreak}</span>
                       {loginStreakStatus.hasAnyUnclaimed && (
                         <span
@@ -5356,6 +5427,7 @@ export default function App() {
                   setShowDailyRiftBriefing(true);
                 }}
                 adminUnlockAll={adminUnlockAll}
+                forceShowDailyRift={previewPostEventId === 'post_2_4_daily_rift'}
                 storyOnboardingActive={!storyState.completed}
                 cascadeRevealAct={
                   !activeMission && !storyUnlockBanner && !showSplashScreen && activeTab === 'map'
@@ -5775,6 +5847,10 @@ export default function App() {
                 if (raidPreviewSpotlightActive) {
                   setRaidPreviewSpotlightActive(false);
                   setRaidPreviewMode(false);
+                  return;
+                }
+                if (previewPostEventId) {
+                  setPreviewPostEventId(null);
                   return;
                 }
                 const postEv = storyStateRef.current.activePostEvent;

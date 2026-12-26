@@ -106,7 +106,7 @@ export interface BossDefeatCinematicState {
   shockwaves: BossDefeatShockwave[];
 }
 
-export const BOSS_DEFEAT_FAILSAFE_MS = 3400;
+export const BOSS_DEFEAT_FAILSAFE_MS = 4100;
 const MAX_CINEMATIC_DEBRIS = 56;
 
 function pushDebris(state: BossDefeatCinematicState, item: BossDefeatDebris) {
@@ -442,7 +442,7 @@ export function createBossDefeatCinematic(params: {
                               ? 1.5
                               : 1.6;
 
-  const duration = 3.0;
+  const duration = 3.55;
   const bannerTime =
     animType === 'orbital_annihilation'
       ? 1.75

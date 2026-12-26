@@ -7,12 +7,12 @@ interface CorewardSplashScreenProps {
 
 const TACTICAL_TIPS: readonly string[] = [
   'Совет: мгновенная смена линии заряжает «Перехват» — мощный пробивной выстрел по ближайшей цели.',
-  'Совет: в «Лаборатории Ульт» открываются 10 уникальных Ульт Героя для 2D-Обороны базы.',
+  'Совет: в «Лаборатории Ульт» открываются 10 уникальных Ульт Героя для Обороны базы.',
   'Совет: «Блиц-прорыв» идёт без пауз и карт — усиливайтесь за боевое золото прямо на ходу!',
   'Совет: комбинируйте Крио-заморозку и Плазменный шквал для разрушительных комбо-реакций.',
   'Совет: «Разлом дня» приносит ежедневные Алмазы и адаптирует сложность под вашу прокачку.',
   'Совет: улучшайте здания Базы до Ур. 10 и 15, чтобы открыть постоянные Модули Мастерства.',
-  'Совет: в 2D-Обороне базы бросайте Отвлекающую ловушку, затем накрывайте скопление врагов Бомбой.',
+  'Совет: в Обороне базы бросайте Отвлекающую ловушку, затем накрывайте скопление врагов Бомбой.',
   'Совет: копите Овердрайв ядра под фазы уязвимости Босса для взрывного урона ×1.6.',
 ];
 
@@ -44,6 +44,7 @@ interface SplashStar {
 export const CorewardSplashScreen: React.FC<CorewardSplashScreenProps> = ({ onDone }) => {
   const [progress, setProgress] = useState(8);
   const [fading, setFading] = useState(false);
+  const [artLoaded, setArtLoaded] = useState(false);
   const bgCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const vfxCanvasRef = useRef<HTMLCanvasElement | null>(null);
 
@@ -480,7 +481,8 @@ export const CorewardSplashScreen: React.FC<CorewardSplashScreenProps> = ({ onDo
       rafId = window.requestAnimationFrame(drawFrame);
     };
 
-    rafId = window.requestAnimationFrame(drawFrame);
+    // Draw frame 0 immediately so there is never a black frame on cold start
+    drawFrame(performance.now());
     return () => {
       window.cancelAnimationFrame(rafId);
       window.removeEventListener('resize', resize);
@@ -502,6 +504,10 @@ export const CorewardSplashScreen: React.FC<CorewardSplashScreenProps> = ({ onDo
       className={`fixed inset-0 z-[120] mx-auto flex w-full max-w-[430px] flex-col items-center justify-between overflow-hidden bg-[#050811] transition-opacity duration-350 ${
         fading ? 'pointer-events-none opacity-0' : 'opacity-100'
       }`}
+      style={{
+        backgroundImage:
+          'radial-gradient(circle at 28% 58%, rgba(34,211,238,0.16) 0%, transparent 45%), radial-gradient(circle at 72% 40%, rgba(244,63,94,0.16) 0%, transparent 45%), linear-gradient(180deg, #050811 0%, #070B14 55%, #0B1224 100%)',
+      }}
     >
       {/* Animated Camera-Breathing Scene Wrapper (top logo & bottom bar stay rock-steady) */}
       <div className="pointer-events-none absolute inset-0 overflow-hidden">
@@ -516,7 +522,11 @@ export const CorewardSplashScreen: React.FC<CorewardSplashScreenProps> = ({ onDo
           <img
             src={`${import.meta.env.BASE_URL}splash-screen.jpg`}
             alt="Coreward"
-            className="absolute inset-0 h-full w-full scale-[0.90] object-contain object-center select-none mix-blend-lighten"
+            decoding="sync"
+            onLoad={() => setArtLoaded(true)}
+            className={`absolute inset-0 h-full w-full scale-[0.90] object-contain object-center select-none mix-blend-lighten transition-opacity duration-300 ${
+              artLoaded ? 'opacity-100' : 'opacity-0'
+            }`}
           />
 
           {/* Layer 3: Live Beam Wave, Pulsing Impact Flare & Atmospheric Dust/Sparks */}

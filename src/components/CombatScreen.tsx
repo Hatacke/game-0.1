@@ -735,9 +735,9 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
         }`}
       >
         {/* Row 1: Objective, resources, controls */}
-        <div className="flex items-center justify-between gap-2">
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-1.5 text-[11px] text-slate-400">
+        <div className="flex items-center justify-between gap-1.5">
+          <div className="min-w-0 flex-1 overflow-hidden">
+            <div className="flex min-w-0 items-center gap-1.5 text-[11px] text-slate-400">
               {mission.isDailyRift ? (
                 <span className="inline-flex shrink-0 items-center gap-1 rounded border border-amber-400/50 bg-amber-500/15 px-1.5 py-px text-[10px] font-bold text-amber-200 whitespace-nowrap">
                   <Zap className="h-3 w-3 shrink-0" />
@@ -760,22 +760,29 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
                 )
               )}
               <span
-                className={`font-semibold text-slate-200 ${
-                  mission.isDailyRift ? 'leading-tight' : 'truncate'
+                className={`min-w-0 truncate font-semibold text-slate-200 ${
+                  mission.isDailyRift ? 'leading-tight' : ''
                 }`}
               >
                 {mission.isDailyRift
                   ? (mission.dailyRift?.title ?? mission.name)
-                  : mission.isEndless
+                  : mission.isEndless || mission.objectiveType === 'defeat_boss'
                     ? sector.name
-                    : mission.name}
+                    : mission.id === 'deep_raid_tutorial'
+                      ? 'Тренировочный Рейд'
+                      : mission.name}
               </span>
-              {!(mission.objectiveType === 'defeat_miniboss' || Boolean(mission.miniBoss)) &&
+              {!(
+                mission.objectiveType === 'defeat_miniboss' ||
+                mission.objectiveType === 'defeat_boss' ||
+                Boolean(mission.miniBoss) ||
+                mission.isDeepRaid
+              ) &&
                 Boolean(hud?.objectiveText || mission.objectiveLabel) && (
                   <>
-                    <span aria-hidden="true">·</span>
+                    <span className="shrink-0" aria-hidden="true">·</span>
                     <span
-                      className={`font-mono-num whitespace-nowrap ${
+                      className={`shrink-0 font-mono-num whitespace-nowrap ${
                         hud?.blitz ? 'font-bold text-amber-300' : 'text-slate-300'
                       }`}
                     >
@@ -785,8 +792,8 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
                 )}
               {mission.isEndless && hud && (
                 <>
-                  <span aria-hidden="true">·</span>
-                  <span className="font-mono-num whitespace-nowrap text-amber-300">
+                  <span className="shrink-0" aria-hidden="true">·</span>
+                  <span className="shrink-0 font-mono-num whitespace-nowrap text-amber-300">
                     {hud.endlessScore.toLocaleString('ru-RU')}
                   </span>
                 </>
@@ -828,11 +835,26 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
           </div>
         </div>
 
-        {/* Dedicated Mini-Boss Mission Objective Strip */}
-        {(mission.objectiveType === 'defeat_miniboss' || Boolean(mission.miniBoss)) && (
-          <div className="mt-1 flex items-center justify-between gap-2 rounded-md border border-purple-400/45 bg-gradient-to-r from-purple-950/55 via-slate-900/90 to-amber-950/35 px-2 py-0.5 text-[10.5px]">
+        {/* Dedicated Mini-Boss / Boss / Deep Raid Mission Objective Strip (never collides with top-right buttons) */}
+        {(mission.objectiveType === 'defeat_miniboss' ||
+          mission.objectiveType === 'defeat_boss' ||
+          Boolean(mission.miniBoss) ||
+          mission.isDeepRaid) && (
+          <div
+            className={`mt-1 flex items-center justify-between gap-2 rounded-md border px-2 py-0.5 text-[10.5px] ${
+              mission.objectiveType === 'defeat_boss' || mission.isDeepRaid
+                ? 'border-rose-400/40 bg-gradient-to-r from-rose-950/50 via-slate-900/90 to-fuchsia-950/35'
+                : 'border-purple-400/45 bg-gradient-to-r from-purple-950/55 via-slate-900/90 to-amber-950/35'
+            }`}
+          >
             <span className="flex min-w-0 items-center gap-1.5 font-semibold text-amber-200">
-              <Crosshair className="h-3 w-3 shrink-0 text-purple-300" />
+              <Crosshair
+                className={`h-3 w-3 shrink-0 ${
+                  mission.objectiveType === 'defeat_boss' || mission.isDeepRaid
+                    ? 'text-rose-300'
+                    : 'text-purple-300'
+                }`}
+              />
               <span className="truncate">{hud?.objectiveText || mission.objectiveLabel}</span>
             </span>
           </div>
@@ -1390,8 +1412,8 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
           </div>
         )}
 
-        {/* Short Boss Phase transition banner (ФАЗА 2 / ФАЗА 3) */}
-        {hud?.boss?.phaseBannerText && (
+        {/* Short Boss Phase transition banner (ФАЗА 2 / ФАЗА 3) — hidden while warningText is active so they never overlap */}
+        {hud?.boss?.phaseBannerText && !hud?.boss?.warningText && (
           <div className="pointer-events-none absolute inset-x-0 top-14 z-20 flex justify-center">
             <div className="rounded-lg border border-amber-400/80 bg-slate-950/90 px-4 py-1.5 text-center shadow-[0_0_20px_rgba(251,191,36,0.4)] backdrop-blur-sm">
               <div className="font-display text-xs font-extrabold tracking-[0.18em] text-amber-300">
@@ -1437,33 +1459,37 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
           </div>
         )}
 
-        {/* Non-blocking 3-second Iskra dialogue banner */}
-        {toast && !showControlsHint && bossHintRemaining === null && !bossCinematic && (
-          <div className="pointer-events-none absolute inset-x-3 top-2.5 z-20 flex items-center gap-2.5 rounded-xl border border-slate-700/85 bg-[#0B1220]/92 px-3 py-2 shadow-lg backdrop-blur-xs">
-            <IskraAvatar
-              size={32}
-              accentColor={sector.palette.accentHex}
-              mood={toast.mood}
-              className="shrink-0"
-            />
-            <div className="min-w-0">
-              <div
-                className="text-[10px] font-semibold"
-                style={{ color: toast.mood === 'alert' ? '#FB7185' : sector.palette.accentHex }}
-              >
-                Искра
+        {/* Non-blocking 3-second Iskra dialogue banner — positioned in bottom safe zone so it never hides Boss or top lanes */}
+        {toast &&
+          !showControlsHint &&
+          bossHintRemaining === null &&
+          !bossCinematic &&
+          !(mission.id === 'deep_raid_tutorial' && raidCalloutWave !== null) && (
+            <div className="pointer-events-none absolute inset-x-3 bottom-2.5 z-20 flex items-center gap-2.5 rounded-xl border border-slate-700/85 bg-[#0B1220]/94 px-3 py-2 shadow-lg backdrop-blur-xs">
+              <IskraAvatar
+                size={30}
+                accentColor={sector.palette.accentHex}
+                mood={toast.mood}
+                className="shrink-0"
+              />
+              <div className="min-w-0">
+                <div
+                  className="text-[10px] font-semibold"
+                  style={{ color: toast.mood === 'alert' ? '#FB7185' : sector.palette.accentHex }}
+                >
+                  Искра
+                </div>
+                <p className="text-[11.5px] leading-snug text-slate-100">{toast.text}</p>
               </div>
-              <p className="text-xs leading-snug text-slate-100">{toast.text}</p>
             </div>
-          </div>
-        )}
+          )}
 
         {/* Story Onboarding Progressive Combat Callout (reactive: auto-dismisses once action is performed!) */}
         {!outcome &&
           !bossCinematic &&
           !rogueliteCards &&
           storyDoneToast && (
-            <div className="pointer-events-none absolute inset-x-3 top-2.5 z-25 flex justify-center">
+            <div className="pointer-events-none absolute inset-x-3 bottom-3 z-25 flex justify-center">
               <div className="story-holo-pop flex items-center gap-2 rounded-full border border-emerald-400/75 bg-emerald-950/92 px-3.5 py-1.5 text-xs font-bold text-emerald-200 shadow-xl">
                 <Check className="h-3.5 w-3.5 text-emerald-300" />
                 <span>{storyDoneToast}</span>
@@ -1505,7 +1531,7 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
             return (
               <div
                 key={label}
-                className="story-holo-pop pointer-events-none absolute inset-x-3 top-2.5 z-20 flex items-center gap-2.5 overflow-hidden rounded-xl border border-teal-400/70 bg-[#081222]/94 px-3 py-2 shadow-[0_8px_24px_rgba(2,6,23,0.75)]"
+                className="story-holo-pop pointer-events-none absolute inset-x-3 bottom-2.5 z-20 flex items-center gap-2.5 overflow-hidden rounded-xl border border-teal-400/70 bg-[#081222]/94 px-3 py-2 shadow-[0_8px_24px_rgba(2,6,23,0.75)]"
               >
                 <div
                   aria-hidden="true"
@@ -1522,7 +1548,7 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
             );
           })()}
 
-        {/* Deep Raid interactive tutorial non-blocking Iskra wave callouts */}
+        {/* Deep Raid interactive tutorial non-blocking Iskra wave callouts (bottom safe zone, never overlaps wave toast or Boss) */}
         {!outcome &&
           !bossCinematic &&
           !rogueliteCards &&
@@ -1543,7 +1569,7 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
             return (
               <div
                 key={`raid_callout_${raidCalloutWave}`}
-                className="story-holo-pop pointer-events-none absolute inset-x-3 top-2.5 z-20 flex items-center gap-2.5 overflow-hidden rounded-xl border border-fuchsia-400/75 bg-[#120820]/94 px-3 py-2 shadow-[0_8px_24px_rgba(2,6,23,0.75)]"
+                className="story-holo-pop pointer-events-none absolute inset-x-3 bottom-2.5 z-20 flex items-center gap-2.5 overflow-hidden rounded-xl border border-fuchsia-400/75 bg-[#120820]/94 px-3 py-2 shadow-[0_8px_24px_rgba(2,6,23,0.75)]"
               >
                 <div
                   aria-hidden="true"
@@ -1560,7 +1586,7 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
             );
           })()}
 
-        {/* Animated swipe / lane-switch visual guide directly on the battlefield during Story 1.1 Wave 1 */}
+        {/* Animated swipe / lane-switch visual guide in middle of battlefield so it NEVER covers Hero sprite or Iskra banner */}
         {!outcome &&
           !bossCinematic &&
           !rogueliteCards &&
@@ -1568,7 +1594,7 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
           mission.id === '1-1' &&
           (hud?.waveIndex ?? 1) === 1 &&
           !storyLaneDone && (
-            <div className="pointer-events-none absolute inset-x-0 bottom-16 z-20 flex flex-col items-center">
+            <div className="pointer-events-none absolute inset-x-0 top-[44%] z-20 flex flex-col items-center">
               <div className="story-swipe-hand flex items-center gap-2 rounded-full border border-teal-300/80 bg-[#071324]/90 px-3.5 py-1.5 text-[11px] font-extrabold tracking-wide text-teal-200 shadow-lg">
                 <span>←</span>
                 <span>ТАП ПО ЛИНИИ / СВАЙП</span>
@@ -2085,7 +2111,7 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
                   {def.name}
                 </span>
                 <span className="relative z-10 max-w-full truncate text-[8.5px] leading-tight text-slate-400">
-                  {def.shortHint}
+                  {def.shortHint.split(' · ').slice(0, 2).join(' · ')}
                 </span>
 
                 {isSkillsLocked && (
@@ -2490,8 +2516,8 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
 
       {/* ==================== VICTORY / DEFEAT / ENDLESS SUMMARY MODAL ==================== */}
       {outcome && !showEpilogue && (
-        <div className="absolute inset-0 z-40 flex items-center justify-center bg-slate-950/86 p-4 backdrop-blur-xs transition-opacity duration-300">
-          <div className="animate-victory-modal-in w-full max-w-[360px] rounded-2xl border border-slate-700/80 bg-[#0C1322] p-5 text-center shadow-2xl">
+        <div className="absolute inset-0 z-40 flex items-center justify-center bg-slate-950/86 p-3 backdrop-blur-xs transition-opacity duration-300">
+          <div className="animate-victory-modal-in max-h-[90dvh] w-full max-w-[360px] overflow-y-auto rounded-2xl border border-slate-700/80 bg-[#0C1322] p-4 text-center shadow-2xl">
             {outcome.isEndless ? (
               <>
                 <div className="text-xs font-semibold text-teal-300">Бесконечный рубеж</div>
@@ -2658,8 +2684,8 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
                     (outcome.plasmaEarned ?? 0) > 0 ||
                     (outcome.swarmCoresEarned ?? 0) > 0) && (
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-slate-400">Ресурсы Цитадели</span>
-                      <div className="flex flex-wrap items-center justify-end gap-2.5 font-mono-num font-semibold tabular-nums">
+                      <span className="shrink-0 whitespace-nowrap text-slate-400">Ресурсы Цитадели</span>
+                      <div className="flex flex-wrap items-center justify-end gap-2 font-mono-num font-semibold tabular-nums">
                         {outcome.alloyEarned > 0 && (
                           <span className="flex items-center gap-1 text-amber-300">
                             <ResourceIcon type="alloy" size={14} />+{outcome.alloyEarned}
@@ -2842,7 +2868,7 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
                   </p>
                 )}
 
-                <div className="mt-5">
+                <div className="sticky -bottom-4 -mx-4 mt-4 border-t border-slate-800/90 bg-[#0C1322]/96 px-4 pb-4 pt-3 backdrop-blur-xs">
                   {(() => {
                     const exitLabel = outcome.isBaseSiege
                       ? 'На Базу'
