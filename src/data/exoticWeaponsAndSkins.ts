@@ -1,4 +1,11 @@
-import { HeroSkinDef, HeroSkinId, PlayerProgress, WeaponDef } from '../types/game';
+import {
+  CommanderTitleDef,
+  CommanderTitleId,
+  HeroSkinDef,
+  HeroSkinId,
+  PlayerProgress,
+  WeaponDef,
+} from '../types/game';
 import { DIAMOND_SKINS } from './diamondContent';
 
 /**
@@ -217,6 +224,45 @@ export const HERO_SKINS: HeroSkinDef[] = [
     hullColor: '#12102B',
     wingStyle: 'prismatic',
   },
+  {
+    id: 'abyss_sovereign',
+    name: 'Владыка Бездны',
+    tagline: 'Рекорд Бездны',
+    description: 'Редкая грави-броня с вращающимися кольцами сингулярности за стойкость в глубинах Рубежа.',
+    unlockLabel: 'Достичь 35-й волны в Бездне (Рубеже)',
+    primaryColor: '#818CF8',
+    secondaryColor: '#22D3EE',
+    coreColor: '#F0F9FF',
+    hullColor: '#0E0A26',
+    trailColor: '#818CF8',
+    wingStyle: 'singularity',
+  },
+  {
+    id: 'reflex_striker',
+    name: 'Молния Полигона',
+    tagline: 'Рекорд Полигона Реакции',
+    description: 'Сверхлёгкий кибер-экзокостюм с неоновым голографическим шлейфом за безупречную реакцию.',
+    unlockLabel: 'Пройти Испытание 15+ на Полигоне Реакции',
+    primaryColor: '#22D3EE',
+    secondaryColor: '#A3E635',
+    coreColor: '#ECFCCB',
+    hullColor: '#071B24',
+    trailColor: '#22D3EE',
+    wingStyle: 'ronin',
+  },
+  {
+    id: 'raid_vanguard',
+    name: 'Хищник Глубин',
+    tagline: 'Рекорд Глубокого Рейда',
+    description: 'Парадная обсидианово-золотая броня штурмовиков Глубокого Рейда с янтарным ядром.',
+    unlockLabel: 'Достичь Глубины 5+ в Глубоком Рейде',
+    primaryColor: '#F59E0B',
+    secondaryColor: '#FEF08A',
+    coreColor: '#FFFFFF',
+    hullColor: '#1C1107',
+    trailColor: '#F59E0B',
+    wingStyle: 'crown',
+  },
   ...DIAMOND_SKINS,
 ];
 
@@ -224,11 +270,15 @@ export function getHeroSkinById(id: HeroSkinId | undefined): HeroSkinDef {
   return HERO_SKINS.find((s) => s.id === id) || HERO_SKINS[0];
 }
 
-export function evaluateUnlockedSkins(progress: PlayerProgress): HeroSkinId[] {
+export function evaluateUnlockedSkins(
+  progress: PlayerProgress,
+  endlessBestWave = 0
+): HeroSkinId[] {
   const unlocked = new Set<HeroSkinId>(['vanguard_default', ...(progress.unlockedSkins || [])]);
   const totalStars = Object.values(progress.missionStars || {}).reduce((acc, s) => acc + s, 0);
   const cleared = new Set<number>(progress.clearedSectors || []);
   const bestRaidDepth = progress.deepRaid?.bestDepth || 0;
+  const bestReflex = progress.reflexMode?.highestCompletedLevel || 0;
 
   if (cleared.has(3) || (progress.stats?.totalEnemiesDefeated || 0) >= 250) {
     unlocked.add('crimson_valkyrie');
@@ -245,8 +295,128 @@ export function evaluateUnlockedSkins(progress: PlayerProgress): HeroSkinId[] {
   if (cleared.has(50) || cleared.has(48) || bestRaidDepth >= 7) {
     unlocked.add('beyond_ascendant');
   }
+  if (endlessBestWave >= 35) {
+    unlocked.add('abyss_sovereign');
+  }
+  if (bestReflex >= 15) {
+    unlocked.add('reflex_striker');
+  }
+  if (bestRaidDepth >= 5) {
+    unlocked.add('raid_vanguard');
+  }
 
   return Array.from(unlocked);
+}
+
+export const COMMANDER_TITLES_CATALOG: CommanderTitleDef[] = [
+  {
+    id: 'recruit_perimeter',
+    name: 'Страж Периметра',
+    sourceLabel: 'Базовый',
+    requirementLabel: 'Доступен со старта',
+    accentColor: '#2DD4BF',
+    rarity: 'common',
+  },
+  {
+    id: 'abyss_walker',
+    name: 'Покоритель Бездны',
+    sourceLabel: 'Бездна',
+    requirementLabel: 'Достичь 25-й волны в Бездне',
+    accentColor: '#38BDF8',
+    rarity: 'rare',
+  },
+  {
+    id: 'abyss_legend',
+    name: 'Легенда 51-й Волны',
+    sourceLabel: 'Бездна',
+    requirementLabel: 'Прорваться за 51-ю волну (4 линии) в Бездне',
+    accentColor: '#C084FC',
+    rarity: 'legendary',
+  },
+  {
+    id: 'reflex_ace',
+    name: 'Ас Реакции',
+    sourceLabel: 'Полигон',
+    requirementLabel: 'Пройти Испытание 10+ на Полигоне Реакции',
+    accentColor: '#22D3EE',
+    rarity: 'rare',
+  },
+  {
+    id: 'reflex_lightning',
+    name: 'Молния Полигона',
+    sourceLabel: 'Полигон',
+    requirementLabel: 'Пройти Испытание 25+ на Полигоне Реакции',
+    accentColor: '#A3E635',
+    rarity: 'legendary',
+  },
+  {
+    id: 'raid_raider',
+    name: 'Штурмовик Глубин',
+    sourceLabel: 'Глубокий Рейд',
+    requirementLabel: 'Достичь Глубины 3+ в Глубоком Рейде',
+    accentColor: '#F59E0B',
+    rarity: 'rare',
+  },
+  {
+    id: 'raid_conqueror',
+    name: 'Владыка Глубокого Рейда',
+    sourceLabel: 'Глубокий Рейд',
+    requirementLabel: 'Покорить Глубину 7+ в Глубоком Рейде',
+    accentColor: '#FDE047',
+    rarity: 'legendary',
+  },
+  {
+    id: 'flagship_hunter',
+    name: 'Охотник на Флагманов',
+    sourceLabel: 'Кампания',
+    requirementLabel: 'Уничтожить 15 Главных Боссов',
+    accentColor: '#FB7185',
+    rarity: 'epic',
+  },
+  {
+    id: 'codex_archivist',
+    name: 'Хранитель Кодекса',
+    sourceLabel: 'Кодекс',
+    requirementLabel: 'Расшифровать 30+ записей врагов и боссов',
+    accentColor: '#60A5FA',
+    rarity: 'epic',
+  },
+  {
+    id: 'flawless_tactician',
+    name: 'Несокрушимый Бастион',
+    sourceLabel: 'Достижения',
+    requirementLabel: 'Одержать 10 идеальных побед (100% ОЗ Бастиона)',
+    accentColor: '#34D399',
+    rarity: 'epic',
+  },
+];
+
+export function evaluateUnlockedTitles(
+  progress: PlayerProgress,
+  endlessBestWave = 0
+): CommanderTitleId[] {
+  const unlocked = new Set<CommanderTitleId>(['recruit_perimeter']);
+  const bestRaidDepth = progress.deepRaid?.bestDepth || 0;
+  const bestReflex = progress.reflexMode?.highestCompletedLevel || 0;
+  const bosses = progress.stats?.totalBossesDefeated || 0;
+  const discovered = (progress.discoveredEnemies || []).length;
+  const flawless = progress.stats?.flawlessWinsCount || 0;
+
+  if (endlessBestWave >= 25) unlocked.add('abyss_walker');
+  if (endlessBestWave >= 51) unlocked.add('abyss_legend');
+  if (bestReflex >= 10) unlocked.add('reflex_ace');
+  if (bestReflex >= 25) unlocked.add('reflex_lightning');
+  if (bestRaidDepth >= 3) unlocked.add('raid_raider');
+  if (bestRaidDepth >= 7) unlocked.add('raid_conqueror');
+  if (bosses >= 15) unlocked.add('flagship_hunter');
+  if (discovered >= 30) unlocked.add('codex_archivist');
+  if (flawless >= 10) unlocked.add('flawless_tactician');
+
+  return Array.from(unlocked);
+}
+
+export function getCommanderTitleById(id: CommanderTitleId | undefined): CommanderTitleDef {
+  return COMMANDER_TITLES_CATALOG.find((t) => t.id === id) || COMMANDER_TITLES_CATALOG[0];
 }
 
 export interface CommanderRankInfo {

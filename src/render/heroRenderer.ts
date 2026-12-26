@@ -1824,38 +1824,111 @@ export function drawGuardianHeroUnit(
   }
   ctx.restore();
 
-  // Jetpack / Reactor Backpack with dual thruster nozzles
-  ctx.fillStyle = '#0F172A';
+  // Jetpack / Reactor Backpack with armored bevels & dual thruster nozzles
+  ctx.fillStyle = '#0B1221';
   ctx.strokeStyle = accent;
-  ctx.lineWidth = 1.2;
-  drawRoundedRect(ctx, -8.5, 2, 17, 10.5, 2.5);
+  ctx.lineWidth = 1.25;
+  drawRoundedRect(ctx, -9, 1.5, 18, 11, 2.6);
   ctx.fill();
   ctx.stroke();
 
-  // Twin reactor nozzles & flame plumes
-  const flameScale = 0.35 + thrusterPower * 0.9 + (overdrive ? 0.45 : 0);
-  const flameH = (4.5 + Math.sin(time * 28) * 1.4) * flameScale;
-  for (const nx of [-5, 5]) {
-    ctx.fillStyle = '#334155';
-    ctx.fillRect(nx - 2.2, 11.5, 4.4, 2.5);
-    const plumeGrad = ctx.createLinearGradient(nx, 14, nx, 14 + flameH);
-    plumeGrad.addColorStop(0, '#FFFFFF');
-    plumeGrad.addColorStop(0.4, accent);
-    plumeGrad.addColorStop(1, 'rgba(56, 189, 248, 0)');
-    ctx.fillStyle = plumeGrad;
+  // Top metallic bevel highlight & side cooling vents on backpack
+  ctx.fillStyle = 'rgba(226, 232, 240, 0.14)';
+  ctx.fillRect(-7.5, 2.3, 15, 2.2);
+  ctx.fillStyle = '#1E293B';
+  ctx.fillRect(-7.8, 5.2, 2.2, 5.5);
+  ctx.fillRect(5.6, 5.2, 2.2, 5.5);
+
+  // Twin reactor nozzles & layered reactive thrust plumes (0 shadowBlur, Mach shock rings)
+  const flameScale = 0.42 + thrusterPower * 1.05 + (overdrive ? 0.5 : 0);
+  const flameFlicker = 1 + Math.sin(time * 32) * 0.14 + Math.cos(time * 47) * 0.08;
+  const flameH = (5.5 + thrusterPower * 5.2) * flameScale * flameFlicker;
+  for (const nx of [-5.2, 5.2]) {
+    // Beveled metallic nozzle bell
+    ctx.fillStyle = '#1E293B';
+    ctx.strokeStyle = '#64748B';
+    ctx.lineWidth = 0.85;
     ctx.beginPath();
-    ctx.moveTo(nx - 2, 14);
-    ctx.lineTo(nx, 14 + flameH);
-    ctx.lineTo(nx + 2, 14);
+    ctx.moveTo(nx - 2.3, 11.8);
+    ctx.lineTo(nx + 2.3, 11.8);
+    ctx.lineTo(nx + 2.9, 14.5);
+    ctx.lineTo(nx - 2.9, 14.5);
     ctx.closePath();
     ctx.fill();
+    ctx.stroke();
+
+    // Outer translucent jet wake
+    ctx.save();
+    ctx.globalAlpha = 0.24 + thrusterPower * 0.22;
+    ctx.fillStyle = accent;
+    ctx.beginPath();
+    ctx.moveTo(nx - 2.9, 14.5);
+    ctx.lineTo(nx, 14.5 + flameH * 1.45);
+    ctx.lineTo(nx + 2.9, 14.5);
+    ctx.closePath();
+    ctx.fill();
+
+    // Mid plasma thrust cone
+    ctx.globalAlpha = 0.78;
+    ctx.fillStyle = secondary;
+    ctx.beginPath();
+    ctx.moveTo(nx - 2.1, 14.4);
+    ctx.lineTo(nx, 14.4 + flameH);
+    ctx.lineTo(nx + 2.1, 14.4);
+    ctx.closePath();
+    ctx.fill();
+
+    // Incandescent white inner core
+    ctx.globalAlpha = 0.96;
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    ctx.moveTo(nx - 1.1, 14.3);
+    ctx.lineTo(nx, 14.3 + flameH * 0.58);
+    ctx.lineTo(nx + 1.1, 14.3);
+    ctx.closePath();
+    ctx.fill();
+
+    // Mach shock diamond ring on high thrust / overdrive
+    if (thrusterPower > 0.18 || overdrive) {
+      ctx.globalAlpha = 0.65;
+      ctx.strokeStyle = '#FFFFFF';
+      ctx.lineWidth = 0.9;
+      ctx.beginPath();
+      ctx.ellipse(nx, 14.5 + flameH * 0.45, 2.2, 0.9, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
   }
 
-  // Central reactor core vent on pack
+  // Lateral RCS maneuvering micro-jets when banking during lane switch
+  if (Math.abs(tiltRad) > 0.03) {
+    const rcsSide = tiltRad > 0 ? -1 : 1;
+    const rcsStrength = Math.min(1, Math.abs(tiltRad) * 6.5);
+    ctx.save();
+    ctx.globalAlpha = 0.65 * rcsStrength;
+    ctx.fillStyle = '#BAE6FD';
+    ctx.beginPath();
+    ctx.moveTo(rcsSide * 10, 5.5);
+    ctx.lineTo(rcsSide * (15 + rcsStrength * 7), 7.2);
+    ctx.lineTo(rcsSide * 10, 8.8);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // Central reactor core vent on pack (layered glow, 0 shadowBlur)
+  ctx.save();
+  ctx.globalAlpha = 0.28;
+  ctx.fillStyle = accent;
+  ctx.beginPath();
+  ctx.arc(0, 7, 4.8, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.globalAlpha = 1;
   ctx.fillStyle = interceptPrimed ? '#FDE047' : skin.coreColor;
   ctx.beginPath();
-  ctx.arc(0, 7, 2.8, 0, Math.PI * 2);
+  ctx.arc(0, 7, 2.6, 0, Math.PI * 2);
   ctx.fill();
+  ctx.restore();
 
   // Left Exo-Arm & Gauntlet (stabilizing / forward guard)
   ctx.fillStyle = skin.hullColor;
@@ -1864,6 +1937,8 @@ export function drawGuardianHeroUnit(
   drawRoundedRect(ctx, -11.5, -10.5, 4.8, 12.5, 2);
   ctx.fill();
   ctx.stroke();
+  ctx.fillStyle = 'rgba(255,255,255,0.14)';
+  ctx.fillRect(-10.8, -9.8, 1.5, 9.5);
   ctx.fillStyle = secondary;
   ctx.fillRect(-10.5, -12, 3, 2.5);
 
@@ -1871,9 +1946,11 @@ export function drawGuardianHeroUnit(
   ctx.fillStyle = skin.hullColor;
   ctx.strokeStyle = accent;
   ctx.lineWidth = 1.2;
-  drawRoundedRect(ctx, 4.5, -9.5 + recoil * 0.65, 4.8, 12, 2);
+  drawRoundedRect(ctx, 4.5, -9.5 + recoil * 0.85, 4.8, 12, 2);
   ctx.fill();
   ctx.stroke();
+  ctx.fillStyle = 'rgba(255,255,255,0.14)';
+  ctx.fillRect(5.2, -8.8 + recoil * 0.85, 1.4, 9);
 
   // Equipped Weapon in Right Hand
   drawEquippedGuardianWeapon(
@@ -1889,65 +1966,142 @@ export function drawGuardianHeroUnit(
     accent
   );
 
-  // Torso Armor Plate
+  // Torso Armor Plate with sculpted 2.5D bevels & panel seams
   ctx.fillStyle = skin.hullColor;
   ctx.strokeStyle = accent;
   ctx.lineWidth = 1.5;
   ctx.beginPath();
-  ctx.moveTo(0, -10);
-  ctx.lineTo(10.5, -4);
-  ctx.lineTo(8.5, 6);
-  ctx.lineTo(-8.5, 6);
-  ctx.lineTo(-10.5, -4);
+  ctx.moveTo(0, -10.5);
+  ctx.lineTo(10.8, -4.2);
+  ctx.lineTo(8.8, 6.2);
+  ctx.lineTo(-8.8, 6.2);
+  ctx.lineTo(-10.8, -4.2);
   ctx.closePath();
   ctx.fill();
   ctx.stroke();
 
-  // Armored Shoulder Pauldrons (left & right)
+  // Upper illuminated chest bevel plate
+  ctx.fillStyle = 'rgba(226, 232, 240, 0.12)';
+  ctx.beginPath();
+  ctx.moveTo(0, -9.6);
+  ctx.lineTo(9.4, -3.9);
+  ctx.lineTo(5.6, -1.2);
+  ctx.lineTo(-5.6, -1.2);
+  ctx.lineTo(-9.4, -3.9);
+  ctx.closePath();
+  ctx.fill();
+
+  // Lower abdominal dark armor seam
+  ctx.strokeStyle = 'rgba(2, 6, 23, 0.65)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(-6.8, 1.8);
+  ctx.lineTo(6.8, 1.8);
+  ctx.stroke();
+
+  // Armored Shoulder Pauldrons (left & right, right pauldron kicks back slightly with recoil)
   for (const dir of [-1, 1]) {
+    const pRecoil = dir === 1 ? recoil * 0.45 : 0;
     ctx.save();
+    ctx.translate(0, pRecoil);
     ctx.scale(dir, 1);
     ctx.fillStyle = skin.hullColor;
     ctx.strokeStyle = accent;
     ctx.lineWidth = 1.4;
     ctx.beginPath();
-    ctx.moveTo(7.5, -7);
-    ctx.lineTo(14.5, -3.5);
-    ctx.lineTo(13, 4.5);
-    ctx.lineTo(7, 3);
+    ctx.moveTo(7.4, -7.2);
+    ctx.lineTo(14.8, -3.5);
+    ctx.lineTo(13.2, 4.6);
+    ctx.lineTo(7, 3.2);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
 
-    // Pauldron trim stripe
-    ctx.strokeStyle = secondary;
-    ctx.lineWidth = 1.2;
+    // Pauldron top specular bevel
+    ctx.fillStyle = 'rgba(241, 245, 249, 0.16)';
     ctx.beginPath();
-    ctx.moveTo(9, -4.5);
-    ctx.lineTo(12.8, -1.5);
+    ctx.moveTo(7.8, -6.5);
+    ctx.lineTo(13.9, -3.3);
+    ctx.lineTo(11.6, -1.6);
+    ctx.lineTo(7.6, -3.8);
+    ctx.closePath();
+    ctx.fill();
+
+    // Pauldron luminous trim stripe + micro-rivet
+    ctx.strokeStyle = secondary;
+    ctx.lineWidth = 1.25;
+    ctx.beginPath();
+    ctx.moveTo(9, -4.4);
+    ctx.lineTo(13, -1.4);
     ctx.stroke();
+    ctx.fillStyle = '#94A3B8';
+    ctx.beginPath();
+    ctx.arc(11.2, 2.2, 0.85, 0, Math.PI * 2);
+    ctx.fill();
     ctx.restore();
   }
 
-  // Spine / Chest Power Conduit
+  // Central Coreward Chest Reactor Node (pulsing core + containment ring)
+  const corePulse = 0.85 + Math.sin(time * 8) * 0.15;
+  ctx.save();
   ctx.fillStyle = secondary;
-  ctx.fillRect(-1.4, -7, 2.8, 11);
+  ctx.fillRect(-1.1, -6.8, 2.2, 11.4);
+  ctx.globalAlpha = 0.32 * corePulse;
+  ctx.fillStyle = accent;
+  ctx.beginPath();
+  ctx.arc(0, 0.4, 4.6, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = '#0F172A';
+  ctx.strokeStyle = accent;
+  ctx.lineWidth = 1.1;
+  ctx.beginPath();
+  ctx.arc(0, 0.4, 2.7, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = interceptPrimed ? '#FDE047' : '#FFFFFF';
+  ctx.beginPath();
+  ctx.arc(0, 0.4, 1.45, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
 
-  // Detailed Exo-Helmet + Glowing Visor
+  // Detailed Exo-Helmet + Side Comms + Crown Bevel + Glowing Visor
   ctx.fillStyle = '#0B1120';
   ctx.strokeStyle = accent;
   ctx.lineWidth = 1.5;
   ctx.beginPath();
-  ctx.arc(0, -5, 6.4, 0, Math.PI * 2);
+  ctx.arc(0, -5, 6.5, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
 
+  // Side helmet comms pods
+  ctx.fillStyle = '#1E293B';
+  ctx.strokeStyle = accent;
+  ctx.lineWidth = 0.9;
+  ctx.fillRect(-7.5, -6.4, 1.8, 3.2);
+  ctx.strokeRect(-7.5, -6.4, 1.8, 3.2);
+  ctx.fillRect(5.7, -6.4, 1.8, 3.2);
+  ctx.strokeRect(5.7, -6.4, 1.8, 3.2);
+
+  // Specular dome highlight on helmet crown
+  ctx.fillStyle = 'rgba(248, 250, 252, 0.16)';
+  ctx.beginPath();
+  ctx.ellipse(-1.4, -3.2, 2.8, 1.5, -0.35, 0, Math.PI * 2);
+  ctx.fill();
+
   // Helmet crest / crown detail
   ctx.fillStyle = skin.hullColor;
-  ctx.fillRect(-1.8, -11, 3.6, 5.5);
+  ctx.fillRect(-1.8, -11.2, 3.6, 5.6);
 
-  // Visor shape by skin style
+  // Subtle visor ambient glow halo (0 shadowBlur)
   const visorColor = interceptPrimed ? '#FDE047' : overdrive ? '#FEF08A' : skin.coreColor;
+  ctx.save();
+  ctx.globalAlpha = 0.24;
+  ctx.fillStyle = visorColor;
+  ctx.beginPath();
+  ctx.ellipse(0, -8.2, 5.8, 2.4, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
   ctx.fillStyle = visorColor;
   if (skin.wingStyle === 'blade' || skin.wingStyle === 'crown') {
     // V-slit visor

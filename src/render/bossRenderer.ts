@@ -1373,7 +1373,7 @@ export function renderBossFlagshipPreview(
   canvas: HTMLCanvasElement,
   type: EnemyType,
   size: number,
-  opts?: { locked?: boolean; omega?: boolean; time?: number }
+  opts?: { locked?: boolean; omega?: boolean; time?: number; bossPhase?: 1 | 2 | 3 }
 ) {
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
@@ -1416,14 +1416,16 @@ export function renderBossFlagshipPreview(
   ctx.save();
   ctx.translate(32, 33);
   ctx.scale(0.45, 0.45);
+  const bossPhase = opts?.bossPhase ?? 1;
   drawBossFlagship(ctx, {
     type,
     time,
-    hpRatio: 1,
-    bossPhase: 1,
+    hpRatio: bossPhase === 3 ? 0.25 : bossPhase === 2 ? 0.56 : 1,
+    bossPhase,
     omega: opts?.omega,
     locked,
-    coreOpenAmount: 0.25,
+    coreOpenAmount: bossPhase === 3 ? 1 : bossPhase === 2 ? 0.65 : 0.25,
+    coreOverchargeActive: bossPhase === 3,
     isPreview: true,
   });
   ctx.restore();

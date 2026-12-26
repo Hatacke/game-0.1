@@ -14652,74 +14652,194 @@ export class CombatEngine {
     const act = Math.max(1, Math.min(10, Math.ceil(this.sector.id / 10)));
     const t = this.elapsedTime;
     const accent = this.sector.palette.accentHex || '#2DD4BF';
+    const enemyTint = this.sector.palette.enemyPrimary || '#FB7185';
     ctx.save();
+
+    // Shared subtle deep-space parallax dust (14 lightweight specs, 0 shadowBlur, never competes with bullets)
+    ctx.fillStyle = '#E2E8F0';
+    for (let s = 0; s < 14; s++) {
+      const sx = ((s * 67 + 19) % (WORLD_W - 24)) + 12;
+      const sy = ((s * 97 + t * (6 + (s % 3) * 3.5)) % (BASTION_Y - 24)) + 12;
+      const sr = s % 4 === 0 ? 1.4 : 0.9;
+      ctx.globalAlpha = 0.08 + (s % 3) * 0.04;
+      ctx.fillRect(sx, sy, sr, sr);
+    }
+
     ctx.strokeStyle = accent;
     ctx.fillStyle = accent;
 
     if (act === 1) {
-      // Subtle perimeter radar arcs
-      ctx.globalAlpha = 0.06;
-      ctx.lineWidth = 1.2;
+      // Act 1 (Периметр): distant Citadel horizon towers + tactical radar sweep arcs
+      ctx.globalAlpha = 0.08;
+      ctx.fillStyle = '#020617';
+      ctx.beginPath();
+      ctx.moveTo(0, 128);
+      ctx.lineTo(28, 128);
+      ctx.lineTo(36, 98);
+      ctx.lineTo(54, 98);
+      ctx.lineTo(62, 122);
+      ctx.lineTo(104, 122);
+      ctx.lineTo(116, 84);
+      ctx.lineTo(132, 84);
+      ctx.lineTo(142, 126);
+      ctx.lineTo(226, 126);
+      ctx.lineTo(238, 92);
+      ctx.lineTo(256, 92);
+      ctx.lineTo(266, 120);
+      ctx.lineTo(318, 120);
+      ctx.lineTo(328, 96);
+      ctx.lineTo(348, 96);
+      ctx.lineTo(WORLD_W, 124);
+      ctx.lineTo(WORLD_W, 144);
+      ctx.lineTo(0, 144);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.strokeStyle = accent;
+      ctx.globalAlpha = 0.065;
+      ctx.lineWidth = 1.1;
       for (let r = 1; r <= 3; r++) {
         ctx.beginPath();
-        ctx.arc(WORLD_W / 2, 220, 65 * r, 0, Math.PI * 2);
+        ctx.arc(WORLD_W / 2, 225, 62 * r, 0, Math.PI * 2);
         ctx.stroke();
       }
+      // Slow radar sweep ray
+      const sweep = t * 0.42;
+      ctx.globalAlpha = 0.09;
+      ctx.beginPath();
+      ctx.moveTo(WORLD_W / 2, 225);
+      ctx.lineTo(WORLD_W / 2 + Math.cos(sweep) * 186, 225 + Math.sin(sweep) * 186);
+      ctx.stroke();
     } else if (act === 2) {
-      // Drifting crystal diamonds
-      ctx.globalAlpha = 0.08;
-      for (let i = 0; i < 6; i++) {
-        const y = ((t * (14 + i * 3) + i * 115) % (WORLD_H + 40)) - 20;
-        const x = 35 + ((i * 71) % (WORLD_W - 70));
+      // Act 2 (Внешний Рубеж): drifting faceted crystal spires + orbital debris lines
+      ctx.globalAlpha = 0.085;
+      ctx.lineWidth = 1.1;
+      for (let i = 0; i < 7; i++) {
+        const y = ((t * (12 + i * 2.5) + i * 102) % (BASTION_Y + 30)) - 15;
+        const x = 32 + ((i * 69) % (WORLD_W - 64));
+        const sz = 8 + (i % 3) * 4;
         ctx.beginPath();
-        ctx.moveTo(x, y - 10);
-        ctx.lineTo(x + 6, y);
-        ctx.lineTo(x, y + 10);
-        ctx.lineTo(x - 6, y);
+        ctx.moveTo(x, y - sz);
+        ctx.lineTo(x + sz * 0.58, y);
+        ctx.lineTo(x, y + sz);
+        ctx.lineTo(x - sz * 0.58, y);
         ctx.closePath();
         ctx.stroke();
+        ctx.globalAlpha = 0.04;
+        ctx.fill();
+        ctx.globalAlpha = 0.085;
       }
+      // Subtle diagonal canyon fracture
+      ctx.globalAlpha = 0.05;
+      ctx.beginPath();
+      ctx.moveTo(16, 48);
+      ctx.lineTo(140, 185);
+      ctx.lineTo(95, 310);
+      ctx.stroke();
     } else if (act === 3 || act === 8) {
-      // Rising embers / forge spores
-      ctx.globalAlpha = 0.1;
-      for (let i = 0; i < 10; i++) {
-        const y = WORLD_H - (((t * (18 + i * 2) + i * 74) % (WORLD_H + 20)) - 10);
-        const x = 24 + ((i * 43 + Math.sin(t + i) * 14) % (WORLD_W - 48));
+      // Act 3 (Осада Монолита) & Act 8 (Багровый Шторм): distant Monolith silhouette + rising forge embers
+      ctx.save();
+      ctx.globalAlpha = 0.09;
+      ctx.fillStyle = '#020617';
+      ctx.beginPath();
+      ctx.moveTo(WORLD_W / 2 - 64, 180);
+      ctx.lineTo(WORLD_W / 2 - 42, 42);
+      ctx.lineTo(WORLD_W / 2, 18);
+      ctx.lineTo(WORLD_W / 2 + 42, 42);
+      ctx.lineTo(WORLD_W / 2 + 64, 180);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = enemyTint;
+      ctx.globalAlpha = 0.08;
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      ctx.restore();
+
+      ctx.fillStyle = enemyTint;
+      ctx.globalAlpha = 0.11;
+      for (let i = 0; i < 12; i++) {
+        const y = BASTION_Y - (((t * (16 + i * 2.2) + i * 64) % (BASTION_Y + 10)) - 5);
+        const x = 22 + ((i * 41 + Math.sin(t * 0.9 + i) * 16) % (WORLD_W - 44));
         ctx.beginPath();
-        ctx.arc(x, y, 2.2, 0, Math.PI * 2);
+        ctx.arc(x, y, i % 3 === 0 ? 2.2 : 1.4, 0, Math.PI * 2);
         ctx.fill();
       }
     } else if (act === 4 || act === 9) {
-      // Rotating rift / chrono rings
-      ctx.translate(WORLD_W / 2, 210);
-      ctx.rotate(t * (act === 9 ? 0.16 : -0.12));
-      ctx.globalAlpha = 0.07;
+      // Act 4 (Сердце Разлома) & Act 9 (Хроно-Сингулярность): diagonal Spatial Rift tear + counter-rotating rings
+      ctx.save();
+      ctx.globalAlpha = 0.075;
+      ctx.fillStyle = enemyTint;
+      ctx.beginPath();
+      ctx.moveTo(WORLD_W * 0.84, 30);
+      ctx.lineTo(WORLD_W * 0.62, 165);
+      ctx.lineTo(WORLD_W * 0.44, 290);
+      ctx.lineTo(WORLD_W * 0.54, 165);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+
+      ctx.save();
+      ctx.translate(WORLD_W / 2, 215);
+      ctx.rotate(t * (act === 9 ? 0.18 : -0.13));
+      ctx.globalAlpha = 0.08;
       ctx.lineWidth = 1.3;
       ctx.setLineDash([12, 10]);
       ctx.beginPath();
-      ctx.arc(0, 0, 125, 0, Math.PI * 2);
+      ctx.arc(0, 0, 128, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.rotate(-t * 0.32);
+      ctx.strokeStyle = enemyTint;
+      ctx.setLineDash([6, 12]);
+      ctx.beginPath();
+      ctx.arc(0, 0, 88, 0, Math.PI * 2);
       ctx.stroke();
       ctx.setLineDash([]);
+      ctx.restore();
     } else if (act === 5 || act === 6) {
-      // Soft aurora / solar horizon arcs
-      ctx.globalAlpha = 0.06;
-      ctx.lineWidth = 14;
+      // Act 5 (За Пределом) & Act 6 (Орбитальная Кузница): dual astral aurora ribbons + orbital ring arcs
+      ctx.globalAlpha = 0.065;
+      ctx.lineWidth = 16;
       ctx.beginPath();
       for (let x = 0; x <= WORLD_W; x += 24) {
-        const y = 160 + Math.sin(x * 0.02 + t * 0.7) * 22;
+        const y = 148 + Math.sin(x * 0.018 + t * 0.65) * 24;
+        if (x === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+
+      ctx.strokeStyle = enemyTint;
+      ctx.globalAlpha = 0.045;
+      ctx.lineWidth = 10;
+      ctx.beginPath();
+      for (let x = 0; x <= WORLD_W; x += 24) {
+        const y = 212 + Math.cos(x * 0.02 - t * 0.5) * 18;
         if (x === 0) ctx.moveTo(x, y);
         else ctx.lineTo(x, y);
       }
       ctx.stroke();
     } else {
-      // Acts 7 & 10: subtle orbital ellipse & triumph rays
-      ctx.translate(WORLD_W / 2, 200);
-      ctx.rotate(-0.28);
-      ctx.globalAlpha = 0.07;
+      // Acts 7 & 10: planetary horizon curvature + twin orbital ellipses & triumph rays
+      ctx.save();
+      ctx.globalAlpha = 0.075;
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(WORLD_W / 2, 430, 310, Math.PI * 1.18, Math.PI * 1.82);
+      ctx.stroke();
+
+      ctx.translate(WORLD_W / 2, 196);
+      ctx.rotate(-0.26);
+      ctx.globalAlpha = 0.075;
       ctx.lineWidth = 1.2;
       ctx.beginPath();
-      ctx.ellipse(0, 0, 150, 52, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, 0, 152, 50, 0, 0, Math.PI * 2);
       ctx.stroke();
+      ctx.rotate(0.52);
+      ctx.strokeStyle = enemyTint;
+      ctx.globalAlpha = 0.055;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 118, 36, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
     }
     ctx.restore();
   }
@@ -14781,7 +14901,7 @@ export class CombatEngine {
       ctx.font = '800 9px system-ui, sans-serif';
       ctx.textAlign = 'center';
       ctx.fillStyle = '#FEF08A';
-      ctx.fillText('⚡ ×2 ЯЧЕЙКА', eCenters[this.energyCellLane], 26);
+      ctx.fillText('⚡ ×2 ЯЧЕЙКА', eCenters[this.energyCellLane], 38);
       ctx.restore();
     }
     // Golden Crystal Convoy flying horizontally across the arena
@@ -15665,23 +15785,30 @@ export class CombatEngine {
       this.renderFieldObject(ctx, fo);
     }
 
-    // 6. Auto-Turrets, Base Siege Flanking Turrets & Temporary Sentry Turrets
+    // 6. Auto-Turrets, Base Siege Flanking Turrets & Temporary Sentry Turrets (with live barrel recoil & muzzle flash)
     for (let i = 0; i < this.turretLanes.length; i++) {
       const lane = this.turretLanes[i];
       const stunned = (this.turretStunTimers[i] || 0) > 0;
-      this.renderTurret(ctx, centers[lane], HERO_Y - 36, stunned);
+      const tTimer = this.turretTimers[i] || 0;
+      const recoil = !stunned && tTimer > 0.5 ? Math.min(1, (tTimer - 0.5) / 0.2) : 0;
+      const flash = !stunned && tTimer > 0.58 ? Math.min(1, (tTimer - 0.58) / 0.12) : 0;
+      this.renderTurret(ctx, centers[lane], HERO_Y - 36, stunned, recoil, flash);
     }
     for (const st of this.tempTurrets) {
+      const stRecoil = !this.solarFlareActive && st.fireTimer > 0.22 ? Math.min(1, (st.fireTimer - 0.22) / 0.15) : 0;
       this.renderTurret(
         ctx,
         centers[st.lane] + (this.laneCount === 4 ? 14 : 18),
         HERO_Y - 38,
-        this.solarFlareActive
+        this.solarFlareActive,
+        stRecoil,
+        stRecoil > 0.45 ? stRecoil : 0
       );
     }
     if (this.isBaseSiege && this.baseTurrets.length > 0) {
       for (const bt of this.baseTurrets) {
-        this.renderTurret(ctx, bt.x, bt.y, this.solarFlareActive);
+        const btRecoil = !this.solarFlareActive && bt.timer > 0.35 ? Math.min(1, (bt.timer - 0.35) / 0.16) : 0;
+        this.renderTurret(ctx, bt.x, bt.y, this.solarFlareActive, btRecoil, btRecoil > 0.45 ? btRecoil : 0);
       }
     }
 
@@ -16966,33 +17093,121 @@ export class CombatEngine {
     ctx.restore();
   }
 
-  private renderTurret(ctx: CanvasRenderingContext2D, x: number, y: number, stunned = false) {
+  private renderTurret(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    stunned = false,
+    recoil = 0,
+    muzzleFlash = 0
+  ) {
     const entityScale = this.laneCount === 4 ? 0.85 : 1;
+    const primary = stunned ? '#FB7185' : this.sector.palette.allyPrimary;
+    const secondary = stunned ? '#F59E0B' : this.sector.palette.allySecondary;
+    const kickY = recoil * 3.6;
+
     ctx.save();
     ctx.translate(x, y);
     if (entityScale !== 1) ctx.scale(entityScale, entityScale);
-    ctx.fillStyle = stunned ? '#1E1B4B' : '#0F172A';
-    ctx.strokeStyle = stunned ? '#F59E0B' : this.sector.palette.allySecondary;
-    ctx.lineWidth = 1.4;
+
+    // Armored octagonal pedestal base with corner rivets
+    ctx.fillStyle = '#090F1E';
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
+    ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.moveTo(0, -10);
-    ctx.lineTo(9, 0);
-    ctx.lineTo(6, 8);
-    ctx.lineTo(-6, 8);
-    ctx.lineTo(-9, 0);
+    ctx.moveTo(-7, -9);
+    ctx.lineTo(7, -9);
+    ctx.lineTo(11, -4);
+    ctx.lineTo(11, 6);
+    ctx.lineTo(7, 10);
+    ctx.lineTo(-7, 10);
+    ctx.lineTo(-11, 6);
+    ctx.lineTo(-11, -4);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
 
-    ctx.fillStyle = stunned ? '#FB7185' : this.sector.palette.allyPrimary;
-    ctx.fillRect(-2, -12, 4, 7);
+    // Twin recoiling plasma barrels with cooling shroud
+    for (const bx of [-3.4, 3.4]) {
+      ctx.fillStyle = '#1E293B';
+      ctx.strokeStyle = '#64748B';
+      ctx.lineWidth = 0.85;
+      ctx.fillRect(bx - 1.5, -14.5 + kickY, 3, 9.5);
+      ctx.strokeRect(bx - 1.5, -14.5 + kickY, 3, 9.5);
+      // Glowing rail tip
+      ctx.fillStyle = primary;
+      ctx.fillRect(bx - 0.8, -15 + kickY, 1.6, 3.2);
+    }
+
+    // Muzzle flash starburst on shot (0 shadowBlur)
+    if (muzzleFlash > 0.05 && !stunned) {
+      const ms = 4.5 + muzzleFlash * 4.2;
+      ctx.save();
+      ctx.globalAlpha = muzzleFlash * 0.45;
+      ctx.fillStyle = primary;
+      ctx.beginPath();
+      ctx.arc(0, -15.5 + kickY, ms * 1.15, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = muzzleFlash * 0.95;
+      ctx.fillStyle = '#FFFFFF';
+      for (const bx of [-3.4, 3.4]) {
+        ctx.beginPath();
+        ctx.moveTo(bx, -15.5 - ms + kickY);
+        ctx.lineTo(bx + 1.8, -15 + kickY);
+        ctx.lineTo(bx, -13.5 + kickY);
+        ctx.lineTo(bx - 1.8, -15 + kickY);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // Beveled turret housing (responds slightly to recoil)
+    ctx.save();
+    ctx.translate(0, kickY * 0.4);
+    ctx.fillStyle = stunned ? '#1E1B4B' : '#0F172A';
+    ctx.strokeStyle = secondary;
+    ctx.lineWidth = 1.35;
+    ctx.beginPath();
+    ctx.moveTo(0, -9.5);
+    ctx.lineTo(9, -1);
+    ctx.lineTo(6.5, 8);
+    ctx.lineTo(-6.5, 8);
+    ctx.lineTo(-9, -1);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Top illuminated armor bevel facet
+    ctx.fillStyle = 'rgba(241, 245, 249, 0.14)';
+    ctx.beginPath();
+    ctx.moveTo(0, -8.5);
+    ctx.lineTo(7.4, -1.2);
+    ctx.lineTo(3.8, 1.4);
+    ctx.lineTo(-3.8, 1.4);
+    ctx.lineTo(-7.4, -1.2);
+    ctx.closePath();
+    ctx.fill();
+
+    // Central luminous energy core
+    ctx.globalAlpha = 0.3;
+    ctx.fillStyle = primary;
+    ctx.beginPath();
+    ctx.arc(0, 1, 4.4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = stunned ? '#F59E0B' : '#F8FAFC';
+    ctx.beginPath();
+    ctx.arc(0, 1, 2.1, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
 
     if (stunned) {
       ctx.strokeStyle = 'rgba(251, 191, 36, 0.85)';
       ctx.lineWidth = 1.4;
       ctx.setLineDash([3, 3]);
       ctx.beginPath();
-      ctx.arc(0, 0, 14, 0, Math.PI * 2);
+      ctx.arc(0, 0, 14.5, 0, Math.PI * 2);
       ctx.stroke();
       ctx.setLineDash([]);
     }
@@ -17002,59 +17217,184 @@ export class CombatEngine {
   private renderBastion(ctx: CanvasRenderingContext2D) {
     const pal = this.sector.palette;
     const hpRatio = Math.max(0, this.bastionHp / this.bastionMaxHp);
+    const t = this.elapsedTime;
+    const critical = hpRatio < 0.32;
+    const damaged = hpRatio < 0.65;
 
     ctx.save();
-    ctx.fillStyle = this.bastionHitFlash > 0 ? '#7F1D1D' : '#111827';
+    // Main armored fortress deck hull
+    ctx.fillStyle = this.bastionHitFlash > 0 ? '#7F1D1D' : '#0E172A';
     ctx.beginPath();
-    ctx.moveTo(8, BASTION_Y + 6);
-    ctx.lineTo(32, BASTION_Y - 4);
-    ctx.lineTo(WORLD_W - 32, BASTION_Y - 4);
-    ctx.lineTo(WORLD_W - 8, BASTION_Y + 6);
-    ctx.lineTo(WORLD_W - 8, WORLD_H - 4);
-    ctx.lineTo(8, WORLD_H - 4);
+    ctx.moveTo(6, BASTION_Y + 6);
+    ctx.lineTo(30, BASTION_Y - 5);
+    ctx.lineTo(WORLD_W - 30, BASTION_Y - 5);
+    ctx.lineTo(WORLD_W - 6, BASTION_Y + 6);
+    ctx.lineTo(WORLD_W - 6, WORLD_H - 3);
+    ctx.lineTo(6, WORLD_H - 3);
     ctx.closePath();
     ctx.fill();
 
-    ctx.strokeStyle = this.bastionHitFlash > 0 ? '#FB7185' : pal.allyPrimary;
-    ctx.globalAlpha = 0.65;
+    // Top illuminated metallic bevel strip along Bastion front lip
+    ctx.fillStyle = this.bastionHitFlash > 0 ? 'rgba(254, 202, 202, 0.22)' : 'rgba(226, 232, 240, 0.09)';
+    ctx.beginPath();
+    ctx.moveTo(10, BASTION_Y + 5);
+    ctx.lineTo(31, BASTION_Y - 4);
+    ctx.lineTo(WORLD_W - 31, BASTION_Y - 4);
+    ctx.lineTo(WORLD_W - 10, BASTION_Y + 5);
+    ctx.lineTo(WORLD_W - 20, BASTION_Y + 8);
+    ctx.lineTo(20, BASTION_Y + 8);
+    ctx.closePath();
+    ctx.fill();
+
+    // Armored side flank pylons & panel seams
+    for (const side of [-1, 1]) {
+      const px = side < 0 ? 12 : WORLD_W - 44;
+      ctx.fillStyle = '#1E293B';
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
+      ctx.lineWidth = 1;
+      ctx.fillRect(px, BASTION_Y + 7, 32, 16);
+      ctx.strokeRect(px, BASTION_Y + 7, 32, 16);
+      // Power conduit channel leading toward core
+      ctx.strokeStyle = critical ? '#FB7185' : pal.allyPrimary;
+      ctx.globalAlpha = critical ? 0.35 + 0.35 * Math.sin(t * 14) : 0.42;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(side < 0 ? 44 : WORLD_W - 44, BASTION_Y + 11);
+      ctx.lineTo(WORLD_W / 2 + side * 16, BASTION_Y + 11);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+
+    // Perimeter hull accent trim
+    ctx.strokeStyle = this.bastionHitFlash > 0 || critical ? '#FB7185' : pal.allyPrimary;
+    ctx.globalAlpha = 0.72;
     ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(6, BASTION_Y + 6);
+    ctx.lineTo(30, BASTION_Y - 5);
+    ctx.lineTo(WORLD_W - 30, BASTION_Y - 5);
+    ctx.lineTo(WORLD_W - 6, BASTION_Y + 6);
     ctx.stroke();
     ctx.globalAlpha = 1;
 
+    // Visual Bastion hull damage cracks & flickering short-circuit sparks (<65% and <32% HP)
+    if (damaged) {
+      ctx.save();
+      ctx.strokeStyle = '#020617';
+      ctx.lineWidth = 1.6;
+      const cracks = [
+        [68, BASTION_Y + 2, 82, BASTION_Y + 11, 76, BASTION_Y + 19],
+        [WORLD_W - 74, BASTION_Y + 1, WORLD_W - 88, BASTION_Y + 10, WORLD_W - 82, BASTION_Y + 18],
+      ];
+      for (const [x1, y1, x2, y2, x3, y3] of cracks) {
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.lineTo(x3, y3);
+        ctx.stroke();
+      }
+      if (critical) {
+        // Emergency crimson glow cracks & deterministic electrical flicker sparks
+        ctx.strokeStyle = '#F97316';
+        ctx.globalAlpha = 0.55 + Math.sin(t * 18) * 0.35;
+        ctx.lineWidth = 1;
+        for (const [x1, y1, x2, y2] of cracks) {
+          ctx.beginPath();
+          ctx.moveTo(x1, y1);
+          ctx.lineTo(x2, y2);
+          ctx.stroke();
+        }
+        if (Math.sin(t * 23) > 0.65) {
+          ctx.fillStyle = '#FEF08A';
+          ctx.fillRect(79, BASTION_Y + 8, 3, 3);
+        }
+        if (Math.cos(t * 19) > 0.68) {
+          ctx.fillStyle = '#FB923C';
+          ctx.fillRect(WORLD_W - 90, BASTION_Y + 7, 3, 3);
+        }
+      }
+      ctx.restore();
+    }
+
+    // Recessed Bastion HP bar
     const barW = 240;
     const barX = (WORLD_W - barW) / 2;
-    ctx.fillStyle = 'rgba(255,255,255,0.08)';
-    ctx.fillRect(barX, BASTION_Y + 14, barW, 6);
+    ctx.fillStyle = 'rgba(2, 6, 23, 0.72)';
+    ctx.fillRect(barX - 1, BASTION_Y + 13, barW + 2, 8);
     ctx.fillStyle = hpRatio > 0.4 ? pal.allyPrimary : '#FB7185';
     ctx.fillRect(barX, BASTION_Y + 14, barW * hpRatio, 6);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.25)';
+    ctx.fillRect(barX, BASTION_Y + 14, barW * hpRatio, 1.8);
 
-    ctx.fillStyle = pal.allyPrimary;
+    // Sculpted Central Coreward Crystal Node (layered glow, 0 shadowBlur)
+    const coreColor = critical ? '#FB7185' : pal.allyPrimary;
+    ctx.save();
+    ctx.globalAlpha = 0.26;
+    ctx.fillStyle = coreColor;
     ctx.beginPath();
-    ctx.moveTo(WORLD_W / 2, BASTION_Y - 2);
-    ctx.lineTo(WORLD_W / 2 + 12, BASTION_Y + 10);
-    ctx.lineTo(WORLD_W / 2, BASTION_Y + 22);
-    ctx.lineTo(WORLD_W / 2 - 12, BASTION_Y + 10);
+    ctx.arc(WORLD_W / 2, BASTION_Y + 10, 16, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+
+    ctx.fillStyle = '#0F172A';
+    ctx.strokeStyle = coreColor;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(WORLD_W / 2, BASTION_Y - 3);
+    ctx.lineTo(WORLD_W / 2 + 13, BASTION_Y + 10);
+    ctx.lineTo(WORLD_W / 2, BASTION_Y + 23);
+    ctx.lineTo(WORLD_W / 2 - 13, BASTION_Y + 10);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = coreColor;
+    ctx.beginPath();
+    ctx.moveTo(WORLD_W / 2, BASTION_Y + 1);
+    ctx.lineTo(WORLD_W / 2 + 8.5, BASTION_Y + 10);
+    ctx.lineTo(WORLD_W / 2, BASTION_Y + 19);
+    ctx.lineTo(WORLD_W / 2 - 8.5, BASTION_Y + 10);
     ctx.closePath();
     ctx.fill();
 
     ctx.fillStyle = '#F8FAFC';
     ctx.beginPath();
-    ctx.moveTo(WORLD_W / 2, BASTION_Y + 4);
-    ctx.lineTo(WORLD_W / 2 + 5, BASTION_Y + 10);
-    ctx.lineTo(WORLD_W / 2, BASTION_Y + 16);
-    ctx.lineTo(WORLD_W / 2 - 5, BASTION_Y + 10);
+    ctx.moveTo(WORLD_W / 2, BASTION_Y + 5);
+    ctx.lineTo(WORLD_W / 2 + 4.5, BASTION_Y + 10);
+    ctx.lineTo(WORLD_W / 2, BASTION_Y + 15);
+    ctx.lineTo(WORLD_W / 2 - 4.5, BASTION_Y + 10);
     ctx.closePath();
     ctx.fill();
+    ctx.restore();
 
     if (this.bastionShield > 0) {
       const shieldRatio = Math.min(1, this.bastionShield / this.bastionMaxShield);
-      const pulse = 0.65 + Math.sin(this.elapsedTime * 7) * 0.2;
-      ctx.strokeStyle = `rgba(56, 189, 248, ${pulse})`;
-      ctx.lineWidth = 2.6;
+      const pulse = 0.65 + Math.sin(t * 7) * 0.2;
+      // Outer soft dome halo
+      ctx.strokeStyle = `rgba(56, 189, 248, ${(pulse * 0.35).toFixed(2)})`;
+      ctx.lineWidth = 7;
+      ctx.beginPath();
+      ctx.moveTo(14, BASTION_Y + 2);
+      ctx.quadraticCurveTo(WORLD_W / 2, BASTION_Y - 30, WORLD_W - 14, BASTION_Y + 2);
+      ctx.stroke();
+
+      // Crisp inner energy barrier arc
+      ctx.strokeStyle = `rgba(125, 211, 252, ${pulse.toFixed(2)})`;
+      ctx.lineWidth = 2.4;
       ctx.beginPath();
       ctx.moveTo(16, BASTION_Y + 2);
       ctx.quadraticCurveTo(WORLD_W / 2, BASTION_Y - 28, WORLD_W - 16, BASTION_Y + 2);
       ctx.stroke();
+
+      // Segmented hex ticks along shield dome
+      ctx.strokeStyle = `rgba(224, 242, 254, ${(pulse * 0.55).toFixed(2)})`;
+      ctx.lineWidth = 1.2;
+      ctx.setLineDash([8, 12]);
+      ctx.beginPath();
+      ctx.moveTo(22, BASTION_Y + 4);
+      ctx.quadraticCurveTo(WORLD_W / 2, BASTION_Y - 22, WORLD_W - 22, BASTION_Y + 4);
+      ctx.stroke();
+      ctx.setLineDash([]);
 
       const shieldGrad = ctx.createLinearGradient(barX, 0, barX + barW, 0);
       shieldGrad.addColorStop(0, '#38BDF8');

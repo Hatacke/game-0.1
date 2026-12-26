@@ -43,8 +43,10 @@ import {
 import {
   AchievementCategory,
   AchievementId,
+  CommanderTitleId,
   DailyQuestId,
   EndlessProgress,
+  HeroSkinId,
   PlayerProgress,
 } from '../types/game';
 import {
@@ -64,6 +66,8 @@ interface QuestsViewProps {
   onClaimDailyQuest: (questId: DailyQuestId) => void;
   onClaimDailyBonus: () => void;
   onOpenLoginStreak: () => void;
+  onSelectSkin?: (skinId: HeroSkinId) => void;
+  onSelectTitle?: (titleId: CommanderTitleId) => void;
 }
 
 const renderIcon = (icon: Achievement100Icon, className: string) => {
@@ -111,6 +115,8 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
   onClaimDailyQuest,
   onClaimDailyBonus,
   onOpenLoginStreak,
+  onSelectSkin,
+  onSelectTitle,
 }) => {
   const [mainTab, setMainTab] = useState<'missions' | 'achievements' | 'daily' | 'archive'>(
     'missions'
@@ -228,20 +234,20 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
           </span>
         </button>
 
-        <div className="grid grid-cols-4 gap-1 rounded-xl border border-slate-800 bg-slate-950/75 p-1">
+        <div className="grid grid-cols-4 gap-0.5 rounded-xl border border-slate-800 bg-slate-950/75 p-1">
           <button
             type="button"
             onClick={() => {
               soundEngine.uiClick();
               setMainTab('missions');
             }}
-            className={`flex items-center justify-center gap-1 rounded-lg px-1 py-2 text-[11px] font-semibold whitespace-nowrap transition-colors ${
+            className={`flex min-w-0 items-center justify-center gap-0.5 overflow-hidden rounded-lg px-1 py-2 text-[10px] font-semibold whitespace-nowrap transition-colors ${
               mainTab === 'missions'
                 ? 'bg-slate-800 text-emerald-300'
                 : 'text-slate-400 hover:text-slate-200'
             }`}
           >
-            <ListChecks className="h-3.5 w-3.5 shrink-0" />
+            <ListChecks className="h-3 w-3 shrink-0" />
             <span>Миссии</span>
             {unclaimedMissionsCount > 0 && (
               <span className="font-mono-num text-[10px] text-amber-300">
@@ -752,7 +758,14 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
       )}
 
       {mainTab === 'archive' && (
-        <ArchiveView progress={progress} onClaimAchievement={onClaimAchievement} embedded />
+        <ArchiveView
+          progress={progress}
+          endlessBestWave={endlessProgress.bestWave}
+          onClaimAchievement={onClaimAchievement}
+          onSelectSkin={onSelectSkin}
+          onSelectTitle={onSelectTitle}
+          embedded
+        />
       )}
     </div>
   );

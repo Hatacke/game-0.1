@@ -3833,6 +3833,124 @@ export function drawEnemyShip(ctx: CanvasRenderingContext2D, opts: EnemyShipRend
       break;
   }
 
+  // Universal 2.5D bevel highlight + reactive boost wake + destructible armor damage stages (0 shadowBlur)
+  if (!opts.locked) {
+    drawEnemyArmorDamageAndHighlights(ctx, opts);
+  }
+
+  ctx.restore();
+}
+
+function drawEnemyArmorDamageAndHighlights(
+  ctx: CanvasRenderingContext2D,
+  opts: EnemyShipRenderOptions
+): void {
+  const { time, hpRatio, afterburnerBoost, elite, hitFlash } = opts;
+
+  // Subtle 2.5D specular bevel facet on forward upper hull
+  if (!hitFlash) {
+    ctx.save();
+    ctx.fillStyle = 'rgba(241, 245, 249, 0.12)';
+    ctx.beginPath();
+    ctx.moveTo(0, 11);
+    ctx.lineTo(5.5, 2);
+    ctx.lineTo(2.5, -5);
+    ctx.lineTo(-2.5, -5);
+    ctx.lineTo(-5.5, 2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // Enhanced afterburner / elite reactive wake streaks
+  if (afterburnerBoost || elite) {
+    const streakLen = (afterburnerBoost ? 14 : 9) + Math.sin(time * 34) * 3;
+    ctx.save();
+    ctx.globalAlpha = afterburnerBoost ? 0.52 : 0.3;
+    ctx.fillStyle = elite ? '#FBBF24' : '#FB7185';
+    for (const sx of [-5.5, 5.5]) {
+      ctx.beginPath();
+      ctx.moveTo(sx - 1.8, -12);
+      ctx.lineTo(sx, -12 - streakLen);
+      ctx.lineTo(sx + 1.8, -12);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  // Destructible armor stages based on HP ratio (<72% cracked & chipped, <42% heavy hull breach & sparks)
+  if (hpRatio === undefined || hpRatio >= 0.72) return;
+
+  ctx.save();
+  // Stage 1 (<72% HP): Chipped armor notch on starboard flank + glowing thermal crack
+  ctx.fillStyle = '#020617';
+  ctx.beginPath();
+  ctx.moveTo(7, -4);
+  ctx.lineTo(13, -1);
+  ctx.lineTo(10, 4);
+  ctx.lineTo(6, 1);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.strokeStyle = '#FB923C';
+  ctx.globalAlpha = 0.72;
+  ctx.lineWidth = 1.25;
+  ctx.beginPath();
+  ctx.moveTo(6.5, -2.5);
+  ctx.lineTo(2, 1.5);
+  ctx.lineTo(5, 6);
+  ctx.stroke();
+
+  // Stage 2 (<42% HP): Deep port armor fracture, exposed unstable core & flickering electrical sparks
+  if (hpRatio < 0.42) {
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = '#020617';
+    ctx.beginPath();
+    ctx.moveTo(-7, 2);
+    ctx.lineTo(-13.5, 5);
+    ctx.lineTo(-9.5, 10);
+    ctx.lineTo(-5.5, 6.5);
+    ctx.closePath();
+    ctx.fill();
+
+    // Glowing molten fracture seam
+    ctx.strokeStyle = '#F43F5E';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(-6, 3);
+    ctx.lineTo(-1, -1);
+    ctx.lineTo(-4.5, -6.5);
+    ctx.stroke();
+
+    ctx.strokeStyle = '#FEF08A';
+    ctx.lineWidth = 0.85;
+    ctx.beginPath();
+    ctx.moveTo(-5.5, 2.8);
+    ctx.lineTo(-1.2, -0.8);
+    ctx.stroke();
+
+    // Exposed flickering core breach
+    const sparkPulse = 0.55 + Math.sin(time * 26) * 0.45;
+    ctx.globalAlpha = sparkPulse * 0.55;
+    ctx.fillStyle = '#FB923C';
+    ctx.beginPath();
+    ctx.arc(0, 1, 5.2, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Deterministic trailing smoke/spark pips (0 allocations)
+    const p1 = (time * 3.2) % 1;
+    ctx.globalAlpha = (1 - p1) * 0.85;
+    ctx.fillStyle = '#FEF08A';
+    ctx.fillRect(6 + p1 * 6, -3 - p1 * 9, 2, 2);
+
+    const p2 = (time * 2.7 + 0.5) % 1;
+    ctx.globalAlpha = (1 - p2) * 0.45;
+    ctx.fillStyle = '#94A3B8';
+    ctx.beginPath();
+    ctx.arc(-6 - p2 * 5, 2 - p2 * 11, 2.2 + p2 * 2.4, 0, Math.PI * 2);
+    ctx.fill();
+  }
   ctx.restore();
 }
 
@@ -4561,7 +4679,7 @@ export function renderEnemyShipPreviewCanvas(
   canvas: HTMLCanvasElement,
   type: EnemyType | 'base_siege_boss',
   size: number,
-  options?: { locked?: boolean; elite?: boolean; time?: number }
+  options?: { locked?: boolean; elite?: boolean; time?: number; hpRatio?: number }
 ): void {
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
@@ -4610,6 +4728,7 @@ export function renderEnemyShipPreviewCanvas(
     time,
     locked,
     elite: options?.elite,
+    hpRatio: options?.hpRatio,
     isPreview: true,
     sniperAimProgress: 0.45,
     bayCharge: 0.35,

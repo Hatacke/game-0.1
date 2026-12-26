@@ -19,6 +19,7 @@ export interface MiniBossRenderParams {
   castLabel: string | null;
   castProgress: number; // 0..1
   bayOpen: number; // 0..1 for brood_catapult
+  isPreview?: boolean;
 }
 
 /**
@@ -95,6 +96,33 @@ export function drawMiniBossModel(
     ctx.arc(0, radius * 0.4, lockR, 0, Math.PI * 2);
     ctx.stroke();
     ctx.restore();
+  }
+
+  // Dual rear reactive thruster plumes (0 shadowBlur, 60 FPS)
+  if (!stealthActive) {
+    const flameFlicker = 0.85 + Math.sin(time * 30) * 0.15;
+    const flameLen = 13 * flameFlicker;
+    for (const tx of [-9, 9]) {
+      ctx.save();
+      ctx.globalAlpha = 0.35;
+      ctx.fillStyle = accentColor;
+      ctx.beginPath();
+      ctx.moveTo(tx - 3.6, -radius * 0.62);
+      ctx.lineTo(tx, -radius * 0.62 - flameLen * 1.45);
+      ctx.lineTo(tx + 3.6, -radius * 0.62);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.globalAlpha = 0.9;
+      ctx.fillStyle = '#FFFFFF';
+      ctx.beginPath();
+      ctx.moveTo(tx - 1.6, -radius * 0.62);
+      ctx.lineTo(tx, -radius * 0.62 - flameLen * 0.65);
+      ctx.lineTo(tx + 1.6, -radius * 0.62);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
   }
 
   const primary = hitFlash ? '#FFFFFF' : accentColor;
@@ -562,7 +590,58 @@ export function drawMiniBossModel(
     ctx.restore();
   }
 
+  // Destructible Mini-Boss armor cracks & glowing hull breach (<70% and <38% HP, 0 shadowBlur)
+  const mbHpRatio = Math.max(0, Math.min(1, p.hp / Math.max(1, p.maxHp)));
+  if (!stealthActive && mbHpRatio < 0.7) {
+    ctx.save();
+    // Starboard chipped plate + glowing crack
+    ctx.fillStyle = '#020617';
+    ctx.beginPath();
+    ctx.moveTo(radius * 0.38, -radius * 0.25);
+    ctx.lineTo(radius * 0.74, -radius * 0.05);
+    ctx.lineTo(radius * 0.56, radius * 0.24);
+    ctx.lineTo(radius * 0.3, radius * 0.06);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.strokeStyle = '#FB923C';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(radius * 0.36, -radius * 0.14);
+    ctx.lineTo(radius * 0.08, radius * 0.1);
+    ctx.lineTo(radius * 0.28, radius * 0.36);
+    ctx.stroke();
+
+    if (mbHpRatio < 0.38) {
+      // Port heavy breach + unstable core sparks
+      ctx.fillStyle = '#020617';
+      ctx.beginPath();
+      ctx.moveTo(-radius * 0.4, radius * 0.08);
+      ctx.lineTo(-radius * 0.76, radius * 0.28);
+      ctx.lineTo(-radius * 0.52, radius * 0.54);
+      ctx.lineTo(-radius * 0.28, radius * 0.3);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.strokeStyle = '#F43F5E';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-radius * 0.36, radius * 0.14);
+      ctx.lineTo(-radius * 0.05, -radius * 0.08);
+      ctx.lineTo(-radius * 0.28, -radius * 0.38);
+      ctx.stroke();
+
+      const sp = (time * 3.1) % 1;
+      ctx.globalAlpha = 1 - sp;
+      ctx.fillStyle = '#FEF08A';
+      ctx.fillRect(radius * 0.32 + sp * 9, -radius * 0.1 - sp * 11, 2.5, 2.5);
+    }
+    ctx.restore();
+  }
+
   ctx.restore();
+
+  if (p.isPreview) return;
 
   // Compact overhead Mini-Boss HP bar + Ability Cast bar + Name/Warning label
   const barW = 66;
@@ -609,5 +688,73 @@ export function drawMiniBossModel(
   ctx.strokeStyle = 'rgba(250, 204, 21, 0.75)';
   ctx.lineWidth = 1;
   ctx.strokeRect(-barW / 2 - 1, barY - 1, barW + 2, 7.5);
+  ctx.restore();
+}
+
+/**
+ * DPR-aware interactive Canvas preview renderer for Mini-Bosses in Codex / Archive.
+ */
+export function renderMiniBossPreviewCanvas(
+  canvas: HTMLCanvasElement,
+  archetype: MiniBossArchetype,
+  accentColor: string,
+  size: number,
+  options?: { time?: number; hpRatio?: number; locked?: boolean }
+): void {
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+
+  const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+  const targetPx = Math.round(size * dpr);
+  if (canvas.width !== targetPx || canvas.height !== targetPx) {
+    canvas.width = targetPx;
+    canvas.height = targetPx;
+  }
+
+  const time = options?.time ?? 1.2;
+  const hpRatio = options?.hpRatio ?? 1;
+  const locked = Boolean(options?.locked);
+
+  ctx.save();
+  ctx.scale(targetPx / 84, targetPx / 84);
+  ctx.clearRect(0, 0, 84, 84);
+
+  ctx.fillStyle = '#0B1120';
+  ctx.beginPath();
+  ctx.roundRect(1, 1, 82, 82, 12);
+  ctx.fill();
+
+  ctx.strokeStyle = locked ? 'rgba(148,163,184,0.1)' : `${accentColor}44`;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.roundRect(1, 1, 82, 82, 12);
+  ctx.stroke();
+
+  ctx.save();
+  ctx.translate(42, 43);
+  ctx.scale(0.86, 0.86);
+  if (locked) ctx.globalAlpha = 0.22;
+  drawMiniBossModel(ctx, {
+    archetype,
+    name: '',
+    accentColor: locked ? '#475569' : accentColor,
+    time,
+    radius: 26,
+    hp: Math.round(1000 * hpRatio),
+    maxHp: 1000,
+    hitFlash: false,
+    stealthActive: false,
+    invulnActive: false,
+    reflectTelegraph: 0,
+    reflectActive: false,
+    rangedCharge: 0,
+    laserLen: 0,
+    vulnerable: false,
+    castLabel: null,
+    castProgress: 0,
+    bayOpen: 0.45,
+    isPreview: true,
+  });
+  ctx.restore();
   ctx.restore();
 }

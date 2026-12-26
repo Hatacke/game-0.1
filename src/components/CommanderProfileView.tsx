@@ -17,11 +17,15 @@ import { soundEngine } from '../audio/soundEngine';
 import { MISSIONS } from '../data/campaign';
 import { CAMPAIGN_ACTS } from '../data/campaignActs';
 import {
+  COMMANDER_TITLES_CATALOG,
   computeCommanderRank,
+  evaluateUnlockedSkins,
+  evaluateUnlockedTitles,
+  getCommanderTitleById,
   getHeroSkinById,
   HERO_SKINS,
 } from '../data/exoticWeaponsAndSkins';
-import { HeroSkinDef, HeroSkinId, PlayerProgress } from '../types/game';
+import { CommanderTitleId, HeroSkinDef, HeroSkinId, PlayerProgress } from '../types/game';
 
 export const HeroSkinPreviewSvg: React.FC<{
   skin: HeroSkinDef;
@@ -140,6 +144,7 @@ interface CommanderProfileViewProps {
   endlessBestWave: number;
   onChangeCommanderName: (name: string) => void;
   onSelectSkin: (skinId: HeroSkinId) => void;
+  onSelectTitle?: (titleId: CommanderTitleId) => void;
   onExportSave: () => string;
   onImportSave: (rawJson: string) => boolean;
 }
@@ -149,6 +154,7 @@ export const CommanderProfileView: React.FC<CommanderProfileViewProps> = ({
   endlessBestWave,
   onChangeCommanderName,
   onSelectSkin,
+  onSelectTitle,
   onExportSave,
   onImportSave,
 }) => {
@@ -164,6 +170,15 @@ export const CommanderProfileView: React.FC<CommanderProfileViewProps> = ({
     [progress, endlessBestWave]
   );
   const activeSkin = getHeroSkinById(progress.selectedSkin);
+  const activeTitle = getCommanderTitleById(progress.selectedTitle);
+  const unlockedTitleIds = useMemo(
+    () => evaluateUnlockedTitles(progress, endlessBestWave),
+    [progress, endlessBestWave]
+  );
+  const effectiveUnlockedSkins = useMemo(
+    () => evaluateUnlockedSkins(progress, endlessBestWave),
+    [progress, endlessBestWave]
+  );
 
   const totalStars = Object.values(progress.missionStars || {}).reduce((acc, s) => acc + s, 0);
   const maxStars = MISSIONS.length * 3;
@@ -246,9 +261,16 @@ export const CommanderProfileView: React.FC<CommanderProfileViewProps> = ({
               </div>
             )}
 
-            <div className="mt-1 flex items-center gap-2 text-xs">
-              <span className="font-semibold" style={{ color: rank.accent }}>
-                {rank.title}
+            <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs">
+              <span
+                className="rounded-md border px-1.5 py-0.5 text-[10px] font-bold tracking-wide"
+                style={{
+                  color: activeTitle.accentColor,
+                  borderColor: `${activeTitle.accentColor}55`,
+                  backgroundColor: `${activeTitle.accentColor}16`,
+                }}
+              >
+                {activeTitle.name}
               </span>
               <span className="text-slate-600">·</span>
               <span className="font-mono-num font-bold text-slate-200">Ранг {rank.level}/50</span>
@@ -301,6 +323,71 @@ export const CommanderProfileView: React.FC<CommanderProfileViewProps> = ({
         </div>
       </div>
 
+      {/* Rare Commander Titles Selector */}
+      <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-3.5">
+        <div className="mb-2.5 flex items-center justify-between">
+          <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-100">
+            <Award className="h-3.5 w-3.5 text-amber-300" />
+            <span>Редкие титулы Командира</span>
+          </div>
+          <span className="font-mono-num text-[11px] text-slate-400">
+            {unlockedTitleIds.length}/{COMMANDER_TITLES_CATALOG.length}
+          </span>
+        </div>
+        <div className="grid grid-cols-2 gap-2">
+          {COMMANDER_TITLES_CATALOG.map((tDef) => {
+            const unlocked = unlockedTitleIds.includes(tDef.id);
+            const selected = activeTitle.id === tDef.id;
+            return (
+              <button
+                key={tDef.id}
+                type="button"
+                disabled={!unlocked}
+                onClick={() => {
+                  if (!unlocked || !onSelectTitle) return;
+                  soundEngine.uiClick();
+                  onSelectTitle(tDef.id);
+                }}
+                className={`flex flex-col rounded-xl border p-2.5 text-left transition-all ${
+                  selected
+                    ? 'bg-slate-800/95'
+                    : unlocked
+                      ? 'border-slate-800 bg-slate-950/70 hover:border-slate-600 active:scale-[0.98]'
+                      : 'border-slate-800/50 bg-slate-950/35 opacity-60 cursor-not-allowed'
+                }`}
+                style={
+                  selected
+                    ? {
+                        borderColor: tDef.accentColor,
+                        boxShadow: `0 0 12px -6px ${tDef.accentColor}`,
+                      }
+                    : undefined
+                }
+              >
+                <div className="flex items-start justify-between gap-1">
+                  <span
+                    className="text-[11px] font-bold leading-tight"
+                    style={{ color: unlocked ? tDef.accentColor : '#64748B' }}
+                  >
+                    {tDef.name}
+                  </span>
+                  {!unlocked && <Lock className="mt-0.5 h-3 w-3 shrink-0 text-slate-500" />}
+                </div>
+                <span className="mt-0.5 text-[9.5px] text-slate-400">{tDef.sourceLabel}</span>
+                <p className="mt-1 text-[9.5px] leading-snug text-slate-500">
+                  {tDef.requirementLabel}
+                </p>
+                {selected && (
+                  <span className="mt-1 inline-flex items-center gap-1 text-[10px] font-semibold text-teal-300">
+                    <Check className="h-3 w-3" /> Активен
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
       {/* Hero Skins Gallery */}
       <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-3.5">
         <div className="mb-2.5 flex items-center justify-between">
@@ -309,13 +396,13 @@ export const CommanderProfileView: React.FC<CommanderProfileViewProps> = ({
             <span>Облики Стража «Бастиона»</span>
           </div>
           <span className="font-mono-num text-[11px] text-slate-400">
-            {progress.unlockedSkins.length}/{HERO_SKINS.length}
+            {effectiveUnlockedSkins.length}/{HERO_SKINS.length}
           </span>
         </div>
 
         <div className="grid grid-cols-2 gap-2">
           {HERO_SKINS.map((skin) => {
-            const unlocked = progress.unlockedSkins.includes(skin.id);
+            const unlocked = effectiveUnlockedSkins.includes(skin.id);
             const selected = progress.selectedSkin === skin.id;
             return (
               <button
@@ -343,13 +430,16 @@ export const CommanderProfileView: React.FC<CommanderProfileViewProps> = ({
                     : undefined
                 }
               >
-                <div className="flex items-center gap-2">
-                  <HeroSkinPreviewSvg skin={skin} size={42} />
+                <div className="flex items-start gap-2">
+                  <HeroSkinPreviewSvg skin={skin} size={36} />
                   <div className="min-w-0 flex-1">
-                    <div className="truncate text-xs font-semibold text-slate-100">
+                    <div className="text-[11px] font-semibold leading-tight text-slate-100">
                       {skin.name}
                     </div>
-                    <div className="truncate text-[10px]" style={{ color: skin.primaryColor }}>
+                    <div
+                      className="mt-0.5 text-[9.5px] leading-tight"
+                      style={{ color: skin.primaryColor }}
+                    >
                       {skin.tagline}
                     </div>
                   </div>

@@ -71,6 +71,7 @@ interface HeroUpgradesProps {
   onSynthesizeSkill: (skillId: SkillId) => void;
   onChangeCommanderName: (name: string) => void;
   onSelectSkin: (skinId: HeroSkinId) => void;
+  onSelectTitle?: (titleId: import('../types/game').CommanderTitleId) => void;
   onSelectSupportHero: (kind: SupportHeroKind | null) => void;
   onExportSave: () => string;
   onImportSave: (rawJson: string) => boolean;
@@ -101,6 +102,7 @@ export const HeroUpgrades: React.FC<HeroUpgradesProps> = ({
   onSynthesizeSkill,
   onChangeCommanderName,
   onSelectSkin,
+  onSelectTitle,
   onSelectSupportHero,
   onExportSave,
   onImportSave,
@@ -487,6 +489,7 @@ export const HeroUpgrades: React.FC<HeroUpgradesProps> = ({
           endlessBestWave={endlessBestWave}
           onChangeCommanderName={onChangeCommanderName}
           onSelectSkin={onSelectSkin}
+          onSelectTitle={onSelectTitle}
           onExportSave={onExportSave}
           onImportSave={onImportSave}
         />

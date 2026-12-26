@@ -693,7 +693,32 @@ export type HeroSkinId =
   | 'solar_titan'
   | 'neon_ronin'
   | 'singularity_suit'
-  | 'chrono_warden';
+  | 'chrono_warden'
+  // 3 Prestige Mode-Record skins (Abyss, Reflex Polygon, Deep Raid)
+  | 'abyss_sovereign'
+  | 'reflex_striker'
+  | 'raid_vanguard';
+
+export type CommanderTitleId =
+  | 'recruit_perimeter'
+  | 'abyss_walker'
+  | 'abyss_legend'
+  | 'reflex_ace'
+  | 'reflex_lightning'
+  | 'raid_raider'
+  | 'raid_conqueror'
+  | 'flagship_hunter'
+  | 'codex_archivist'
+  | 'flawless_tactician';
+
+export interface CommanderTitleDef {
+  id: CommanderTitleId;
+  name: string;
+  sourceLabel: string;
+  requirementLabel: string;
+  accentColor: string;
+  rarity: 'common' | 'rare' | 'epic' | 'legendary';
+}
 
 export interface HeroSkinDef {
   id: HeroSkinId;
@@ -1330,8 +1355,9 @@ export interface PlayerProgress {
   equippedSkills: SkillId[];
   unlockedSkills: SkillId[];
   skillLevels: Record<SkillId, number>;
-  // 5.0 Commander Profile, Skins, Deep Raid & UX settings
+  // 5.0 Commander Profile, Skins, Titles, Deep Raid & UX settings
   commanderName: string;
+  selectedTitle?: CommanderTitleId;
   selectedSkin: HeroSkinId;
   unlockedSkins: HeroSkinId[];
   hapticsEnabled: boolean;

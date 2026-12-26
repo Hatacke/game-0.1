@@ -276,6 +276,7 @@ import {
   FieldObjectKind,
   GarrisonBranch,
   GridStructureId,
+  CommanderTitleId,
   HeroSkinId,
   MetaUpgradeKey,
   MissionConfig,
@@ -1244,9 +1245,21 @@ export default function App() {
 
   const handleSelectSkin = (skinId: HeroSkinId) => {
     setProgress((prev) => {
-      if (!prev.unlockedSkins.includes(skinId)) return prev;
-      return { ...prev, selectedSkin: skinId };
+      const unlocked = evaluateUnlockedSkins(prev, endlessProgress.bestWave);
+      if (!unlocked.includes(skinId)) return prev;
+      return {
+        ...prev,
+        unlockedSkins: unlocked,
+        selectedSkin: skinId,
+      };
     });
+  };
+
+  const handleSelectTitle = (titleId: CommanderTitleId) => {
+    setProgress((prev) => ({
+      ...prev,
+      selectedTitle: titleId,
+    }));
   };
 
   const handleSelectSupportHero = (kind: SupportHeroKind | null) => {
@@ -4663,6 +4676,7 @@ export default function App() {
                 onSynthesizeSkill={handleSynthesizeSkill}
                 onChangeCommanderName={handleChangeCommanderName}
                 onSelectSkin={handleSelectSkin}
+                onSelectTitle={handleSelectTitle}
                 onSelectSupportHero={handleSelectSupportHero}
                 onExportSave={handleExportSave}
                 onImportSave={handleImportSave}
@@ -4682,6 +4696,8 @@ export default function App() {
                 onClaimDailyQuest={handleClaimDailyQuest}
                 onClaimDailyBonus={handleClaimDailyBonus}
                 onOpenLoginStreak={() => setShowLoginStreakModal(true)}
+                onSelectSkin={handleSelectSkin}
+                onSelectTitle={handleSelectTitle}
               />
             )}
 
