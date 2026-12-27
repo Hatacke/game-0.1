@@ -93,7 +93,7 @@ interface BaseViewProps {
   onCancelStructure: (uid: string) => void;
   onRemoveStructure: (uid: string) => void;
   onSpecializeStructure: (uid: string, specId: 'a' | 'b') => void;
-  onUnlockBuildingMastery?: (buildingId: GridStructureId, tier: MasteryTier) => void;
+  onUnlockBuildingMastery?: (buildingId: GridStructureId, tier: MasteryTier, buildingUid?: string) => void;
   onCycleTurretPriority: (uid: string) => void;
   onCollectResource: (kind: 'alloy' | 'plasma' | 'nanites' | 'diamonds', uid?: string) => void;
   onCollectAllResources: () => void;
@@ -2088,7 +2088,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
                     Прокачайте любое здание до <span className="font-semibold text-violet-300">Ур. 10</span> или{' '}
                     <span className="font-semibold text-amber-300">Ур. 15</span> и откройте его панель на карте
                     базы, чтобы активировать постоянные двойные баффы за{' '}
-                    <span className="font-semibold text-rose-300">Ядра Роя</span> (10 и 50 Ядер).
+                    <span className="font-semibold text-rose-300">Ядра Роя</span> (10 и 30 Ядер).
                   </p>
                   <p className="mt-1.5 text-[10.5px] text-slate-500">
                     1 покупка навсегда усиливает все постройки этого типа на Базе и одновременно даёт бонус в

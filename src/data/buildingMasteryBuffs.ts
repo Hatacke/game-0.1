@@ -5,7 +5,7 @@ import {
 } from '../types/game';
 
 export const MASTERY_LV10_CORE_COST = 10;
-export const MASTERY_LV15_CORE_COST = 50;
+export const MASTERY_LV15_CORE_COST = 30;
 
 /** Hard balance caps enforced inside computeBuildingMasteryBonuses */
 export const MASTERY_MAX_DAMAGE_REDUCTION = 0.2; // max 20% incoming damage reduction

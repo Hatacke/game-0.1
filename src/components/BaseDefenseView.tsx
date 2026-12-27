@@ -141,7 +141,7 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
   const [hud, setHud] = useState<BaseDefenseActionHud>({
     siegeLevel: progress.base?.siegeLevel || 1,
     waveIndex: 1,
-    totalWaves: (progress.base?.siegeLevel || 1) % 3 === 0 ? 4 : 3,
+    totalWaves: (progress.base?.siegeLevel || 1) % 5 === 0 ? 4 : 3,
     enemiesRemaining: 0,
     ccHp: 1000,
     ccMaxHp: 1000,
@@ -624,12 +624,17 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
         {/* Boss HP bar if active */}
         {hud.boss && (
           <div className="mt-1.5 rounded-md border border-rose-500/50 bg-rose-950/40 px-2 py-1">
-            <div className="flex items-center justify-between text-[10px] font-bold text-rose-200">
-              <span className="flex items-center gap-1">
-                <Skull className="h-3 w-3 text-rose-400" />
-                {hud.boss.name}
+            <div className="flex items-center justify-between gap-2 text-[10px] font-bold text-rose-200">
+              <span className="flex min-w-0 items-center gap-1 truncate">
+                <Skull className="h-3 w-3 shrink-0 text-rose-400" />
+                <span className="truncate">{hud.boss.name}</span>
+                {hud.boss.ultTelegraphing && hud.boss.ultName && (
+                  <span className="shrink-0 animate-pulse rounded bg-amber-400/20 px-1 py-px text-[9px] text-amber-200">
+                    {hud.boss.ultName}
+                  </span>
+                )}
               </span>
-              <span className="font-mono-num">
+              <span className="shrink-0 font-mono-num">
                 {hud.boss.hp}/{hud.boss.maxHp}
               </span>
             </div>

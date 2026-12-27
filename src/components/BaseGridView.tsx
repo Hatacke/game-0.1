@@ -106,7 +106,6 @@ import {
   computeBuildingMasteryBonuses,
   getBuildingMasteryDef,
   getBuildingMasteryState,
-  getMaxLevelOfBuildingType,
 } from '../data/buildingMasteryBuffs';
 import { DefenseHeroCanvasPreview } from './HeroPortraitSvg';
 import { WeaponArtwork } from './WeaponArtwork';
@@ -131,7 +130,7 @@ interface BaseGridViewProps {
   onCancelStructure: (uid: string) => void;
   onRemoveStructure: (uid: string) => void;
   onSpecializeStructure: (uid: string, specId: 'a' | 'b') => void;
-  onUnlockBuildingMastery?: (buildingId: GridStructureId, tier: MasteryTier) => void;
+  onUnlockBuildingMastery?: (buildingId: GridStructureId, tier: MasteryTier, buildingUid?: string) => void;
   onOpenMasterySummary?: () => void;
   onCycleTurretPriority: (uid: string) => void;
   onCollectResource: (kind: 'alloy' | 'plasma' | 'nanites' | 'diamonds', uid?: string) => void;
@@ -1945,8 +1944,8 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
               ))}
             </div>
 
-            {/* Active Specialization (single compact line) */}
-            {activeSpec && (
+            {/* Active Specialization or Lv. 5 Lock Hint */}
+            {activeSpec ? (
               <div className="flex items-center gap-1.5 rounded-lg border border-rose-400/30 bg-rose-950/25 px-2 py-1 text-[10.5px]">
                 <Flame className="h-3 w-3 shrink-0 text-rose-300" />
                 <span className="truncate text-slate-200">
@@ -1954,7 +1953,18 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                   {activeSpec.effectSummary}
                 </span>
               </div>
-            )}
+            ) : selectedDef.specializations.length > 0 && selectedItem.level < 5 ? (
+              <div className="flex items-center justify-between gap-2 rounded-lg border border-slate-800/80 bg-slate-900/55 px-2 py-1 text-[10px] text-slate-400">
+                <span className="inline-flex items-center gap-1 font-semibold text-slate-300">
+                  <Flame className="h-3 w-3 shrink-0 text-rose-400/70" />
+                  <span>Специализация</span>
+                </span>
+                <span className="inline-flex shrink-0 items-center gap-1 font-mono-num text-[9.5px] text-slate-400 whitespace-nowrap">
+                  <Lock className="h-2.5 w-2.5 shrink-0" />
+                  <span>Откроется на Ур. 5 здания</span>
+                </span>
+              </div>
+            ) : null}
 
             {/* Collector Internal Storage Bar & Quick Collect */}
             {!underConstruction &&
@@ -2358,7 +2368,8 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
             {(() => {
               const masteryDef = getBuildingMasteryDef(selectedDef.id);
               if (!masteryDef) return null;
-              const maxTypeLevel = getMaxLevelOfBuildingType(gridItems, selectedDef.id);
+              // Строго завершённый уровень выбранного здания (НЕ уровень Штаба, НЕ цель стройки, НЕ другое здание этого типа)
+              const selectedBuildingLevel = selectedItem.level;
               const mState = getBuildingMasteryState(progress.buildingMasteryBuffs, selectedDef.id);
               const cores = progress.swarmCores || 0;
               const unlockedCount = (mState.lv10 ? 1 : 0) + (mState.lv15 ? 1 : 0);
@@ -2374,7 +2385,7 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
               ];
 
               const hasBuyableNow = tiers.some(
-                (t) => !t.unlocked && maxTypeLevel >= t.reqLv && cores >= t.def.cost
+                (t) => !t.unlocked && selectedBuildingLevel >= t.reqLv && cores >= t.def.cost
               );
 
               return (
@@ -2408,7 +2419,7 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                   {masteryAccordionOpen && (
                     <div className="space-y-1.5 border-t border-violet-400/20 px-2 py-1.5">
                       {tiers.map((t) => {
-                        const levelMet = maxTypeLevel >= t.reqLv;
+                        const levelMet = selectedBuildingLevel >= t.reqLv;
                         const canAfford = cores >= t.def.cost;
                         const isOmega = t.key === 'lv15';
 
@@ -2426,7 +2437,7 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                             }`}
                           >
                             {/* Line 1: Level + Title + Inline Status / Buy CTA */}
-                            <div className="flex items-center justify-between gap-2">
+                            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
                               <div className="min-w-0 truncate text-[10.5px]">
                                 <span
                                   className={`font-mono-num font-bold ${
@@ -2440,24 +2451,33 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                               </div>
 
                               {t.unlocked ? (
-                                <span
-                                  className={`inline-flex shrink-0 items-center gap-0.5 text-[9.5px] font-bold whitespace-nowrap ${
-                                    isOmega ? 'text-amber-300' : 'text-cyan-300'
-                                  }`}
-                                >
-                                  <CheckCircle2 className="h-3 w-3" />
-                                  <span>Активно</span>
-                                </span>
+                                levelMet ? (
+                                  <span
+                                    className={`inline-flex shrink-0 items-center gap-0.5 text-[9.5px] font-bold whitespace-nowrap ${
+                                      isOmega ? 'text-amber-300' : 'text-cyan-300'
+                                    }`}
+                                  >
+                                    <CheckCircle2 className="h-3 w-3" />
+                                    <span>Активно</span>
+                                  </span>
+                                ) : (
+                                  <span className="inline-flex shrink-0 items-center gap-0.5 text-[9px] font-semibold text-slate-400 whitespace-nowrap">
+                                    <CheckCircle2 className="h-2.5 w-2.5 text-slate-400" />
+                                    <span>Активно (общий бонус типа)</span>
+                                  </span>
+                                )
                               ) : !levelMet ? (
-                                <span className="inline-flex shrink-0 items-center gap-0.5 font-mono-num text-[9.5px] text-slate-400 whitespace-nowrap">
-                                  <Lock className="h-2.5 w-2.5" />
-                                  <span>Ур.{t.reqLv}</span>
+                                <span className="inline-flex shrink-0 items-center gap-1 rounded border border-slate-700/70 bg-slate-950/75 px-1.5 py-0.5 font-mono-num text-[9px] font-semibold text-slate-400 whitespace-nowrap">
+                                  <Lock className="h-2.5 w-2.5 shrink-0" />
+                                  <span>Откроется на Ур. {t.reqLv} здания</span>
                                 </span>
                               ) : onUnlockBuildingMastery ? (
                                 <button
                                   type="button"
                                   disabled={!canAfford}
-                                  onClick={() => onUnlockBuildingMastery(selectedDef.id, t.key)}
+                                  onClick={() =>
+                                    onUnlockBuildingMastery(selectedDef.id, t.key, selectedItem.uid)
+                                  }
                                   className={`inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-0.5 font-mono-num text-[10px] font-extrabold whitespace-nowrap transition-all ${
                                     canAfford
                                       ? isOmega
@@ -2745,7 +2765,9 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                     <span>Переместить</span>
                   </button>
 
-                  {selectedItem.level >= 5 && !selectedItem.specId && (
+                  {selectedDef.specializations.length > 0 &&
+                    selectedItem.level >= 5 &&
+                    !selectedItem.specId && (
                     <button
                       type="button"
                       onClick={() => {
@@ -3894,8 +3916,9 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                 <X className="h-4 w-4" />
               </button>
             </div>
-            <p className="mt-1.5 text-xs text-slate-400">
-              Доступно Ядер Роя:{' '}
+            <p className="mt-1.5 flex items-center gap-1 text-xs text-slate-400">
+              <span>Доступно Ядер Роя:</span>
+              <ResourceIcon type="swarmCores" size={12} />
               <span className="font-mono-num font-bold text-rose-300">
                 {progress.swarmCores || 0}
               </span>
@@ -3903,7 +3926,8 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
 
             <div className="mt-3 space-y-2.5">
               {specDef.specializations.map((opt) => {
-                const canAfford = (progress.swarmCores || 0) >= opt.coreCost;
+                const levelMet = specItem.level >= 5;
+                const canAfford = levelMet && (progress.swarmCores || 0) >= opt.coreCost;
                 return (
                   <div
                     key={opt.id}
@@ -3914,22 +3938,30 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                         <div className="text-sm font-semibold text-slate-100">{opt.name}</div>
                         <div className="mt-0.5 text-xs text-slate-400">{opt.effectSummary}</div>
                       </div>
-                      <button
-                        type="button"
-                        disabled={!canAfford}
-                        onClick={() => {
-                          soundEngine.victory();
-                          onSpecializeStructure(specItem.uid, opt.id);
-                          setSpecModalUid(null);
-                        }}
-                        className={`shrink-0 rounded-lg px-3 py-1.5 font-mono-num text-xs font-bold whitespace-nowrap ${
-                          canAfford
-                            ? 'bg-rose-500 text-white active:scale-95'
-                            : 'bg-slate-800 text-slate-500 cursor-not-allowed'
-                        }`}
-                      >
-                        {opt.coreCost} Ядро
-                      </button>
+                      {!levelMet ? (
+                        <span className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-700/70 bg-slate-950/75 px-2 py-1 font-mono-num text-[10px] font-semibold text-slate-400 whitespace-nowrap">
+                          <Lock className="h-3 w-3 shrink-0" />
+                          <span>Откроется на Ур. 5 здания</span>
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={!canAfford}
+                          onClick={() => {
+                            soundEngine.victory();
+                            onSpecializeStructure(specItem.uid, opt.id);
+                            setSpecModalUid(null);
+                          }}
+                          className={`inline-flex shrink-0 items-center gap-1 rounded-lg px-3 py-1.5 font-mono-num text-xs font-bold whitespace-nowrap ${
+                            canAfford
+                              ? 'bg-rose-500 text-white active:scale-95'
+                              : 'bg-slate-800 text-slate-500 cursor-not-allowed'
+                          }`}
+                        >
+                          <ResourceIcon type="swarmCores" size={12} />
+                          <span>{opt.coreCost} Ядро</span>
+                        </button>
+                      )}
                     </div>
                   </div>
                 );

@@ -2210,15 +2210,23 @@ export default function App() {
     });
   };
 
-  const handleUnlockBuildingMastery = (buildingId: GridStructureId, tier: MasteryTier) => {
+  const handleUnlockBuildingMastery = (
+    buildingId: GridStructureId,
+    tier: MasteryTier,
+    buildingUid?: string
+  ) => {
     const def = getBuildingMasteryDef(buildingId);
     if (!def) return;
     const reqLevel = tier === 'lv15' ? 15 : 10;
     const cost = tier === 'lv15' ? MASTERY_LV15_CORE_COST : MASTERY_LV10_CORE_COST;
 
-    const maxLv = getMaxLevelOfBuildingType(progress.base.gridItems, buildingId);
-    if (maxLv < reqLevel) {
-      showLockedNotice(`Требуется «${def.name}» Ур. ${reqLevel}`);
+    // Строго проверяем завершённый уровень самого выбранного здания (building.level),
+    // а НЕ уровень Штаба, НЕ целевой уровень стройки и НЕ уровень другого здания того же типа.
+    const checkedLevel = buildingUid
+      ? (progress.base.gridItems.find((i) => i.uid === buildingUid && i.defId === buildingId)?.level ?? 0)
+      : getMaxLevelOfBuildingType(progress.base.gridItems, buildingId);
+    if (checkedLevel < reqLevel) {
+      showLockedNotice(`Откроется на Ур. ${reqLevel} здания`);
       return;
     }
     const existing = progress.buildingMasteryBuffs?.[buildingId];
@@ -2231,8 +2239,10 @@ export default function App() {
     }
 
     setProgress((prev) => {
-      const prevMaxLv = getMaxLevelOfBuildingType(prev.base.gridItems, buildingId);
-      if (prevMaxLv < reqLevel) return prev;
+      const prevCheckedLevel = buildingUid
+        ? (prev.base.gridItems.find((i) => i.uid === buildingUid && i.defId === buildingId)?.level ?? 0)
+        : getMaxLevelOfBuildingType(prev.base.gridItems, buildingId);
+      if (prevCheckedLevel < reqLevel) return prev;
       const prevMap = prev.buildingMasteryBuffs || {};
       const prevEntry = prevMap[buildingId] || {};
       if (tier === 'lv10' ? prevEntry.lv10 : prevEntry.lv15) return prev;

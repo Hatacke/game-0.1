@@ -27,6 +27,12 @@ import {
   getUnlockedBaseDefenseUlts,
   resolveSelectedBaseDefenseUlt,
 } from '../data/baseDefenseUlts';
+import {
+  SiegeBossArchetypeId,
+  drawSiegeBossModel,
+  isSiegeBossLevel,
+  resolveSiegeBossForLevel,
+} from '../data/siegeBosses';
 import { computeBuildingMasteryBonuses } from '../data/buildingMasteryBuffs';
 import {
   BaseDefenseOutcome,
@@ -167,8 +173,11 @@ interface CoverBuilding {
   alive: boolean;
   isCommandCenter: boolean;
   isTurret: boolean;
+  isWall?: boolean;
+  clusterId?: number;
   turretKind?: 'turret' | 'laser' | 'mortar' | 'cryo';
   fireCd: number;
+  frozenTimer?: number;
   aimAngle: number;
   hitFlash: number;
   muzzleFlash: number;
@@ -216,6 +225,20 @@ interface ActionEnemy {
   isMiniBoss?: boolean;
   isMeleeBoss?: boolean;
   dashCd?: number;
+  siegeBossArchetype?: SiegeBossArchetypeId;
+  isOmegaBoss?: boolean;
+  bossUltName?: string;
+  bossUltCd?: number;
+  bossUltPhase?: 'idle' | 'telegraph' | 'active';
+  bossUltTimer?: number;
+  bossUltDuration?: number;
+  bossUltTargetX?: number;
+  bossUltTargetY?: number;
+  bossUltAngle?: number;
+  bossUltTickCd?: number;
+  bossUltLines?: Array<{ x1: number; y1: number; x2: number; y2: number }>;
+  bossUltZones?: Array<{ x: number; y: number; r: number }>;
+  bossUltStep?: number;
   color: string;
   accent: string;
   telegraphTimer: number;
@@ -231,7 +254,7 @@ interface GroundHazard {
   maxTimer: number;
   damage: number;
   color: string;
-  kind?: 'poison_pool';
+  kind?: 'poison_pool' | 'cryo_field' | 'fire_pool';
   tickCd?: number;
 }
 
@@ -263,6 +286,9 @@ interface Projectile {
   splashMult: number;
   bouncesLeft?: number;
   homing?: boolean;
+  ignoresWalls?: boolean;
+  applyCryoSlow?: boolean;
+  shootable?: boolean;
   clusterSplitTimer?: number;
   clusterShards?: number;
   isPoisonCapsule?: boolean;
@@ -403,6 +429,9 @@ export interface BaseDefenseActionHud {
     hp: number;
     maxHp: number;
     isMiniBoss?: boolean;
+    ultName?: string;
+    ultTelegraphing?: boolean;
+    isOmega?: boolean;
   } | null;
   bannerText: string;
   elapsedSec: number;
@@ -452,6 +481,7 @@ export class BaseDefenseActionEngine {
   private readonly heroMaxLives = 3;
   private heroRespawnTimer = 0;
   private heroInvulnTimer = 1.0;
+  private heroSlowTimer = 0;
   private heroHitFlash = 0;
   private heroFireCd = 0;
   private heroMuzzleFlash = 0;
@@ -593,7 +623,7 @@ export class BaseDefenseActionEngine {
     this.onFinish = onFinish;
 
     this.siegeLevel = Math.max(1, progress.base?.siegeLevel || 1);
-    this.totalWaves = this.siegeLevel % 3 === 0 ? 4 : 3;
+    this.totalWaves = isSiegeBossLevel(this.siegeLevel) ? 4 : 3;
 
     // Resolve player weapon & profile
     this.weapon = applyDiamondWeaponUpgrades(
@@ -651,16 +681,33 @@ export class BaseDefenseActionEngine {
     this.buildings = [];
     this.miniHeroes = [];
 
+    // Per-run random PRNG seed so every Siege launch generates a fresh organic map
+    let seed =
+      ((Date.now() & 0xffffffff) ^
+        Math.floor(Math.random() * 0x7fffffff) ^
+        Math.imul(this.siegeLevel + 17, 2654435761)) >>>
+      0;
+    const rng = () => {
+      seed = (seed + 0x6d2b79f5) >>> 0;
+      let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+    const randRange = (min: number, max: number) => min + rng() * (max - min);
+    const randInt = (min: number, max: number) => Math.floor(randRange(min, max + 0.999));
+
     const ccLv = Math.max(1, this.progress.base?.buildings?.command_center || 1);
     const ccMaxHp = 900 + ccLv * 150;
+    const ccX = BDA_WORLD_W / 2;
+    const ccY = BDA_WORLD_H - 84;
 
-    // 1. Massive 2.5D Command Center strictly at the bottom center
+    // 1. Command Center strictly at the bottom center
     this.buildings.push({
       uid: 'command_center',
       defId: 'command_center',
       name: 'Командный Центр',
-      x: BDA_WORLD_W / 2,
-      y: BDA_WORLD_H - 84,
+      x: ccX,
+      y: ccY,
       w: 118,
       h: 108,
       level: ccLv,
@@ -669,6 +716,7 @@ export class BaseDefenseActionEngine {
       alive: true,
       isCommandCenter: true,
       isTurret: false,
+      clusterId: 0,
       fireCd: 0,
       aimAngle: -Math.PI / 2,
       hitFlash: 0,
@@ -676,10 +724,11 @@ export class BaseDefenseActionEngine {
       accent: '#2DD4BF',
     });
 
-    // 2. Collect real built structures from player's base grid
+    // 2. Read real player base structures & scale density strictly from base size
     const gridItems = (this.progress.base?.gridItems || []).filter(
       (i) => i.defId !== 'command_center' && i.defId !== 'emp_mine' && i.defId !== 'cryo_trap'
     );
+    const baseBuildingsCount = gridItems.length;
 
     const turretItems = gridItems.filter(
       (i) =>
@@ -694,81 +743,127 @@ export class BaseDefenseActionEngine {
         i.defId === 'hero_post_valkyrie' ||
         i.defId === 'hero_post_nova'
     );
-    const walls = gridItems.filter((i) => String(i.defId).includes('wall'));
+    const playerWalls = gridItems.filter(
+      (i) => String(i.defId).includes('wall') || String(i.defId).includes('gate')
+    );
     const supportBuildings = gridItems.filter(
-      (i) => !turretItems.includes(i) && !heroPosts.includes(i) && !walls.includes(i)
+      (i) => !turretItems.includes(i) && !heroPosts.includes(i) && !playerWalls.includes(i)
     );
 
-    // 6 distinct tactical base layouts so every Siege feels fresh (with wide maneuver corridors)
-    const layoutIndex = Math.abs(this.siegeLevel - 1) % 6;
-    const rawLayoutSlots: Array<Array<{ x: number; y: number }>> = [
-      // 0: «Круговая цитадель»
-      [
-        { x: 185, y: 310 }, { x: 460, y: 340 }, { x: 735, y: 310 },
-        { x: 150, y: 530 }, { x: 350, y: 560 }, { x: 570, y: 560 }, { x: 770, y: 530 },
-        { x: 220, y: 780 }, { x: 460, y: 760 }, { x: 700, y: 780 },
-        { x: 165, y: 1010 }, { x: 355, y: 1040 }, { x: 565, y: 1040 }, { x: 755, y: 1010 },
-        { x: 260, y: 1210 }, { x: 660, y: 1210 },
-      ],
-      // 1: «Крест-бастион»
-      [
-        { x: 460, y: 290 }, { x: 460, y: 470 }, { x: 460, y: 660 }, { x: 460, y: 860 },
-        { x: 170, y: 660 }, { x: 310, y: 660 }, { x: 610, y: 660 }, { x: 750, y: 660 },
-        { x: 220, y: 390 }, { x: 700, y: 390 }, { x: 210, y: 940 }, { x: 710, y: 940 },
-        { x: 310, y: 1080 }, { x: 610, y: 1080 }, { x: 230, y: 1220 }, { x: 690, y: 1220 },
-      ],
-      // 2: «Эшелонированные коридоры»
-      [
-        { x: 160, y: 320 }, { x: 360, y: 320 }, { x: 560, y: 320 }, { x: 760, y: 320 },
-        { x: 260, y: 560 }, { x: 460, y: 560 }, { x: 660, y: 560 },
-        { x: 160, y: 800 }, { x: 360, y: 800 }, { x: 560, y: 800 }, { x: 760, y: 800 },
-        { x: 260, y: 1030 }, { x: 460, y: 1030 }, { x: 660, y: 1030 },
-        { x: 280, y: 1220 }, { x: 640, y: 1220 },
-      ],
-      // 3: «Фланговые карманы»
-      [
-        { x: 145, y: 310 }, { x: 295, y: 390 }, { x: 775, y: 310 }, { x: 625, y: 390 },
-        { x: 145, y: 590 }, { x: 295, y: 650 }, { x: 775, y: 590 }, { x: 625, y: 650 },
-        { x: 460, y: 520 }, { x: 460, y: 820 },
-        { x: 170, y: 940 }, { x: 330, y: 1030 }, { x: 590, y: 1030 }, { x: 750, y: 940 },
-        { x: 250, y: 1210 }, { x: 670, y: 1210 },
-      ],
-      // 4: «Диагональный лабиринт»
-      [
-        { x: 170, y: 300 }, { x: 340, y: 420 }, { x: 520, y: 540 }, { x: 710, y: 660 },
-        { x: 740, y: 310 }, { x: 560, y: 410 }, { x: 360, y: 690 }, { x: 180, y: 810 },
-        { x: 220, y: 550 }, { x: 690, y: 860 }, { x: 460, y: 890 },
-        { x: 200, y: 1040 }, { x: 390, y: 1070 }, { x: 580, y: 1050 }, { x: 740, y: 1040 },
-        { x: 270, y: 1220 },
-      ],
-      // 5: «Асимметричный аванпост»
-      [
-        { x: 200, y: 290 }, { x: 410, y: 350 }, { x: 690, y: 290 },
-        { x: 150, y: 490 }, { x: 540, y: 500 }, { x: 760, y: 480 },
-        { x: 270, y: 680 }, { x: 470, y: 710 }, { x: 680, y: 690 },
-        { x: 160, y: 890 }, { x: 370, y: 920 }, { x: 600, y: 930 }, { x: 770, y: 890 },
-        { x: 260, y: 1110 }, { x: 460, y: 1090 }, { x: 660, y: 1110 },
-      ],
-    ];
-    const slots = rawLayoutSlots[layoutIndex].map((pt, i) => ({
-      x: Math.max(110, Math.min(BDA_WORLD_W - 110, pt.x + ((i % 2 === 0 ? 1 : -1) * ((this.siegeLevel * 7 + i * 11) % 15)))),
-      y: pt.y,
-    }));
+    // Wall count & HP scaling by Base tier (Early 1-8: 6-10, Mid 9-18: 12-20, Endgame 19+: 22-34)
+    const wallBonusFromBase = Math.min(8, Math.floor(playerWalls.length * 0.5));
+    const wallHpBonusMult = 1 + Math.min(0.45, playerWalls.length * 0.04);
+    const targetWallSegments =
+      baseBuildingsCount >= 19
+        ? Math.min(34, randInt(22, 30) + wallBonusFromBase)
+        : baseBuildingsCount >= 9
+          ? Math.min(22, randInt(12, 18) + Math.floor(wallBonusFromBase * 0.6))
+          : Math.min(12, randInt(6, 10) + Math.floor(wallBonusFromBase * 0.4));
 
-    const selectedForField: Array<{
-      uid: string;
-      defId: GridStructureId;
-      name: string;
-      isTurret: boolean;
-      turretKind?: 'turret' | 'laser' | 'mortar' | 'cryo';
-      level: number;
-      accent: string;
-      w: number;
-      h: number;
-    }> = [];
+    const wallHpBase = Math.round((340 + ccLv * 48) * wallHpBonusMult);
 
-    // Up to 6 turrets (-18% compact 2.5D footprints for agile maneuvering)
-    for (const t of turretItems.slice(0, 6)) {
+    // Guarantee 2-3 clear vertical/meandering corridors (>= 176px wide = 2.2x largest Boss diameter 78px)
+    const MIN_CLUSTER_GAP = 176;
+    const corridorCount = rng() < 0.5 ? 2 : 3;
+    const corridors: Array<{ baseX: number; amp: number; phase: number }> =
+      corridorCount === 2
+        ? [
+            { baseX: randRange(235, 315), amp: randRange(22, 46), phase: rng() * Math.PI * 2 },
+            { baseX: randRange(605, 685), amp: randRange(22, 46), phase: rng() * Math.PI * 2 },
+          ]
+        : [
+            { baseX: randRange(155, 210), amp: randRange(16, 32), phase: rng() * Math.PI * 2 },
+            { baseX: randRange(430, 490), amp: randRange(18, 36), phase: rng() * Math.PI * 2 },
+            { baseX: randRange(710, 765), amp: randRange(16, 32), phase: rng() * Math.PI * 2 },
+          ];
+
+    const isInsideCorridor = (x: number, y: number, w: number): boolean => {
+      for (const c of corridors) {
+        const cx = c.baseX + Math.sin((y / BDA_WORLD_H) * Math.PI * 2 + c.phase) * c.amp;
+        if (Math.abs(x - cx) < 88 + w * 0.5) return true;
+      }
+      return false;
+    };
+
+    let nextClusterId = 1;
+    const canPlaceRect = (
+      x: number,
+      y: number,
+      w: number,
+      h: number,
+      clusterId: number,
+      allowCorridorEdge = false
+    ): boolean => {
+      // Keep arena border margin, top enemy spawn strip (y < 185), and bottom Command Center + Hero zone clear
+      if (x - w * 0.5 < 52 || x + w * 0.5 > BDA_WORLD_W - 52) return false;
+      if (y - h * 0.5 < 185 || y + h * 0.5 > BDA_WORLD_H - 225) return false;
+      if (Math.hypot(x - ccX, y - ccY) < 180 + Math.max(w, h) * 0.5) return false;
+      if (!allowCorridorEdge && isInsideCorridor(x, y, w)) return false;
+
+      for (const b of this.buildings) {
+        const sameCluster = b.clusterId === clusterId;
+        const gap = sameCluster ? 2 : MIN_CLUSTER_GAP;
+        const dx = Math.abs(x - b.x);
+        const dy = Math.abs(y - b.y);
+        if (dx < (w + b.w) * 0.5 + gap && dy < (h + b.h) * 0.5 + gap) {
+          return false;
+        }
+      }
+      return true;
+    };
+
+    const pushWallSegment = (
+      x: number,
+      y: number,
+      w: number,
+      h: number,
+      clusterId: number,
+      idx: number
+    ) => {
+      this.buildings.push({
+        uid: `proc_wall_${clusterId}_${idx}`,
+        defId: 'energy_wall',
+        name: 'Энергостена',
+        x,
+        y,
+        w,
+        h,
+        level: ccLv,
+        hp: wallHpBase,
+        maxHp: wallHpBase,
+        alive: true,
+        isCommandCenter: false,
+        isTurret: false,
+        isWall: true,
+        clusterId,
+        fireCd: 0,
+        aimAngle: -Math.PI / 2,
+        hitFlash: 0,
+        muzzleFlash: 0,
+        accent: '#38BDF8',
+      });
+    };
+
+    let placedWalls = 0;
+
+    // 3. Protective barricade arc in front of Command Center (leaving wide Hero exit & flanks)
+    const ccBarricadeY = BDA_WORLD_H - 275;
+    const ccBarricadePairs = baseBuildingsCount >= 19 ? 2 : 1;
+    for (const side of [-1, 1]) {
+      const cid = nextClusterId++;
+      for (let s = 0; s < ccBarricadePairs; s++) {
+        const wx = ccX + side * (128 + s * 48);
+        const wy = ccBarricadeY + s * 10;
+        if (canPlaceRect(wx, wy, 46, 22, cid, true)) {
+          pushWallSegment(wx, wy, 46, 22, cid, s);
+          placedWalls++;
+        }
+      }
+    }
+
+    // 4. Firepoints: player Turrets shielded in front by 1-2 wall segments
+    const turretCap = baseBuildingsCount >= 19 ? 8 : 6;
+    for (const t of turretItems.slice(0, turretCap)) {
       const tk =
         t.defId === 'laser_tower'
           ? 'laser'
@@ -777,108 +872,198 @@ export class BaseDefenseActionEngine {
             : t.defId === 'cryo_tower'
               ? 'cryo'
               : 'turret';
-      selectedForField.push({
-        uid: t.uid,
-        defId: t.defId,
-        name:
-          tk === 'laser'
-            ? 'Лазер'
-            : tk === 'mortar'
-              ? 'Мортира'
-              : tk === 'cryo'
-                ? 'Крио-башня'
-                : 'Турель',
-        isTurret: true,
-        turretKind: tk,
-        level: t.level,
-        accent:
-          tk === 'laser'
-            ? '#38BDF8'
-            : tk === 'mortar'
-              ? '#F97316'
-              : tk === 'cryo'
-                ? '#67E8F9'
-                : '#2DD4BF',
-        w: 48,
-        h: 48,
-      });
+      const cid = nextClusterId++;
+      for (let attempt = 0; attempt < 36; attempt++) {
+        const tx = randRange(110, BDA_WORLD_W - 110);
+        const ty = randRange(330, BDA_WORLD_H - 360);
+        if (!canPlaceRect(tx, ty, 48, 48, cid)) continue;
+        const maxHp = Math.round(290 + t.level * 52);
+        this.buildings.push({
+          uid: t.uid,
+          defId: t.defId,
+          name:
+            tk === 'laser'
+              ? 'Лазер'
+              : tk === 'mortar'
+                ? 'Мортира'
+                : tk === 'cryo'
+                  ? 'Крио-башня'
+                  : 'Турель',
+          x: tx,
+          y: ty,
+          w: 48,
+          h: 48,
+          level: t.level,
+          hp: maxHp,
+          maxHp,
+          alive: true,
+          isCommandCenter: false,
+          isTurret: true,
+          turretKind: tk,
+          clusterId: cid,
+          fireCd: 0.4 + rng() * 0.5,
+          aimAngle: -Math.PI / 2,
+          hitFlash: 0,
+          muzzleFlash: 0,
+          accent:
+            tk === 'laser'
+              ? '#38BDF8'
+              : tk === 'mortar'
+                ? '#F97316'
+                : tk === 'cryo'
+                  ? '#67E8F9'
+                  : '#2DD4BF',
+        });
+        // Add 1-2 protective wall blocks directly in front of the turret
+        if (placedWalls < targetWallSegments) {
+          const frontY = ty - 38;
+          if (canPlaceRect(tx, frontY, 46, 20, cid, true)) {
+            pushWallSegment(tx, frontY, 46, 20, cid, 0);
+            placedWalls++;
+          }
+          if (placedWalls < targetWallSegments && rng() < 0.45) {
+            const sideDir = rng() < 0.5 ? -1 : 1;
+            const sideX = tx + sideDir * 48;
+            if (canPlaceRect(sideX, frontY + 4, 42, 20, cid, true)) {
+              pushWallSegment(sideX, frontY + 4, 42, 20, cid, 1);
+              placedWalls++;
+            }
+          }
+        }
+        break;
+      }
     }
 
-    // Real support buildings (all built modules fit on expanded map)
-    for (const s of supportBuildings.slice(0, 6)) {
-      selectedForField.push({
-        uid: s.uid,
-        defId: s.defId,
-        name: 'Модуль базы',
-        isTurret: false,
-        level: s.level,
-        accent: '#A78BFA',
-        w: 52,
-        h: 48,
-      });
-    }
-
-    // Walls from player's base
-    for (const w of walls.slice(0, Math.max(0, 16 - selectedForField.length))) {
-      selectedForField.push({
-        uid: w.uid,
-        defId: w.defId,
-        name: 'Барьер',
-        isTurret: false,
-        level: w.level,
-        accent: '#64748B',
-        w: 54,
-        h: 40,
-      });
-    }
-
-    // Guarantee at least 8 substantial 2.5D cover structures on the expanded map
-    const fallbackIds: GridStructureId[] = ['alloy_storage', 'energy_reactor', 'dome_generator'];
-    while (selectedForField.length < 8) {
-      const idx = selectedForField.length;
-      const fallbackDef = fallbackIds[idx % fallbackIds.length];
-      selectedForField.push({
-        uid: `tac_cover_${idx}`,
-        defId: fallbackDef,
-        name: 'Укрытие',
-        isTurret: false,
+    // 5. Industrial clusters: tight groups of 2-3 real Base support buildings with offset
+    const supportCap = baseBuildingsCount >= 19 ? 10 : baseBuildingsCount >= 9 ? 7 : 4;
+    const supportQueue = [...supportBuildings.slice(0, supportCap)];
+    // Fallback technical blocks for very early bases so arena has tactical cover
+    const fallbackDefs: GridStructureId[] = ['alloy_storage', 'energy_reactor', 'dome_generator'];
+    while (supportQueue.length < 3) {
+      const idx = supportQueue.length;
+      supportQueue.push({
+        uid: `tac_node_${idx}`,
+        defId: fallbackDefs[idx % fallbackDefs.length],
         level: ccLv,
-        accent: '#64748B',
-        w: 50,
-        h: 44,
+        x: 0,
+        y: 0,
+        width: 2,
+        height: 2,
       });
     }
 
-    const count = Math.min(slots.length, selectedForField.length);
-    for (let i = 0; i < count; i++) {
-      const item = selectedForField[i];
-      const slot = slots[i];
-      const baseHp = item.isTurret ? 280 : 380;
-      const maxHp = Math.round(baseHp + item.level * 50);
-      this.buildings.push({
-        uid: item.uid,
-        defId: item.defId,
-        name: item.name,
-        x: slot.x,
-        y: slot.y,
-        w: item.w,
-        h: item.h,
-        level: item.level,
-        hp: maxHp,
-        maxHp,
-        alive: true,
-        isCommandCenter: false,
-        isTurret: item.isTurret,
-        turretKind: item.turretKind,
-        fireCd: 0.4 + Math.random() * 0.5,
-        aimAngle: -Math.PI / 2,
-        hitFlash: 0,
-        muzzleFlash: 0,
-        accent: item.accent,
-      });
+    let sIdx = 0;
+    while (sIdx < supportQueue.length) {
+      const groupSize = Math.min(supportQueue.length - sIdx, rng() < 0.55 ? 2 : 3);
+      const cid = nextClusterId++;
+      let anchorX = 0;
+      let anchorY = 0;
+      let foundAnchor = false;
+      for (let attempt = 0; attempt < 40; attempt++) {
+        const ax = randRange(125, BDA_WORLD_W - 125);
+        const ay = randRange(270, BDA_WORLD_H - 350);
+        if (canPlaceRect(ax, ay, 54, 48, cid)) {
+          anchorX = ax;
+          anchorY = ay;
+          foundAnchor = true;
+          break;
+        }
+      }
+      if (!foundAnchor) {
+        sIdx += 1;
+        continue;
+      }
+
+      const offsets = [
+        { dx: 0, dy: 0 },
+        { dx: rng() < 0.5 ? 58 : -58, dy: randRange(-14, 14) },
+        { dx: randRange(-26, 26), dy: rng() < 0.5 ? 54 : -54 },
+      ];
+      for (let g = 0; g < groupSize; g++) {
+        const item = supportQueue[sIdx + g];
+        const bx = anchorX + offsets[g].dx;
+        const by = anchorY + offsets[g].dy;
+        if (!canPlaceRect(bx, by, 52, 46, cid, g > 0)) continue;
+        const maxHp = Math.round(390 + item.level * 52);
+        this.buildings.push({
+          uid: item.uid,
+          defId: item.defId,
+          name: 'Модуль базы',
+          x: bx,
+          y: by,
+          w: 52,
+          h: 46,
+          level: item.level,
+          hp: maxHp,
+          maxHp,
+          alive: true,
+          isCommandCenter: false,
+          isTurret: false,
+          clusterId: cid,
+          fireCd: 0,
+          aimAngle: -Math.PI / 2,
+          hitFlash: 0,
+          muzzleFlash: 0,
+          accent: '#A78BFA',
+        });
+      }
+      sIdx += groupSize;
     }
 
-    // 3. Mini-heroes from built Hero Posts (~25% support budget)
+    // 6. Organic fortification wall chains (2-4 connected segments: horizontal lines, L-corners, chevron funnels)
+    let chainGuard = 0;
+    while (placedWalls < targetWallSegments && chainGuard < 80) {
+      chainGuard++;
+      const cid = nextClusterId++;
+      const chainLen = Math.min(targetWallSegments - placedWalls, randInt(2, 4));
+      const shapeRoll = rng();
+      const shape: 'horiz' | 'l_corner' | 'chevron' =
+        shapeRoll < 0.42 ? 'horiz' : shapeRoll < 0.74 ? 'l_corner' : 'chevron';
+      const dirX = rng() < 0.5 ? 1 : -1;
+      const dirY = rng() < 0.5 ? 1 : -1;
+
+      const startX = randRange(105, BDA_WORLD_W - 105);
+      const startY = randRange(235, BDA_WORLD_H - 335);
+      const planned: Array<{ x: number; y: number; w: number; h: number }> = [];
+
+      for (let k = 0; k < chainLen; k++) {
+        if (shape === 'horiz') {
+          planned.push({ x: startX + k * 48 * dirX, y: startY, w: 46, h: 22 });
+        } else if (shape === 'l_corner') {
+          if (k < Math.ceil(chainLen / 2)) {
+            planned.push({ x: startX + k * 48 * dirX, y: startY, w: 46, h: 22 });
+          } else {
+            const vStep = k - Math.ceil(chainLen / 2) + 1;
+            planned.push({
+              x: startX + (Math.ceil(chainLen / 2) - 1) * 48 * dirX + dirX * 12,
+              y: startY + vStep * 38 * dirY,
+              w: 22,
+              h: 44,
+            });
+          }
+        } else {
+          // Chevron funnel barricade
+          planned.push({
+            x: startX + k * 44 * dirX,
+            y: startY + k * 16 * dirY,
+            w: 44,
+            h: 22,
+          });
+        }
+      }
+
+      const validSegments = planned.filter((seg, idx) =>
+        canPlaceRect(seg.x, seg.y, seg.w, seg.h, cid, idx > 0)
+      );
+      if (validSegments.length >= 2 || (chainGuard > 55 && validSegments.length >= 1)) {
+        validSegments.forEach((seg, idx) => {
+          pushWallSegment(seg.x, seg.y, seg.w, seg.h, cid, idx);
+          placedWalls++;
+        });
+      }
+    }
+
+    // 7. Mini-heroes from built Hero Posts (~25% support budget)
     const miniHeroAnchors = [
       { x: 205, y: BDA_WORLD_H - 185 },
       { x: 455, y: BDA_WORLD_H - 185 },
@@ -2283,11 +2468,16 @@ export class BaseDefenseActionEngine {
   // ==================== WAVE SPAWNING ====================
   private startNextWave() {
     this.waveIndex += 1;
-    const isBossWave = this.waveIndex === this.totalWaves && this.siegeLevel % 3 === 0;
-    this.bannerText = isBossWave
-      ? `ВОЛНА ${this.waveIndex}/${this.totalWaves} · ОСАДНЫЙ БОСС!`
-      : `ВОЛНА ${this.waveIndex}/${this.totalWaves}`;
-    this.bannerTimer = 2.2;
+    const isBossWave = this.waveIndex === this.totalWaves && isSiegeBossLevel(this.siegeLevel);
+    if (isBossWave) {
+      const resolved = resolveSiegeBossForLevel(this.siegeLevel);
+      this.bannerText = `⚠ УГРОЗА ОСАДЫ: ${resolved.displayName}`;
+      this.bannerTimer = 3.2;
+      soundEngine.bossWarning();
+    } else {
+      this.bannerText = `ВОЛНА ${this.waveIndex}/${this.totalWaves}`;
+      this.bannerTimer = 2.2;
+    }
 
     const queue: Array<{ kind: ActionEnemyKind; delay: number }> = [];
     const baseCount = 8 + this.waveIndex * 3 + Math.min(8, Math.floor(this.siegeLevel * 0.6));
@@ -2339,6 +2529,10 @@ export class BaseDefenseActionEngine {
     let isBoss = false;
     let isMiniBoss = false;
     let isMeleeBoss = false;
+    let siegeBossArchetype: SiegeBossArchetypeId | undefined;
+    let isOmegaBoss = false;
+    let bossUltName: string | undefined;
+    let bossUltCd: number | undefined;
 
     if (kind === 'assassin') {
       hp = baseMobHp * 1.1;
@@ -2350,18 +2544,23 @@ export class BaseDefenseActionEngine {
       accent = '#F43F5E';
       name = 'Ассасин Разлома';
       renderType = 'phase_jumper';
-    } else if (kind === 'boss' && this.siegeLevel % 6 === 0) {
-      // Fast Melee Assassin Boss («Кибер-Жнец»)
+    } else if (kind === 'boss') {
+      const resolved = resolveSiegeBossForLevel(this.siegeLevel);
+      const def = resolved.def;
       isBoss = true;
-      isMeleeBoss = true;
-      hp = this.heroEffectiveDps * (14.5 + Math.min(6, this.siegeLevel * 0.4));
-      speed = 112;
-      radius = 32;
-      bulletDamage = 26;
-      contactDamage = 58;
-      color = '#E879F9';
-      accent = '#F43F5E';
-      name = `Кибер-Жнец · Осада ${this.siegeLevel}`;
+      isOmegaBoss = resolved.isOmega;
+      siegeBossArchetype = def.id;
+      bossUltName = def.ultName;
+      bossUltCd = Math.max(5.5, def.ultCooldownSec * (resolved.isOmega ? 0.82 : 1.0) * 0.55);
+      const omegaHpMult = resolved.isOmega ? 1.18 + resolved.tierIndex * 0.08 : 1.0;
+      hp = this.heroEffectiveDps * 20 * def.hpMult * Math.min(1.65, siegeMult) * omegaHpMult;
+      speed = def.baseSpeed * (resolved.isOmega ? 1.12 : 1.0);
+      radius = def.radius;
+      bulletDamage = Math.round(def.bulletDamage * (resolved.isOmega ? 1.12 : 1.0));
+      contactDamage = Math.round(def.contactDamage * (resolved.isOmega ? 1.15 : 1.0));
+      color = def.color;
+      accent = def.accent;
+      name = resolved.displayName;
       renderType = 'base_siege_boss';
     }
 
@@ -2416,17 +2615,6 @@ export class BaseDefenseActionEngine {
       contactDamage = 48;
       color = '#F59E0B';
       accent = '#FDE047';
-    } else if (kind === 'boss') {
-      name = 'Осадный Титан Роя';
-      renderType = 'base_siege_boss';
-      isBoss = true;
-      hp = this.heroEffectiveDps * 22 * Math.min(1.6, siegeMult);
-      speed = 42;
-      radius = 34;
-      bulletDamage = 24;
-      contactDamage = 65;
-      color = '#E11D48';
-      accent = '#F43F5E';
     }
 
     this.enemies.push({
@@ -2435,7 +2623,7 @@ export class BaseDefenseActionEngine {
       renderType,
       name,
       x: isBoss ? BDA_WORLD_W / 2 : x,
-      y: isBoss ? 64 : y,
+      y: isBoss ? 68 : y,
       vx: 0,
       vy: 0,
       headingAngle: Math.PI / 2,
@@ -2445,7 +2633,7 @@ export class BaseDefenseActionEngine {
       speed,
       bulletDamage,
       contactDamage,
-      fireCd: 1.0 + Math.random() * 0.9,
+      fireCd: isBoss ? 1.1 : 1.0 + Math.random() * 0.9,
       patternIdx: 0,
       stunTimer: 0,
       slowTimer: 0,
@@ -2456,6 +2644,14 @@ export class BaseDefenseActionEngine {
       isMiniBoss,
       isMeleeBoss,
       dashCd: kind === 'assassin' ? 2.4 : isMeleeBoss ? 3.2 : 0,
+      siegeBossArchetype,
+      isOmegaBoss,
+      bossUltName,
+      bossUltCd,
+      bossUltPhase: isBoss ? 'idle' : undefined,
+      bossUltTimer: 0,
+      bossUltDuration: 0,
+      bossUltTickCd: 0,
       color,
       accent,
       telegraphTimer: 0,
@@ -2553,6 +2749,10 @@ export class BaseDefenseActionEngine {
   private moveHeroWithSliding(dx: number, dy: number) {
     const r = this.heroRadius;
     const cornerNudge = 7;
+    if (this.heroSlowTimer > 0) {
+      dx *= 0.6;
+      dy *= 0.6;
+    }
 
     // 1. Resolve X axis independently
     this.heroX = Math.max(20, Math.min(BDA_WORLD_W - 20, this.heroX + dx));
@@ -2596,6 +2796,7 @@ export class BaseDefenseActionEngine {
   private updateHero(dt: number) {
     if (this.heroHitFlash > 0) this.heroHitFlash = Math.max(0, this.heroHitFlash - dt * 4);
     if (this.heroInvulnTimer > 0) this.heroInvulnTimer = Math.max(0, this.heroInvulnTimer - dt);
+    if (this.heroSlowTimer > 0) this.heroSlowTimer = Math.max(0, this.heroSlowTimer - dt);
     if (this.heroMuzzleFlash > 0) this.heroMuzzleFlash = Math.max(0, this.heroMuzzleFlash - dt * 9);
     if (this.heroRecoil > 0) this.heroRecoil = Math.max(0, this.heroRecoil - dt * 16);
     if (this.shieldCooldown > 0) this.shieldCooldown = Math.max(0, this.shieldCooldown - dt);
@@ -2927,9 +3128,10 @@ export class BaseDefenseActionEngine {
     for (const b of this.buildings) {
       if (b.hitFlash > 0) b.hitFlash = Math.max(0, b.hitFlash - dt * 4);
       if (b.muzzleFlash > 0) b.muzzleFlash = Math.max(0, b.muzzleFlash - dt * 6);
+      if (b.frozenTimer && b.frozenTimer > 0) b.frozenTimer = Math.max(0, b.frozenTimer - dt);
     }
 
-    const aliveTurrets = this.buildings.filter((b) => b.alive && b.isTurret);
+    const aliveTurrets = this.buildings.filter((b) => b.alive && b.isTurret && !(b.frozenTimer && b.frozenTimer > 0));
     const totalSupporters = aliveTurrets.length + this.miniHeroes.length;
     if (totalSupporters === 0) return;
 
@@ -3050,14 +3252,15 @@ export class BaseDefenseActionEngine {
 
       const distToHero = heroAlive ? Math.hypot(this.heroX - e.x, this.heroY - e.y) : Infinity;
 
-      // Priority 0: Active Decoy Trap within aggro radius (attracts all regular enemies & Mini-bosses!)
+      // Priority 0: Active Decoy Trap within aggro radius (attracts regular enemies, Mini-bosses AND Siege Bosses before active Ult!)
       let aggroTrap: DecoyTrap | null = null;
-      if (!e.isBoss) {
+      if (!e.isBoss || e.bossUltPhase !== 'active') {
         let bestTrapDist = Infinity;
         for (const trap of this.activeTraps) {
           if (trap.state !== 'active') continue;
           const td = Math.hypot(trap.x - e.x, trap.y - e.y);
-          if (td <= trap.aggroRadius && td < bestTrapDist) {
+          const effectiveAggro = e.isBoss ? trap.aggroRadius * 1.05 : trap.aggroRadius;
+          if (td <= effectiveAggro && td < bestTrapDist) {
             bestTrapDist = td;
             aggroTrap = trap;
           }
@@ -3101,6 +3304,13 @@ export class BaseDefenseActionEngine {
       const dist = Math.max(1, Math.hypot(dx, dy));
       const angle = Math.atan2(dy, dx);
       e.headingAngle = angle;
+
+      // Unique Siege Boss Ultimate State Machine (all 6 archetypes)
+      if (e.isBoss && e.siegeBossArchetype) {
+        const skipNormal = this.updateSiegeBossUlt(e, dt, targetX, targetY);
+        if (skipNormal) continue;
+      }
+
       const effSpeed = e.speed * (e.slowTimer > 0 ? 0.55 : 1.0);
 
       const desiredDist =
@@ -3231,6 +3441,365 @@ export class BaseDefenseActionEngine {
         }
       }
     }
+  }
+
+  /** Raycast along beam from (x0,y0) in direction ang up to maxLen; stops at first alive wall/building. */
+  private raycastBossBeamLength(x0: number, y0: number, ang: number, maxLen: number): number {
+    const cos = Math.cos(ang);
+    const sin = Math.sin(ang);
+    const step = 16;
+    for (let d = 32; d <= maxLen; d += step) {
+      const px = x0 + cos * d;
+      const py = y0 + sin * d;
+      if (px < 0 || px > BDA_WORLD_W || py < 0 || py > BDA_WORLD_H) return d;
+      for (const b of this.buildings) {
+        if (!b.alive) continue;
+        if (Math.abs(px - b.x) <= b.w * 0.5 && Math.abs(py - b.y) <= b.h * 0.5) {
+          return d;
+        }
+      }
+    }
+    return maxLen;
+  }
+
+  /** Point-to-segment distance helper for Boss Ult dashes & beams. */
+  private distPointToSegment(
+    px: number,
+    py: number,
+    x1: number,
+    y1: number,
+    x2: number,
+    y2: number
+  ): number {
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const lenSq = dx * dx + dy * dy;
+    if (lenSq <= 0.001) return Math.hypot(px - x1, py - y1);
+    const t = Math.max(0, Math.min(1, ((px - x1) * dx + (py - y1) * dy) / lenSq));
+    return Math.hypot(px - (x1 + dx * t), py - (y1 + dy * t));
+  }
+
+  /**
+   * State machine for all 6 unique Siege Boss Ultimates.
+   * Returns true when normal movement/shooting should be paused during charge/dash.
+   */
+  private updateSiegeBossUlt(
+    e: ActionEnemy,
+    dt: number,
+    targetX: number,
+    targetY: number
+  ): boolean {
+    const arch = e.siegeBossArchetype;
+    if (!arch) return false;
+    const resolved = resolveSiegeBossForLevel(this.siegeLevel);
+    const def = resolved.def;
+    const isOmega = Boolean(e.isOmegaBoss);
+    const heroAlive = this.heroRespawnTimer <= 0;
+
+    if (!e.bossUltPhase || e.bossUltPhase === 'idle') {
+      e.bossUltCd = (e.bossUltCd ?? def.ultCooldownSec) - dt;
+      if (e.bossUltCd > 0) return false;
+
+      // Start Ultimate Telegraph
+      e.bossUltPhase = 'telegraph';
+      const teleSec = def.ultTelegraphSec * (isOmega ? 0.88 : 1.0);
+      e.bossUltTimer = teleSec;
+      e.bossUltDuration = teleSec;
+      e.bossUltTargetX = targetX;
+      e.bossUltTargetY = targetY;
+      e.bossUltAngle = Math.atan2(targetY - e.y, targetX - e.x);
+      e.bossUltLines = [];
+      e.bossUltZones = [];
+      e.bossUltStep = 0;
+      e.bossUltTickCd = 0;
+
+      soundEngine.bossWarning();
+      this.spawnFloatingText(e.x, e.y - e.radius - 16, `УЛЬТА: ${def.ultName}!`, def.accent, true);
+
+      if (arch === 'ram_juggernaut') {
+        const ang = e.bossUltAngle;
+        const len = Math.min(520, Math.max(280, Math.hypot(targetX - e.x, targetY - e.y) + 90));
+        const ex = Math.max(46, Math.min(BDA_WORLD_W - 46, e.x + Math.cos(ang) * len));
+        const ey = Math.max(80, Math.min(BDA_WORLD_H - 130, e.y + Math.sin(ang) * len));
+        e.bossUltLines = [{ x1: e.x, y1: e.y, x2: ex, y2: ey }];
+      } else if (arch === 'cryo_matriarch') {
+        const zones: Array<{ x: number; y: number; r: number }> = [
+          { x: targetX, y: targetY, r: isOmega ? 105 : 94 },
+        ];
+        const turrets = this.buildings
+          .filter((b) => b.alive && b.isTurret)
+          .sort((a, b) => Math.hypot(a.x - e.x, a.y - e.y) - Math.hypot(b.x - e.x, b.y - e.y));
+        const wanted = isOmega ? 4 : 3;
+        for (const t of turrets) {
+          if (zones.length >= wanted) break;
+          zones.push({ x: t.x, y: t.y, r: 90 });
+        }
+        while (zones.length < wanted) {
+          const ang = (Math.PI * 2 * zones.length) / wanted + Math.random() * 0.5;
+          zones.push({
+            x: Math.max(85, Math.min(BDA_WORLD_W - 85, targetX + Math.cos(ang) * 145)),
+            y: Math.max(180, Math.min(BDA_WORLD_H - 170, targetY + Math.sin(ang) * 145)),
+            r: 88,
+          });
+        }
+        e.bossUltZones = zones;
+      } else if (arch === 'phantom_assassin') {
+        const lines: Array<{ x1: number; y1: number; x2: number; y2: number }> = [];
+        const baseA = e.bossUltAngle;
+        for (const off of [-0.55, 0, 0.55]) {
+          const a = baseA + off;
+          const sx = Math.max(44, Math.min(BDA_WORLD_W - 44, targetX - Math.cos(a) * 185));
+          const sy = Math.max(90, Math.min(BDA_WORLD_H - 130, targetY - Math.sin(a) * 185));
+          const ex = Math.max(44, Math.min(BDA_WORLD_W - 44, targetX + Math.cos(a) * 185));
+          const ey = Math.max(90, Math.min(BDA_WORLD_H - 130, targetY + Math.sin(a) * 185));
+          lines.push({ x1: sx, y1: sy, x2: ex, y2: ey });
+        }
+        e.bossUltLines = lines;
+      } else if (arch === 'inferno_sieger') {
+        const count = isOmega ? 8 : 6;
+        const zones: Array<{ x: number; y: number; r: number }> = [];
+        for (let k = 0; k < count; k++) {
+          const ang = (Math.PI * 2 * k) / count + Math.random() * 0.4;
+          const rad = k === 0 ? 0 : 95 + (k % 2) * 75;
+          zones.push({
+            x: Math.max(75, Math.min(BDA_WORLD_W - 75, targetX + Math.cos(ang) * rad)),
+            y: Math.max(170, Math.min(BDA_WORLD_H - 150, targetY + Math.sin(ang) * rad)),
+            r: 76,
+          });
+        }
+        e.bossUltZones = zones;
+      } else if (arch === 'rift_broodmother') {
+        const portalCount = isOmega ? 3 : 2;
+        const zones: Array<{ x: number; y: number; r: number }> = [];
+        for (let k = 0; k < portalCount; k++) {
+          const side = k === 0 ? -1 : k === 1 ? 1 : 0;
+          zones.push({
+            x: Math.max(75, Math.min(BDA_WORLD_W - 75, e.x + side * 120)),
+            y: Math.max(120, Math.min(BDA_WORLD_H - 220, e.y + (side === 0 ? 95 : 40))),
+            r: 36,
+          });
+        }
+        e.bossUltZones = zones;
+      }
+      return true;
+    }
+
+    if (e.bossUltPhase === 'telegraph') {
+      e.bossUltTimer = (e.bossUltTimer ?? 0) - dt;
+      if ((e.bossUltTimer ?? 0) > 0) return true;
+
+      // Transition telegraph -> active execution!
+      e.bossUltPhase = 'active';
+      this.screenShake = Math.max(this.screenShake, 7);
+
+      if (arch === 'ram_juggernaut') {
+        e.bossUltDuration = 0.65;
+        e.bossUltTimer = 0.65;
+      } else if (arch === 'cryo_matriarch') {
+        for (const z of e.bossUltZones || []) {
+          this.spawnBurst(z.x, z.y, '#67E8F9', 14);
+          if (heroAlive && Math.hypot(this.heroX - z.x, this.heroY - z.y) <= z.r) {
+            this.damageHero(Math.round(e.bulletDamage * 1.45));
+            this.heroSlowTimer = Math.max(this.heroSlowTimer, 2.5);
+          }
+          for (const b of this.buildings) {
+            if (b.alive && b.isTurret && Math.hypot(b.x - z.x, b.y - z.y) <= z.r + 24) {
+              b.frozenTimer = Math.max(b.frozenTimer || 0, 4.0);
+            }
+          }
+          this.groundHazards.push({
+            id: this.idCounter++,
+            x: z.x,
+            y: z.y,
+            radius: z.r,
+            timer: 4.0,
+            maxTimer: 4.0,
+            damage: 0,
+            color: '#38BDF8',
+            kind: 'cryo_field',
+            tickCd: 0.1,
+          });
+        }
+        soundEngine.enemyExplode(true);
+        this.finishSiegeBossUlt(e, def.ultCooldownSec, isOmega);
+        return false;
+      } else if (arch === 'phantom_assassin') {
+        e.bossUltDuration = 0.6;
+        e.bossUltTimer = 0.6;
+        e.bossUltStep = 0;
+      } else if (arch === 'inferno_sieger') {
+        for (const z of e.bossUltZones || []) {
+          this.spawnBurst(z.x, z.y, '#F97316', 14);
+          if (heroAlive && Math.hypot(this.heroX - z.x, this.heroY - z.y) <= z.r) {
+            this.damageHero(Math.round(e.bulletDamage * 1.55));
+          }
+          for (const b of this.buildings) {
+            if (b.alive && Math.hypot(b.x - z.x, b.y - z.y) <= z.r + 18) {
+              this.damageBuilding(b, Math.round(e.bulletDamage * 1.4));
+            }
+          }
+          this.groundHazards.push({
+            id: this.idCounter++,
+            x: z.x,
+            y: z.y,
+            radius: z.r,
+            timer: 4.5,
+            maxTimer: 4.5,
+            damage: Math.round(e.bulletDamage * 0.45),
+            color: '#F97316',
+            kind: 'fire_pool',
+            tickCd: 0.25,
+          });
+        }
+        soundEngine.enemyExplode(true);
+        this.finishSiegeBossUlt(e, def.ultCooldownSec, isOmega);
+        return false;
+      } else if (arch === 'tesla_archon') {
+        // Immediate close-range EMP pulse draining part of Hero's shield
+        if (heroAlive && Math.hypot(this.heroX - e.x, this.heroY - e.y) <= 145) {
+          this.heroShield = Math.max(0, this.heroShield - Math.round(this.heroMaxShield * 0.4));
+          this.spawnFloatingText(this.heroX, this.heroY - 26, 'ЭМИ: -ЩИТ!', '#38BDF8', true);
+        }
+        this.spawnBurst(e.x, e.y, '#38BDF8', 16);
+        e.bossUltDuration = isOmega ? 3.0 : 2.5;
+        e.bossUltTimer = e.bossUltDuration;
+      } else if (arch === 'rift_broodmother') {
+        // Open 2-3 mini-portals spawning elite assassins/scouts
+        for (const z of e.bossUltZones || []) {
+          this.spawnBurst(z.x, z.y, '#E11D48', 12);
+          if (this.enemies.length < 15) {
+            this.spawnEnemy(Math.random() < 0.55 ? 'assassin' : 'scout');
+            const spawned = this.enemies[this.enemies.length - 1];
+            if (spawned) {
+              spawned.x = z.x;
+              spawned.y = z.y;
+            }
+          }
+        }
+        e.bossUltDuration = 2.1;
+        e.bossUltTimer = 2.1;
+      }
+      return true;
+    }
+
+    // Active execution tick
+    e.bossUltTimer = (e.bossUltTimer ?? 0) - dt;
+    e.bossUltTickCd = (e.bossUltTickCd ?? 0) - dt;
+
+    if (arch === 'ram_juggernaut') {
+      const line = e.bossUltLines?.[0];
+      if (line) {
+        const ang = Math.atan2(line.y2 - line.y1, line.x2 - line.x1);
+        const ramSpd = isOmega ? 720 : 620;
+        e.x = Math.max(e.radius + 10, Math.min(BDA_WORLD_W - e.radius - 10, e.x + Math.cos(ang) * ramSpd * dt));
+        e.y = Math.max(60, Math.min(BDA_WORLD_H - 120, e.y + Math.sin(ang) * ramSpd * dt));
+        e.headingAngle = ang;
+        // Heavy wall-crushing damage on path
+        for (const b of this.buildings) {
+          if (!b.alive) continue;
+          if (
+            Math.abs(e.x - b.x) < b.w * 0.5 + e.radius + 8 &&
+            Math.abs(e.y - b.y) < b.h * 0.5 + e.radius + 8
+          ) {
+            this.damageBuilding(b, e.contactDamage * (b.isWall ? 3.5 : 1.8) * dt * 4);
+            this.spawnBurst(b.x, b.y, '#F97316', 6);
+          }
+        }
+        if (heroAlive && Math.hypot(this.heroX - e.x, this.heroY - e.y) <= e.radius + this.heroRadius + 6) {
+          this.damageHero(Math.round(e.contactDamage * 1.25));
+        }
+      }
+      if ((e.bossUltTimer ?? 0) <= 0) {
+        // Shockwave at end of Ram
+        this.spawnBurst(e.x, e.y, '#FDBA74', 20);
+        this.screenShake = Math.max(this.screenShake, 10);
+        if (heroAlive && Math.hypot(this.heroX - e.x, this.heroY - e.y) <= 125) {
+          this.damageHero(Math.round(e.bulletDamage * 1.5));
+        }
+        this.finishSiegeBossUlt(e, def.ultCooldownSec, isOmega);
+      }
+      return true;
+    }
+
+    if (arch === 'phantom_assassin') {
+      const lines = e.bossUltLines || [];
+      const progress = 1 - Math.max(0, e.bossUltTimer ?? 0) / Math.max(0.1, e.bossUltDuration ?? 0.6);
+      const targetStep = Math.min(lines.length, Math.floor(progress * lines.length) + 1);
+      while ((e.bossUltStep ?? 0) < targetStep) {
+        const line = lines[e.bossUltStep ?? 0];
+        e.bossUltStep = (e.bossUltStep ?? 0) + 1;
+        if (line) {
+          e.x = line.x2;
+          e.y = line.y2;
+          e.headingAngle = Math.atan2(line.y2 - line.y1, line.x2 - line.x1);
+          this.spawnBurst((line.x1 + line.x2) * 0.5, (line.y1 + line.y2) * 0.5, '#F43F5E', 14);
+          if (
+            heroAlive &&
+            this.distPointToSegment(this.heroX, this.heroY, line.x1, line.y1, line.x2, line.y2) <= 34
+          ) {
+            this.damageHero(Math.round(e.contactDamage * 0.95));
+          }
+        }
+      }
+      if ((e.bossUltTimer ?? 0) <= 0) {
+        this.finishSiegeBossUlt(e, def.ultCooldownSec, isOmega);
+      }
+      return true;
+    }
+
+    if (arch === 'tesla_archon') {
+      // Rotate dual 360° electric beams
+      const rotSpeed = isOmega ? 2.55 : 2.1;
+      e.bossUltAngle = (e.bossUltAngle ?? 0) + rotSpeed * dt;
+      if ((e.bossUltTickCd ?? 0) <= 0 && heroAlive) {
+        e.bossUltTickCd = 0.22;
+        for (const offset of [0, Math.PI]) {
+          const ang = (e.bossUltAngle ?? 0) + offset;
+          const beamLen = this.raycastBossBeamLength(e.x, e.y, ang, 380);
+          const bx2 = e.x + Math.cos(ang) * beamLen;
+          const by2 = e.y + Math.sin(ang) * beamLen;
+          if (this.distPointToSegment(this.heroX, this.heroY, e.x, e.y, bx2, by2) <= 22) {
+            this.damageHero(Math.round(e.bulletDamage * 0.85));
+          }
+        }
+      }
+      if ((e.bossUltTimer ?? 0) <= 0) {
+        this.finishSiegeBossUlt(e, def.ultCooldownSec, isOmega);
+      }
+      return true;
+    }
+
+    if (arch === 'rift_broodmother') {
+      // 90° sweeping bio-laser arc toward Hero
+      const p = 1 - Math.max(0, e.bossUltTimer ?? 0) / Math.max(0.1, e.bossUltDuration ?? 2.1);
+      const sweepAngle = (e.bossUltAngle ?? Math.PI / 2) - Math.PI / 4 + p * (Math.PI / 2);
+      e.headingAngle = sweepAngle;
+      if ((e.bossUltTickCd ?? 0) <= 0 && heroAlive) {
+        e.bossUltTickCd = 0.2;
+        const bx2 = e.x + Math.cos(sweepAngle) * 440;
+        const by2 = e.y + Math.sin(sweepAngle) * 440;
+        if (this.distPointToSegment(this.heroX, this.heroY, e.x, e.y, bx2, by2) <= 26) {
+          this.damageHero(Math.round(e.bulletDamage * 0.9));
+        }
+      }
+      if ((e.bossUltTimer ?? 0) <= 0) {
+        this.finishSiegeBossUlt(e, def.ultCooldownSec, isOmega);
+      }
+      return true;
+    }
+
+    if ((e.bossUltTimer ?? 0) <= 0) {
+      this.finishSiegeBossUlt(e, def.ultCooldownSec, isOmega);
+    }
+    return false;
+  }
+
+  private finishSiegeBossUlt(e: ActionEnemy, baseCd: number, isOmega: boolean) {
+    e.bossUltPhase = 'idle';
+    e.bossUltCd = baseCd * (isOmega ? 0.82 : 1.0);
+    e.bossUltLines = [];
+    e.bossUltZones = [];
+    e.bossUltTimer = 0;
   }
 
   private computeLeadAimAngle(e: ActionEnemy, projSpeed: number, fallbackAngle: number): number {
@@ -3372,6 +3941,79 @@ export class BaseDefenseActionEngine {
         });
         for (const off of [-0.18, 0, 0.18]) {
           spawnBullet(leadAng + off, 285, 5.0, '#C084FC', 'sniper_bolt');
+        }
+      }
+    } else if (e.kind === 'boss' && e.siegeBossArchetype) {
+      e.patternIdx = (e.patternIdx + 1) % 3;
+      const leadAng = this.computeLeadAimAngle(e, 275, aimAngle);
+      const arch = e.siegeBossArchetype;
+      if (arch === 'ram_juggernaut') {
+        // 5-pellet wide scatter volley + heavy slam on nearest wall
+        for (const off of [-0.34, -0.17, 0, 0.17, 0.34]) {
+          spawnBullet(aimAngle + off, 275, 5.4, '#FB923C', 'plasma');
+        }
+        for (const b of this.buildings) {
+          if (!b.alive) continue;
+          if (Math.hypot(b.x - e.x, b.y - e.y) <= e.radius + Math.max(b.w, b.h) * 0.5 + 32) {
+            this.damageBuilding(b, e.contactDamage * 1.8);
+            this.spawnBurst(b.x, b.y, '#F97316', 10);
+            break;
+          }
+        }
+      } else if (arch === 'cryo_matriarch') {
+        // Triple cryo spears that slow Hero on hit
+        for (const off of [-0.18, 0, 0.18]) {
+          spawnBullet(leadAng + off, 305, 5.2, '#67E8F9', 'sniper_bolt', {
+            applyCryoSlow: true,
+          });
+        }
+      } else if (arch === 'phantom_assassin') {
+        // Fast twin plasma blades + short blink behind nearest wall
+        for (const off of [-0.09, 0.09]) {
+          spawnBullet(leadAng + off, 355, 4.8, '#F43F5E', 'sniper_bolt');
+        }
+        if (e.patternIdx === 0) {
+          const nearWall = this.buildings.find(
+            (b) => b.alive && Math.hypot(b.x - e.x, b.y - e.y) < 260 && !b.isCommandCenter
+          );
+          if (nearWall) {
+            this.spawnBurst(e.x, e.y, '#C026D3', 10);
+            e.x = Math.max(e.radius + 16, Math.min(BDA_WORLD_W - e.radius - 16, nearWall.x + (e.x < nearWall.x ? 56 : -56)));
+            e.y = Math.max(90, Math.min(BDA_WORLD_H - 220, nearWall.y - 38));
+            this.spawnBurst(e.x, e.y, '#F43F5E', 10);
+          }
+        }
+      } else if (arch === 'inferno_sieger') {
+        // Lobbed mortar shells that fly OVER walls toward Hero / Turrets
+        for (const off of [-0.14, 0.14]) {
+          spawnBullet(leadAng + off, 235, 8.5, '#F97316', 'mortar_shell', {
+            life: 1.45,
+            ignoresWalls: true,
+            splashRadius: 56,
+            splashMult: 0.65,
+          });
+        }
+      } else if (arch === 'tesla_archon') {
+        // Slow homing ball lightning (shootable or lure into walls)
+        for (const off of [-0.28, 0.28]) {
+          spawnBullet(aimAngle + off, 165, 9.5, '#38BDF8', 'boss_orb', {
+            life: 3.4,
+            homing: true,
+            shootable: true,
+          });
+        }
+      } else {
+        // Rift Broodmother: acid globules + periodic minion drone spawn
+        for (const off of [-0.24, 0, 0.24]) {
+          spawnBullet(leadAng + off, 250, 8.2, '#A3E635', 'poison_capsule', {
+            life: 1.0,
+            isPoisonCapsule: true,
+            poisonRadius: 72,
+            poisonDuration: 4.5,
+          });
+        }
+        if (e.patternIdx === 0 && this.enemies.length < 13) {
+          this.spawnEnemy('scout');
         }
       }
     } else if (e.kind === 'boss') {
@@ -3536,10 +4178,22 @@ export class BaseDefenseActionEngine {
         continue;
       }
 
+      if (hz.kind === 'cryo_field') {
+        if (heroAlive && Math.hypot(this.heroX - hz.x, this.heroY - hz.y) <= hz.radius) {
+          this.heroSlowTimer = Math.max(this.heroSlowTimer, 0.25);
+        }
+        for (const b of this.buildings) {
+          if (b.alive && b.isTurret && Math.hypot(b.x - hz.x, b.y - hz.y) <= hz.radius + 20) {
+            b.frozenTimer = Math.max(b.frozenTimer || 0, 0.25);
+          }
+        }
+        continue;
+      }
+
       if (heroAlive && Math.hypot(this.heroX - hz.x, this.heroY - hz.y) <= hz.radius + this.heroHurtboxRadius * 0.4) {
         hz.tickCd = (hz.tickCd ?? 0) - dt;
         if (hz.tickCd <= 0) {
-          hz.tickCd = 0.45;
+          hz.tickCd = hz.kind === 'fire_pool' ? 0.4 : 0.45;
           if (this.heroInvulnTimer <= 0) {
             this.damageHero(hz.damage, true);
           }
@@ -3712,6 +4366,27 @@ export class BaseDefenseActionEngine {
 
       if (p.fromPlayer) {
         let consumed = false;
+        // Сбитие вражеских сбиваемых снарядов (шаровые молнии Тесла-Архонта)
+        for (let k = this.projectiles.length - 1; k >= 0; k--) {
+          const orb = this.projectiles[k];
+          if (!orb || orb.fromPlayer || !orb.shootable || orb.life <= 0) continue;
+          const odx = p.x - orb.x;
+          const ody = p.y - orb.y;
+          const oHitR = orb.radius + p.radius + 4;
+          if (odx * odx + ody * ody <= oHitR * oHitR) {
+            orb.life = 0;
+            this.spawnBurst(orb.x, orb.y, '#67E8F9', 8);
+            p.pierceLeft -= 1;
+            if (p.pierceLeft <= 0) {
+              consumed = true;
+              break;
+            }
+          }
+        }
+        if (consumed) {
+          this.removeProjectileAt(i);
+          continue;
+        }
         for (let j = this.enemies.length - 1; j >= 0; j--) {
           const e = this.enemies[j];
           if (!e || p.hitIds.has(e.id)) continue;
@@ -3769,27 +4444,29 @@ export class BaseDefenseActionEngine {
           continue;
         }
 
-        // Блокирование укрытиями Базы
+        // Блокирование укрытиями Базы (навесные миномётные снаряды Инферно-Осадника перелетают через стены!)
         let blocked = false;
-        for (let bi = 0; bi < this.buildings.length; bi++) {
-          const b = this.buildings[bi];
-          if (!b.alive) continue;
-          if (
-            Math.abs(p.x - b.x) <= b.w * 0.5 + p.radius &&
-            Math.abs(p.y - b.y) <= b.h * 0.5 + p.radius
-          ) {
-            this.damageBuilding(b, p.damage);
-            this.spawnBurst(p.x, p.y, b.accent, 4);
-            if (p.bouncesLeft && p.bouncesLeft > 0) {
-              p.bouncesLeft -= 1;
-              if (Math.abs(p.x - b.x) > Math.abs(p.y - b.y)) p.vx = -p.vx;
-              else p.vy = -p.vy;
-              p.x += p.vx * 0.03;
-              p.y += p.vy * 0.03;
-            } else {
-              blocked = true;
+        if (!p.ignoresWalls) {
+          for (let bi = 0; bi < this.buildings.length; bi++) {
+            const b = this.buildings[bi];
+            if (!b.alive) continue;
+            if (
+              Math.abs(p.x - b.x) <= b.w * 0.5 + p.radius &&
+              Math.abs(p.y - b.y) <= b.h * 0.5 + p.radius
+            ) {
+              this.damageBuilding(b, p.damage);
+              this.spawnBurst(p.x, p.y, b.accent, 4);
+              if (p.bouncesLeft && p.bouncesLeft > 0) {
+                p.bouncesLeft -= 1;
+                if (Math.abs(p.x - b.x) > Math.abs(p.y - b.y)) p.vx = -p.vx;
+                else p.vy = -p.vy;
+                p.x += p.vx * 0.03;
+                p.y += p.vy * 0.03;
+              } else {
+                blocked = true;
+              }
+              break;
             }
-            break;
           }
         }
         if (blocked) {
@@ -3802,6 +4479,19 @@ export class BaseDefenseActionEngine {
           continue;
         }
 
+        // Slow homing steering for Tesla Archon's ball lightning
+        if (p.homing && heroAlive) {
+          const desired = Math.atan2(this.heroY - p.y, this.heroX - p.x);
+          const curAng = Math.atan2(p.vy, p.vx);
+          let diff = desired - curAng;
+          while (diff > Math.PI) diff -= Math.PI * 2;
+          while (diff < -Math.PI) diff += Math.PI * 2;
+          const nextAng = curAng + Math.max(-1.6 * dt, Math.min(1.6 * dt, diff));
+          const spd = Math.hypot(p.vx, p.vy);
+          p.vx = Math.cos(nextAng) * spd;
+          p.vy = Math.sin(nextAng) * spd;
+        }
+
         if (heroAlive) {
           const hdx = p.x - this.heroX;
           const hdy = p.y - this.heroY;
@@ -3809,6 +4499,9 @@ export class BaseDefenseActionEngine {
           if (hdx * hdx + hdy * hdy <= hr * hr) {
             if (p.isPoisonCapsule) {
               this.spawnPoisonPool(p.x, p.y, p.poisonRadius || 82, p.poisonDuration || 6.2, p.damage);
+            }
+            if (p.applyCryoSlow) {
+              this.heroSlowTimer = Math.max(this.heroSlowTimer, 1.4);
             }
             this.damageHero(p.damage);
             this.removeProjectileAt(i);
@@ -4045,7 +4738,10 @@ export class BaseDefenseActionEngine {
     const structuresTotal = this.buildings.length;
 
     const baseRew = getBaseSiegeRewards(this.siegeLevel, 1);
+    const isBossStage = isSiegeBossLevel(this.siegeLevel);
     const rewardScale = victory ? 1.0 : 0.22;
+    const bossBonusTechMult = victory && isBossStage && this.bossDefeated ? 1.35 : 1.0;
+    const bossBonusCrystMult = victory && isBossStage && this.bossDefeated ? 1.25 : 1.0;
     const baseNanites = 12 + this.siegeLevel * 5;
     if (victory) soundEngine.victory();
     else soundEngine.defeat();
@@ -4060,10 +4756,15 @@ export class BaseDefenseActionEngine {
       enemiesDefeated: this.enemiesDefeated,
       bossDefeated: this.bossDefeated,
       alloyEarned: Math.round(baseRew.alloy * rewardScale),
-      techDataEarned: Math.round(baseRew.techData * rewardScale),
+      techDataEarned: Math.round(baseRew.techData * rewardScale * bossBonusTechMult),
       nanitesEarned: Math.round(baseNanites * rewardScale),
-      crystalsEarned: Math.round(baseRew.crystals * rewardScale),
-      swarmCoresEarned: victory && this.bossDefeated ? Math.max(1, Math.floor(this.siegeLevel / 3)) : 0,
+      crystalsEarned: Math.round(baseRew.crystals * rewardScale * bossBonusCrystMult),
+      swarmCoresEarned:
+        victory && this.bossDefeated
+          ? isBossStage
+            ? Math.max(2, Math.floor(this.siegeLevel / 5) * 2)
+            : Math.max(1, Math.floor(this.siegeLevel / 3))
+          : 0,
       consumedItems: {},
     };
 
@@ -4108,9 +4809,13 @@ export class BaseDefenseActionEngine {
       boss: bossEntity
         ? {
             name: bossEntity.name,
-            hp: Math.round(bossEntity.hp),
-            maxHp: bossEntity.maxHp,
+            hp: Math.max(0, Math.round(bossEntity.hp)),
+            maxHp: Math.round(bossEntity.maxHp),
             isMiniBoss: bossEntity.isMiniBoss,
+            ultName: bossEntity.bossUltName,
+            ultTelegraphing:
+              bossEntity.bossUltPhase === 'telegraph' || bossEntity.bossUltPhase === 'active',
+            isOmega: bossEntity.isOmegaBoss,
           }
         : null,
       bannerText: this.bannerTimer > 0 ? this.bannerText : '',
@@ -4251,47 +4956,69 @@ export class BaseDefenseActionEngine {
       this.drawBuilding25D(ctx, b);
     }
 
-    // Toxic / Acid Ground Hazards (zero shadowBlur)
+    // Ground Hazards: Cryo Fields, Fire Pools & Toxic Pools (zero shadowBlur)
     for (const hz of this.groundHazards) {
       const fade = Math.min(1, hz.timer / 0.9);
       const pulse = 1 + 0.05 * Math.sin(this.elapsedSec * 7 + hz.id);
       const r = hz.radius * pulse;
       ctx.save();
       ctx.translate(hz.x, hz.y);
-      ctx.globalAlpha = 0.18 * fade;
-      ctx.fillStyle = '#A855F7';
-      ctx.beginPath();
-      ctx.arc(0, 0, r, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.globalAlpha = 0.28 * fade;
-      ctx.fillStyle = '#22C55E';
-      ctx.beginPath();
-      ctx.arc(0, 0, r * 0.82, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.globalAlpha = 0.65 * fade;
-      ctx.strokeStyle = '#4ADE80';
-      ctx.lineWidth = 2.0;
-      ctx.beginPath();
-      ctx.arc(0, 0, r, 0, Math.PI * 2);
-      ctx.stroke();
-
-      // Bubbling toxic pockets
-      ctx.fillStyle = '#BBF7D0';
-      for (let bIdx = 0; bIdx < 5; bIdx++) {
-        const ang = bIdx * 1.256 + this.elapsedSec * 0.7 + hz.id;
-        const dist = r * (0.28 + ((bIdx * 37) % 50) / 100);
-        const bx = Math.cos(ang) * dist;
-        const by = Math.sin(ang) * dist;
-        const br = 2.2 + 1.8 * Math.abs(Math.sin(this.elapsedSec * 4.5 + bIdx * 1.7));
-        ctx.globalAlpha = 0.55 * fade;
+      if (hz.kind === 'cryo_field') {
+        ctx.globalAlpha = 0.24 * fade;
+        ctx.fillStyle = '#38BDF8';
         ctx.beginPath();
-        ctx.arc(bx, by, br, 0, Math.PI * 2);
+        ctx.arc(0, 0, r, 0, Math.PI * 2);
         ctx.fill();
+        ctx.globalAlpha = 0.72 * fade;
+        ctx.strokeStyle = '#BAE6FD';
+        ctx.lineWidth = 2.2;
+        ctx.setLineDash([7, 5]);
+        ctx.beginPath();
+        ctx.arc(0, 0, r, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      } else if (hz.kind === 'fire_pool') {
+        ctx.globalAlpha = 0.26 * fade;
+        ctx.fillStyle = '#EA580C';
+        ctx.beginPath();
+        ctx.arc(0, 0, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = 0.34 * fade;
+        ctx.fillStyle = '#FACC15';
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.62, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = 0.75 * fade;
+        ctx.strokeStyle = '#FB923C';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.arc(0, 0, r, 0, Math.PI * 2);
+        ctx.stroke();
+      } else {
+        ctx.globalAlpha = 0.18 * fade;
+        ctx.fillStyle = '#A855F7';
+        ctx.beginPath();
+        ctx.arc(0, 0, r, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.globalAlpha = 0.28 * fade;
+        ctx.fillStyle = '#22C55E';
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.82, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.globalAlpha = 0.65 * fade;
+        ctx.strokeStyle = '#4ADE80';
+        ctx.lineWidth = 2.0;
+        ctx.beginPath();
+        ctx.arc(0, 0, r, 0, Math.PI * 2);
+        ctx.stroke();
       }
       ctx.restore();
     }
+
+    // Siege Boss Ultimate Telegraphs & Active Beams / Portals / Holo-Clones (ZERO shadowBlur)
+    this.renderSiegeBossUltEffects(ctx);
 
     // Pickups
     for (const o of this.pickups) {
@@ -4859,9 +5586,22 @@ export class BaseDefenseActionEngine {
           ctx.beginPath();
           ctx.arc(rCx + rx, rCy + ry, 4.2 * dpr, 0, Math.PI * 2);
           ctx.fill();
+        } else if (b.isWall) {
+          // Thin light-gray / cyan wall strokes matching real generated wall footprint
+          const rw = Math.max(1.8 * dpr, b.w * worldToRadar);
+          const rh = Math.max(1.8 * dpr, b.h * worldToRadar);
+          ctx.fillStyle = b.hitFlash > 0 ? '#FB923C' : 'rgba(125, 211, 252, 0.78)';
+          ctx.fillRect(rCx + rx - rw / 2, rCy + ry - rh / 2, rw, rh);
+        } else if (b.isTurret) {
+          // Turrets as bright cyan/amber dots
+          ctx.fillStyle = b.hitFlash > 0 ? '#FB923C' : b.frozenTimer && b.frozenTimer > 0 ? '#7DD3FC' : '#2DD4BF';
+          ctx.beginPath();
+          ctx.arc(rCx + rx, rCy + ry, 2.2 * dpr, 0, Math.PI * 2);
+          ctx.fill();
         } else {
-          ctx.fillStyle = b.hitFlash > 0 ? '#FB923C' : 'rgba(148, 163, 184, 0.72)';
-          ctx.fillRect(rCx + rx - 1.8 * dpr, rCy + ry - 1.8 * dpr, 3.6 * dpr, 3.6 * dpr);
+          // Base buildings as solid squares
+          ctx.fillStyle = b.hitFlash > 0 ? '#FB923C' : 'rgba(167, 139, 250, 0.82)';
+          ctx.fillRect(rCx + rx - 2.2 * dpr, rCy + ry - 2.2 * dpr, 4.4 * dpr, 4.4 * dpr);
         }
       }
 
@@ -4991,20 +5731,55 @@ export class BaseDefenseActionEngine {
       return;
     }
 
-    drawBaseStructureCanvas(ctx, {
-      defId: b.defId,
-      x: x0,
-      y: y0,
-      w: b.w,
-      h: b.h,
-      level: b.level,
-      time: this.elapsedSec,
-      aimAngle: b.aimAngle,
-      hitFlash: b.hitFlash,
-      muzzleFlash: b.muzzleFlash,
-      hasShield: b.isCommandCenter,
-      defenseMode: true,
-    });
+    if (b.isWall) {
+      // Crisp 2.5D armored energy barricade block (zero shadowBlur)
+      ctx.save();
+      ctx.fillStyle = b.hitFlash > 0 ? '#FFFFFF' : '#1E293B';
+      ctx.strokeStyle = b.hitFlash > 0 ? '#FEF08A' : '#38BDF8';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.roundRect(x0, y0, b.w, b.h, 4);
+      ctx.fill();
+      ctx.stroke();
+
+      // Inner bevel + glowing cyan energy strip
+      const horiz = b.w >= b.h;
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.55)';
+      if (horiz) {
+        ctx.fillRect(x0 + 5, b.y - 2, b.w - 10, 4);
+      } else {
+        ctx.fillRect(b.x - 2, y0 + 5, 4, b.h - 10);
+      }
+      ctx.restore();
+    } else {
+      drawBaseStructureCanvas(ctx, {
+        defId: b.defId,
+        x: x0,
+        y: y0,
+        w: b.w,
+        h: b.h,
+        level: b.level,
+        time: this.elapsedSec,
+        aimAngle: b.aimAngle,
+        hitFlash: b.hitFlash,
+        muzzleFlash: b.muzzleFlash,
+        hasShield: b.isCommandCenter,
+        defenseMode: true,
+      });
+
+      // Frost overlay if turret was frozen by Cryo-Matriarch Ult
+      if (b.isTurret && b.frozenTimer && b.frozenTimer > 0) {
+        ctx.save();
+        ctx.globalAlpha = 0.35;
+        ctx.fillStyle = '#38BDF8';
+        ctx.fillRect(x0 - 2, y0 - 2, b.w + 4, b.h + 4);
+        ctx.globalAlpha = 0.85;
+        ctx.strokeStyle = '#BAE6FD';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(x0 - 2, y0 - 2, b.w + 4, b.h + 4);
+        ctx.restore();
+      }
+    }
 
     // Compact HP bar above damaged buildings (and always on Command Center)
     if (b.isCommandCenter || b.hp < b.maxHp) {
@@ -5039,25 +5814,39 @@ export class BaseDefenseActionEngine {
       ctx.setLineDash([]);
     }
 
-    // Rotate multi-layered Campaign ship model so its nose points along headingAngle
+    // Rotate multi-layered Campaign ship model (or unique 2D Siege Boss model)
     ctx.translate(e.x, e.y);
     ctx.save();
-    ctx.rotate(e.headingAngle - Math.PI / 2);
-    const shipScale = e.isBoss ? 1.12 : e.isMiniBoss ? 1.02 : e.kind === 'juggernaut' ? 0.92 : 0.82;
-    ctx.scale(shipScale, shipScale);
-    drawEnemyShip(ctx, {
-      type: e.renderType,
-      time: this.elapsedSec,
-      hitFlash: e.hitFlash > 0.1,
-      slowed: e.slowTimer > 0,
-      elite: e.isBoss || !!e.isMiniBoss || e.kind === 'juggernaut',
-      shieldActive: e.kind === 'shieldbearer',
-      muzzleFlash: e.muzzleFlash,
-      recoilOffset: e.recoilOffset,
-      hpRatio: e.hp / Math.max(1, e.maxHp),
-      danger: e.kind === 'sapper' ? 0.8 : 0,
-      sniperAimProgress: e.telegraphTimer > 0 ? 1 - e.telegraphTimer / 0.45 : 0,
-    });
+    if (e.siegeBossArchetype) {
+      ctx.rotate(e.headingAngle);
+      drawSiegeBossModel(ctx, {
+        archetype: e.siegeBossArchetype,
+        radius: e.radius,
+        time: this.elapsedSec,
+        hitFlash: e.hitFlash > 0.1,
+        isOmega: Boolean(e.isOmegaBoss),
+        ultCharging: e.bossUltPhase === 'telegraph',
+        ultActive: e.bossUltPhase === 'active',
+        hpRatio: e.hp / Math.max(1, e.maxHp),
+      });
+    } else {
+      ctx.rotate(e.headingAngle - Math.PI / 2);
+      const shipScale = e.isBoss ? 1.12 : e.isMiniBoss ? 1.02 : e.kind === 'juggernaut' ? 0.92 : 0.82;
+      ctx.scale(shipScale, shipScale);
+      drawEnemyShip(ctx, {
+        type: e.renderType,
+        time: this.elapsedSec,
+        hitFlash: e.hitFlash > 0.1,
+        slowed: e.slowTimer > 0,
+        elite: e.isBoss || !!e.isMiniBoss || e.kind === 'juggernaut',
+        shieldActive: e.kind === 'shieldbearer',
+        muzzleFlash: e.muzzleFlash,
+        recoilOffset: e.recoilOffset,
+        hpRatio: e.hp / Math.max(1, e.maxHp),
+        danger: e.kind === 'sapper' ? 0.8 : 0,
+        sniperAimProgress: e.telegraphTimer > 0 ? 1 - e.telegraphTimer / 0.45 : 0,
+      });
+    }
     ctx.restore();
 
     // Compact HP bar above enemy
@@ -5069,6 +5858,189 @@ export class BaseDefenseActionEngine {
     ctx.fillRect(-bw / 2, -e.radius - 10, bw * pct, 4.5);
 
     ctx.restore();
+  }
+
+  /**
+   * Renders clear ground telegraphs, holo-clones, portals, and active beams for all 6 Siege Boss Ultimates.
+   * Strictly 0 ctx.shadowBlur calls!
+   */
+  private renderSiegeBossUltEffects(ctx: CanvasRenderingContext2D) {
+    for (const e of this.enemies) {
+      if (!e.isBoss || !e.siegeBossArchetype || !e.bossUltPhase || e.bossUltPhase === 'idle') {
+        continue;
+      }
+      const arch = e.siegeBossArchetype;
+      const isTele = e.bossUltPhase === 'telegraph';
+      const p = isTele
+        ? 1 - Math.max(0, (e.bossUltTimer ?? 0) / Math.max(0.1, e.bossUltDuration ?? 1))
+        : 1;
+
+      ctx.save();
+      if (arch === 'ram_juggernaut' && e.bossUltLines?.[0]) {
+        const l = e.bossUltLines[0];
+        ctx.strokeStyle = isTele ? '#F43F5E' : '#F97316';
+        ctx.globalAlpha = isTele ? 0.22 + p * 0.35 : 0.45;
+        ctx.lineWidth = e.radius * 1.9;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(l.x1, l.y1);
+        ctx.lineTo(l.x2, l.y2);
+        ctx.stroke();
+
+        ctx.strokeStyle = '#FEF08A';
+        ctx.globalAlpha = 0.85;
+        ctx.lineWidth = 2.5;
+        ctx.setLineDash([12, 8]);
+        ctx.beginPath();
+        ctx.moveTo(l.x1, l.y1);
+        ctx.lineTo(l.x2, l.y2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      } else if ((arch === 'cryo_matriarch' || arch === 'inferno_sieger') && e.bossUltZones) {
+        const fillCol = arch === 'cryo_matriarch' ? '#22D3EE' : '#F97316';
+        const rimCol = arch === 'cryo_matriarch' ? '#F43F5E' : '#FACC15';
+        for (const z of e.bossUltZones) {
+          ctx.globalAlpha = 0.14 + p * 0.22;
+          ctx.fillStyle = fillCol;
+          ctx.beginPath();
+          ctx.arc(z.x, z.y, z.r, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Filling inner danger ring showing exact detonation timing
+          ctx.globalAlpha = 0.32;
+          ctx.fillStyle = rimCol;
+          ctx.beginPath();
+          ctx.arc(z.x, z.y, z.r * p, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.globalAlpha = 0.85;
+          ctx.strokeStyle = rimCol;
+          ctx.lineWidth = 2.4;
+          ctx.beginPath();
+          ctx.arc(z.x, z.y, z.r, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      } else if (arch === 'phantom_assassin' && e.bossUltLines) {
+        for (const l of e.bossUltLines) {
+          ctx.strokeStyle = isTele ? '#F43F5E' : '#E879F9';
+          ctx.globalAlpha = isTele ? 0.32 + p * 0.55 : 0.72;
+          ctx.lineWidth = isTele ? 8 : 16;
+          ctx.beginPath();
+          ctx.moveTo(l.x1, l.y1);
+          ctx.lineTo(l.x2, l.y2);
+          ctx.stroke();
+
+          ctx.strokeStyle = '#FFFFFF';
+          ctx.globalAlpha = 0.9;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(l.x1, l.y1);
+          ctx.lineTo(l.x2, l.y2);
+          ctx.stroke();
+        }
+        // 2 flank holographic clones during telegraph
+        if (isTele && e.bossUltLines.length >= 3) {
+          for (const idx of [0, 2]) {
+            const cl = e.bossUltLines[idx];
+            ctx.save();
+            ctx.translate(cl.x1, cl.y1);
+            ctx.rotate(Math.atan2(cl.y2 - cl.y1, cl.x2 - cl.x1));
+            ctx.globalAlpha = 0.45;
+            drawSiegeBossModel(ctx, {
+              archetype: 'phantom_assassin',
+              radius: e.radius * 0.85,
+              time: this.elapsedSec,
+              hitFlash: false,
+              isOmega: false,
+              ultCharging: true,
+              ultActive: false,
+              hpRatio: 1,
+            });
+            ctx.restore();
+          }
+        }
+      } else if (arch === 'tesla_archon') {
+        if (isTele) {
+          ctx.globalAlpha = 0.25 + p * 0.35;
+          ctx.strokeStyle = '#38BDF8';
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.arc(e.x, e.y, 145 * p, 0, Math.PI * 2);
+          ctx.stroke();
+        } else {
+          // Two 360° rotating electric beams (stopped cleanly by walls!)
+          for (const offset of [0, Math.PI]) {
+            const ang = (e.bossUltAngle ?? 0) + offset;
+            const beamLen = this.raycastBossBeamLength(e.x, e.y, ang, 380);
+            const bx2 = e.x + Math.cos(ang) * beamLen;
+            const by2 = e.y + Math.sin(ang) * beamLen;
+
+            ctx.strokeStyle = '#38BDF8';
+            ctx.globalAlpha = 0.35;
+            ctx.lineWidth = 18;
+            ctx.beginPath();
+            ctx.moveTo(e.x, e.y);
+            ctx.lineTo(bx2, by2);
+            ctx.stroke();
+
+            ctx.strokeStyle = '#E0F2FE';
+            ctx.globalAlpha = 0.95;
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.moveTo(e.x, e.y);
+            ctx.lineTo(bx2, by2);
+            ctx.stroke();
+          }
+        }
+      } else if (arch === 'rift_broodmother') {
+        // Mini-portals
+        for (const z of e.bossUltZones || []) {
+          ctx.globalAlpha = 0.35;
+          ctx.fillStyle = '#E11D48';
+          ctx.beginPath();
+          ctx.arc(z.x, z.y, z.r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.globalAlpha = 0.88;
+          ctx.strokeStyle = '#F43F5E';
+          ctx.lineWidth = 2.4;
+          ctx.beginPath();
+          ctx.arc(z.x, z.y, z.r * (0.7 + 0.3 * Math.sin(this.elapsedSec * 12)), 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        if (isTele) {
+          // 90° sweep cone telegraph
+          const baseA = e.bossUltAngle ?? Math.PI / 2;
+          ctx.globalAlpha = 0.16 + p * 0.2;
+          ctx.fillStyle = '#F43F5E';
+          ctx.beginPath();
+          ctx.moveTo(e.x, e.y);
+          ctx.arc(e.x, e.y, 420, baseA - Math.PI / 4, baseA + Math.PI / 4);
+          ctx.closePath();
+          ctx.fill();
+        } else {
+          // Active sweeping 90° bio-laser
+          const sp = 1 - Math.max(0, e.bossUltTimer ?? 0) / Math.max(0.1, e.bossUltDuration ?? 2.1);
+          const sweepA = (e.bossUltAngle ?? Math.PI / 2) - Math.PI / 4 + sp * (Math.PI / 2);
+          const bx2 = e.x + Math.cos(sweepA) * 440;
+          const by2 = e.y + Math.sin(sweepA) * 440;
+          ctx.strokeStyle = '#E11D48';
+          ctx.globalAlpha = 0.38;
+          ctx.lineWidth = 26;
+          ctx.beginPath();
+          ctx.moveTo(e.x, e.y);
+          ctx.lineTo(bx2, by2);
+          ctx.stroke();
+          ctx.strokeStyle = '#A3E635';
+          ctx.globalAlpha = 0.92;
+          ctx.lineWidth = 7;
+          ctx.beginPath();
+          ctx.moveTo(e.x, e.y);
+          ctx.lineTo(bx2, by2);
+          ctx.stroke();
+        }
+      }
+      ctx.restore();
+    }
   }
 
   private renderHeroUltEffects(ctx: CanvasRenderingContext2D) {

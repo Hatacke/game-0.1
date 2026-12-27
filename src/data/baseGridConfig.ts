@@ -176,7 +176,7 @@ export const RESOURCE_HINTS: Array<{
     id: 'swarmCores',
     name: 'Ядра Роя',
     source: 'Боссы каждых 3-х уровней Обороны Базы и глубокие экспедиции.',
-    usage: 'Выбор уникальной Специализации зданий на 5-м уровне.',
+    usage: 'Специализация зданий (Ур. 5), Модули Мастерства (Ур. 10 — 10 Ядер) и Омега-модули (Ур. 15 — 30 Ядер).',
     accent: '#F43F5E',
   },
   {
@@ -1684,21 +1684,21 @@ const COMMAND_CENTER_UPGRADE_COSTS: Record<number, TieredKeyBuildingCost> = {
   5: { alloy: 420, plasma: 450, nanites: 250 },
   6: { alloy: 720, plasma: 750, nanites: 460 },
   7: { alloy: 1150, plasma: 1100, nanites: 700 },
-  // Ур. 8–10: Сплав + Плазма (1 500 → 2 800) + Техноданные (400 → 1 100) + Ядра Роя (5 / 9 / 15)
-  8: { alloy: 1750, plasma: 1500, techData: 400, swarmCores: 5 },
-  9: { alloy: 2450, plasma: 2100, techData: 720, swarmCores: 9 },
+  // Ур. 8–10: Сплав + Плазма + Техноданные; Ядра Роя — строго на рубежном Ур. 10
+  8: { alloy: 1750, plasma: 1500, techData: 400 },
+  9: { alloy: 2450, plasma: 2100, techData: 720 },
   10: { alloy: 3300, plasma: 2800, techData: 1100, swarmCores: 15 },
-  // Ур. 11–15 (Тир «Омега»): эндгейм-вложения + Ядра Роя (22 → 32 → 45 → 60 → 75)
-  11: { alloy: 4800, plasma: 3350, nanites: 1400, swarmCores: 22 },
-  12: { alloy: 6400, plasma: 3850, techData: 1850, swarmCores: 32 },
-  13: { alloy: 8200, plasma: 4350, nanites: 2350, swarmCores: 45 },
-  14: { alloy: 10400, plasma: 4850, techData: 2900, swarmCores: 60 },
-  15: { alloy: 13000, plasma: 5400, techData: 3500, swarmCores: 75 },
+  // Ур. 11–15 (Тир «Омега»): эндгейм-вложения; Ядра Роя — строго на рубежном Ур. 15 (30 Ядер)
+  11: { alloy: 4800, plasma: 3350, nanites: 1400 },
+  12: { alloy: 6400, plasma: 3850, techData: 1850 },
+  13: { alloy: 8200, plasma: 4350, nanites: 2350 },
+  14: { alloy: 10400, plasma: 4850, techData: 2900 },
+  15: { alloy: 13000, plasma: 5400, techData: 3500, swarmCores: 30 },
 };
 
 /**
  * Ребаланс стоимости «Оружейной Кузницы» по целевым уровням (Ур. 1 постройка .. Ур. 15).
- * Оружейные ресурсы: Сплав + Квантовая плазма + Техноданные + Ядра Роя (без Алмазов).
+ * Оружейные ресурсы: Сплав + Квантовая плазма + Техноданные + Ядра Роя на рубежах 10/15 (без Алмазов).
  */
 const WEAPON_FORGE_UPGRADE_COSTS: Record<number, TieredKeyBuildingCost> = {
   // Ур. 1 (постройка) – Ур. 3: Сплав (×1.8+) + Квантовая плазма на 3 ур. (250)
@@ -1709,24 +1709,24 @@ const WEAPON_FORGE_UPGRADE_COSTS: Record<number, TieredKeyBuildingCost> = {
   4: { alloy: 280, plasma: 500, techData: 200 },
   5: { alloy: 520, plasma: 820, techData: 400 },
   6: { alloy: 860, plasma: 1200, techData: 650 },
-  // Ур. 7–10: Сплав + Плазма (1 600 → 3 200) + Техноданные (900 → 2 200) + Ядра Роя (6 / 10 / 16 / 22)
-  7: { alloy: 1350, plasma: 1600, techData: 900, swarmCores: 6 },
-  8: { alloy: 1950, plasma: 2100, techData: 1300, swarmCores: 10 },
-  9: { alloy: 2700, plasma: 2650, techData: 1750, swarmCores: 16 },
+  // Ур. 7–10: Сплав + Плазма + Техноданные; Ядра Роя — строго на рубежном Ур. 10
+  7: { alloy: 1350, plasma: 1600, techData: 900 },
+  8: { alloy: 1950, plasma: 2100, techData: 1300 },
+  9: { alloy: 2700, plasma: 2650, techData: 1750 },
   10: { alloy: 3700, plasma: 3200, techData: 2200, swarmCores: 22 },
-  // Ур. 11–15 (Тир «Омега»): Сплав + Плазма + Техноданные (2 600 → 5 500) + Ядра Роя (30 → 90)
-  11: { alloy: 5200, plasma: 3650, techData: 2600, swarmCores: 30 },
-  12: { alloy: 7000, plasma: 4100, techData: 3250, swarmCores: 42 },
-  13: { alloy: 9200, plasma: 4550, techData: 3950, swarmCores: 55 },
-  14: { alloy: 11600, plasma: 5000, techData: 4700, swarmCores: 72 },
-  15: { alloy: 14400, plasma: 5400, techData: 5500, swarmCores: 90 },
+  // Ур. 11–15 (Тир «Омега»): Сплав + Плазма + Техноданные; Ядра Роя — строго на рубежном Ур. 15 (30 Ядер)
+  11: { alloy: 5200, plasma: 3650, techData: 2600 },
+  12: { alloy: 7000, plasma: 4100, techData: 3250 },
+  13: { alloy: 9200, plasma: 4550, techData: 3950 },
+  14: { alloy: 11600, plasma: 5000, techData: 4700 },
+  15: { alloy: 14400, plasma: 5400, techData: 5500, swarmCores: 30 },
 };
 
 /**
  * Сбалансированная таблица стоимости «Лаборатории Ульт» (id: consumables_workshop), Ур. 1 (постройка) .. Ур. 15.
  * Ур. 1–4: Сплав + Квантовая плазма.
- * Ур. 5–7: Сплав + Плазма + Техноданные.
- * Ур. 8–10: Сплав + Плазма + Техноданные + Ядра Роя (5 → 10 → 16), строго <= 70% макс. складов на этом уровне Штаба.
+ * Ур. 5–9: Сплав + Плазма + Техноданные.
+ * Ур. 10 и Ур. 15: рубежные улучшения с Ядрами Роя (16 / 30).
  * Ур. 11–15 (Тир «Омега»): усиление всех Ульт (+5% силы и -3% к заряду за каждый уровень).
  */
 const ULT_LAB_UPGRADE_COSTS: Record<number, TieredKeyBuildingCost> = {
@@ -1737,14 +1737,14 @@ const ULT_LAB_UPGRADE_COSTS: Record<number, TieredKeyBuildingCost> = {
   5: { alloy: 440, plasma: 340, techData: 120 },
   6: { alloy: 700, plasma: 560, techData: 260 },
   7: { alloy: 1050, plasma: 850, techData: 450 },
-  8: { alloy: 1480, plasma: 1200, techData: 700, swarmCores: 5 },
-  9: { alloy: 2050, plasma: 1620, techData: 1000, swarmCores: 10 },
+  8: { alloy: 1480, plasma: 1200, techData: 700 },
+  9: { alloy: 2050, plasma: 1620, techData: 1000 },
   10: { alloy: 2750, plasma: 2100, techData: 1380, swarmCores: 16 },
-  11: { alloy: 3700, plasma: 2650, techData: 1850, swarmCores: 22 },
-  12: { alloy: 4850, plasma: 3150, techData: 2350, swarmCores: 30 },
-  13: { alloy: 6200, plasma: 3650, techData: 2950, swarmCores: 40 },
-  14: { alloy: 7800, plasma: 4150, techData: 3600, swarmCores: 52 },
-  15: { alloy: 9600, plasma: 4650, techData: 4300, swarmCores: 65 },
+  11: { alloy: 3700, plasma: 2650, techData: 1850 },
+  12: { alloy: 4850, plasma: 3150, techData: 2350 },
+  13: { alloy: 6200, plasma: 3650, techData: 2950 },
+  14: { alloy: 7800, plasma: 4150, techData: 3600 },
+  15: { alloy: 9600, plasma: 4650, techData: 4300, swarmCores: 30 },
 };
 
 const STORAGE_CAP_SAFETY_RATIO = 0.85;
