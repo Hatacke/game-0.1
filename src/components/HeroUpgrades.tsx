@@ -5,7 +5,6 @@ import {
   Coins,
   Crosshair,
   Lock,
-  RotateCcw,
   Shield,
   Sparkles,
   User,
@@ -75,7 +74,6 @@ interface HeroUpgradesProps {
   onSelectSupportHero: (kind: SupportHeroKind | null) => void;
   onExportSave: () => string;
   onImportSave: (rawJson: string) => boolean;
-  onResetProgress: () => void;
   onSubTabChange?: (
     tab: 'arsenal' | 'skills' | 'squad' | 'modules' | 'codex' | 'profile'
   ) => void;
@@ -106,11 +104,9 @@ export const HeroUpgrades: React.FC<HeroUpgradesProps> = ({
   onSelectSupportHero,
   onExportSave,
   onImportSave,
-  onResetProgress,
   onSubTabChange,
   onLockedNotice,
 }) => {
-  const [confirmReset, setConfirmReset] = useState(false);
   const [subTab, setSubTab] = useState<'arsenal' | 'skills' | 'squad' | 'modules' | 'codex' | 'profile'>('arsenal');
   const unlocks = useMemo(() => getFeatureUnlocks(progress), [progress]);
 
@@ -586,43 +582,6 @@ export const HeroUpgrades: React.FC<HeroUpgradesProps> = ({
           })}
         </div>
       )}
-
-      {/* Reset progress footer action */}
-      <div className="mt-6 border-t border-slate-800/80 pt-4">
-        {!confirmReset ? (
-          <button
-            type="button"
-            onClick={() => setConfirmReset(true)}
-            className="flex items-center gap-1.5 text-xs text-slate-500 transition-colors hover:text-rose-400"
-          >
-            <RotateCcw className="h-3.5 w-3.5" />
-            <span>Сбросить прогресс кампании</span>
-          </button>
-        ) : (
-          <div className="flex items-center justify-between gap-2 rounded-lg border border-rose-500/35 bg-rose-950/25 px-3 py-2">
-            <span className="text-xs text-rose-200">Удалить все сохранения?</span>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setConfirmReset(false)}
-                className="rounded-md px-2.5 py-1 text-xs text-slate-300 hover:bg-slate-800 whitespace-nowrap"
-              >
-                Отмена
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  onResetProgress();
-                  setConfirmReset(false);
-                }}
-                className="rounded-md bg-rose-500 px-2.5 py-1 text-xs font-semibold text-white hover:bg-rose-400 whitespace-nowrap"
-              >
-                Сбросить
-              </button>
-            </div>
-          </div>
-        )}
-      </div>
     </div>
   );
 };

@@ -387,7 +387,7 @@ export const SkillSelector: React.FC<SkillSelectorProps> = ({
       {/* Active 3-slot loadout selector */}
       <div className="rounded-xl border border-slate-800 bg-slate-900/65 p-3">
         <div className="mb-2 flex items-center justify-between gap-2 text-xs">
-          <span className="font-semibold text-slate-200">Боевой набор (3 слота)</span>
+          <span className="font-semibold text-slate-200">Боевой набор</span>
           <span className="font-mono-num text-[11px] text-teal-300">
             Выбран слот {SLOT_KEYS[activeSlotIndex]}
           </span>

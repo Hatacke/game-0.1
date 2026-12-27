@@ -457,6 +457,8 @@ export default function App() {
   const [activeBaseDefense, setActiveBaseDefense] = useState(false);
   const [baseDefenseRunKey, setBaseDefenseRunKey] = useState(0);
   const [showSettings, setShowSettings] = useState(false);
+  const [settingsResetStep, setSettingsResetStep] = useState<0 | 1 | 2>(0);
+  const [settingsResetConfirmed, setSettingsResetConfirmed] = useState(false);
   const [showResourceVault, setShowResourceVault] = useState(false);
   const [activeMenuGuide, setActiveMenuGuide] = useState<OnboardingGuideId | null>(null);
   const [guidesResetNotice, setGuidesResetNotice] = useState(false);
@@ -5593,7 +5595,6 @@ export default function App() {
                 onSelectSupportHero={handleSelectSupportHero}
                 onExportSave={handleExportSave}
                 onImportSave={handleImportSave}
-                onResetProgress={handleResetProgress}
                 onSubTabChange={setHeroSubTab}
                 onLockedNotice={showLockedNotice}
               />
@@ -6140,10 +6141,115 @@ export default function App() {
                       Диагностика баланса
                     </button>
 
+                    {/* Сброс прогресса — только в Настройках с двухэтапным подтверждением */}
+                    <div className="mt-1 rounded-xl border border-rose-500/25 bg-rose-950/15 p-2.5">
+                      {settingsResetStep === 0 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            soundEngine.uiClick();
+                            setSettingsResetConfirmed(false);
+                            setSettingsResetStep(1);
+                          }}
+                          className="flex w-full items-center justify-center gap-2 rounded-lg border border-rose-500/35 bg-rose-950/35 py-2 text-xs font-semibold text-rose-300 transition-colors hover:border-rose-400/60 hover:text-rose-200 active:scale-[0.98]"
+                        >
+                          <RotateCcw className="h-3.5 w-3.5" />
+                          <span>Сбросить прогресс</span>
+                        </button>
+                      )}
+
+                      {settingsResetStep === 1 && (
+                        <div className="space-y-2">
+                          <div className="text-xs font-bold text-rose-200">
+                            Подтверждение 1 из 2: Сбросить весь прогресс?
+                          </div>
+                          <p className="text-[11px] leading-snug text-slate-300">
+                            Будут безвозвратно удалены все пройденные уровни Кампании, постройки Базы,
+                            оружие, навыки, ресурсы и рекорды.
+                          </p>
+                          <div className="grid grid-cols-2 gap-2">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                soundEngine.uiClick();
+                                setSettingsResetStep(0);
+                                setSettingsResetConfirmed(false);
+                              }}
+                              className="rounded-lg border border-slate-700 bg-slate-900 py-1.5 text-xs font-semibold text-slate-200"
+                            >
+                              Отмена
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                soundEngine.uiClick();
+                                setSettingsResetConfirmed(false);
+                                setSettingsResetStep(2);
+                              }}
+                              className="rounded-lg border border-rose-400/60 bg-rose-500/25 py-1.5 text-xs font-bold text-rose-100 active:scale-[0.98]"
+                            >
+                              Продолжить
+                            </button>
+                          </div>
+                        </div>
+                      )}
+
+                      {settingsResetStep === 2 && (
+                        <div className="space-y-2.5">
+                          <div className="text-xs font-extrabold text-rose-300">
+                            Подтверждение 2 из 2: Финальное предупреждение
+                          </div>
+                          <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-rose-500/30 bg-slate-950/75 p-2 text-[11px] leading-snug text-slate-200">
+                            <input
+                              type="checkbox"
+                              checked={settingsResetConfirmed}
+                              onChange={(e) => setSettingsResetConfirmed(e.target.checked)}
+                              className="mt-0.5 h-3.5 w-3.5 shrink-0 accent-rose-500"
+                            />
+                            <span>
+                              Я понимаю, что восстановить удалённый прогресс будет невозможно.
+                            </span>
+                          </label>
+                          <div className="grid grid-cols-2 gap-2">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                soundEngine.uiClick();
+                                setSettingsResetStep(0);
+                                setSettingsResetConfirmed(false);
+                              }}
+                              className="rounded-lg border border-slate-700 bg-slate-900 py-1.5 text-xs font-semibold text-slate-200"
+                            >
+                              Отмена
+                            </button>
+                            <button
+                              type="button"
+                              disabled={!settingsResetConfirmed}
+                              onClick={() => {
+                                handleResetProgress();
+                                setSettingsResetStep(0);
+                                setSettingsResetConfirmed(false);
+                                setShowSettings(false);
+                              }}
+                              className={`rounded-lg py-1.5 text-xs font-bold transition-all ${
+                                settingsResetConfirmed
+                                  ? 'bg-rose-500 text-white active:scale-[0.98]'
+                                  : 'bg-slate-800 text-slate-500 cursor-not-allowed'
+                              }`}
+                            >
+                              Удалить всё
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
                     <button
                       type="button"
                       onClick={() => {
                         soundEngine.uiClick();
+                        setSettingsResetStep(0);
+                        setSettingsResetConfirmed(false);
                         setShowSettings(false);
                       }}
                       className="w-full rounded-xl bg-teal-400 py-2.5 text-sm font-semibold text-slate-950 transition-transform active:scale-[0.98]"

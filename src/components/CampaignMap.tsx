@@ -290,13 +290,6 @@ export const CampaignMap: React.FC<CampaignMapProps> = ({
     container.scrollTop = centeredTop;
   }, [resolvedFocusId, savedScrollTop, actTab]);
 
-  const jumpToSector = (sectorId: SectorId) => {
-    const el = sectorRefs.current[sectorId];
-    if (!el || !scrollContainerRef.current) return;
-    soundEngine.uiClick();
-    el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  };
-
   const handleSelectAct = (nextAct: CampaignActId) => {
     if (actTab === nextAct) return;
     soundEngine.uiClick();
@@ -618,45 +611,6 @@ export const CampaignMap: React.FC<CampaignMapProps> = ({
             {activeAct.shortLabel} «{activeAct.title}» заблокирован. {activeAct.unlockRequirementLabel}. Доступен обзор секторов {activeAct.romanRange}.
           </span>
         </div>
-      )}
-
-      {/* Quick Sector Jump Bar (hidden until Sector 1 Boss is defeated) */}
-      {visibleSectors.length > 1 && (
-      <div className="mb-4 grid grid-cols-5 sm:grid-cols-10 gap-1">
-        {visibleSectors.map((s, sIdx) => {
-          const firstMission = MISSIONS.find((m) => m.sectorId === s.id);
-          const unlocked =
-            adminUnlockAll ||
-            Boolean(firstMission && firstMission.index <= progress.unlockedMissionIndex);
-          const cleared = progress.clearedSectors.includes(s.id);
-          return (
-            <button
-              key={s.id}
-              type="button"
-              onClick={() => jumpToSector(s.id)}
-              className={`rounded-md border px-1.5 py-1 font-mono-num text-[10px] font-bold transition-colors whitespace-nowrap text-center ${
-                activeCascadeAct === activeAct.id ? 'story-node-reveal' : ''
-              } ${
-                cleared
-                  ? 'border-teal-500/45 bg-teal-500/12 text-teal-200'
-                  : unlocked
-                    ? 'border-slate-700 bg-slate-900 text-slate-200 hover:border-slate-500'
-                    : 'border-slate-800/60 bg-slate-950/60 text-slate-500'
-              }`}
-              style={{
-                ...(unlocked && !cleared
-                  ? { borderColor: `${s.palette.accentHex}66`, color: s.palette.accentHex }
-                  : {}),
-                ...(activeCascadeAct === activeAct.id
-                  ? { animationDelay: `${sIdx * 75}ms`, opacity: 0 }
-                  : {}),
-              }}
-            >
-              {s.id}
-            </button>
-          );
-        })}
-      </div>
       )}
 
       {/* Vertical campaign progression */}

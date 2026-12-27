@@ -2564,13 +2564,18 @@ function normalizeRegularMissionWaves(mission: MissionConfig): MissionConfig {
       ? REGULAR_WAVE_PACING.maxEnemiesPerWave4Lane
       : REGULAR_WAVE_PACING.maxEnemiesPerWave3Lane;
 
-  // 1. Strictly 4-5 waves per regular mission (targets 1.5-2.0 min total battle time)
+  // 1. В 1-м уровне каждого сектора — строго 4 волны и 1 цель «Пройти 4 волны»;
+  // для прочих обычных уровней — 4–5 волн.
+  const isFirstLevelInSector = mission.numberInSector === 1;
   let workingWaves: WaveConfig[] = mission.waves.map((w) => ({
     ...w,
     spawns: w.spawns.map((s) => ({ ...s })),
   }));
 
-  while (workingWaves.length < REGULAR_WAVE_PACING.minWavesPerMission) {
+  const targetMinWaves = isFirstLevelInSector ? 4 : REGULAR_WAVE_PACING.minWavesPerMission;
+  const targetMaxWaves = isFirstLevelInSector ? 4 : REGULAR_WAVE_PACING.maxWavesPerMission;
+
+  while (workingWaves.length < targetMinWaves) {
     const src = workingWaves[workingWaves.length - 1];
     workingWaves.push({
       ...src,
@@ -2582,15 +2587,17 @@ function normalizeRegularMissionWaves(mission: MissionConfig): MissionConfig {
     });
   }
 
-  if (workingWaves.length > REGULAR_WAVE_PACING.maxWavesPerMission) {
+  if (workingWaves.length > targetMaxWaves) {
     const lastWave = workingWaves[workingWaves.length - 1];
-    workingWaves = [
-      workingWaves[0],
-      workingWaves[1],
-      workingWaves[2],
-      workingWaves[3],
-      lastWave,
-    ];
+    workingWaves = isFirstLevelInSector
+      ? [workingWaves[0], workingWaves[1], workingWaves[2], lastWave]
+      : [
+          workingWaves[0],
+          workingWaves[1],
+          workingWaves[2],
+          workingWaves[3],
+          lastWave,
+        ];
   }
 
   const totalWaves = workingWaves.length;
@@ -2643,6 +2650,17 @@ function normalizeRegularMissionWaves(mission: MissionConfig): MissionConfig {
   });
 
   // 3. Synchronize objective targets & apply +30% timer cushion on timed regular missions
+  if (isFirstLevelInSector) {
+    return {
+      ...mission,
+      waves: normalizedWaves,
+      objectiveType: 'survive_waves',
+      targetCount: 4,
+      timeLimitSec: undefined,
+      objectiveLabel: 'Пройти 4 волны',
+    };
+  }
+
   let targetCount = mission.targetCount;
   let timeLimitSec = mission.timeLimitSec;
   let objectiveLabel = mission.objectiveLabel;
@@ -2944,7 +2962,7 @@ function normalizeBlitzBreakthroughMission(mission: MissionConfig): MissionConfi
     empCells: 2,
     repairPods: 2,
     fieldItems: Object.keys(collectedFieldItems).length > 0 ? collectedFieldItems : undefined,
-    iskraHint: `⚡ Блиц-прорыв: одна непрерывная волна из ${totalEnemies} врагов! Используйте Овердрайв и следите за темпом.`,
+    iskraHint: '⚡ Блиц-прорыв: одна непрерывная волна! Используйте Овердрайв и следите за темпом.',
   };
 
   return {
@@ -2954,8 +2972,8 @@ function normalizeBlitzBreakthroughMission(mission: MissionConfig): MissionConfi
     blitzTotalEnemies: totalEnemies,
     targetCount: totalEnemies,
     timeLimitSec: undefined,
-    objectiveLabel: `⚡ Блиц-прорыв • 1 волна (${totalEnemies} врагов)`,
-    briefing: `Одна непрерывная быстрая волна (${totalEnemies} врагов). Удержите рубеж, копите боевое золото и выбирайте усиления прямо в бою!`,
+    objectiveLabel: '⚡ Блиц-прорыв · 1 волна',
+    briefing: 'Непрерывная быстрая волна. Удержите рубеж, копите боевое золото и усиливайтесь прямо в бою!',
     waves: [singleWave],
   };
 }

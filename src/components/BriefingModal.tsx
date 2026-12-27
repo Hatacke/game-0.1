@@ -60,11 +60,6 @@ export const BriefingModal: React.FC<BriefingModalProps> = ({
   const isBoss = mission.objectiveType === 'defeat_boss';
   const isBlitz =
     !isBoss && (Boolean(mission.isBlitz) || mission.objectiveType === 'blitz_breakthrough');
-  const blitzEnemyCount = isBlitz
-    ? mission.blitzTotalEnemies ||
-      mission.targetCount ||
-      mission.waves.reduce((sum, w) => sum + w.spawns.reduce((s, sp) => s + sp.count, 0), 0)
-    : 0;
   const bossDiamondReward = isBoss ? getBossDiamondReward(mission.sectorId) : 0;
   const bossDiamondClaimed =
     isBoss && (progress.claimedBossDiamondIds || []).includes(getBossDiamondKey(mission.sectorId));
@@ -126,10 +121,7 @@ export const BriefingModal: React.FC<BriefingModalProps> = ({
                 <div className="flex flex-wrap items-center gap-1.5 text-[10.5px]">
                   <span className="inline-flex items-center gap-1 rounded-md border border-amber-400/50 bg-gradient-to-r from-amber-500/20 to-cyan-500/15 px-2 py-0.5 font-bold text-amber-200">
                     <Zap className="h-3 w-3 shrink-0" />
-                    <span>
-                      Блиц-прорыв · {blitzEnemyCount}{' '}
-                      {pluralize(blitzEnemyCount, ['враг', 'врага', 'врагов'])}
-                    </span>
+                    <span>Блиц-прорыв</span>
                   </span>
                 </div>
                 <p className="text-[10.5px] leading-snug text-slate-300">
