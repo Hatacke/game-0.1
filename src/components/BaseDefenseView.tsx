@@ -631,7 +631,9 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
               />
             </div>
             <div className="mt-0.5 flex items-center justify-between text-[11px] text-slate-400">
-              <span>База: {hud.structuresAlive}/{hud.structuresTotal}</span>
+              <span className={hud.structuresAlive < hud.structuresTotal ? 'font-semibold text-amber-300' : ''}>
+                Укрытия: {hud.structuresAlive}/{hud.structuresTotal}
+              </span>
               <span>Автоогонь</span>
             </div>
           </div>

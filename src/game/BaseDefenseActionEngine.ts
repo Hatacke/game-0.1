@@ -176,6 +176,8 @@ interface CoverBuilding {
   rangeBonusMult?: number;
   fillRatio?: number;
   alive: boolean;
+  destroyed?: boolean;
+  destroyedAt?: number;
   isCommandCenter: boolean;
   isTurret: boolean;
   isWall?: boolean;
@@ -241,6 +243,7 @@ interface ActionEnemy {
   hitFlash: number;
   muzzleFlash: number;
   meleeFlash?: number;
+  meleeCd?: number;
   recoilOffset: number;
   sapperWarned?: boolean;
   sapperBounceCd?: number;
@@ -285,6 +288,7 @@ interface GroundHazard {
   color: string;
   kind?: 'poison_pool' | 'cryo_field' | 'fire_pool';
   tickCd?: number;
+  buildingTickCd?: number;
 }
 
 interface PendingEnemyBurst {
@@ -614,6 +618,7 @@ export class BaseDefenseActionEngine {
   private ultBeamTickCd = 0;
   private groundHazards: GroundHazard[] = [];
   private pendingBursts: PendingEnemyBurst[] = [];
+  private bossRamHitUids = new Set<string>();
 
   // Overdrive & Garrison / Tech Protocols meta bonuses
   private overdriveCharge = 0;
@@ -778,7 +783,8 @@ export class BaseDefenseActionEngine {
     const randInt = (min: number, max: number) => Math.floor(randRange(min, max + 0.999));
 
     const ccLv = Math.max(1, this.progress.base?.buildings?.command_center || 1);
-    const ccMaxHp = 900 + ccLv * 150;
+    const fortMult = 1 + Math.min(0.45, Math.max(0, this.garrisonFortHpMult - 1) * 0.45);
+    const ccMaxHp = Math.max(900, Math.round((900 + Math.min(25, ccLv) * 130) * fortMult));
     const ccX = BDA_WORLD_W / 2;
     const ccY = BDA_WORLD_H - 84;
 
@@ -797,6 +803,7 @@ export class BaseDefenseActionEngine {
       hp: ccMaxHp,
       maxHp: ccMaxHp,
       alive: true,
+      destroyed: false,
       isCommandCenter: true,
       isTurret: false,
       clusterId: 0,
@@ -846,9 +853,9 @@ export class BaseDefenseActionEngine {
     );
     this.hasEarlyWarningRadar = gridItems.some((i) => i.defId === 'early_warning_radar');
 
-    // Wall count & HP scaling by Base tier (Early 1-8: 6-10, Mid 9-18: 12-20, Endgame 19+: 22-34)
+    // Wall count & HP scaling calibrated so a wall withstands ~4-6s of focused mob fire or 1-2 Sappers/Boss rams
     const wallBonusFromBase = Math.min(8, Math.floor(playerWalls.length * 0.5));
-    const wallHpBonusMult = 1 + Math.min(0.45, playerWalls.length * 0.04);
+    const wallHpBonusMult = 1 + Math.min(0.28, playerWalls.length * 0.025);
     const targetWallSegments =
       baseBuildingsCount >= 19
         ? Math.min(34, randInt(22, 30) + wallBonusFromBase)
@@ -856,7 +863,10 @@ export class BaseDefenseActionEngine {
           ? Math.min(22, randInt(12, 18) + Math.floor(wallBonusFromBase * 0.6))
           : Math.min(12, randInt(6, 10) + Math.floor(wallBonusFromBase * 0.4));
 
-    const wallHpBase = Math.round((340 + ccLv * 48) * wallHpBonusMult);
+    const wallHpBase = Math.max(
+      220,
+      Math.round((230 + Math.min(18, ccLv) * 16) * wallHpBonusMult * fortMult)
+    );
 
     // Guarantee 2-3 clear vertical/meandering corridors (>= 176px wide = 2.2x largest Boss diameter 78px)
     const MIN_CLUSTER_GAP = 176;
@@ -928,6 +938,7 @@ export class BaseDefenseActionEngine {
         hp: wallHpBase,
         maxHp: wallHpBase,
         alive: true,
+        destroyed: false,
         isCommandCenter: false,
         isTurret: false,
         isWall: true,
@@ -982,7 +993,8 @@ export class BaseDefenseActionEngine {
         const tx = randRange(110, BDA_WORLD_W - 110);
         const ty = randRange(330, BDA_WORLD_H - 360);
         if (!canPlaceRect(tx, ty, 48, 48, cid)) continue;
-        const maxHp = Math.round((def.hpBase || 260) + t.level * (def.hpPerLevel || 50));
+        const rawMaxHp = (Math.min(340, def.hpBase || 240) + Math.min(18, t.level) * 18) * fortMult;
+        const maxHp = Math.max(200, Math.round(Number.isFinite(rawMaxHp) ? rawMaxHp : 280));
         const lvMult = 1 + (t.level - 1) * 0.18;
         const realDamage = Math.round((def.attackDamage || 22) * lvMult * (t.specId === 'b' ? 1.15 : 1));
         const realRate = (def.attackRate || 1.5) * (t.specId === 'a' ? 1.18 : 1);
@@ -1000,6 +1012,7 @@ export class BaseDefenseActionEngine {
           hp: maxHp,
           maxHp,
           alive: true,
+          destroyed: false,
           isCommandCenter: false,
           isTurret: true,
           turretKind: tk,
@@ -1087,7 +1100,8 @@ export class BaseDefenseActionEngine {
         const bx = anchorX + offsets[g].dx;
         const by = anchorY + offsets[g].dy;
         if (!canPlaceRect(bx, by, bw, bh, cid, g > 0)) continue;
-        const maxHp = Math.round((def.hpBase || 340) + item.level * (def.hpPerLevel || 48));
+        const rawMaxHp = (Math.min(340, def.hpBase || 250) + Math.min(18, item.level) * 18) * fortMult;
+        const maxHp = Math.max(200, Math.round(Number.isFinite(rawMaxHp) ? rawMaxHp : 290));
         this.buildings.push({
           uid: item.uid,
           defId: item.defId,
@@ -1102,6 +1116,7 @@ export class BaseDefenseActionEngine {
           hp: maxHp,
           maxHp,
           alive: true,
+          destroyed: false,
           isCommandCenter: false,
           isTurret: false,
           clusterId: cid,
@@ -1236,36 +1251,60 @@ export class BaseDefenseActionEngine {
       });
     });
 
-    // 8. Apply Garrison fortification HP bonus + real tactical building auras: early_warning_radar, overclock_tower, dome_generator
-    const rangeMult = this.hasEarlyWarningRadar ? 1.1 : 1.0;
-    const overclockers = this.buildings.filter((b) => b.defId === 'overclock_tower');
-    const domes = this.buildings.filter((b) => b.defId === 'dome_generator');
+    // 8. Validate finite positive HP on all non-trap structures & apply initial building auras
     for (const b of this.buildings) {
-      if (!b.isTrap && this.garrisonFortHpMult > 1) {
-        b.maxHp = Math.round(b.maxHp * this.garrisonFortHpMult);
-        b.hp = b.maxHp;
+      if (!b.isTrap) {
+        if (!Number.isFinite(b.maxHp) || b.maxHp <= 0) b.maxHp = 280;
+        if (!Number.isFinite(b.hp) || b.hp <= 0) b.hp = b.maxHp;
+        b.destroyed = false;
+      }
+    }
+    this.recalculateStructureAuras(true);
+
+    this.computeFlowField();
+  }
+
+  /** Единая проверка: является ли постройка живым твёрдым препятствием (не руина и не ловушка). */
+  private isSolidStructure(b: CoverBuilding): boolean {
+    return b.alive && !b.destroyed && !b.isTrap;
+  }
+
+  /** Пересчёт аур башен (радар, оверклок, щит купола); при гибели саппорт-башни ауры мгновенно снимаются. */
+  private recalculateStructureAuras(grantInitialShields = false) {
+    const aliveRadars = this.buildings.some((b) => this.isSolidStructure(b) && b.defId === 'early_warning_radar');
+    this.hasEarlyWarningRadar = aliveRadars;
+    const rangeMult = aliveRadars ? 1.1 : 1.0;
+    const overclockers = this.buildings.filter((b) => this.isSolidStructure(b) && b.defId === 'overclock_tower');
+    const domes = this.buildings.filter((b) => this.isSolidStructure(b) && b.defId === 'dome_generator');
+
+    for (const b of this.buildings) {
+      if (!this.isSolidStructure(b)) {
+        b.overclocked = false;
+        b.hasShield = false;
+        b.shieldHp = 0;
+        continue;
       }
       if (b.isTurret) {
         b.rangeBonusMult = rangeMult;
-        if (overclockers.some((oc) => Math.hypot(oc.x - b.x, oc.y - b.y) <= 155)) {
-          b.overclocked = true;
-        }
+        b.overclocked = overclockers.some((oc) => Math.hypot(oc.x - b.x, oc.y - b.y) <= 155);
       }
-      if (!b.isTrap) {
-        const coveringDome = domes.find((dm) => {
-          const rad = (dm.specId === 'b' ? 3.3 : 2.6) * 48;
-          return Math.hypot(dm.x - b.x, dm.y - b.y) <= rad;
-        });
-        if (coveringDome) {
-          const shieldAmt = Math.round(b.maxHp * (0.28 + coveringDome.level * 0.025));
+      const coveringDome = domes.find((dm) => {
+        const rad = (dm.specId === 'b' ? 3.3 : 2.6) * 48;
+        return Math.hypot(dm.x - b.x, dm.y - b.y) <= rad;
+      });
+      if (coveringDome) {
+        if (grantInitialShields) {
+          const shieldAmt = Math.round(b.maxHp * (0.2 + Math.min(10, coveringDome.level) * 0.015));
           b.maxShieldHp = shieldAmt;
           b.shieldHp = shieldAmt;
-          b.hasShield = true;
+          b.hasShield = shieldAmt > 0;
         }
+      } else {
+        // Купол-генератор разрушен — щит на подзащитных постройках спадает
+        b.shieldHp = 0;
+        b.hasShield = false;
       }
     }
-
-    this.computeFlowField();
   }
 
   /** Lightweight Dijkstra/BFS flow-field from Command Center so enemies navigate around walls & L-corners */
@@ -1283,7 +1322,7 @@ export class BaseDefenseActionEngine {
     const costGrid = new Float32Array(cols * rows);
     costGrid.fill(1);
     for (const b of this.buildings) {
-      if (!b.alive || b.isTrap || b.isCommandCenter) continue;
+      if (!this.isSolidStructure(b) || b.isCommandCenter) continue;
       const x0 = Math.max(0, Math.floor((b.x - b.w / 2 - 8) / cell));
       const x1 = Math.min(cols - 1, Math.floor((b.x + b.w / 2 + 8) / cell));
       const y0 = Math.max(0, Math.floor((b.y - b.h / 2 - 8) / cell));
@@ -1444,7 +1483,7 @@ export class BaseDefenseActionEngine {
       this.heroHp = this.heroMaxHp;
       this.heroShield = this.heroMaxShield;
       for (const b of this.buildings) {
-        if (b.alive) b.hp = b.maxHp;
+        if (this.isSolidStructure(b)) b.hp = b.maxHp;
       }
     }
     this.emitHud();
@@ -1567,7 +1606,7 @@ export class BaseDefenseActionEngine {
     let y = Math.max(pad + 20, Math.min(BDA_WORLD_H - pad - 20, rawY));
     for (let pass = 0; pass < 2; pass++) {
       for (const b of this.buildings) {
-        if (!b.alive || b.isTrap) continue;
+        if (!this.isSolidStructure(b)) continue;
         const hw = b.w / 2 + pad;
         const hh = b.h / 2 + pad;
         if (Math.abs(x - b.x) < hw && Math.abs(y - b.y) < hh) {
@@ -1960,7 +1999,7 @@ export class BaseDefenseActionEngine {
 
       // Repair +18% HP to up to 6 nearest damaged turrets/buildings via visible golden tethers from Hero
       const damaged = this.buildings
-        .filter((b) => b.alive)
+        .filter((b) => this.isSolidStructure(b))
         .sort((a, b) => {
           const aDmg = a.hp < a.maxHp ? 0 : 1;
           const bDmg = b.hp < b.maxHp ? 0 : 1;
@@ -2062,7 +2101,7 @@ export class BaseDefenseActionEngine {
 
       // Golden repair tethers to nearby buildings (+15% HP)
       const nearBuildings = this.buildings
-        .filter((b) => b.alive && Math.hypot(b.x - this.heroX, b.y - this.heroY) <= 440)
+        .filter((b) => this.isSolidStructure(b) && Math.hypot(b.x - this.heroX, b.y - this.heroY) <= 440)
         .slice(0, 6);
       for (const b of nearBuildings) {
         b.hp = Math.min(b.maxHp, b.hp + Math.round(b.maxHp * 0.15));
@@ -2886,13 +2925,15 @@ export class BaseDefenseActionEngine {
     const y = 34;
     const waveMult = 1 + (this.waveIndex - 1) * 0.16;
     const siegeMult = 1 + Math.min(1.5, (this.siegeLevel - 1) * 0.08);
+    // Плавное масштабирование урона врагов по уровню Осады (чтобы стены и здания честно пробивались на 1–30+ Осадах)
+    const siegeDmgMult = 1 + Math.min(2.2, (this.siegeLevel - 1) * 0.065);
     const baseMobHp = this.heroEffectiveDps * 1.15 * waveMult;
 
     let hp = baseMobHp;
     let speed = 78;
     let radius = 16;
-    let bulletDamage = 20;
-    let contactDamage = 26;
+    let bulletDamage = Math.round(22 * siegeDmgMult);
+    let contactDamage = Math.round(30 * siegeDmgMult);
     let color = '#FB7185';
     let accent = '#FDA4AF';
     let name = 'Разведчик';
@@ -2909,8 +2950,8 @@ export class BaseDefenseActionEngine {
       hp = baseMobHp * 1.1;
       speed = 134;
       radius = 14;
-      bulletDamage = 20;
-      contactDamage = 36;
+      bulletDamage = Math.round(22 * siegeDmgMult);
+      contactDamage = Math.round(40 * siegeDmgMult);
       color = '#E879F9';
       accent = '#F43F5E';
       name = 'Ассасин Разлома';
@@ -2927,8 +2968,8 @@ export class BaseDefenseActionEngine {
       hp = this.heroEffectiveDps * 20 * def.hpMult * Math.min(1.65, siegeMult) * omegaHpMult;
       speed = def.baseSpeed * (resolved.isOmega ? 1.12 : 1.0);
       radius = def.radius;
-      bulletDamage = Math.round(def.bulletDamage * (resolved.isOmega ? 1.12 : 1.0));
-      contactDamage = Math.round(def.contactDamage * (resolved.isOmega ? 1.15 : 1.0));
+      bulletDamage = Math.round(def.bulletDamage * siegeDmgMult * (resolved.isOmega ? 1.12 : 1.0));
+      contactDamage = Math.round(def.contactDamage * siegeDmgMult * (resolved.isOmega ? 1.15 : 1.0));
       color = def.color;
       accent = def.accent;
       name = resolved.displayName;
@@ -2941,8 +2982,8 @@ export class BaseDefenseActionEngine {
       hp = baseMobHp * 1.75;
       speed = 56;
       radius = 19;
-      bulletDamage = 18;
-      contactDamage = 32;
+      bulletDamage = Math.round(20 * siegeDmgMult);
+      contactDamage = Math.round(36 * siegeDmgMult);
       color = '#F59E0B';
       accent = '#FDE68A';
     } else if (kind === 'sapper') {
@@ -2952,7 +2993,7 @@ export class BaseDefenseActionEngine {
       speed = 98;
       radius = 16;
       bulletDamage = 0;
-      contactDamage = 52;
+      contactDamage = Math.round(58 * siegeDmgMult);
       color = '#EF4444';
       accent = '#FCA5A5';
     } else if (kind === 'phase_jumper') {
@@ -2961,8 +3002,8 @@ export class BaseDefenseActionEngine {
       hp = baseMobHp * 1.3;
       speed = 68;
       radius = 17;
-      bulletDamage = 28;
-      contactDamage = 24;
+      bulletDamage = Math.round(30 * siegeDmgMult);
+      contactDamage = Math.round(28 * siegeDmgMult);
       color = '#A855F7';
       accent = '#E9D5FF';
     } else if (kind === 'juggernaut') {
@@ -2971,8 +3012,8 @@ export class BaseDefenseActionEngine {
       hp = baseMobHp * 3.1;
       speed = 44;
       radius = 23;
-      bulletDamage = 22;
-      contactDamage = 48;
+      bulletDamage = Math.round(25 * siegeDmgMult);
+      contactDamage = Math.round(54 * siegeDmgMult);
       color = '#F97316';
       accent = '#FDBA74';
     } else if (kind === 'miniboss') {
@@ -2982,8 +3023,8 @@ export class BaseDefenseActionEngine {
       hp = this.heroEffectiveDps * 7.2 * waveMult * Math.min(1.4, siegeMult);
       speed = 46;
       radius = 26;
-      bulletDamage = 21;
-      contactDamage = 48;
+      bulletDamage = Math.round(24 * siegeDmgMult);
+      contactDamage = Math.round(56 * siegeDmgMult);
       color = '#F59E0B';
       accent = '#FDE047';
     }
@@ -3013,6 +3054,7 @@ export class BaseDefenseActionEngine {
       hitFlash: 0,
       muzzleFlash: 0,
       meleeFlash: 0,
+      meleeCd: 0,
       recoilOffset: 0,
       isBoss,
       isMiniBoss,
@@ -3056,14 +3098,15 @@ export class BaseDefenseActionEngine {
     if (this.flowDirty) {
       this.computeFlowField();
     }
-    // Tech protocol: perimeter_self_repair — auto-repairs damaged structures every 5s
+    // Tech protocol: perimeter_self_repair — умеренный авторемонт только живых построек (не воскрешает и не перекрывает фокус врагов)
     if (this.protocolPerimeterRepairPct > 0) {
       this.perimeterRepairTimer -= dt;
       if (this.perimeterRepairTimer <= 0) {
-        this.perimeterRepairTimer = 5.0;
+        this.perimeterRepairTimer = 5.5;
+        const cappedPct = Math.min(0.045, this.protocolPerimeterRepairPct);
         for (const b of this.buildings) {
-          if (!b.alive || b.isTrap || b.hp >= b.maxHp) continue;
-          const heal = Math.max(4, Math.round(b.maxHp * this.protocolPerimeterRepairPct));
+          if (!this.isSolidStructure(b) || b.hp >= b.maxHp) continue;
+          const heal = Math.max(4, Math.round(b.maxHp * cappedPct));
           b.hp = Math.min(b.maxHp, b.hp + heal);
         }
       }
@@ -3147,7 +3190,7 @@ export class BaseDefenseActionEngine {
     // 1. Resolve X axis independently
     this.heroX = Math.max(20, Math.min(BDA_WORLD_W - 20, this.heroX + dx));
     for (const b of this.buildings) {
-      if (!b.alive) continue;
+      if (!this.isSolidStructure(b)) continue;
       const hw = b.w / 2 + r;
       const hh = b.h / 2 + r;
       const diffX = this.heroX - b.x;
@@ -3166,7 +3209,7 @@ export class BaseDefenseActionEngine {
     // 2. Resolve Y axis independently
     this.heroY = Math.max(58, Math.min(BDA_WORLD_H - 24, this.heroY + dy));
     for (const b of this.buildings) {
-      if (!b.alive) continue;
+      if (!this.isSolidStructure(b)) continue;
       const hw = b.w / 2 + r;
       const hh = b.h / 2 + r;
       const diffX = this.heroX - b.x;
@@ -3602,19 +3645,18 @@ export class BaseDefenseActionEngine {
       }
     }
 
-    // Passive periodic building repair from alive Nano-Incubators
-    const incubators = this.buildings.filter((b) => b.alive && b.defId === 'nano_incubator');
+    // Passive periodic building repair from alive Nano-Incubators (не воскрешает разрушенные и не перекрывает фокус)
+    const incubators = this.buildings.filter((b) => this.isSolidStructure(b) && b.defId === 'nano_incubator');
     if (incubators.length > 0) {
       this.nanoRepairCd -= dt;
       if (this.nanoRepairCd <= 0) {
-        this.nanoRepairCd = 4.0;
+        this.nanoRepairCd = 5.0;
         const damaged = this.buildings
-          .filter((b) => b.alive && !b.isTrap && b.hp < b.maxHp)
+          .filter((b) => this.isSolidStructure(b) && b.hp < b.maxHp)
           .sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
         if (damaged) {
-          const healAmt = Math.round(
-            incubators.reduce((acc, inc) => acc + 24 + inc.level * 9, 0)
-          );
+          const rawHeal = incubators.reduce((acc, inc) => acc + 14 + Math.min(10, inc.level) * 4, 0);
+          const healAmt = Math.min(Math.round(damaged.maxHp * 0.08), Math.round(rawHeal));
           damaged.hp = Math.min(damaged.maxHp, damaged.hp + healAmt);
           this.turretPulses.push({ x: damaged.x, y: damaged.y, r: 4, maxR: 36, life: 0.4, maxLife: 0.4, color: '#34D399' });
           this.spawnFloatingText(damaged.x, damaged.y - 18, `+${healAmt}`, '#34D399');
@@ -3622,17 +3664,17 @@ export class BaseDefenseActionEngine {
       }
     }
 
-    // Nova mini-hero periodic repair pulse for damaged buildings & Hero
+    // Nova mini-hero periodic repair pulse for damaged alive buildings & Hero (умеренный, не воскрешает)
     const novaHero = this.miniHeroes.find((mh) => mh.kind === 'nova');
     if (novaHero) {
       this.novaHealCd -= dt;
       if (this.novaHealCd <= 0) {
-        this.novaHealCd = 3.2;
+        this.novaHealCd = 4.6;
         const damaged = this.buildings
-          .filter((b) => b.alive && !b.isTrap && b.hp < b.maxHp)
+          .filter((b) => this.isSolidStructure(b) && b.hp < b.maxHp)
           .sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
         if (damaged) {
-          const heal = Math.round(damaged.maxHp * 0.06 + 20);
+          const heal = Math.round(damaged.maxHp * 0.045 + 10);
           damaged.hp = Math.min(damaged.maxHp, damaged.hp + heal);
           this.turretPulses.push({ x: novaHero.x, y: novaHero.y, r: 6, maxR: 68, life: 0.45, maxLife: 0.45, color: '#34D399' });
           this.spawnFloatingText(damaged.x, damaged.y - 16, `+${heal}`, '#34D399');
@@ -3644,7 +3686,7 @@ export class BaseDefenseActionEngine {
       }
     }
 
-    const aliveTurrets = this.buildings.filter((b) => b.alive && b.isTurret && !(b.frozenTimer && b.frozenTimer > 0));
+    const aliveTurrets = this.buildings.filter((b) => this.isSolidStructure(b) && b.isTurret && !(b.frozenTimer && b.frozenTimer > 0));
     if (aliveTurrets.length === 0 && this.miniHeroes.length === 0) return;
 
     // Real per-turret DPS scaled by Garrison bonuses with gentle soft-cap (>6 turrets) instead of flat budget division!
@@ -3973,6 +4015,7 @@ export class BaseDefenseActionEngine {
       if (e.hitFlash > 0) e.hitFlash = Math.max(0, e.hitFlash - dt * 5);
       if (e.muzzleFlash > 0) e.muzzleFlash = Math.max(0, e.muzzleFlash - dt * 7);
       if (e.meleeFlash && e.meleeFlash > 0) e.meleeFlash = Math.max(0, e.meleeFlash - dt * 5);
+      if (e.meleeCd && e.meleeCd > 0) e.meleeCd = Math.max(0, e.meleeCd - dt);
       if (e.dashTrailTimer && e.dashTrailTimer > 0) e.dashTrailTimer = Math.max(0, e.dashTrailTimer - dt);
       if (e.sapperBounceCd && e.sapperBounceCd > 0) e.sapperBounceCd = Math.max(0, e.sapperBounceCd - dt);
       if (e.recoilOffset > 0) e.recoilOffset = Math.max(0, e.recoilOffset - dt * 14);
@@ -3986,7 +4029,7 @@ export class BaseDefenseActionEngine {
       // otherwise fallback to nearest living building or Command Center.
       let targetX = cc ? cc.x : BDA_WORLD_W / 2;
       let targetY = cc ? cc.y : BDA_WORLD_H - 84;
-      let targetBuilding: CoverBuilding | null = cc && cc.alive ? cc : null;
+      let targetBuilding: CoverBuilding | null = cc && this.isSolidStructure(cc) ? cc : null;
       let targetingHero = false;
 
       const distToHero = heroAlive ? Math.hypot(this.heroX - e.x, this.heroY - e.y) : Infinity;
@@ -4021,10 +4064,10 @@ export class BaseDefenseActionEngine {
         targetBuilding = null;
         targetingHero = true;
       } else {
-        let bestB: CoverBuilding | null = cc && cc.alive ? cc : null;
+        let bestB: CoverBuilding | null = cc && this.isSolidStructure(cc) ? cc : null;
         let bestBDist = bestB ? Math.hypot(bestB.x - e.x, bestB.y - e.y) : Infinity;
         for (const b of this.buildings) {
-          if (!b.alive || b.isCommandCenter) continue;
+          if (!this.isSolidStructure(b) || b.isCommandCenter) continue;
           const bd = Math.hypot(b.x - e.x, b.y - e.y);
           if (bd < 250 && bd < bestBDist) {
             bestBDist = bd;
@@ -4122,25 +4165,53 @@ export class BaseDefenseActionEngine {
         e.vy = Math.cos(angle) * effSpeed * 0.2;
       }
 
-      // Axis-separated enemy movement around buildings with tangent steering around horizontal barricades
+      // Axis-separated enemy movement around alive solid buildings + честный контактный/ближний урон по препятствиям!
       let blockedX = false;
       let blockedY = false;
+      let blockingBuilding: CoverBuilding | null = null;
+      const triggerSapperBlast = (impactBuilding: CoverBuilding) => {
+        const blastR = 86;
+        for (const other of this.buildings) {
+          if (!this.isSolidStructure(other)) continue;
+          const distToEdge = Math.hypot(
+            Math.max(0, Math.abs(e.x - other.x) - other.w * 0.5),
+            Math.max(0, Math.abs(e.y - other.y) - other.h * 0.5)
+          );
+          if (other === impactBuilding || distToEdge <= blastR) {
+            const mult = other.isWall ? 3.2 : 2.5;
+            const falloff = other === impactBuilding ? 1.0 : Math.max(0.55, 1 - distToEdge / (blastR * 1.4));
+            this.damageStructure(other, Math.round(e.contactDamage * mult * falloff), 'explosion');
+          }
+        }
+        this.blastWaves.push({
+          x: e.x,
+          y: e.y,
+          r: 10,
+          maxR: blastR,
+          life: 0.3,
+          maxLife: 0.3,
+          color: '#EF4444',
+        });
+        this.spawnBurst(e.x, e.y, '#EF4444', 10);
+        soundEngine.enemyExplode(false);
+        this.enemies.splice(i, 1);
+      };
+
       e.x = Math.max(e.radius + 8, Math.min(BDA_WORLD_W - e.radius - 8, e.x + e.vx * dt));
       let exploded = false;
       for (const b of this.buildings) {
-        if (!b.alive || b.isTrap) continue;
+        if (!this.isSolidStructure(b)) continue;
         const hw = b.w / 2 + e.radius;
         const hh = b.h / 2 + e.radius;
         if (Math.abs(e.x - b.x) < hw && Math.abs(e.y - b.y) < hh) {
           if (e.kind === 'sapper' && (!e.sapperBounceCd || e.sapperBounceCd <= 0)) {
-            this.damageBuilding(b, e.contactDamage * 1.45);
-            this.spawnBurst(e.x, e.y, '#EF4444', 16);
-            this.enemies.splice(i, 1);
+            triggerSapperBlast(b);
             exploded = true;
             break;
           } else {
             e.x = e.x >= b.x ? b.x + hw : b.x - hw;
             blockedX = true;
+            blockingBuilding = b;
           }
         }
       }
@@ -4148,23 +4219,55 @@ export class BaseDefenseActionEngine {
 
       e.y = Math.max(26, Math.min(BDA_WORLD_H - 36, e.y + e.vy * dt));
       for (const b of this.buildings) {
-        if (!b.alive || b.isTrap) continue;
+        if (!this.isSolidStructure(b)) continue;
         const hw = b.w / 2 + e.radius;
         const hh = b.h / 2 + e.radius;
         if (Math.abs(e.x - b.x) < hw && Math.abs(e.y - b.y) < hh) {
           if (e.kind === 'sapper' && (!e.sapperBounceCd || e.sapperBounceCd <= 0)) {
-            this.damageBuilding(b, e.contactDamage * 1.45);
-            this.spawnBurst(e.x, e.y, '#EF4444', 16);
-            this.enemies.splice(i, 1);
+            triggerSapperBlast(b);
             exploded = true;
             break;
           } else {
             e.y = e.y >= b.y ? b.y + hh : b.y - hh;
             blockedY = true;
+            blockingBuilding = b;
           }
         }
       }
       if (exploded) continue;
+
+      // Если враг стоит вплотную к целевому зданию/стене — также атакует его в ближнем бою
+      if (!blockingBuilding && targetBuilding && this.isSolidStructure(targetBuilding)) {
+        const hw = targetBuilding.w * 0.5 + e.radius + 9;
+        const hh = targetBuilding.h * 0.5 + e.radius + 9;
+        if (Math.abs(e.x - targetBuilding.x) <= hw && Math.abs(e.y - targetBuilding.y) <= hh) {
+          blockingBuilding = targetBuilding;
+        }
+      }
+
+      // Ближний бой / таран по стенам и зданиям по таймеру (тяжёлые враги бьют сильнее)
+      if (blockingBuilding && this.isSolidStructure(blockingBuilding) && (e.meleeCd ?? 0) <= 0) {
+        const isHeavy = e.kind === 'juggernaut' || e.isMiniBoss || e.isBoss;
+        const wallMult = isHeavy
+          ? blockingBuilding.isWall
+            ? 2.15
+            : 1.75
+          : e.kind === 'assassin'
+            ? 1.4
+            : blockingBuilding.isWall
+              ? 1.3
+              : 1.05;
+        this.damageStructure(blockingBuilding, Math.round(e.contactDamage * wallMult), 'melee');
+        e.meleeFlash = 1.0;
+        e.recoilOffset = 3.2;
+        e.meleeCd = e.kind === 'assassin' ? 0.65 : isHeavy ? 0.88 : 0.82;
+        this.spawnBurst(
+          (e.x + blockingBuilding.x) * 0.5,
+          (e.y + blockingBuilding.y) * 0.5,
+          '#FDE047',
+          3
+        );
+      }
 
       // Tangent slide around walls when chasing Hero/Trap directly
       if (blockedY && !blockedX) {
@@ -4239,23 +4342,35 @@ export class BaseDefenseActionEngine {
     }
   }
 
-  /** Raycast along beam from (x0,y0) in direction ang up to maxLen; stops at first alive wall/building. */
-  private raycastBossBeamLength(x0: number, y0: number, ang: number, maxLen: number): number {
+  /** Raycast along beam from (x0,y0) in direction ang up to maxLen; returns distance AND first hit solid structure. */
+  private raycastBossBeam(
+    x0: number,
+    y0: number,
+    ang: number,
+    maxLen: number
+  ): { len: number; hitBuilding: CoverBuilding | null } {
     const cos = Math.cos(ang);
     const sin = Math.sin(ang);
-    const step = 16;
-    for (let d = 32; d <= maxLen; d += step) {
+    const step = 14;
+    for (let d = 28; d <= maxLen; d += step) {
       const px = x0 + cos * d;
       const py = y0 + sin * d;
-      if (px < 0 || px > BDA_WORLD_W || py < 0 || py > BDA_WORLD_H) return d;
+      if (px < 0 || px > BDA_WORLD_W || py < 0 || py > BDA_WORLD_H) {
+        return { len: d, hitBuilding: null };
+      }
       for (const b of this.buildings) {
-        if (!b.alive) continue;
+        if (!this.isSolidStructure(b)) continue;
         if (Math.abs(px - b.x) <= b.w * 0.5 && Math.abs(py - b.y) <= b.h * 0.5) {
-          return d;
+          return { len: d, hitBuilding: b };
         }
       }
     }
-    return maxLen;
+    return { len: maxLen, hitBuilding: null };
+  }
+
+  /** Raycast along beam from (x0,y0) in direction ang up to maxLen; stops at first alive wall/building. */
+  private raycastBossBeamLength(x0: number, y0: number, ang: number, maxLen: number): number {
+    return this.raycastBossBeam(x0, y0, ang, maxLen).len;
   }
 
   /** Point-to-segment distance helper for Boss Ult dashes & beams. */
@@ -4323,7 +4438,7 @@ export class BaseDefenseActionEngine {
           { x: targetX, y: targetY, r: isOmega ? 105 : 94 },
         ];
         const turrets = this.buildings
-          .filter((b) => b.alive && b.isTurret)
+          .filter((b) => this.isSolidStructure(b) && b.isTurret)
           .sort((a, b) => Math.hypot(a.x - e.x, a.y - e.y) - Math.hypot(b.x - e.x, b.y - e.y));
         const wanted = isOmega ? 4 : 3;
         for (const t of turrets) {
@@ -4384,6 +4499,7 @@ export class BaseDefenseActionEngine {
       this.screenShake = Math.max(this.screenShake, 7);
 
       if (arch === 'ram_juggernaut') {
+        this.bossRamHitUids.clear();
         e.bossUltDuration = 0.65;
         e.bossUltTimer = 0.65;
       } else if (arch === 'cryo_matriarch') {
@@ -4394,8 +4510,12 @@ export class BaseDefenseActionEngine {
             this.heroSlowTimer = Math.max(this.heroSlowTimer, 2.5);
           }
           for (const b of this.buildings) {
-            if (b.alive && b.isTurret && Math.hypot(b.x - z.x, b.y - z.y) <= z.r + 24) {
-              b.frozenTimer = Math.min(3.6, Math.max(b.frozenTimer || 0, 3.2));
+            if (!this.isSolidStructure(b)) continue;
+            if (Math.hypot(b.x - z.x, b.y - z.y) <= z.r + Math.max(b.w, b.h) * 0.45) {
+              this.damageStructure(b, Math.round(e.bulletDamage * 2.1), 'boss_ult');
+              if (b.alive && b.isTurret) {
+                b.frozenTimer = Math.min(3.6, Math.max(b.frozenTimer || 0, 3.2));
+              }
             }
           }
           this.groundHazards.push({
@@ -4426,8 +4546,8 @@ export class BaseDefenseActionEngine {
             this.damageHero(Math.round(e.bulletDamage * 1.55));
           }
           for (const b of this.buildings) {
-            if (b.alive && Math.hypot(b.x - z.x, b.y - z.y) <= z.r + 18) {
-              this.damageBuilding(b, Math.round(e.bulletDamage * 0.9));
+            if (this.isSolidStructure(b) && Math.hypot(b.x - z.x, b.y - z.y) <= z.r + Math.max(b.w, b.h) * 0.48) {
+              this.damageStructure(b, Math.round(e.bulletDamage * 3.2), 'boss_ult');
             }
           }
           this.groundHazards.push({
@@ -4435,12 +4555,13 @@ export class BaseDefenseActionEngine {
             x: z.x,
             y: z.y,
             radius: z.r,
-            timer: 4.0,
-            maxTimer: 4.0,
-            damage: Math.round(e.bulletDamage * 0.45),
+            timer: 4.2,
+            maxTimer: 4.2,
+            damage: Math.round(e.bulletDamage * 0.55),
             color: '#F97316',
             kind: 'fire_pool',
             tickCd: 0.25,
+            buildingTickCd: 0.35,
           });
         }
         soundEngine.enemyExplode(true);
@@ -4503,15 +4624,17 @@ export class BaseDefenseActionEngine {
         e.x = Math.max(e.radius + 10, Math.min(BDA_WORLD_W - e.radius - 10, nextX));
         e.y = Math.max(60, Math.min(BDA_WORLD_H - 120, nextY));
         e.headingAngle = ang;
-        // Balanced wall-crushing damage (1.6x instead of 3.5x) & terminate ram on Command Center impact
+        // Проломный таран наносит мощный разовый проломный удар каждой задетой стене/зданию (1–2 тарана = пролом)
         for (const b of this.buildings) {
-          if (!b.alive || b.isTrap) continue;
+          if (!this.isSolidStructure(b) || this.bossRamHitUids.has(b.uid)) continue;
           if (
-            Math.abs(e.x - b.x) < b.w * 0.5 + e.radius + 8 &&
-            Math.abs(e.y - b.y) < b.h * 0.5 + e.radius + 8
+            Math.abs(e.x - b.x) < b.w * 0.5 + e.radius + 10 &&
+            Math.abs(e.y - b.y) < b.h * 0.5 + e.radius + 10
           ) {
-            this.damageBuilding(b, e.contactDamage * (b.isWall ? 1.6 : 1.35) * dt * 4);
-            this.spawnBurst(b.x, b.y, '#F97316', 6);
+            this.bossRamHitUids.add(b.uid);
+            const ramMult = b.isWall ? 4.2 : b.isCommandCenter ? 2.2 : 3.2;
+            this.damageStructure(b, Math.round(e.contactDamage * ramMult), 'boss_ult');
+            this.spawnBurst(b.x, b.y, '#F97316', 7);
             if (b.isCommandCenter) hitHardStop = true;
           }
         }
@@ -4520,12 +4643,19 @@ export class BaseDefenseActionEngine {
         }
       }
       if ((e.bossUltTimer ?? 0) <= 0 || hitHardStop) {
-        // Shockwave at end of Ram (or immediately on arena edge / Command Center impact)
-        this.spawnBurst(e.x, e.y, '#FDBA74', 20);
+        // Shockwave at end of Ram (damages both Hero and nearby structures!)
+        this.spawnBurst(e.x, e.y, '#FDBA74', 10);
         this.screenShake = Math.max(this.screenShake, 10);
         if (heroAlive && Math.hypot(this.heroX - e.x, this.heroY - e.y) <= 125) {
           this.damageHero(Math.round(e.bulletDamage * 1.5));
         }
+        for (const b of this.buildings) {
+          if (!this.isSolidStructure(b) || this.bossRamHitUids.has(b.uid)) continue;
+          if (Math.hypot(b.x - e.x, b.y - e.y) <= 125 + Math.max(b.w, b.h) * 0.4) {
+            this.damageStructure(b, Math.round(e.contactDamage * 1.85), 'boss_ult');
+          }
+        }
+        this.bossRamHitUids.clear();
         this.finishSiegeBossUlt(e, def.ultCooldownSec, isOmega);
       }
       return true;
@@ -4543,12 +4673,21 @@ export class BaseDefenseActionEngine {
           e.x = safeEnd.x;
           e.y = safeEnd.y;
           e.headingAngle = Math.atan2(line.y2 - line.y1, line.x2 - line.x1);
-          this.spawnBurst((line.x1 + line.x2) * 0.5, (line.y1 + line.y2) * 0.5, '#F43F5E', 14);
+          this.spawnBurst((line.x1 + line.x2) * 0.5, (line.y1 + line.y2) * 0.5, '#F43F5E', 10);
           if (
             heroAlive &&
             this.distPointToSegment(this.heroX, this.heroY, line.x1, line.y1, line.x2, line.y2) <= 34
           ) {
             this.damageHero(Math.round(e.contactDamage * 0.95));
+          }
+          for (const b of this.buildings) {
+            if (!this.isSolidStructure(b)) continue;
+            if (
+              this.distPointToSegment(b.x, b.y, line.x1, line.y1, line.x2, line.y2) <=
+              Math.max(b.w, b.h) * 0.5 + 14
+            ) {
+              this.damageStructure(b, Math.round(e.contactDamage * 1.85), 'boss_ult');
+            }
           }
         }
       }
@@ -4559,17 +4698,21 @@ export class BaseDefenseActionEngine {
     }
 
     if (arch === 'tesla_archon') {
-      // Rotate dual 360° electric beams
+      // Rotate dual 360° electric beams — честно жгут и Героя, и преграждающие стены/здания!
       const rotSpeed = isOmega ? 2.55 : 2.1;
       e.bossUltAngle = (e.bossUltAngle ?? 0) + rotSpeed * dt;
-      if ((e.bossUltTickCd ?? 0) <= 0 && heroAlive) {
+      if ((e.bossUltTickCd ?? 0) <= 0) {
         e.bossUltTickCd = 0.22;
         for (const offset of [0, Math.PI]) {
           const ang = (e.bossUltAngle ?? 0) + offset;
-          const beamLen = this.raycastBossBeamLength(e.x, e.y, ang, 380);
-          const bx2 = e.x + Math.cos(ang) * beamLen;
-          const by2 = e.y + Math.sin(ang) * beamLen;
-          if (this.distPointToSegment(this.heroX, this.heroY, e.x, e.y, bx2, by2) <= 22) {
+          const hit = this.raycastBossBeam(e.x, e.y, ang, 380);
+          const bx2 = e.x + Math.cos(ang) * hit.len;
+          const by2 = e.y + Math.sin(ang) * hit.len;
+          if (hit.hitBuilding) {
+            this.damageStructure(hit.hitBuilding, Math.round(e.bulletDamage * 1.65), 'boss_ult');
+            this.spawnBurst(bx2, by2, '#38BDF8', 3);
+          }
+          if (heroAlive && this.distPointToSegment(this.heroX, this.heroY, e.x, e.y, bx2, by2) <= 22) {
             this.damageHero(Math.round(e.bulletDamage * 0.85));
           }
         }
@@ -4581,16 +4724,20 @@ export class BaseDefenseActionEngine {
     }
 
     if (arch === 'rift_broodmother') {
-      // 90° sweeping bio-laser arc toward Hero — respects walls/cover via raycastBossBeamLength like Tesla Archon!
+      // 90° sweeping bio-laser arc — честно разъедает стены/здания на пути луча!
       const p = 1 - Math.max(0, e.bossUltTimer ?? 0) / Math.max(0.1, e.bossUltDuration ?? 2.1);
       const sweepAngle = (e.bossUltAngle ?? Math.PI / 2) - Math.PI / 4 + p * (Math.PI / 2);
       e.headingAngle = sweepAngle;
-      if ((e.bossUltTickCd ?? 0) <= 0 && heroAlive) {
+      if ((e.bossUltTickCd ?? 0) <= 0) {
         e.bossUltTickCd = 0.2;
-        const beamLen = this.raycastBossBeamLength(e.x, e.y, sweepAngle, 440);
-        const bx2 = e.x + Math.cos(sweepAngle) * beamLen;
-        const by2 = e.y + Math.sin(sweepAngle) * beamLen;
-        if (this.distPointToSegment(this.heroX, this.heroY, e.x, e.y, bx2, by2) <= 26) {
+        const hit = this.raycastBossBeam(e.x, e.y, sweepAngle, 440);
+        const bx2 = e.x + Math.cos(sweepAngle) * hit.len;
+        const by2 = e.y + Math.sin(sweepAngle) * hit.len;
+        if (hit.hitBuilding) {
+          this.damageStructure(hit.hitBuilding, Math.round(e.bulletDamage * 1.75), 'boss_ult');
+          this.spawnBurst(bx2, by2, '#A3E635', 3);
+        }
+        if (heroAlive && this.distPointToSegment(this.heroX, this.heroY, e.x, e.y, bx2, by2) <= 26) {
           this.damageHero(Math.round(e.bulletDamage * 0.9));
         }
       }
@@ -4769,10 +4916,10 @@ export class BaseDefenseActionEngine {
           spawnBullet(aimAngle + off, 275, 5.4, '#FB923C', 'plasma');
         }
         for (const b of this.buildings) {
-          if (!b.alive) continue;
+          if (!this.isSolidStructure(b)) continue;
           if (Math.hypot(b.x - e.x, b.y - e.y) <= e.radius + Math.max(b.w, b.h) * 0.5 + 32) {
-            this.damageBuilding(b, e.contactDamage * 1.8);
-            this.spawnBurst(b.x, b.y, '#F97316', 10);
+            this.damageStructure(b, Math.round(e.contactDamage * 2.2), 'melee');
+            this.spawnBurst(b.x, b.y, '#F97316', 8);
             break;
           }
         }
@@ -4790,10 +4937,10 @@ export class BaseDefenseActionEngine {
         }
         if (e.patternIdx === 0) {
           const nearWall = this.buildings.find(
-            (b) => b.alive && Math.hypot(b.x - e.x, b.y - e.y) < 260 && !b.isCommandCenter
+            (b) => this.isSolidStructure(b) && Math.hypot(b.x - e.x, b.y - e.y) < 260 && !b.isCommandCenter
           );
           if (nearWall) {
-            this.spawnBurst(e.x, e.y, '#C026D3', 10);
+            this.spawnBurst(e.x, e.y, '#C026D3', 8);
             const safeBlink = this.resolveSafePoint(
               nearWall.x + (e.x < nearWall.x ? 56 : -56),
               Math.max(90, Math.min(BDA_WORLD_H - 220, nearWall.y - 38)),
@@ -4801,7 +4948,7 @@ export class BaseDefenseActionEngine {
             );
             e.x = safeBlink.x;
             e.y = safeBlink.y;
-            this.spawnBurst(e.x, e.y, '#F43F5E', 10);
+            this.spawnBurst(e.x, e.y, '#F43F5E', 8);
           }
         }
       } else if (arch === 'inferno_sieger') {
@@ -4984,9 +5131,10 @@ export class BaseDefenseActionEngine {
       color: '#22C55E',
       kind: 'poison_pool',
       tickCd: 0.12,
+      buildingTickCd: 0.35,
     });
-    this.spawnBurst(clampedX, clampedY, '#4ADE80', 12);
-    this.spawnBurst(clampedX, clampedY, '#A855F7', 8);
+    this.spawnBurst(clampedX, clampedY, '#4ADE80', 8);
+    this.spawnBurst(clampedX, clampedY, '#A855F7', 6);
   }
 
   private updateGroundHazards(dt: number) {
@@ -5005,6 +5153,19 @@ export class BaseDefenseActionEngine {
         }
         // Do NOT infinitely refresh turret freeze above 3.6s total
         continue;
+      }
+
+      // Огненные и кислотные зоны разъедают перекрытые стены, турели и постройки
+      hz.buildingTickCd = (hz.buildingTickCd ?? 0.35) - dt;
+      if (hz.buildingTickCd <= 0) {
+        hz.buildingTickCd = 0.5;
+        const structDmg = Math.max(6, Math.round(hz.damage * 1.15));
+        for (const b of this.buildings) {
+          if (!this.isSolidStructure(b)) continue;
+          if (Math.hypot(b.x - hz.x, b.y - hz.y) <= hz.radius + Math.max(b.w, b.h) * 0.42) {
+            this.damageStructure(b, structDmg, 'hazard');
+          }
+        }
       }
 
       if (heroAlive && Math.hypot(this.heroX - hz.x, this.heroY - hz.y) <= hz.radius + this.heroHurtboxRadius * 0.4) {
@@ -5176,6 +5337,9 @@ export class BaseDefenseActionEngine {
       ) {
         if (!p.fromPlayer && p.isPoisonCapsule) {
           this.spawnPoisonPool(p.x, p.y, p.poisonRadius || 82, p.poisonDuration || 6.2, p.damage);
+        } else if (!p.fromPlayer && p.ignoresWalls && p.splashRadius > 0) {
+          // Навесная мортира Инферно-Осадника взрывается в точке падения, поражая постройки, турели и Героя
+          this.detonateEnemyMortarShell(p);
         }
         this.removeProjectileAt(i);
         continue;
@@ -5269,12 +5433,12 @@ export class BaseDefenseActionEngine {
         if (!p.ignoresWalls) {
           for (let bi = 0; bi < this.buildings.length; bi++) {
             const b = this.buildings[bi];
-            if (!b.alive) continue;
+            if (!this.isSolidStructure(b)) continue;
             if (
               Math.abs(p.x - b.x) <= b.w * 0.5 + p.radius &&
               Math.abs(p.y - b.y) <= b.h * 0.5 + p.radius
             ) {
-              this.damageBuilding(b, p.damage);
+              this.damageStructure(b, p.damage, 'bullet');
               this.spawnBurst(p.x, p.y, b.accent, 4);
               if (p.bouncesLeft && p.bouncesLeft > 0) {
                 p.bouncesLeft -= 1;
@@ -5319,6 +5483,8 @@ export class BaseDefenseActionEngine {
           if (hdx * hdx + hdy * hdy <= hr * hr) {
             if (p.isPoisonCapsule) {
               this.spawnPoisonPool(p.x, p.y, p.poisonRadius || 82, p.poisonDuration || 6.2, p.damage);
+            } else if (p.ignoresWalls && p.splashRadius > 0) {
+              this.detonateEnemyMortarShell(p, true);
             }
             if (p.applyCryoSlow) {
               this.heroSlowTimer = Math.max(this.heroSlowTimer, 1.4);
@@ -5329,6 +5495,53 @@ export class BaseDefenseActionEngine {
         }
       }
     }
+  }
+
+  /** Взрыв навесного мортирного снаряда врага с уроном по ближайшим укрытиям и огненной лужей. */
+  private detonateEnemyMortarShell(p: Projectile, skipHeroDirect = false) {
+    const cx = Math.max(24, Math.min(BDA_WORLD_W - 24, p.x));
+    const cy = Math.max(36, Math.min(BDA_WORLD_H - 24, p.y));
+    const splashR = Math.max(48, p.splashRadius);
+    const structDmg = Math.max(12, Math.round(p.damage * 1.15));
+
+    for (const b of this.buildings) {
+      if (!this.isSolidStructure(b)) continue;
+      if (Math.hypot(b.x - cx, b.y - cy) <= splashR + Math.max(b.w, b.h) * 0.4) {
+        this.damageStructure(b, structDmg, 'explosion');
+      }
+    }
+
+    if (
+      !skipHeroDirect &&
+      this.heroRespawnTimer <= 0 &&
+      Math.hypot(this.heroX - cx, this.heroY - cy) <= splashR
+    ) {
+      this.damageHero(Math.max(8, Math.round(p.damage * (p.splashMult || 0.65))));
+    }
+
+    this.blastWaves.push({
+      x: cx,
+      y: cy,
+      r: 10,
+      maxR: splashR,
+      life: 0.34,
+      maxLife: 0.34,
+      color: '#F97316',
+    });
+    this.spawnBurst(cx, cy, '#FB923C', 7);
+    this.groundHazards.push({
+      id: this.idCounter++,
+      x: cx,
+      y: cy,
+      radius: Math.round(splashR * 0.72),
+      timer: 3.2,
+      maxTimer: 3.2,
+      damage: Math.max(8, Math.round(p.damage * 0.38)),
+      color: '#F97316',
+      kind: 'fire_pool',
+      tickCd: 0.25,
+      buildingTickCd: 0.35,
+    });
   }
 
   private damageEnemy(e: ActionEnemy, amount: number, color: string) {
@@ -5440,13 +5653,25 @@ export class BaseDefenseActionEngine {
     }
   }
 
-  private damageBuilding(b: CoverBuilding, amount: number) {
-    if (!b.alive || b.isTrap || this.adminGodMode) return;
-    const redMult = Math.max(0.5, 1 - this.garrisonDmgReduction);
-    let remaining = amount * 1.18 * redMult; // Garrison nano-armor reduces incoming building/CC damage
+  /** Единый честный расчёт урона и разрушения стен, турелей, зданий и Штаба. */
+  private damageStructure(
+    b: CoverBuilding,
+    amount: number,
+    source: 'bullet' | 'melee' | 'explosion' | 'boss_ult' | 'hazard' = 'bullet'
+  ) {
+    if (!b || !this.isSolidStructure(b) || this.adminGodMode) return;
+    if (!Number.isFinite(amount) || amount <= 0) return;
+
+    const redMult = b.isCommandCenter
+      ? Math.max(0.65, 1 - this.garrisonDmgReduction)
+      : Math.max(0.75, 1 - this.garrisonDmgReduction * 0.5);
+    const srcMult = source === 'bullet' ? 1.18 : 1.0;
+    let remaining = Math.max(1, Math.round(amount * srcMult * redMult));
+
     if (b.isCommandCenter) {
       this.ccDamageFlash = 2.4;
     }
+
     if (b.shieldHp && b.shieldHp > 0) {
       const absorbed = Math.min(b.shieldHp, remaining);
       b.shieldHp -= absorbed;
@@ -5454,23 +5679,94 @@ export class BaseDefenseActionEngine {
       if (b.shieldHp <= 0) {
         b.shieldHp = 0;
         b.hasShield = false;
+        this.spawnBurst(b.x, b.y, '#38BDF8', 5);
       }
     }
+
     if (remaining > 0) {
-      b.hp -= remaining;
+      b.hp = Math.max(0, b.hp - remaining);
     }
+
     b.hitFlash = 1;
+    if (source === 'melee' || source === 'explosion' || source === 'boss_ult') {
+      this.spawnBurst(b.x, b.y, b.isWall ? '#7DD3FC' : b.accent, 3);
+    }
+
     if (b.hp <= 0) {
       b.hp = 0;
       b.alive = false;
+      b.destroyed = true;
+      b.destroyedAt = this.elapsedSec;
+      b.shieldHp = 0;
+      b.hasShield = false;
+
+      // Немедленно гасим активный луч/стрельбу разрушенной турели
+      b.beamTimer = 0;
+      b.beamTargetId = undefined;
+      b.beamRampSec = 0;
+      b.beamEndX = undefined;
+      b.beamEndY = undefined;
+
       this.flowDirty = true;
-      this.spawnBurst(b.x, b.y, b.accent, b.isCommandCenter ? 28 : 16);
+      this.hudThrottle = 0;
+
+      // Пересчитываем ауры сразу после гибели башен поддержки
+      if (
+        b.defId === 'dome_generator' ||
+        b.defId === 'overclock_tower' ||
+        b.defId === 'early_warning_radar'
+      ) {
+        this.recalculateStructureAuras(false);
+      }
+
+      // Лёгкие визуальные эффекты разрушения (без shadowBlur): кольцо вспышки + 8–10 осколков
+      this.blastWaves.push({
+        x: b.x,
+        y: b.y,
+        r: 8,
+        maxR: b.isCommandCenter ? 130 : b.isWall ? 52 : 68,
+        life: 0.36,
+        maxLife: 0.36,
+        color: b.isCommandCenter ? '#F43F5E' : b.isWall ? '#38BDF8' : '#FB923C',
+      });
+      this.spawnBurst(b.x, b.y, b.isWall ? '#94A3B8' : b.accent, 6);
+      this.spawnBurst(b.x, b.y, '#F97316', 4);
+      soundEngine.enemyExplode(b.isCommandCenter);
       this.spawnFloatingText(
         b.x,
         b.y - 16,
-        b.isCommandCenter ? 'ШТАБ РАЗРУШЕН!' : `${b.name} разрушен`,
-        '#F43F5E'
+        b.isCommandCenter
+          ? 'ШТАБ РАЗРУШЕН!'
+          : b.isWall
+            ? 'ПРОЛОМ В СТЕНЕ!'
+            : `${b.name} разрушен`,
+        '#F43F5E',
+        true
       );
+
+      // Контр-взрыв Энергореактора или Миномётной батареи — урон ТОЛЬКО врагам в радиусе 120px!
+      if (!b.isCommandCenter && (b.defId === 'energy_reactor' || b.defId === 'mortar_battery')) {
+        const expR = 120;
+        const expDmg = Math.max(80, Math.round(this.heroEffectiveDps * 2.1));
+        for (let ei = this.enemies.length - 1; ei >= 0; ei--) {
+          const en = this.enemies[ei];
+          if (!en) continue;
+          if (Math.hypot(en.x - b.x, en.y - b.y) <= expR + en.radius) {
+            this.damageEnemy(en, expDmg, '#FB923C');
+          }
+        }
+        this.blastWaves.push({
+          x: b.x,
+          y: b.y,
+          r: 14,
+          maxR: expR,
+          life: 0.45,
+          maxLife: 0.45,
+          color: '#F59E0B',
+        });
+        this.spawnBurst(b.x, b.y, '#FDE047', 8);
+        this.spawnFloatingText(b.x, b.y - 32, 'ДЕТОНАЦИЯ!', '#FDE047', true);
+      }
     }
   }
 
@@ -5595,9 +5891,10 @@ export class BaseDefenseActionEngine {
     this.emitHud();
 
     const cc = this.buildings.find((b) => b.isCommandCenter);
-    const ccHpPercent = cc ? Math.round((cc.hp / Math.max(1, cc.maxHp)) * 100) : 0;
-    const structuresAlive = this.buildings.filter((b) => b.alive).length;
-    const structuresTotal = this.buildings.length;
+    const ccHpPercent = cc && this.isSolidStructure(cc) ? Math.round((cc.hp / Math.max(1, cc.maxHp)) * 100) : 0;
+    const coverStructures = this.buildings.filter((b) => !b.isTrap && !b.isCommandCenter);
+    const structuresAlive = coverStructures.filter((b) => this.isSolidStructure(b)).length;
+    const structuresTotal = coverStructures.length;
 
     const gridItems = this.progress.base?.gridItems || [];
     const radarLv = gridItems
@@ -5674,15 +5971,17 @@ export class BaseDefenseActionEngine {
         // ignore
       }
     }
+    const coverStructures = this.buildings.filter((b) => !b.isTrap && !b.isCommandCenter);
+    const coverAlive = coverStructures.filter((b) => this.isSolidStructure(b)).length;
     this.onHudUpdate({
       siegeLevel: this.siegeLevel,
       waveIndex: Math.max(1, this.waveIndex),
       totalWaves: this.totalWaves,
       enemiesRemaining: this.enemies.length + this.spawnQueue.length,
-      ccHp: Math.round(cc?.hp ?? 0),
+      ccHp: Math.round(cc && this.isSolidStructure(cc) ? cc.hp : 0),
       ccMaxHp: Math.round(cc?.maxHp ?? 1000),
-      structuresAlive: this.buildings.filter((b) => b.alive).length,
-      structuresTotal: this.buildings.length,
+      structuresAlive: coverAlive,
+      structuresTotal: coverStructures.length,
       heroHp: Math.round(this.heroHp),
       heroMaxHp: this.heroMaxHp,
       heroShield: Math.round(this.heroShield),
@@ -5873,9 +6172,23 @@ export class BaseDefenseActionEngine {
       ctx.restore();
     }
 
+    // Проход 1: Плоские проходимые руины и обломки (рисуются ПОД аурами, юнитами и снарядами)
+    for (const b of this.buildings) {
+      if (b.alive && !b.destroyed) continue;
+      if (
+        b.x + b.w < visLeft - 36 ||
+        b.x - b.w > visRight + 36 ||
+        b.y + b.h < visTop - 36 ||
+        b.y - b.h > visBottom + 36
+      ) {
+        continue;
+      }
+      this.drawDestroyedRuin(ctx, b);
+    }
+
     // Soft dashed aura rings for Overclock Tower & Dome Generator
     for (const b of this.buildings) {
-      if (!b.alive) continue;
+      if (!this.isSolidStructure(b)) continue;
       if (b.defId === 'overclock_tower') {
         ctx.save();
         ctx.strokeStyle = 'rgba(250, 204, 21, 0.25)';
@@ -5900,8 +6213,9 @@ export class BaseDefenseActionEngine {
       }
     }
 
-    // 2.5D Buildings (Command Center, Turrets, Base Modules, Traps, Walls) with Frustum Culling
+    // Проход 2: Целые 2.5D постройки, турели, ловушки и стены (с отсечением за кадром)
     for (const b of this.buildings) {
+      if (!b.alive || b.destroyed) continue;
       if (
         b.x + b.w < visLeft - 36 ||
         b.x - b.w > visRight + 36 ||
@@ -5915,7 +6229,7 @@ export class BaseDefenseActionEngine {
 
     // Active continuous Laser & Inferno beams (2-pass, zero shadowBlur)
     for (const b of this.buildings) {
-      if (!b.alive || !b.beamTimer || b.beamTimer <= 0 || b.beamEndX === undefined || b.beamEndY === undefined) continue;
+      if (!this.isSolidStructure(b) || !b.beamTimer || b.beamTimer <= 0 || b.beamEndX === undefined || b.beamEndY === undefined) continue;
       const rampRatio = Math.min(1, (b.beamRampSec || 0) / 4.0);
       const isInferno = b.turretKind === 'inferno';
       ctx.save();
@@ -6653,12 +6967,22 @@ export class BaseDefenseActionEngine {
       ctx.closePath();
       ctx.fill();
 
-      // Buildings & Command Center inside radar range
+      // Buildings & Command Center inside radar range (destroyed structures vanish, briefly pulsing red on breach)
       for (const b of this.buildings) {
-        if (!b.alive) continue;
+        if (b.isTrap) continue;
         const rx = (b.x - centerWorldX) * worldToRadar;
         const ry = (b.y - centerWorldY) * worldToRadar;
         if (Math.hypot(rx, ry) > radarR) continue;
+        if (!this.isSolidStructure(b)) {
+          if (b.destroyed && b.destroyedAt !== undefined && this.elapsedSec - b.destroyedAt < 1.8) {
+            const fade = 1 - (this.elapsedSec - b.destroyedAt) / 1.8;
+            ctx.fillStyle = `rgba(244, 63, 94, ${(fade * 0.85).toFixed(2)})`;
+            ctx.beginPath();
+            ctx.arc(rCx + rx, rCy + ry, (2.4 + (1 - fade) * 2.6) * dpr, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          continue;
+        }
         if (b.isCommandCenter) {
           ctx.fillStyle = b.hitFlash > 0 ? '#F97316' : '#2DD4BF';
           ctx.beginPath();
@@ -6838,38 +7162,71 @@ export class BaseDefenseActionEngine {
     }
   }
 
-  private drawBuilding25D(ctx: CanvasRenderingContext2D, b: CoverBuilding) {
+  /** Плоские проходимые руины, обломки и дым разрушенных стен/построек (без shadowBlur). */
+  private drawDestroyedRuin(ctx: CanvasRenderingContext2D, b: CoverBuilding) {
     const x0 = b.x - b.w / 2;
     const y0 = b.y - b.h / 2;
-
-    if (!b.alive) {
-      // Scorched crater, jagged rubble & rising smoke puffs instead of empty dashed box
-      ctx.save();
-      const r = Math.min(b.w, b.h) * 0.44;
-      ctx.fillStyle = 'rgba(9, 13, 24, 0.85)';
-      ctx.beginPath();
-      ctx.ellipse(b.x, b.y + 2, r * 1.12, r * 0.85, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = 'rgba(100, 116, 139, 0.5)';
-      ctx.lineWidth = 1.2;
-      ctx.stroke();
-      // Jagged debris shards
+    ctx.save();
+    if (b.isWall) {
+      // Разбитое основание стены и обломки арматуры (враги и Герой проходят свободно поверх)
+      ctx.fillStyle = 'rgba(9, 13, 24, 0.72)';
+      ctx.fillRect(x0 + 1, y0 + 1, b.w - 2, b.h - 2);
+      ctx.strokeStyle = 'rgba(100, 116, 139, 0.36)';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(x0 + 1.5, y0 + 1.5, b.w - 3, b.h - 3);
       ctx.fillStyle = '#334155';
-      for (let d = 0; d < 5; d++) {
-        const ang = d * 1.26 + b.x * 0.03;
-        const dx = b.x + Math.cos(ang) * r * 0.48;
-        const dy = b.y + Math.sin(ang) * r * 0.36;
+      const chunks = Math.max(3, Math.min(6, Math.round(Math.max(b.w, b.h) / 14)));
+      for (let d = 0; d < chunks; d++) {
+        const frac = (d + 0.5) / chunks;
+        const cx = b.w >= b.h ? x0 + b.w * frac : b.x + ((d % 2 === 0 ? -1 : 1) * b.w * 0.18);
+        const cy = b.w >= b.h ? b.y + ((d % 2 === 0 ? -1 : 1) * b.h * 0.16) : y0 + b.h * frac;
+        ctx.fillRect(cx - 3.5, cy - 2, 7, 4);
+      }
+      const sp = (this.elapsedSec * 0.45 + b.x * 0.013) % 1;
+      ctx.fillStyle = `rgba(148, 163, 184, ${((1 - sp) * 0.24).toFixed(2)})`;
+      ctx.beginPath();
+      ctx.arc(b.x + Math.sin(this.elapsedSec * 1.8 + b.y) * 2.5, b.y - sp * 13, 2.5 + sp * 4.5, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      // Выжженная плоская воронка, обломки корпуса и лёгкий дым
+      const r = Math.min(b.w, b.h) * 0.44;
+      ctx.fillStyle = 'rgba(9, 13, 24, 0.78)';
+      ctx.beginPath();
+      ctx.ellipse(b.x, b.y + 1, r * 1.12, r * 0.86, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(100, 116, 139, 0.42)';
+      ctx.lineWidth = 1.1;
+      ctx.stroke();
+      ctx.fillStyle = '#334155';
+      for (let d = 0; d < 6; d++) {
+        const ang = d * 1.08 + b.x * 0.03;
+        const dx = b.x + Math.cos(ang) * r * 0.5;
+        const dy = b.y + Math.sin(ang) * r * 0.38;
         ctx.fillRect(dx - 3, dy - 2, 6, 4);
       }
-      // Subtle animated ember & smoke wisp
-      const smokePhase = (this.elapsedSec * 0.55 + b.x * 0.01) % 1;
-      ctx.fillStyle = `rgba(148, 163, 184, ${((1 - smokePhase) * 0.35).toFixed(2)})`;
+      ctx.fillStyle = 'rgba(249, 115, 22, 0.28)';
       ctx.beginPath();
-      ctx.arc(b.x + Math.sin(this.elapsedSec * 2 + b.y) * 3, b.y - smokePhase * 18, 4 + smokePhase * 7, 0, Math.PI * 2);
+      ctx.arc(b.x, b.y, r * 0.22, 0, Math.PI * 2);
       ctx.fill();
-      ctx.restore();
-      return;
+      const smokePhase = (this.elapsedSec * 0.55 + b.x * 0.01) % 1;
+      ctx.fillStyle = `rgba(148, 163, 184, ${((1 - smokePhase) * 0.32).toFixed(2)})`;
+      ctx.beginPath();
+      ctx.arc(
+        b.x + Math.sin(this.elapsedSec * 2 + b.y) * 3,
+        b.y - smokePhase * 18,
+        3.5 + smokePhase * 6.5,
+        0,
+        Math.PI * 2
+      );
+      ctx.fill();
     }
+    ctx.restore();
+  }
+
+  private drawBuilding25D(ctx: CanvasRenderingContext2D, b: CoverBuilding) {
+    if (!b.alive || b.destroyed) return;
+    const x0 = b.x - b.w / 2;
+    const y0 = b.y - b.h / 2;
 
     if (b.isWall) {
       // Real 2.5D Energy Wall with tiers Lv.1/5/10/15 & neighbor connections (zero ctx.roundRect!)
@@ -6886,6 +7243,30 @@ export class BaseDefenseActionEngine {
         horiz ? { left: true, right: true } : { up: true, down: true },
         b.hitFlash > 0.05
       );
+      // Короткая белая вспышка при попадании по стене
+      if (b.hitFlash > 0.05) {
+        ctx.save();
+        ctx.fillStyle = `rgba(255, 255, 255, ${(b.hitFlash * 0.42).toFixed(2)})`;
+        ctx.fillRect(x0, y0, b.w, b.h);
+        ctx.restore();
+      }
+      // Трещины и дым на стене при < 50% прочности
+      if (b.hp < b.maxHp * 0.5) {
+        ctx.save();
+        ctx.strokeStyle = b.hp < b.maxHp * 0.25 ? 'rgba(244, 63, 94, 0.85)' : 'rgba(249, 115, 22, 0.78)';
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        ctx.moveTo(b.x - b.w * 0.26, b.y - b.h * 0.22);
+        ctx.lineTo(b.x - b.w * 0.04, b.y + b.h * 0.05);
+        ctx.lineTo(b.x + b.w * 0.22, b.y - b.h * 0.14);
+        ctx.stroke();
+        const sp = (this.elapsedSec * 0.85 + b.x * 0.025) % 1;
+        ctx.fillStyle = `rgba(148, 163, 184, ${((1 - sp) * 0.34).toFixed(2)})`;
+        ctx.beginPath();
+        ctx.arc(b.x + 1, b.y - 4 - sp * 12, 2.5 + sp * 4.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
     } else {
       drawBaseStructureCanvas(ctx, {
         defId: b.defId,

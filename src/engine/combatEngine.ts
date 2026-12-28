@@ -86,6 +86,7 @@ import {
 } from './bossDefeatCinematic';
 import {
   BossDefeatAnimType,
+  CinematicAlertEvent,
   DailyRiftHudState,
   DiscoveryEvent,
   DiscoveryId,
@@ -104,6 +105,7 @@ import {
   SectorConfig,
   SkillId,
   SupportHeroKind,
+  TacticalNotificationEvent,
   WaveBannerEvent,
   WeaponDef,
   WeaponId,
@@ -568,7 +570,15 @@ interface VisualEffect {
 
 export interface CombatCallbacks {
   onHudUpdate: (hud: HudSnapshot) => void;
-  onIskraMessage: (text: string, mood?: 'calm' | 'alert' | 'victory', durationMs?: number) => void;
+  onIskraMessage: (
+    text: string,
+    mood?: 'calm' | 'alert' | 'victory',
+    durationMs?: number,
+    speaker?: 'iskra' | 'boss',
+    speakerName?: string
+  ) => void;
+  onTacticalNotification?: (event: TacticalNotificationEvent) => void;
+  onCinematicAlert?: (event: CinematicAlertEvent) => void;
   onRogueliteOffer: (cards: RogueliteUpgrade[]) => void;
   onDiscovery: (event: DiscoveryEvent) => void;
   onWaveBanner: (banner: WaveBannerEvent) => void;
@@ -785,6 +795,7 @@ export class CombatEngine {
   private laneSwitchDelayTimer = 0;
   private hitstopTimer = 0;
   private comboReactionCd = 0;
+  private lastComboNotifTime = -10;
   private fieldEventTimer = 11.5;
   private energyCellLane: LaneIndex | null = null;
   private energyCellTimer = 0;
@@ -1084,7 +1095,13 @@ export class CombatEngine {
     this.heroMoveTargetX = LANE_CENTERS_4[this.activeLane];
     soundEngine.bossWarning();
     this.triggerShake(7);
-    this.callbacks.onIskraMessage(iskraText, 'alert', 4000);
+    this.callbacks.onCinematicAlert?.({
+      title: 'РАСШИРЕНИЕ РУБЕЖА · 4 ЛИНИИ',
+      subtitle: 'Периметр расширен — держите все полосы',
+      tone: 'violet',
+      durationMs: 1450,
+    });
+    this.callbacks.onIskraMessage(iskraText, 'alert', 2800, 'iskra');
     this.emitHud();
   }
 
@@ -1474,10 +1491,13 @@ export class CombatEngine {
         '#34D399',
         1.05
       );
-      this.callbacks.onIskraMessage(
-        `Флагман уничтожен! «Бастион» восстановил +${healAmt} ОЗ и получил резерв золота.`,
-        'victory'
-      );
+      this.callbacks.onTacticalNotification?.({
+        tone: 'gold',
+        icon: 'bonus',
+        text: `Флагман уничтожен · +${healAmt} ОЗ и +${bonusGold} золота`,
+        durationMs: 2400,
+        priority: 4,
+      });
       this.emitHud();
       return;
     }
@@ -1857,7 +1877,13 @@ export class CombatEngine {
       color: '#2DD4BF',
     });
     this.spawnBurst(this.heroX, HERO_Y - 8, '#2DD4BF', 20);
-    this.spawnFloatingText(this.heroX, HERO_Y - 46, 'ОЧИЩЕНИЕ!', '#2DD4BF', 1.24);
+    this.callbacks.onTacticalNotification?.({
+      tone: 'cyan',
+      icon: 'cleanse',
+      text: 'Очищение · все дебаффы сняты',
+      durationMs: 2100,
+      priority: 3,
+    });
   }
 
   activateOverdrive() {
@@ -1881,9 +1907,14 @@ export class CombatEngine {
     soundEngine.overdriveActivate();
     this.triggerShake(7);
     this.spawnBurst(this.heroX, HERO_Y, '#FBBF24', 22);
-    this.spawnFloatingText(WORLD_W / 2, HERO_Y - 38, 'ОВЕРДРАЙВ ЯДРА!', '#FDE047', 1.25);
     this.cleanseHeroDebuffs();
-    this.callbacks.onIskraMessage('Овердрайв активирован! 100% крит и ускоренный залп.', 'victory');
+    this.callbacks.onTacticalNotification?.({
+      tone: 'gold',
+      icon: 'overdrive',
+      text: 'Овердрайв ×1.6 · 100% крит и ускоренный залп',
+      durationMs: 2400,
+      priority: 4,
+    });
     this.emitHud();
   }
 
@@ -1921,23 +1952,25 @@ export class CombatEngine {
       this.supportHeroY = HERO_Y - 38;
       this.supportHeroTickTimer = 0.05;
       this.spawnBurst(this.heroX, HERO_Y - 38, '#F59E0B', 18);
-      this.spawnFloatingText(this.heroX, HERO_Y - 62, 'ПОДДЕРЖКА: ТИТАН!', '#F59E0B', 1.2);
-      this.callbacks.onIskraMessage(
-        'Титан развернул барьер перед Стражем (7с) и оглушает врагов ударной волной!',
-        'victory',
-        2800
-      );
+      this.callbacks.onTacticalNotification?.({
+        tone: 'gold',
+        icon: 'support',
+        text: 'Титан в строю · барьер и оглушение (7с)',
+        durationMs: 2400,
+        priority: 4,
+      });
     } else if (this.supportHeroKind === 'valkyrie') {
       this.supportHeroY = HERO_Y - 76;
       this.supportHeroShotsLeft = 4;
       this.supportHeroTickTimer = 0.14;
       this.spawnBurst(this.heroX, HERO_Y - 72, '#E879F9', 18);
-      this.spawnFloatingText(this.heroX, HERO_Y - 66, 'ПОДДЕРЖКА: ВАЛЬКИРИЯ!', '#E879F9', 1.2);
-      this.callbacks.onIskraMessage(
-        'Валькирия вышла на орбиту (7с) — 4 гарантированных крита по элите и боссу!',
-        'victory',
-        2800
-      );
+      this.callbacks.onTacticalNotification?.({
+        tone: 'gold',
+        icon: 'support',
+        text: 'Валькирия на орбите · 4 гарантированных крита',
+        durationMs: 2400,
+        priority: 4,
+      });
     } else if (this.supportHeroKind === 'nova') {
       this.supportHeroX = this.heroX <= WORLD_W / 2 ? this.heroX + 34 : this.heroX - 34;
       this.supportHeroY = HERO_Y - 26;
@@ -1957,18 +1990,13 @@ export class CombatEngine {
         color: '#34D399',
       });
       this.spawnBurst(this.heroX, BASTION_Y - 20, '#34D399', 20);
-      this.spawnFloatingText(
-        this.heroX,
-        HERO_Y - 62,
-        `НОВА: +${healAmt} ОЗ · -40% СКОР.`,
-        '#34D399',
-        1.15
-      );
-      this.callbacks.onIskraMessage(
-        'Нова сняла дебаффы, восстановила Бастион (+7%) и замедлила весь Рой на 40% (7с)!',
-        'victory',
-        2800
-      );
+      this.callbacks.onTacticalNotification?.({
+        tone: 'gold',
+        icon: 'support',
+        text: `Нова · очищение, +${healAmt} ОЗ и замедление −40%`,
+        durationMs: 2400,
+        priority: 4,
+      });
     }
 
     this.emitHud();
@@ -3589,40 +3617,57 @@ export class CombatEngine {
       intervalMult = 1.0;
       bonusEliteChance = scaling.eliteChance;
 
-      this.callbacks.onWaveBanner({
-        waveNumber,
-        totalWaves: null,
-        threatPercent: scaling.threatPercent,
-        eliteChancePercent: Math.round(bonusEliteChance * 100),
-        isFinaleAssault: generated.isBossWave,
-        subtitle: generated.archetypeName,
-        isBossWave: generated.isBossWave,
+      this.callbacks.onTacticalNotification?.({
+        tone: generated.isBossWave ? 'crimson' : 'crimson',
+        icon: 'wave',
+        text: generated.isBossWave
+          ? `Волна ${waveNumber} · Выход Флагмана!`
+          : `Волна ${waveNumber} · ${generated.archetypeName}`,
+        durationMs: 2200,
+        priority: generated.isBossWave ? 4 : 3,
       });
+      if (generated.isBossWave) {
+        this.callbacks.onCinematicAlert?.({
+          title: `ВОЛНА ${waveNumber} · ФЛАГМАН`,
+          subtitle: generated.archetypeName,
+          tone: 'crimson',
+          durationMs: 1450,
+        });
+      }
     } else {
       if (!waveCfg) return;
       const isMiniBossFinalWave = Boolean(
         this.mission.miniBoss && !this.miniBossSpawned && index === this.mission.waves.length - 1
       );
       if (index >= 1) {
-        this.callbacks.onWaveBanner({
-          waveNumber: index + 1,
-          totalWaves,
-          threatPercent: Math.round(index * 16),
-          eliteChancePercent: Math.round(bonusEliteChance * 100),
-          isFinaleAssault: isFinaleAssault || isMiniBossFinalWave,
-          subtitle: isMiniBossFinalWave && this.mission.miniBoss
-            ? `ВНИМАНИЕ: ВЫХОДИТ МИНИ-БОСС — ${this.mission.miniBoss.name}`
-            : undefined,
-          isBossWave: isMiniBossFinalWave,
+        const threatPct = Math.round(index * 16);
+        this.callbacks.onTacticalNotification?.({
+          tone: isMiniBossFinalWave ? 'violet' : 'crimson',
+          icon: 'wave',
+          text:
+            isMiniBossFinalWave && this.mission.miniBoss
+              ? `Волна ${index + 1}/${totalWaves} · Мини-босс: ${this.mission.miniBoss.name}`
+              : totalWaves !== null
+                ? `Волна ${index + 1}/${totalWaves} · Угроза +${threatPct}%`
+                : `Волна ${index + 1} · Угроза +${threatPct}%`,
+          durationMs: 2200,
+          priority: isMiniBossFinalWave ? 4 : 3,
         });
       }
       if (isMiniBossFinalWave && this.mission.miniBoss) {
         this.miniBossSpawned = true;
         this.spawnMiniBoss(this.mission.miniBoss);
+        this.callbacks.onCinematicAlert?.({
+          title: 'ВЫХОДИТ МИНИ-БОСС',
+          subtitle: this.mission.miniBoss.name,
+          tone: 'violet',
+          durationMs: 1450,
+        });
         this.callbacks.onIskraMessage(
-          `ВНИМАНИЕ: ВЫХОДИТ МИНИ-БОСС — ${this.mission.miniBoss.name} (${this.mission.miniBoss.archetypeLabel})! Способности: ${formatMiniBossAbilitiesSummary(this.mission.miniBoss.abilities)}.`,
+          `${this.mission.miniBoss.name} (${this.mission.miniBoss.archetypeLabel}) · ${formatMiniBossAbilitiesSummary(this.mission.miniBoss.abilities)}`,
           'alert',
-          4400
+          2800,
+          'iskra'
         );
       }
     }
@@ -3632,7 +3677,9 @@ export class CombatEngine {
     if (waveCfg.iskraHint) {
       this.callbacks.onIskraMessage(
         waveCfg.iskraHint,
-        this.mission.isEndless && isFinaleAssault ? 'alert' : 'calm'
+        this.mission.isEndless && isFinaleAssault ? 'alert' : 'calm',
+        2800,
+        'iskra'
       );
     }
 
@@ -3658,17 +3705,13 @@ export class CombatEngine {
         y: BASTION_Y - 12,
         color: '#34D399',
       });
-      this.spawnFloatingText(
-        WORLD_W / 2,
-        BASTION_Y - 26,
-        'Перегруппировка: +20% прочности',
-        '#34D399',
-        1.16
-      );
-      this.callbacks.onIskraMessage(
-        'Перегруппировка: +20% прочности Бастиона! Внимание — выход Босса!',
-        'victory'
-      );
+      this.callbacks.onTacticalNotification?.({
+        tone: 'gold',
+        icon: 'bonus',
+        text: 'Перегруппировка · +20% ОЗ Бастиона · Выход Босса',
+        durationMs: 2400,
+        priority: 4,
+      });
       this.emitHud();
     }
 
@@ -5310,7 +5353,13 @@ export class CombatEngine {
       soundEngine.bossWarning();
       this.triggerShake(6);
       const hint = this.getBossTacticalHint(type);
-      this.callbacks.onIskraMessage(hint, 'alert', 4000);
+      this.callbacks.onCinematicAlert?.({
+        title: 'ВНИМАНИЕ · ВЫХОД БОССА',
+        subtitle: enemy.bossName || 'Флагман Роя',
+        tone: 'crimson',
+        durationMs: 1450,
+      });
+      this.callbacks.onIskraMessage(hint, 'alert', 2800, 'iskra');
     }
   }
 
@@ -6740,17 +6789,35 @@ export class CombatEngine {
       this.interceptActiveTimer = Math.max(0, this.interceptActiveTimer - dt);
     }
 
-    // Paced onboarding tips in Mission 1-1 during the first 15 seconds
+    // Paced onboarding tips in Mission 1-1 routed to top tactical HUD slot (zero Canvas clutter)
     if (this.mission.id === '1-1') {
       if (this.tutorialStep === 0 && this.elapsedTime >= 0.9) {
         this.tutorialStep = 1;
-        this.callbacks.onIskraMessage('Тапайте по линиям, чтобы менять цель', 'calm');
+        this.callbacks.onTacticalNotification?.({
+          tone: 'cyan',
+          icon: 'bonus',
+          text: 'Тапайте по линиям или свайпайте для смены цели',
+          durationMs: 2400,
+          priority: 2,
+        });
       } else if (this.tutorialStep === 1 && this.elapsedTime >= 6.0) {
         this.tutorialStep = 2;
-        this.callbacks.onIskraMessage('Разбивайте кристаллы для бонусов', 'calm');
+        this.callbacks.onTacticalNotification?.({
+          tone: 'cyan',
+          icon: 'bonus',
+          text: 'Разбивайте кристаллы на поле для бонусов',
+          durationMs: 2400,
+          priority: 2,
+        });
       } else if (this.tutorialStep === 2 && this.elapsedTime >= 11.5) {
         this.tutorialStep = 3;
-        this.callbacks.onIskraMessage('Используйте навыки против щитов и групп', 'calm');
+        this.callbacks.onTacticalNotification?.({
+          tone: 'cyan',
+          icon: 'bonus',
+          text: 'Применяйте навыки против щитов и групп врагов',
+          durationMs: 2400,
+          priority: 2,
+        });
       }
     }
 
@@ -6936,16 +7003,19 @@ export class CombatEngine {
         ) {
           this.blitzFinalPushShown = true;
           soundEngine.bossWarning();
-          this.callbacks.onWaveBanner({
-            waveNumber: 1,
-            totalWaves: 1,
-            threatPercent: 0,
-            eliteChancePercent: 0,
-            isFinaleAssault: true,
-            customTitle: 'ФИНАЛЬНЫЙ НАТИСК!',
-            subtitle: 'Последний шквал — удержите рубеж!',
+          this.callbacks.onCinematicAlert?.({
+            title: 'ФИНАЛЬНЫЙ НАТИСК',
+            subtitle: 'Максимальная плотность потока — удержите рубеж!',
+            tone: 'crimson',
+            durationMs: 1450,
           });
-          this.callbacks.onIskraMessage('Финальный натиск! Максимальная плотность потока!', 'alert', 3200);
+          this.callbacks.onTacticalNotification?.({
+            tone: 'crimson',
+            icon: 'alert',
+            text: 'Финальный натиск · последний шквал врагов!',
+            durationMs: 2400,
+            priority: 5,
+          });
         }
       } else {
         this.spawnEnemy(next.type, next.lane, next.elite);
@@ -7079,7 +7149,13 @@ export class CombatEngine {
         } else {
           this.ionStormActive = true;
           this.modifierCycleTimer = 5;
-          this.callbacks.onIskraMessage('Ионная буря! Враги ускорены на 25%!', 'alert');
+          this.callbacks.onTacticalNotification?.({
+            tone: 'violet',
+            icon: 'anomaly',
+            text: 'Ионная буря · враги ускорены на 25%',
+            durationMs: 2200,
+            priority: 3,
+          });
         }
       }
     } else if (mod === 'overheat' || mod === 'cryo_storm' || mod === 'polarity_shift' || mod === 'conveyor') {
@@ -7123,7 +7199,13 @@ export class CombatEngine {
         }
         if (this.turretLanes.length > 0) {
           soundEngine.empBlast();
-          this.callbacks.onIskraMessage('Помехи минного поля! Автотурели заглушены на 2.5с.', 'alert');
+          this.callbacks.onTacticalNotification?.({
+            tone: 'violet',
+            icon: 'anomaly',
+            text: 'Помехи минного поля · автотурели заглушены (2.5с)',
+            durationMs: 2200,
+            priority: 3,
+          });
         }
       }
     } else if (mod === 'meteor_shower') {
@@ -7170,7 +7252,13 @@ export class CombatEngine {
           this.timeAnomalyActive = true;
           this.modifierCycleTimer = 6;
           soundEngine.gravityShift();
-          this.callbacks.onIskraMessage('Аномалия времени! Враги ускорены на 20%!', 'alert');
+          this.callbacks.onTacticalNotification?.({
+            tone: 'violet',
+            icon: 'anomaly',
+            text: 'Аномалия времени · враги ускорены на 20%',
+            durationMs: 2200,
+            priority: 3,
+          });
         }
       }
     } else if (mod === 'solar_flare') {
@@ -7184,10 +7272,13 @@ export class CombatEngine {
           this.solarBurnTimer = 0.35;
           this.modifierCycleTimer = 5;
           soundEngine.gravityShift();
-          this.callbacks.onIskraMessage(
-            'Солнечная вспышка! Автотурели заглушены, заряд Овердрайва −50%.',
-            'alert'
-          );
+          this.callbacks.onTacticalNotification?.({
+            tone: 'violet',
+            icon: 'anomaly',
+            text: 'Солнечная вспышка · турели заглушены, Овердрайв −50%',
+            durationMs: 2300,
+            priority: 3,
+          });
         }
       }
     } else if (mod === 'quantum_resonance') {
@@ -7200,7 +7291,13 @@ export class CombatEngine {
           this.quantumResonanceActive = true;
           this.modifierCycleTimer = 6;
           soundEngine.gravityShift();
-          this.callbacks.onIskraMessage('Квантовый шквал! Враги ускорены на 15%!', 'alert');
+          this.callbacks.onTacticalNotification?.({
+            tone: 'violet',
+            icon: 'anomaly',
+            text: 'Квантовый шквал · враги ускорены на 15%',
+            durationMs: 2200,
+            priority: 3,
+          });
         }
       }
     } else if (mod === 'prism_overclock') {
@@ -7213,7 +7310,13 @@ export class CombatEngine {
           this.prismOverclockActive = true;
           this.modifierCycleTimer = 6;
           soundEngine.gravityShift();
-          this.callbacks.onIskraMessage('Призматический всплеск! Враги ускорены на 20%!', 'alert');
+          this.callbacks.onTacticalNotification?.({
+            tone: 'violet',
+            icon: 'anomaly',
+            text: 'Призматический всплеск · враги ускорены на 20%',
+            durationMs: 2200,
+            priority: 3,
+          });
         }
       }
     } else if (mod === 'singularity_surge') {
@@ -7226,7 +7329,13 @@ export class CombatEngine {
           this.singularitySurgeActive = true;
           this.modifierCycleTimer = 6;
           soundEngine.gravityShift();
-          this.callbacks.onIskraMessage('Импульс сингулярности! Враги ускорены на 15%!', 'alert');
+          this.callbacks.onTacticalNotification?.({
+            tone: 'violet',
+            icon: 'anomaly',
+            text: 'Импульс сингулярности · враги ускорены на 15%',
+            durationMs: 2200,
+            priority: 3,
+          });
         }
       }
     } else if (mod === 'magnetic_pulse') {
@@ -7239,7 +7348,13 @@ export class CombatEngine {
           this.magneticPulseActive = true;
           this.modifierCycleTimer = 6;
           soundEngine.gravityShift();
-          this.callbacks.onIskraMessage('Магнитный импульс! Перезарядка навыков замедлена на 20%.', 'alert');
+          this.callbacks.onTacticalNotification?.({
+            tone: 'violet',
+            icon: 'anomaly',
+            text: 'Магнитный импульс · перезарядка навыков −20%',
+            durationMs: 2200,
+            priority: 3,
+          });
         }
       }
     } else if (mod === 'nanite_swarm') {
@@ -7253,7 +7368,13 @@ export class CombatEngine {
           this.naniteHealTimer = 0.7;
           this.modifierCycleTimer = 6;
           soundEngine.gravityShift();
-          this.callbacks.onIskraMessage('Рой нанитов! Враги регенерируют ОЗ!', 'alert');
+          this.callbacks.onTacticalNotification?.({
+            tone: 'violet',
+            icon: 'anomaly',
+            text: 'Рой нанитов · враги регенерируют ОЗ',
+            durationMs: 2200,
+            priority: 3,
+          });
         }
       }
     } else if (mod === 'crimson_overdrive') {
@@ -7266,10 +7387,13 @@ export class CombatEngine {
           this.crimsonOverdriveActive = true;
           this.modifierCycleTimer = 6;
           soundEngine.gravityShift();
-          this.callbacks.onIskraMessage(
-            'Багровый шторм! Враги быстрее (+22%) и опаснее (+15%)!',
-            'alert'
-          );
+          this.callbacks.onTacticalNotification?.({
+            tone: 'violet',
+            icon: 'anomaly',
+            text: 'Багровый шторм · враги +22% скор., +15% урон',
+            durationMs: 2300,
+            priority: 3,
+          });
         }
       }
     } else if (mod === 'chrono_rift') {
@@ -7282,7 +7406,13 @@ export class CombatEngine {
           this.chronoRiftActive = true;
           this.modifierCycleTimer = 6;
           soundEngine.gravityShift();
-          this.callbacks.onIskraMessage('Хроно-разлом! Враги ускорены на 25%!', 'alert');
+          this.callbacks.onTacticalNotification?.({
+            tone: 'violet',
+            icon: 'anomaly',
+            text: 'Хроно-разлом · враги ускорены на 25%',
+            durationMs: 2200,
+            priority: 3,
+          });
         }
       }
     } else if (mod === 'eternity_collapse') {
@@ -7295,7 +7425,13 @@ export class CombatEngine {
           this.eternityCollapseActive = true;
           this.modifierCycleTimer = 6;
           soundEngine.gravityShift();
-          this.callbacks.onIskraMessage('Коллапс Вечности! Враги ускорены на 20%!', 'alert');
+          this.callbacks.onTacticalNotification?.({
+            tone: 'violet',
+            icon: 'anomaly',
+            text: 'Коллапс Вечности · враги ускорены на 20%',
+            durationMs: 2200,
+            priority: 3,
+          });
         }
       }
     } else if (
@@ -7458,7 +7594,13 @@ export class CombatEngine {
       }
       e.x = centers[e.lane];
     }
-    this.callbacks.onIskraMessage('Гравитационный сдвиг! Враги сместились, урон навыков +40%!', 'calm');
+    this.callbacks.onTacticalNotification?.({
+      tone: 'violet',
+      icon: 'anomaly',
+      text: 'Гравитационный сдвиг · смещение линий, навыки +40%',
+      durationMs: 2200,
+      priority: 3,
+    });
   }
 
   /**
@@ -8199,11 +8341,19 @@ export class CombatEngine {
         const nextCfg = list[this.dailyRiftCommandersKilled];
         if (nextCfg) {
           this.spawnMiniBoss(nextCfg);
-          this.callbacks.onIskraMessage(
-            `КОМАНДИР ${this.dailyRiftCommandersKilled + 1}/3: ${nextCfg.name} (${nextCfg.archetypeLabel})!`,
-            'alert',
-            3800
-          );
+          this.callbacks.onCinematicAlert?.({
+            title: `КОМАНДИР ${this.dailyRiftCommandersKilled + 1}/3`,
+            subtitle: `${nextCfg.name} · ${nextCfg.archetypeLabel}`,
+            tone: 'violet',
+            durationMs: 1450,
+          });
+          this.callbacks.onTacticalNotification?.({
+            tone: 'violet',
+            icon: 'alert',
+            text: `Командир ${this.dailyRiftCommandersKilled + 1}/3 · ${nextCfg.name}`,
+            durationMs: 2400,
+            priority: 4,
+          });
           this.emitHud();
         }
       }
@@ -10089,21 +10239,21 @@ export class CombatEngine {
 
     this.bossPhaseBannerText =
       targetPhase === 2
-        ? 'ФАЗА II · УСИЛЕНИЕ!'
+        ? 'ФАЗА 2 · УСИЛЕНИЕ'
         : boss.type === 'boss_rift_overlord'
-          ? 'ФАЗА III · СЕРДЦЕ РАЗЛОМА!'
+          ? 'ФАЗА 3 · СЕРДЦЕ РАЗЛОМА'
           : boss.type === 'boss_astral_colossus'
-            ? 'ФАЗА III · АСТРАЛЬНЫЙ КОЛЛАПС!'
+            ? 'ФАЗА 3 · АСТРАЛЬНЫЙ КОЛЛАПС'
             : boss.type === 'boss_eternal_horizon'
-              ? 'ФАЗА III · ГОРИЗОНТ ВЕЧНОСТИ!'
+              ? 'ФАЗА 3 · ГОРИЗОНТ ВЕЧНОСТИ'
               : boss.type === 'boss_beyond_absolute'
-                ? 'ФАЗА III · ГОРИЗОНТ ПРЕДЕЛА!'
+                ? 'ФАЗА 3 · ГОРИЗОНТ ПРЕДЕЛА'
                 : boss.type === 'boss_primal_source'
-                  ? 'ФАЗА III · ПРОБУЖДЕНИЕ ИСТОКА!'
+                  ? 'ФАЗА 3 · ПРОБУЖДЕНИЕ ИСТОКА'
                   : boss.type === 'boss_nexus_abs'
-                    ? 'ФАЗА III · АБСОЛЮТНЫЙ СИНГУЛЯР!'
-                    : 'ФАЗА III · ПРЕДЕЛ МОЩНОСТИ!';
-    this.bossPhaseBannerTimer = 2.0;
+                    ? 'ФАЗА 3 · АБСОЛЮТНЫЙ СИНГУЛЯР'
+                    : 'ФАЗА 3 · ПРЕДЕЛ МОЩНОСТИ';
+    this.bossPhaseBannerTimer = 1.45;
     this.bossWarningText = null;
     this.bossWarningTimer = 0;
 
@@ -10121,12 +10271,27 @@ export class CombatEngine {
     });
 
     if (targetPhase === 2) {
+      this.callbacks.onTacticalNotification?.({
+        tone: 'violet',
+        icon: 'anomaly',
+        text: `${boss.bossName || 'Босс'} · переход во II фазу`,
+        durationMs: 2200,
+        priority: 4,
+      });
       if (this.mission.bossPhaseTwoLine) {
-        this.callbacks.onIskraMessage(this.mission.bossPhaseTwoLine, 'alert');
+        this.callbacks.onIskraMessage(
+          this.mission.bossPhaseTwoLine,
+          'alert',
+          2800,
+          'boss',
+          boss.bossName || 'Босс'
+        );
       } else {
         this.callbacks.onIskraMessage(
           `${boss.bossName || 'Босс'} переходит во II фазу — перестройка систем!`,
-          'alert'
+          'alert',
+          2800,
+          'iskra'
         );
       }
 
@@ -10207,9 +10372,19 @@ export class CombatEngine {
     // Phase 3 transition (33% HP) — full title is already shown cleanly in DOM bossPhaseBannerText (no duplicate overlapping Canvas floating text)
     const rightLane: LaneIndex = this.laneCount === 4 ? 3 : 2;
     boss.bossSubPhase3 = true;
+    this.callbacks.onTacticalNotification?.({
+      tone: 'crimson',
+      icon: 'alert',
+      text: `${boss.bossName || 'Босс'} · Фаза III — критический режим`,
+      durationMs: 2300,
+      priority: 5,
+    });
     this.callbacks.onIskraMessage(
       `${boss.bossName || 'Босс'} в критическом режиме (Фаза III) — уклоняйтесь от залпов!`,
-      'alert'
+      'alert',
+      2800,
+      'boss',
+      boss.bossName || 'Босс'
     );
     if (
       boss.type === 'boss_eternal_horizon' ||
@@ -10501,7 +10676,7 @@ export class CombatEngine {
 
   private setBossWarning(text: string, color = '#F97316') {
     this.bossWarningText = text;
-    this.bossWarningTimer = 1.5;
+    this.bossWarningTimer = 1.35;
     this.bossWarningColor = color;
     this.emitHud();
   }
@@ -13149,6 +13324,16 @@ export class CombatEngine {
           soundEngine.comboReaction('shatter');
           this.spawnBurst(enemy.x, enemy.y, '#67E8F9', 6);
           this.spawnFloatingText(enemy.x, enemy.y - 28, 'РАСКОЛ!', '#67E8F9', 1.05, true);
+          if (this.elapsedTime - this.lastComboNotifTime >= 2.2) {
+            this.lastComboNotifTime = this.elapsedTime;
+            this.callbacks.onTacticalNotification?.({
+              tone: 'cyan',
+              icon: 'combo',
+              text: 'Комбо «Раскол» · осколки по соседним линиям',
+              durationMs: 2000,
+              priority: 2,
+            });
+          }
         }
       } else if (enemy.vulnerableTimer > 0 && (isCrit || isSkill)) {
         this.comboReactionCd = 0.45;
@@ -13172,6 +13357,16 @@ export class CombatEngine {
           soundEngine.comboReaction('detonate');
           this.spawnBurst(enemy.x, enemy.y, '#F97316', 7);
           this.spawnFloatingText(enemy.x, enemy.y - 28, 'ДЕТОНАЦИЯ!', '#FDBA74', 1.08, true);
+          if (this.elapsedTime - this.lastComboNotifTime >= 2.2) {
+            this.lastComboNotifTime = this.elapsedTime;
+            this.callbacks.onTacticalNotification?.({
+              tone: 'cyan',
+              icon: 'combo',
+              text: 'Комбо «Детонация» · взрывная волна по зоне',
+              durationMs: 2000,
+              priority: 2,
+            });
+          }
         }
       }
     }
@@ -13720,11 +13915,13 @@ export class CombatEngine {
           '#FDE047',
           1.18
         );
-        this.callbacks.onIskraMessage(
-          `Командир ${this.dailyRiftCommandersKilled}/3 уничтожен! Следующий выйдет через 2.5 сек.`,
-          'calm',
-          2600
-        );
+        this.callbacks.onTacticalNotification?.({
+          tone: 'gold',
+          icon: 'bonus',
+          text: `Командир ${this.dailyRiftCommandersKilled}/3 повержен · следующий через 2.5с`,
+          durationMs: 2400,
+          priority: 4,
+        });
       }
       this.emitHud();
     }
@@ -13983,6 +14180,13 @@ export class CombatEngine {
         }
         this.spawnBurst(fo.x, fo.y, '#22D3EE', 18);
         this.spawnFloatingText(fo.x, fo.y - 10, `+${bonusGold} · ЗАРЯД`, '#67E8F9', 1.05);
+        this.callbacks.onTacticalNotification?.({
+          tone: 'cyan',
+          icon: 'bonus',
+          text: `Энергокристалл · +${bonusGold} золота, −2.5с откат`,
+          durationMs: 2000,
+          priority: 2,
+        });
       } else if (fo.kind === 'emp_cell' || fo.kind === 'emp_mine') {
         soundEngine.empBlast();
         this.triggerShake(8);
@@ -14011,6 +14215,13 @@ export class CombatEngine {
         }
         this.spawnBurst(fo.x, fo.y, '#F59E0B', 22);
         this.spawnFloatingText(fo.x, fo.y - 10, fo.kind === 'emp_mine' ? 'ЭМИ-МИНА!' : 'ЭМИ-РАЗРЯД!', '#FDE047', 1.15);
+        this.callbacks.onTacticalNotification?.({
+          tone: 'cyan',
+          icon: 'bonus',
+          text: fo.kind === 'emp_mine' ? 'ЭМИ-мина · враги в радиусе оглушены' : 'ЭМИ-разряд · враги в радиусе оглушены',
+          durationMs: 2000,
+          priority: 2,
+        });
       } else if (fo.kind === 'plasma_barrel') {
         soundEngine.enemyExplode(true);
         this.triggerShake(9);
@@ -14024,6 +14235,13 @@ export class CombatEngine {
         }
         this.spawnBurst(fo.x, fo.y, '#FB923C', 22);
         this.spawnFloatingText(fo.x, fo.y - 10, 'ПЛАЗМО-ВЗРЫВ!', '#FDBA74', 1.18);
+        this.callbacks.onTacticalNotification?.({
+          tone: 'cyan',
+          icon: 'bonus',
+          text: 'Плазмо-взрыв · массовый урон по зоне',
+          durationMs: 2000,
+          priority: 2,
+        });
       } else if (fo.kind === 'data_capsule') {
         soundEngine.crystalShatter();
         const foBonus = Math.round(4 * this.masteryBonuses.campaignFieldObjectBonusMult);
@@ -14031,6 +14249,13 @@ export class CombatEngine {
         this.alloyEarnedInMatch += foBonus;
         this.spawnBurst(fo.x, fo.y, '#A78BFA', 18);
         this.spawnFloatingText(fo.x, fo.y - 10, `+${foBonus} ТЕХНО · +${foBonus} СПЛАВ`, '#C4B5FD', 1.05);
+        this.callbacks.onTacticalNotification?.({
+          tone: 'cyan',
+          icon: 'bonus',
+          text: `Капсула данных · +${foBonus} техно и +${foBonus} сплава`,
+          durationMs: 2000,
+          priority: 2,
+        });
       } else if (fo.kind === 'repair_pod' || fo.kind === 'repair_container') {
         soundEngine.upgradePick();
         const consumableAmp =
@@ -14051,11 +14276,28 @@ export class CombatEngine {
         }
         this.spawnBurst(fo.x, fo.y, '#34D399', 18);
         this.spawnFloatingText(fo.x, fo.y - 10, `РЕМОНТ +${healAmt}`, '#34D399', 1.1);
+        this.callbacks.onTacticalNotification?.({
+          tone: 'cyan',
+          icon: 'bonus',
+          text:
+            shieldAdd > 0
+              ? `Ремонт Бастиона · +${healAmt} ОЗ и +${shieldAdd} щита`
+              : `Ремонт Бастиона · +${healAmt} ОЗ`,
+          durationMs: 2100,
+          priority: 2,
+        });
       } else if (fo.kind === 'overclock_beacon') {
         soundEngine.skillCoreOvercharge();
         this.beaconOverclockTimer = 6.5;
         this.spawnBurst(fo.x, fo.y, '#F59E0B', 18);
         this.spawnFloatingText(fo.x, fo.y - 10, 'РАЗГОН +45% ТЕМП!', '#FDE047', 1.12);
+        this.callbacks.onTacticalNotification?.({
+          tone: 'cyan',
+          icon: 'bonus',
+          text: 'Маяк разгона · темп огня +45% (6.5с)',
+          durationMs: 2100,
+          priority: 3,
+        });
       } else if (fo.kind === 'cooldown_reset') {
         soundEngine.skillCoreOvercharge();
         for (const eq of this.equippedSkills) {
@@ -14063,6 +14305,13 @@ export class CombatEngine {
         }
         this.spawnBurst(fo.x, fo.y, '#38BDF8', 18);
         this.spawnFloatingText(fo.x, fo.y - 10, 'СБРОС ОТКАТОВ!', '#7DD3FC', 1.12);
+        this.callbacks.onTacticalNotification?.({
+          tone: 'cyan',
+          icon: 'bonus',
+          text: 'Сброс откатов · все навыки готовы к бою',
+          durationMs: 2100,
+          priority: 3,
+        });
       } else if (fo.kind === 'grav_anchor') {
         soundEngine.gravityShift();
         for (const e of this.enemies) {
@@ -14073,12 +14322,26 @@ export class CombatEngine {
         }
         this.spawnBurst(fo.x, fo.y, '#818CF8', 18);
         this.spawnFloatingText(fo.x, fo.y - 10, 'ГРАВИ-ЯКОРЬ!', '#A5B4FC', 1.12);
+        this.callbacks.onTacticalNotification?.({
+          tone: 'cyan',
+          icon: 'bonus',
+          text: 'Грави-якорь · враги отброшены и замедлены',
+          durationMs: 2100,
+          priority: 2,
+        });
       } else if (fo.kind === 'gold_safe') {
         soundEngine.upgradePick();
         const bonusGold = this.grantCombatGold(45 * this.getGoldMultiplier());
         this.alloyEarnedInMatch += 6;
         this.spawnBurst(fo.x, fo.y, '#FACC15', 22);
         this.spawnFloatingText(fo.x, fo.y - 10, `СЕЙФ +${bonusGold} ЗОЛ!`, '#FDE047', 1.15);
+        this.callbacks.onTacticalNotification?.({
+          tone: 'gold',
+          icon: 'bonus',
+          text: `Золотой сейф · +${bonusGold} золота и +6 сплава`,
+          durationMs: 2100,
+          priority: 2,
+        });
       }
 
       const frostStacks = this.upgradeStacks['frost_nova'] || 0;
@@ -14297,11 +14560,19 @@ export class CombatEngine {
         if (!this.miniBossSpawned && this.mission.miniBoss) {
           this.miniBossSpawned = true;
           this.spawnMiniBoss(this.mission.miniBoss);
-          this.callbacks.onIskraMessage(
-            `ВНИМАНИЕ: ВЫХОДИТ МИНИ-БОСС — ${this.mission.miniBoss.name}!`,
-            'alert',
-            4000
-          );
+          this.callbacks.onCinematicAlert?.({
+            title: 'ВЫХОДИТ МИНИ-БОСС',
+            subtitle: this.mission.miniBoss.name,
+            tone: 'violet',
+            durationMs: 1450,
+          });
+          this.callbacks.onTacticalNotification?.({
+            tone: 'violet',
+            icon: 'alert',
+            text: `Мини-босс · ${this.mission.miniBoss.name}`,
+            durationMs: 2400,
+            priority: 4,
+          });
           this.emitHud();
           return;
         }

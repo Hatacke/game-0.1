@@ -161,7 +161,12 @@ interface BaseGridViewProps {
 
 const CELL_PX = 24;
 const WORLD_PX = GRID_SIZE * CELL_PX; // 30 * 24 = 720
-const HOLD_DRAG_DELAY_MS = 250;
+const DRAG_THRESHOLD_PX = 8;
+const HOLD_DRAG_DELAY_MS = 350;
+const MIN_ZOOM = 0.8;
+const MAX_ZOOM = 3.2;
+const PAN_INERTIA_DAMPING = 0.88;
+const PAN_INERTIA_STOP_PX = 0.2;
 const SEEN_TAB_CC_KEY = 'rubezh_base_seen_tab_cc_v1';
 
 function getAutoZoomForStage(stage: number): number {
@@ -388,11 +393,37 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
     return { resources: 1, defense: 1, walls: 1, tech_heroes: 1 };
   });
 
-  // Camera zoom strictly locked to base center (no panning)
-  const [zoom, setZoom] = useState<number>(() => getAutoZoomForStage(expansionStage));
-  const zoomRef = useRef<number>(zoom);
-  zoomRef.current = zoom;
+  // Единый контроллер камеры (zoom / panX / panY / инерция в ref без React-ререндеров на каждый пиксель)
+  const initialZoom = getAutoZoomForStage(expansionStage);
+  const [zoom, setZoom] = useState<number>(initialZoom);
+  const cameraRef = useRef<{
+    zoom: number;
+    panX: number;
+    panY: number;
+    vx: number;
+    vy: number;
+    targetAnim: {
+      active: boolean;
+      targetZoom: number;
+      targetPanX: number;
+      targetPanY: number;
+    };
+  }>({
+    zoom: initialZoom,
+    panX: 0,
+    panY: 0,
+    vx: 0,
+    vy: 0,
+    targetAnim: {
+      active: false,
+      targetZoom: initialZoom,
+      targetPanX: 0,
+      targetPanY: 0,
+    },
+  });
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const ghostBarRef = useRef<HTMLDivElement | null>(null);
+  const hoverCellRef = useRef<{ cx: number; cy: number } | null>(null);
   const scanWaveStartRef = useRef<number>(0);
 
   // Floating resource bubbles, orb particles & floating +N text on canvas
@@ -402,15 +433,21 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
   const completionFlashesRef = useRef<Map<string, number>>(new Map());
   const prevConstructingRef = useRef<Map<string, number>>(new Map());
 
-  // Multi-touch pinch-to-zoom tracking
+  // Multi-touch pinch-to-zoom + 2-finger pan tracking
   const activePointersRef = useRef<Map<number, { x: number; y: number }>>(new Map());
-  const pinchRef = useRef<{ active: boolean; startDist: number; startZoom: number }>({
+  const pinchRef = useRef<{
+    active: boolean;
+    prevDist: number;
+    prevMidX: number;
+    prevMidY: number;
+  }>({
     active: false,
-    startDist: 0,
-    startZoom: 1,
+    prevDist: 0,
+    prevMidX: 0,
+    prevMidY: 0,
   });
 
-  // Pointer gesture / 250ms long-press drag state
+  // Pointer gesture / 350ms long-press drag state
   const holdTimerRef = useRef<number | null>(null);
   const wasDraggingRef = useRef<boolean>(false);
   const holdDragRef = useRef<{
@@ -444,7 +481,13 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
     pointerId: number;
     startClientX: number;
     startClientY: number;
+    lastClientX: number;
+    lastClientY: number;
+    lastMoveTime: number;
     moved: boolean;
+    isPanning: boolean;
+    hadPinch: boolean;
+    draggingGhost: boolean;
     paintingWalls: boolean;
     lastPaintedCell: string | null;
   }>({
@@ -452,7 +495,13 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
     pointerId: -1,
     startClientX: 0,
     startClientY: 0,
+    lastClientX: 0,
+    lastClientY: 0,
+    lastMoveTime: 0,
     moved: false,
+    isPanning: false,
+    hadPinch: false,
+    draggingGhost: false,
     paintingWalls: false,
     lastPaintedCell: null,
   });
@@ -509,10 +558,11 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
             const displayW = Math.max(240, rect.width || WORLD_PX);
             const displayH = Math.max(240, rect.height || WORLD_PX);
             const baseScale = Math.min(displayW, displayH) / WORLD_PX;
+            const cam = cameraRef.current;
             const wx = (item.x + item.width / 2) * CELL_PX;
             const wy = item.y * CELL_PX;
-            const sx = (wx - WORLD_PX / 2) * (baseScale * zoomRef.current) + displayW / 2;
-            const sy = (wy - WORLD_PX / 2) * (baseScale * zoomRef.current) + displayH / 2 - 10;
+            const sx = displayW / 2 + cam.panX + (wx - WORLD_PX / 2) * (baseScale * cam.zoom);
+            const sy = displayH / 2 + cam.panY + (wy - WORLD_PX / 2) * (baseScale * cam.zoom) - 10;
             collectTextsRef.current.push({
               x: sx,
               y: sy,
@@ -684,14 +734,102 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
 
   const refundPreview = useMemo(() => resetBaseGridWithRefund(gridItems), [gridItems]);
 
+  /** Жёсткое ограничение сдвига камеры с комфортным запасом по краям (база не улетает в пустоту). */
+  const clampPan = (
+    panX: number,
+    panY: number,
+    z: number,
+    displayW?: number,
+    displayH?: number,
+    boundsSize = unlockedBounds.size
+  ): { panX: number; panY: number } => {
+    const rect = canvasRef.current?.getBoundingClientRect();
+    const w = Math.max(240, displayW ?? (rect && rect.width > 0 ? rect.width : 360));
+    const h = Math.max(240, displayH ?? (rect && rect.height > 0 ? rect.height : 460));
+    const baseScale = Math.min(w, h) / WORLD_PX;
+    const scale = baseScale * z;
+    const unlockedHalfPx = boundsSize * CELL_PX * 0.5 * scale;
+
+    // При базовом масштабе (zoom <= 1 и вся открытая зона базы помещается на экран) центрируем базу
+    if (z <= 1.0 && unlockedHalfPx * 2 <= w + 2 && unlockedHalfPx * 2 <= h + 2) {
+      return { panX: 0, panY: 0 };
+    }
+
+    // Запас по краям (справа — под капсулу зума, снизу — под панель кнопок Базы)
+    const padLeft = 72;
+    const padRight = 84;
+    const padTop = 76;
+    const padBottom = 112;
+
+    const maxPanRight = Math.max(0, unlockedHalfPx - w / 2 + padLeft);
+    const maxPanLeft = Math.max(0, unlockedHalfPx - w / 2 + padRight);
+    const maxPanDown = Math.max(0, unlockedHalfPx - h / 2 + padTop);
+    const maxPanUp = Math.max(0, unlockedHalfPx - h / 2 + padBottom);
+
+    // Предохранитель, чтобы база никогда не уходила полностью за пределы экрана
+    const safeLimitX = Math.max(0, unlockedHalfPx + w * 0.25);
+    const safeLimitY = Math.max(0, unlockedHalfPx + h * 0.25);
+
+    return {
+      panX: Math.max(-Math.min(maxPanLeft, safeLimitX), Math.min(Math.min(maxPanRight, safeLimitX), panX)),
+      panY: Math.max(-Math.min(maxPanUp, safeLimitY), Math.min(Math.min(maxPanDown, safeLimitY), panY)),
+    };
+  };
+
+  const syncZoomState = (z: number) => {
+    const rounded = Number(z.toFixed(2));
+    setZoom((prev) => (Math.abs(prev - rounded) >= 0.01 ? rounded : prev));
+  };
+
+  /** Масштабирование относительно опорной точки (курсор, центр пальцев или центр экрана). */
+  const zoomAroundScreenPoint = (
+    nextZoom: number,
+    anchorX: number,
+    anchorY: number,
+    newAnchorX = anchorX,
+    newAnchorY = anchorY
+  ) => {
+    const cam = cameraRef.current;
+    cam.targetAnim.active = false;
+    cam.vx = 0;
+    cam.vy = 0;
+
+    const rect = canvasRef.current?.getBoundingClientRect();
+    const displayW = rect && rect.width > 0 ? rect.width : 360;
+    const displayH = rect && rect.height > 0 ? rect.height : 460;
+
+    const clampedZoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, nextZoom));
+    const ratio = clampedZoom / Math.max(0.01, cam.zoom);
+
+    const rawPanX = newAnchorX - displayW / 2 - (anchorX - displayW / 2 - cam.panX) * ratio;
+    const rawPanY = newAnchorY - displayH / 2 - (anchorY - displayH / 2 - cam.panY) * ratio;
+    const clamped = clampPan(rawPanX, rawPanY, clampedZoom, displayW, displayH);
+
+    cam.zoom = clampedZoom;
+    cam.panX = clamped.panX;
+    cam.panY = clamped.panY;
+    syncZoomState(clampedZoom);
+  };
+
   const applyZoom = (nextZoom: number) => {
-    const clamped = Math.max(0.8, Math.min(2.8, Number(nextZoom.toFixed(2))));
-    setZoom(clamped);
+    const rect = canvasRef.current?.getBoundingClientRect();
+    const displayW = rect && rect.width > 0 ? rect.width : 360;
+    const displayH = rect && rect.height > 0 ? rect.height : 460;
+    zoomAroundScreenPoint(nextZoom, displayW / 2, displayH / 2);
   };
 
   const resetCamera = () => {
     soundEngine.uiClick();
-    setZoom(getAutoZoomForStage(expansionStage));
+    const targetZoom = getAutoZoomForStage(expansionStage);
+    const cam = cameraRef.current;
+    cam.vx = 0;
+    cam.vy = 0;
+    cam.targetAnim = {
+      active: true,
+      targetZoom,
+      targetPanX: 0,
+      targetPanY: 0,
+    };
   };
 
   const clientToWorld = (clientX: number, clientY: number): { wx: number; wy: number } | null => {
@@ -699,11 +837,13 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
     if (!canvas) return null;
     const rect = canvas.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return null;
+    const cam = cameraRef.current;
     const baseScale = Math.min(rect.width, rect.height) / WORLD_PX;
-    const dx = clientX - rect.left - rect.width / 2;
-    const dy = clientY - rect.top - rect.height / 2;
-    const wx = dx / (baseScale * zoom) + WORLD_PX / 2;
-    const wy = dy / (baseScale * zoom) + WORLD_PX / 2;
+    const scale = baseScale * cam.zoom;
+    const dx = clientX - rect.left - rect.width / 2 - cam.panX;
+    const dy = clientY - rect.top - rect.height / 2 - cam.panY;
+    const wx = dx / scale + WORLD_PX / 2;
+    const wy = dy / scale + WORLD_PX / 2;
     return { wx, wy };
   };
 
@@ -715,6 +855,25 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
     if (cx < 0 || cy < 0 || cx >= GRID_SIZE || cy >= GRID_SIZE) return null;
     return { cx, cy };
   };
+
+  // Непассивный обработчик колёсика мыши: приближение/отдаление точно в позицию курсора
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const onNativeWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const rect = canvas.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+      const localX = e.clientX - rect.left;
+      const localY = e.clientY - rect.top;
+      const step = e.deltaY < 0 ? 0.18 : -0.18;
+      zoomAroundScreenPoint(cameraRef.current.zoom + step, localX, localY);
+    };
+    canvas.addEventListener('wheel', onNativeWheel, { passive: false });
+    return () => {
+      canvas.removeEventListener('wheel', onNativeWheel);
+    };
+  }, [unlockedBounds.size]);
 
   const triggerResourceCollectFx = (
     kind: CollectKind,
@@ -746,9 +905,10 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
     const rect = canvasRef.current?.getBoundingClientRect();
     const displayW = rect && rect.width > 0 ? rect.width : 360;
     const displayH = rect && rect.height > 0 ? rect.height : 460;
+    const cam = cameraRef.current;
     const baseScale = Math.min(displayW, displayH) / WORLD_PX;
-    const viewX = (worldX - WORLD_PX / 2) * (baseScale * zoom) + displayW / 2;
-    const viewY = (worldY - WORLD_PX / 2) * (baseScale * zoom) + displayH / 2;
+    const viewX = displayW / 2 + cam.panX + (worldX - WORLD_PX / 2) * (baseScale * cam.zoom);
+    const viewY = displayH / 2 + cam.panY + (worldY - WORLD_PX / 2) * (baseScale * cam.zoom);
     const targetHeaderX =
       kind === 'alloy'
         ? displayW * 0.14
@@ -791,7 +951,7 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
     });
   };
 
-  const moveGhostToWorld = (wx: number, wy: number) => {
+  const moveGhostToWorld = (wx: number, wy: number, bounds = unlockedBounds) => {
     setGhostPlace((prev) => {
       if (!prev) return prev;
       const def = getGridStructureById(prev.defId);
@@ -799,12 +959,12 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
       const rawX = Math.round(wx / CELL_PX - 0.5 - half);
       const rawY = Math.round(wy / CELL_PX - 0.5 - half);
       const nx = Math.max(
-        unlockedBounds.min,
-        Math.min(unlockedBounds.max - (def.size - 1), rawX)
+        bounds.min,
+        Math.min(bounds.max - (def.size - 1), rawX)
       );
       const ny = Math.max(
-        unlockedBounds.min,
-        Math.min(unlockedBounds.max - (def.size - 1), rawY)
+        bounds.min,
+        Math.min(bounds.max - (def.size - 1), rawY)
       );
       if (nx === prev.x && ny === prev.y) return prev;
       return { ...prev, x: nx, y: ny };
@@ -1018,6 +1178,132 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
       const d = renderDataRef.current;
       const tSec = nowPerf / 1000;
       const baseScale = Math.min(displayW, displayH) / WORLD_PX;
+      const cam = cameraRef.current;
+      const ds = dragStateRef.current;
+      const hd = holdDragRef.current;
+
+      // 1. Плавный возврат камеры в центр («Центр»)
+      if (cam.targetAnim.active) {
+        const ease = 1 - Math.exp(-13 * dt);
+        cam.zoom += (cam.targetAnim.targetZoom - cam.zoom) * ease;
+        cam.panX += (cam.targetAnim.targetPanX - cam.panX) * ease;
+        cam.panY += (cam.targetAnim.targetPanY - cam.panY) * ease;
+        if (
+          Math.abs(cam.targetAnim.targetZoom - cam.zoom) < 0.008 &&
+          Math.abs(cam.targetAnim.targetPanX - cam.panX) < 0.4 &&
+          Math.abs(cam.targetAnim.targetPanY - cam.panY) < 0.4
+        ) {
+          cam.zoom = cam.targetAnim.targetZoom;
+          cam.panX = cam.targetAnim.targetPanX;
+          cam.panY = cam.targetAnim.targetPanY;
+          cam.targetAnim.active = false;
+        }
+        syncZoomState(cam.zoom);
+      } else if (!ds.isPanning && !pinchRef.current.active && (Math.abs(cam.vx) > 0.001 || Math.abs(cam.vy) > 0.001)) {
+        // 2. Инерция после отпускания пальца (velocity *= 0.88 за кадр до < 0.2px)
+        const frameFactor = dt * 60;
+        const nextPan = clampPan(
+          cam.panX + cam.vx * frameFactor,
+          cam.panY + cam.vy * frameFactor,
+          cam.zoom,
+          displayW,
+          displayH,
+          d.unlockedBounds.size
+        );
+        // Если упёрлись в край — гасим скорость по этой оси
+        if (Math.abs(nextPan.panX - (cam.panX + cam.vx * frameFactor)) > 0.5) cam.vx = 0;
+        if (Math.abs(nextPan.panY - (cam.panY + cam.vy * frameFactor)) > 0.5) cam.vy = 0;
+        cam.panX = nextPan.panX;
+        cam.panY = nextPan.panY;
+
+        const damp = Math.pow(PAN_INERTIA_DAMPING, frameFactor);
+        cam.vx *= damp;
+        cam.vy *= damp;
+        if (Math.hypot(cam.vx, cam.vy) < PAN_INERTIA_STOP_PX) {
+          cam.vx = 0;
+          cam.vy = 0;
+        }
+      } else if (
+        ds.active &&
+        !pinchRef.current.active &&
+        (hd.active || ds.draggingGhost) &&
+        cam.zoom > 1.0
+      ) {
+        // 3. Мягкий авто-скролл камеры у самого края экрана при переносе здания/призрака
+        const localX = ds.lastClientX - rect.left;
+        const localY = ds.lastClientY - rect.top;
+        const edgeZone = 42;
+        let autoX = 0;
+        let autoY = 0;
+        if (localX < edgeZone) autoX = (edgeZone - localX) / edgeZone;
+        else if (localX > displayW - edgeZone) autoX = -((localX - (displayW - edgeZone)) / edgeZone);
+        if (localY < edgeZone) autoY = (edgeZone - localY) / edgeZone;
+        else if (localY > displayH - edgeZone) autoY = -((localY - (displayH - edgeZone)) / edgeZone);
+
+        if (autoX !== 0 || autoY !== 0) {
+          const speed = 190 * dt;
+          const nextPan = clampPan(
+            cam.panX + autoX * speed,
+            cam.panY + autoY * speed,
+            cam.zoom,
+            displayW,
+            displayH,
+            d.unlockedBounds.size
+          );
+          if (nextPan.panX !== cam.panX || nextPan.panY !== cam.panY) {
+            cam.panX = nextPan.panX;
+            cam.panY = nextPan.panY;
+            const liveScale = baseScale * cam.zoom;
+            const wx = (localX - displayW / 2 - cam.panX) / liveScale + WORLD_PX / 2;
+            const wy = (localY - displayH / 2 - cam.panY) / liveScale + WORLD_PX / 2;
+            if (hd.active && hd.uid) {
+              const rawX = Math.floor(wx / CELL_PX - hd.grabOffsetCellsX);
+              const rawY = Math.floor(wy / CELL_PX - hd.grabOffsetCellsY);
+              hd.targetX = Math.max(0, Math.min(GRID_SIZE - hd.width, rawX));
+              hd.targetY = Math.max(0, Math.min(GRID_SIZE - hd.height, rawY));
+              hd.valid = isAreaFree(
+                d.gridItems,
+                hd.targetX,
+                hd.targetY,
+                hd.width,
+                hd.height,
+                hd.uid,
+                d.expansionStage
+              );
+            } else if (ds.draggingGhost && d.ghostPlace) {
+              moveGhostToWorld(wx, wy, d.unlockedBounds);
+            }
+          }
+        }
+      } else {
+        // Гарантируем соблюдение границ при ресайзе или расширении сектора
+        const clamped = clampPan(cam.panX, cam.panY, cam.zoom, displayW, displayH, d.unlockedBounds.size);
+        cam.panX = clamped.panX;
+        cam.panY = clamped.panY;
+      }
+
+      const activeScale = baseScale * cam.zoom;
+
+      // Синхронизируем позицию панели подтверждения «Призрака» напрямую в DOM при 60 FPS (без setState)
+      if (d.mode === 'place' && d.ghostPlace && ghostBarRef.current) {
+        const gDefBar = getGridStructureById(d.ghostPlace.defId);
+        const sx =
+          displayW / 2 +
+          cam.panX +
+          ((d.ghostPlace.x + gDefBar.size / 2) * CELL_PX - WORLD_PX / 2) * activeScale;
+        const syTop =
+          displayH / 2 + cam.panY + (d.ghostPlace.y * CELL_PX - WORLD_PX / 2) * activeScale;
+        const syBot =
+          displayH / 2 +
+          cam.panY +
+          ((d.ghostPlace.y + gDefBar.size) * CELL_PX - WORLD_PX / 2) * activeScale;
+        const halfBar = Math.min(132, Math.floor((displayW - 16) / 2));
+        const leftPx = Math.max(halfBar + 8, Math.min(displayW - halfBar - 8, sx));
+        const placeBelow = syTop < 92;
+        const topPx = placeBelow ? Math.min(displayH - 96, syBot + 10) : Math.max(66, syTop - 48);
+        ghostBarRef.current.style.left = `${leftPx}px`;
+        ghostBarRef.current.style.top = `${topPx}px`;
+      }
 
       // Render in crisp CSS pixel space scaled by DPR
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -1027,12 +1313,12 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
       ctx.fillRect(0, 0, displayW, displayH);
 
       ctx.save();
-      ctx.translate(displayW / 2, displayH / 2);
-      ctx.scale(baseScale * d.zoom, baseScale * d.zoom);
+      ctx.translate(displayW / 2 + cam.panX, displayH / 2 + cam.panY);
+      ctx.scale(activeScale, activeScale);
       ctx.translate(-WORLD_PX / 2, -WORLD_PX / 2);
 
       const bSpan = d.unlockedBounds.size * CELL_PX;
-      const hd = holdDragRef.current;
+      const liveHoverCell = hoverCellRef.current ?? d.hoverCell;
       const showSharpGrid =
         d.mode === 'place' ||
         d.mode === 'move' ||
@@ -1084,17 +1370,17 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
 
       // Hover footprint preview for move / wall paint modes
       if (
-        d.hoverCell &&
+        liveHoverCell &&
         ((d.mode === 'place' && d.placingDefId === 'energy_wall') || d.mode === 'move')
       ) {
         const size = d.mode === 'place' ? 1 : d.selectedItem?.width ?? 1;
         const tx = Math.max(
           d.unlockedBounds.min,
-          Math.min(d.unlockedBounds.max - (size - 1), d.hoverCell.cx)
+          Math.min(d.unlockedBounds.max - (size - 1), liveHoverCell.cx)
         );
         const ty = Math.max(
           d.unlockedBounds.min,
-          Math.min(d.unlockedBounds.max - (size - 1), d.hoverCell.cy)
+          Math.min(d.unlockedBounds.max - (size - 1), liveHoverCell.cy)
         );
         const valid = isAreaFree(
           d.gridItems,
@@ -3227,16 +3513,17 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
   return (
     <div className="relative flex flex-1 min-h-0 flex-col overflow-hidden bg-[#060A13]">
       {/* FULL-VIEWPORT INTERACTIVE 2.5D BASE CANVAS */}
-      <div className="relative flex-1 min-h-0 w-full overflow-hidden">
+      <div className="relative flex-1 min-h-0 w-full overflow-hidden select-none touch-none">
         <canvas
           ref={canvasRef}
-          onWheel={(e) => {
-            e.preventDefault();
-            applyZoom(zoom + (e.deltaY < 0 ? 0.15 : -0.15));
-          }}
           onPointerDown={(e) => {
             e.currentTarget.setPointerCapture(e.pointerId);
             activePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+            const cam = cameraRef.current;
+            cam.targetAnim.active = false;
+            cam.vx = 0;
+            cam.vy = 0;
 
             if (activePointersRef.current.size >= 2) {
               if (holdTimerRef.current !== null) {
@@ -3247,21 +3534,25 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
               holdDragRef.current.uid = null;
               setDraggingUid(null);
               dragStateRef.current.active = false;
+              dragStateRef.current.isPanning = false;
+              dragStateRef.current.draggingGhost = false;
+              dragStateRef.current.hadPinch = true;
               wasDraggingRef.current = false;
 
               const pts = Array.from(activePointersRef.current.values());
               const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
               pinchRef.current = {
                 active: true,
-                startDist: Math.max(10, dist),
-                startZoom: zoomRef.current,
+                prevDist: Math.max(10, dist),
+                prevMidX: (pts[0].x + pts[1].x) * 0.5,
+                prevMidY: (pts[0].y + pts[1].y) * 0.5,
               };
               return;
             }
 
             const pt = clientToWorld(e.clientX, e.clientY);
             const cell = getCellFromClient(e.clientX, e.clientY);
-            setHoverCell(cell);
+            hoverCellRef.current = cell;
 
             if (holdTimerRef.current !== null) {
               window.clearTimeout(holdTimerRef.current);
@@ -3270,17 +3561,34 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
             wasDraggingRef.current = false;
 
             const isWallPaint = mode === 'place' && placingDefId === 'energy_wall';
+            let touchingGhost = false;
+            if (mode === 'place' && ghostPlace && pt) {
+              const gDef = getGridStructureById(ghostPlace.defId);
+              const hitMargin = 10;
+              const gx0 = ghostPlace.x * CELL_PX - hitMargin;
+              const gy0 = ghostPlace.y * CELL_PX - hitMargin;
+              const gx1 = (ghostPlace.x + gDef.size) * CELL_PX + hitMargin;
+              const gy1 = (ghostPlace.y + gDef.size) * CELL_PX + hitMargin;
+              touchingGhost = pt.wx >= gx0 && pt.wx <= gx1 && pt.wy >= gy0 && pt.wy <= gy1;
+            }
+
             dragStateRef.current = {
               active: true,
               pointerId: e.pointerId,
               startClientX: e.clientX,
               startClientY: e.clientY,
+              lastClientX: e.clientX,
+              lastClientY: e.clientY,
+              lastMoveTime: performance.now(),
               moved: false,
+              isPanning: false,
+              hadPinch: false,
+              draggingGhost: touchingGhost,
               paintingWalls: isWallPaint,
               lastPaintedCell: isWallPaint && cell ? `${cell.cx},${cell.cy}` : null,
             };
 
-            if (mode === 'place' && ghostPlace && pt) {
+            if (touchingGhost && pt) {
               moveGhostToWorld(pt.wx, pt.wy);
               return;
             }
@@ -3301,7 +3609,7 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                 holdTimerRef.current = window.setTimeout(() => {
                   holdTimerRef.current = null;
                   const ds = dragStateRef.current;
-                  if (!ds.active || ds.moved || pinchRef.current.active) return;
+                  if (!ds.active || ds.moved || ds.isPanning || pinchRef.current.active) return;
                   soundEngine.uiClick();
                   wasDraggingRef.current = true;
                   holdDragRef.current = {
@@ -3328,28 +3636,58 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
               activePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
             }
 
+            // 1. Pinch-to-zoom двумя пальцами с сохранением точки касания + сдвиг двумя пальцами
             if (pinchRef.current.active && activePointersRef.current.size >= 2) {
               const pts = Array.from(activePointersRef.current.values());
               const curDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
-              if (curDist > 5) {
-                applyZoom(pinchRef.current.startZoom * (curDist / pinchRef.current.startDist));
+              const curMidX = (pts[0].x + pts[1].x) * 0.5;
+              const curMidY = (pts[0].y + pts[1].y) * 0.5;
+              const rect = canvasRef.current?.getBoundingClientRect();
+              if (curDist > 5 && rect && rect.width > 0 && rect.height > 0) {
+                const scaleDelta = curDist / Math.max(5, pinchRef.current.prevDist);
+                zoomAroundScreenPoint(
+                  cameraRef.current.zoom * scaleDelta,
+                  pinchRef.current.prevMidX - rect.left,
+                  pinchRef.current.prevMidY - rect.top,
+                  curMidX - rect.left,
+                  curMidY - rect.top
+                );
+                pinchRef.current.prevDist = curDist;
+                pinchRef.current.prevMidX = curMidX;
+                pinchRef.current.prevMidY = curMidY;
               }
               return;
             }
 
-            const pt = clientToWorld(e.clientX, e.clientY);
-            const cell = getCellFromClient(e.clientX, e.clientY);
-            setHoverCell(cell);
             const ds = dragStateRef.current;
+            const hd = holdDragRef.current;
+
+            // Обновляем подсветку клетки в ref (без React setState на каждый пиксель!)
+            if (!ds.isPanning) {
+              hoverCellRef.current = getCellFromClient(e.clientX, e.clientY);
+            }
+
             if (!ds.active || ds.pointerId !== e.pointerId) return;
 
-            if (mode === 'place' && ghostPlace && pt) {
-              moveGhostToWorld(pt.wx, pt.wy);
-              ds.moved = true;
+            const prevX = ds.lastClientX;
+            const prevY = ds.lastClientY;
+            ds.lastClientX = e.clientX;
+            ds.lastClientY = e.clientY;
+
+            // 2. Перетаскивание «Призрака» (когда палец изначально лёг на сам призрак)
+            if (mode === 'place' && ghostPlace && ds.draggingGhost) {
+              const pt = clientToWorld(e.clientX, e.clientY);
+              if (pt) {
+                moveGhostToWorld(pt.wx, pt.wy);
+                ds.moved = true;
+              }
               return;
             }
 
+            // 3. Рисование линии стен
             if (ds.paintingWalls && mode === 'place' && placingDefId === 'energy_wall') {
+              const pt = clientToWorld(e.clientX, e.clientY);
+              const cell = getCellFromClient(e.clientX, e.clientY);
               if (!cell) return;
               const key = `${cell.cx},${cell.cy}`;
               if (ds.lastPaintedCell !== key) {
@@ -3359,36 +3697,64 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
               return;
             }
 
-            const hd = holdDragRef.current;
-            if (hd.active && hd.uid && pt) {
-              const rawX = Math.floor(pt.wx / CELL_PX - hd.grabOffsetCellsX);
-              const rawY = Math.floor(pt.wy / CELL_PX - hd.grabOffsetCellsY);
-              const tx = Math.max(0, Math.min(GRID_SIZE - hd.width, rawX));
-              const ty = Math.max(0, Math.min(GRID_SIZE - hd.height, rawY));
-              hd.targetX = tx;
-              hd.targetY = ty;
-              hd.valid = isAreaFree(
-                gridItems,
-                tx,
-                ty,
-                hd.width,
-                hd.height,
-                hd.uid,
-                expansionStage
-              );
-              ds.moved = true;
-              wasDraggingRef.current = true;
+            // 4. Перенос поднятого здания (Hold-to-Drag 350 мс) — камера не двигается обычным свайпом
+            if (hd.active && hd.uid) {
+              const pt = clientToWorld(e.clientX, e.clientY);
+              if (pt) {
+                const rawX = Math.floor(pt.wx / CELL_PX - hd.grabOffsetCellsX);
+                const rawY = Math.floor(pt.wy / CELL_PX - hd.grabOffsetCellsY);
+                const tx = Math.max(0, Math.min(GRID_SIZE - hd.width, rawX));
+                const ty = Math.max(0, Math.min(GRID_SIZE - hd.height, rawY));
+                hd.targetX = tx;
+                hd.targetY = ty;
+                hd.valid = isAreaFree(
+                  gridItems,
+                  tx,
+                  ty,
+                  hd.width,
+                  hd.height,
+                  hd.uid,
+                  expansionStage
+                );
+                ds.moved = true;
+                wasDraggingRef.current = true;
+              }
               return;
             }
 
-            const dx = e.clientX - ds.startClientX;
-            const dy = e.clientY - ds.startClientY;
-            if (Math.hypot(dx, dy) > 7) {
+            // 5. Переключение в панорамирование камеры после порога DRAG_THRESHOLD_PX (8px)
+            const totalDx = e.clientX - ds.startClientX;
+            const totalDy = e.clientY - ds.startClientY;
+            if (!ds.isPanning && Math.hypot(totalDx, totalDy) >= DRAG_THRESHOLD_PX) {
+              ds.isPanning = true;
               ds.moved = true;
               if (holdTimerRef.current !== null) {
                 window.clearTimeout(holdTimerRef.current);
                 holdTimerRef.current = null;
               }
+              hoverCellRef.current = null;
+            }
+
+            if (ds.isPanning) {
+              const stepDx = e.clientX - prevX;
+              const stepDy = e.clientY - prevY;
+              const nowMs = performance.now();
+              const dtMs = Math.max(4, nowMs - ds.lastMoveTime);
+              ds.lastMoveTime = nowMs;
+
+              const cam = cameraRef.current;
+              const clamped = clampPan(cam.panX + stepDx, cam.panY + stepDy, cam.zoom);
+              const appliedDx = clamped.panX - cam.panX;
+              const appliedDy = clamped.panY - cam.panY;
+              cam.panX = clamped.panX;
+              cam.panY = clamped.panY;
+
+              // Сглаженная скорость для инерции (в пикселях за кадр 60 FPS)
+              const norm = 16.67 / dtMs;
+              const instVx = Math.max(-42, Math.min(42, appliedDx * norm));
+              const instVy = Math.max(-42, Math.min(42, appliedDy * norm));
+              cam.vx = cam.vx * 0.5 + instVx * 0.5;
+              cam.vy = cam.vy * 0.5 + instVy * 0.5;
             }
           }}
           onPointerUp={(e) => {
@@ -3417,7 +3783,14 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
               holdDragRef.current.active = false;
               holdDragRef.current.uid = null;
               setDraggingUid(null);
-            } else if (!didDrag && !ds.moved && !ds.paintingWalls) {
+            } else if (ds.isPanning) {
+              // Если палец остановился перед отпусканием (> 90 мс) — гасим инерцию
+              if (performance.now() - ds.lastMoveTime > 90) {
+                cameraRef.current.vx = 0;
+                cameraRef.current.vy = 0;
+              }
+            } else if (!didDrag && !ds.moved && !ds.hadPinch && !ds.paintingWalls && !ds.draggingGhost) {
+              // Короткий тап (< 8px): сбор ресурса, выбор здания или перемещение «Призрака» в клетку тапа
               const pt = clientToWorld(e.clientX, e.clientY);
               const cell = getCellFromClient(e.clientX, e.clientY);
               if (cell) handleCellAction(cell.cx, cell.cy, pt || undefined);
@@ -3425,6 +3798,9 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
 
             wasDraggingRef.current = false;
             ds.active = false;
+            ds.isPanning = false;
+            ds.draggingGhost = false;
+            ds.hadPinch = false;
             ds.paintingWalls = false;
             ds.lastPaintedCell = null;
           }}
@@ -3442,13 +3818,19 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
             wasDraggingRef.current = false;
             setDraggingUid(null);
             dragStateRef.current.active = false;
+            dragStateRef.current.isPanning = false;
+            dragStateRef.current.draggingGhost = false;
+            dragStateRef.current.hadPinch = false;
             dragStateRef.current.paintingWalls = false;
             dragStateRef.current.lastPaintedCell = null;
+            cameraRef.current.vx = 0;
+            cameraRef.current.vy = 0;
           }}
           onPointerLeave={() => {
+            hoverCellRef.current = null;
             setHoverCell(null);
           }}
-          className="block h-full w-full cursor-pointer select-none touch-none bg-[#060A13]"
+          className="block h-full w-full cursor-grab active:cursor-grabbing select-none touch-none bg-[#060A13]"
         />
 
         {/* FLOATING TOP STRIP: Active Mode or Compact Guided Onboarding */}
@@ -3489,7 +3871,7 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                   {getGridStructureById(ghostPlace.defId).name}
                 </div>
                 <div className="text-[11px] text-slate-400">
-                  Перетащите призрак и подтвердите установку
+                  Тяните призрак или двигайте карту вокруг него
                 </div>
               </div>
             </div>
@@ -3590,7 +3972,7 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                 type="button"
                 onClick={() => {
                   soundEngine.uiClick();
-                  applyZoom(zoom + 0.25);
+                  applyZoom(cameraRef.current.zoom + 0.25);
                 }}
                 aria-label="Приблизить камеру"
                 title="Приблизить"
@@ -3598,11 +3980,14 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
               >
                 <ZoomIn className="h-4 w-4" />
               </button>
+              <span className="font-mono-num text-[10px] font-semibold tabular-nums text-slate-400">
+                {Math.round(zoom * 100)}%
+              </span>
               <button
                 type="button"
                 onClick={() => {
                   soundEngine.uiClick();
-                  applyZoom(zoom - 0.25);
+                  applyZoom(cameraRef.current.zoom - 0.25);
                 }}
                 aria-label="Отдалить камеру"
                 title="Отдалить"
@@ -3665,15 +4050,19 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
             const rect = canvasRef.current?.getBoundingClientRect();
             const displayW = rect && rect.width > 0 ? rect.width : 360;
             const displayH = rect && rect.height > 0 ? rect.height : 460;
+            const cam = cameraRef.current;
             const baseScale = Math.min(displayW, displayH) / WORLD_PX;
+            const activeScale = baseScale * cam.zoom;
             const sx =
-              ((ghostPlace.x + gDef.size / 2) * CELL_PX - WORLD_PX / 2) * (baseScale * zoom) +
-              displayW / 2;
+              displayW / 2 +
+              cam.panX +
+              ((ghostPlace.x + gDef.size / 2) * CELL_PX - WORLD_PX / 2) * activeScale;
             const syTop =
-              (ghostPlace.y * CELL_PX - WORLD_PX / 2) * (baseScale * zoom) + displayH / 2;
+              displayH / 2 + cam.panY + (ghostPlace.y * CELL_PX - WORLD_PX / 2) * activeScale;
             const syBot =
-              ((ghostPlace.y + gDef.size) * CELL_PX - WORLD_PX / 2) * (baseScale * zoom) +
-              displayH / 2;
+              displayH / 2 +
+              cam.panY +
+              ((ghostPlace.y + gDef.size) * CELL_PX - WORLD_PX / 2) * activeScale;
             const halfBar = Math.min(132, Math.floor((displayW - 16) / 2));
             const leftPx = Math.max(halfBar + 8, Math.min(displayW - halfBar - 8, sx));
             const placeBelow = syTop < 92;
@@ -3683,6 +4072,7 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
 
             return (
               <div
+                ref={ghostBarRef}
                 style={{
                   left: `${leftPx}px`,
                   top: `${topPx}px`,

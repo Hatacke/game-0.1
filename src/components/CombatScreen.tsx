@@ -12,6 +12,7 @@ import {
   Orbit,
   Pause,
   Play,
+  Radio,
   RotateCcw,
   Shield,
   Skull,
@@ -49,6 +50,7 @@ import {
 } from '../data/campaignActs';
 import { CombatEngine } from '../engine/combatEngine';
 import {
+  CinematicAlertEvent,
   DiscoveryEvent,
   HeroDebuffType,
   HudSnapshot,
@@ -58,9 +60,11 @@ import {
   PlayerProgress,
   RogueliteUpgrade,
   SkillId,
+  TacticalNotifIcon,
+  TacticalNotifTone,
+  TacticalNotificationEvent,
   TutorialFlags,
   TutorialStepId,
-  WaveBannerEvent,
   WeaponId,
 } from '../types/game';
 import { AudioSettingsPanel } from './AudioSettingsPanel';
@@ -113,10 +117,97 @@ interface CombatScreenProps {
   storyOnboardingStep?: StoryOnboardingStep;
 }
 
-interface IskraToast {
+interface RadioInterceptToast {
   id: number;
+  speaker: 'iskra' | 'boss';
+  speakerName?: string;
   text: string;
   mood: 'calm' | 'alert' | 'victory';
+}
+
+interface ActiveTacticalNotif {
+  id: number;
+  tone: TacticalNotifTone;
+  icon: TacticalNotifIcon;
+  text: string;
+  durationMs: number;
+  priority: number;
+  expiresAt: number;
+}
+
+interface ActiveCinematicAlert {
+  id: number;
+  title: string;
+  subtitle?: string;
+  accentColor: string;
+  tone: 'crimson' | 'amber' | 'violet';
+}
+
+const TACTICAL_TONE_STYLES: Record<
+  TacticalNotifTone,
+  {
+    bg: string;
+    border: string;
+    text: string;
+    marker: string;
+    bar: string;
+    icon: string;
+  }
+> = {
+  gold: {
+    bg: 'bg-amber-950/80',
+    border: 'border-amber-400/40',
+    text: 'text-amber-100',
+    marker: '#FBBF24',
+    bar: '#FDE047',
+    icon: 'text-amber-300',
+  },
+  cyan: {
+    bg: 'bg-cyan-950/80',
+    border: 'border-cyan-400/40',
+    text: 'text-cyan-100',
+    marker: '#22D3EE',
+    bar: '#67E8F9',
+    icon: 'text-cyan-300',
+  },
+  crimson: {
+    bg: 'bg-rose-950/85',
+    border: 'border-rose-500/45',
+    text: 'text-rose-100',
+    marker: '#FB7185',
+    bar: '#FB7185',
+    icon: 'text-rose-300',
+  },
+  violet: {
+    bg: 'bg-violet-950/85',
+    border: 'border-violet-400/45',
+    text: 'text-violet-100',
+    marker: '#A78BFA',
+    bar: '#C4B5FD',
+    icon: 'text-violet-300',
+  },
+};
+
+function renderTacticalNotifIcon(icon: TacticalNotifIcon, className: string) {
+  switch (icon) {
+    case 'overdrive':
+      return <Sparkles className={className} />;
+    case 'support':
+      return <Shield className={className} />;
+    case 'combo':
+      return <Zap className={className} />;
+    case 'wave':
+      return <Flame className={className} />;
+    case 'cleanse':
+      return <Check className={className} />;
+    case 'anomaly':
+      return <Orbit className={className} />;
+    case 'alert':
+      return <AlertTriangle className={className} />;
+    case 'bonus':
+    default:
+      return <Star className={className} />;
+  }
 }
 
 export const CombatScreen: React.FC<CombatScreenProps> = ({
@@ -165,8 +256,9 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
   adminBattleBuildRef.current = adminBattleBuild;
   const adminModeRef = useRef(adminMode);
   adminModeRef.current = adminMode;
-  const [toast, setToast] = useState<IskraToast | null>(null);
-  const [waveBanner, setWaveBanner] = useState<WaveBannerEvent | null>(null);
+  const [radioToast, setRadioToast] = useState<RadioInterceptToast | null>(null);
+  const [tacticalNotif, setTacticalNotif] = useState<ActiveTacticalNotif | null>(null);
+  const [cinematicAlert, setCinematicAlert] = useState<ActiveCinematicAlert | null>(null);
   const [rogueliteCards, setRogueliteCards] = useState<RogueliteUpgrade[] | null>(null);
   const [showControlsHint, setShowControlsHint] = useState(false);
   const [showSkillHint, setShowSkillHint] = useState(false);
@@ -179,22 +271,77 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
   const [storySkillDone, setStorySkillDone] = useState(false);
   const [storyTacticalDone, setStoryTacticalDone] = useState(false);
   const [storyOverdriveDone, setStoryOverdriveDone] = useState(false);
-  const [storyDoneToast, setStoryDoneToast] = useState<string | null>(null);
   const storyLaneChangesRef = useRef(0);
   const storyPrevLaneRef = useRef<number | null>(null);
-  const storyDoneTimerRef = useRef<number | null>(null);
   const bossHintTriggeredRef = useRef(false);
   const skillHintArmedRef = useRef(false);
+  const tacticalNotifRef = useRef<ActiveTacticalNotif | null>(null);
+  const tacticalNotifTimerRef = useRef<number | null>(null);
+  const cinematicAlertTimerRef = useRef<number | null>(null);
+  const notifSeqRef = useRef(1);
+
+  const pushTacticalNotif = (event: TacticalNotificationEvent) => {
+    const now = Date.now();
+    const durationMs = Math.max(2000, Math.min(2400, event.durationMs ?? 2200));
+    const priority = event.priority ?? 2;
+    const current = tacticalNotifRef.current;
+    if (current && now < current.expiresAt && current.priority > priority && current.expiresAt - now > 500) {
+      return;
+    }
+    const next: ActiveTacticalNotif = {
+      id: notifSeqRef.current++,
+      tone: event.tone,
+      icon: event.icon,
+      text: event.text,
+      durationMs,
+      priority,
+      expiresAt: now + durationMs,
+    };
+    tacticalNotifRef.current = next;
+    setTacticalNotif(next);
+    if (tacticalNotifTimerRef.current !== null) {
+      window.clearTimeout(tacticalNotifTimerRef.current);
+    }
+    tacticalNotifTimerRef.current = window.setTimeout(() => {
+      if (tacticalNotifRef.current?.id === next.id) {
+        tacticalNotifRef.current = null;
+        setTacticalNotif(null);
+      }
+      tacticalNotifTimerRef.current = null;
+    }, durationMs);
+  };
+
+  const pushCinematicAlert = (event: CinematicAlertEvent) => {
+    const durationMs = Math.max(1200, Math.min(1500, event.durationMs ?? 1400));
+    const tone = event.tone ?? 'crimson';
+    const accentColor =
+      event.accentColor ||
+      (tone === 'amber' ? '#FBBF24' : tone === 'violet' ? '#C084FC' : '#FB7185');
+    const next: ActiveCinematicAlert = {
+      id: notifSeqRef.current++,
+      title: event.title,
+      subtitle: event.subtitle,
+      accentColor,
+      tone,
+    };
+    setCinematicAlert(next);
+    if (cinematicAlertTimerRef.current !== null) {
+      window.clearTimeout(cinematicAlertTimerRef.current);
+    }
+    cinematicAlertTimerRef.current = window.setTimeout(() => {
+      setCinematicAlert((prev) => (prev?.id === next.id ? null : prev));
+      cinematicAlertTimerRef.current = null;
+    }, durationMs);
+  };
 
   const triggerStoryDoneToast = (msg: string) => {
-    setStoryDoneToast(msg);
-    if (storyDoneTimerRef.current !== null) {
-      window.clearTimeout(storyDoneTimerRef.current);
-    }
-    storyDoneTimerRef.current = window.setTimeout(() => {
-      setStoryDoneToast(null);
-      storyDoneTimerRef.current = null;
-    }, 1700);
+    pushTacticalNotif({
+      tone: 'cyan',
+      icon: 'cleanse',
+      text: msg,
+      durationMs: 2000,
+      priority: 4,
+    });
   };
 
   useEffect(() => {
@@ -202,14 +349,8 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
     setStorySkillDone(false);
     setStoryTacticalDone(false);
     setStoryOverdriveDone(false);
-    setStoryDoneToast(null);
     storyLaneChangesRef.current = 0;
     storyPrevLaneRef.current = null;
-    return () => {
-      if (storyDoneTimerRef.current !== null) {
-        window.clearTimeout(storyDoneTimerRef.current);
-      }
-    };
   }, [mission.id, runKey]);
 
   const [raidCalloutWave, setRaidCalloutWave] = useState<number | null>(null);
@@ -261,13 +402,10 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
   const [discoveryQueue, setDiscoveryQueue] = useState<DiscoveryEvent[]>([]);
   const [outcome, setOutcome] = useState<MissionOutcome | null>(null);
   const [showEpilogue, setShowEpilogue] = useState(false);
-  const [showFourLaneHint, setShowFourLaneHint] = useState(false);
   const [showRiftTooltip, setShowRiftTooltip] = useState(false);
   const [activeGuideId, setActiveGuideId] = useState<OnboardingGuideId | null>(null);
 
   const toastTimerRef = useRef<number | null>(null);
-  const waveBannerTimerRef = useRef<number | null>(null);
-  const fourLaneHintTimerRef = useRef<number | null>(null);
   const pointerGestureRef = useRef<{
     pointerId: number;
     startX: number;
@@ -298,12 +436,14 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
 
     setPaused(false);
     setSpeed(1);
-    setWaveBanner(null);
+    tacticalNotifRef.current = null;
+    setTacticalNotif(null);
+    setRadioToast(null);
+    setCinematicAlert(null);
     setRogueliteCards(null);
     setDiscoveryQueue([]);
     setOutcome(null);
     setShowEpilogue(false);
-    setShowFourLaneHint(false);
     setShowRiftTooltip(false);
 
     // Determine if this mission has an interactive first-time onboarding guide (Sector 1 Levels 1-4)
@@ -332,13 +472,26 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
 
     const engine = new CombatEngine(canvas, mission, engineProgress, {
       onHudUpdate: (snapshot) => setHud(snapshot),
-      onIskraMessage: (text, mood = 'calm', durationMs = 3200) => {
+      onIskraMessage: (text, mood = 'calm', durationMs = 2800, speaker = 'iskra', speakerName) => {
         if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
         soundEngine.iskraPing(mood);
-        setToast({ id: Date.now(), text, mood });
+        setRadioToast({
+          id: notifSeqRef.current++,
+          speaker,
+          speakerName,
+          text,
+          mood,
+        });
         toastTimerRef.current = window.setTimeout(() => {
-          setToast(null);
-        }, durationMs);
+          setRadioToast(null);
+          toastTimerRef.current = null;
+        }, Math.min(2800, durationMs));
+      },
+      onTacticalNotification: (event) => {
+        pushTacticalNotif(event);
+      },
+      onCinematicAlert: (event) => {
+        pushCinematicAlert(event);
       },
       onRogueliteOffer: (cards) => {
         setRogueliteCards(cards);
@@ -351,11 +504,18 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
         });
       },
       onWaveBanner: (banner) => {
-        if (waveBannerTimerRef.current) window.clearTimeout(waveBannerTimerRef.current);
-        setWaveBanner(banner);
-        waveBannerTimerRef.current = window.setTimeout(() => {
-          setWaveBanner(null);
-        }, 2800);
+        const label = banner.customTitle
+          ? banner.customTitle
+          : banner.totalWaves !== null
+            ? `Волна ${banner.waveNumber}/${banner.totalWaves}${banner.threatPercent > 0 ? ` · Угроза +${banner.threatPercent}%` : ''}`
+            : `Волна ${banner.waveNumber}${banner.subtitle ? ` · ${banner.subtitle}` : ''}`;
+        pushTacticalNotif({
+          tone: banner.isBossWave || banner.isFinaleAssault ? 'crimson' : 'crimson',
+          icon: 'wave',
+          text: label,
+          durationMs: 2200,
+          priority: banner.isBossWave || banner.isFinaleAssault ? 4 : 3,
+        });
       },
       onMissionComplete: (res) => {
         setOutcome(res);
@@ -388,8 +548,8 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
 
     return () => {
       if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
-      if (waveBannerTimerRef.current) window.clearTimeout(waveBannerTimerRef.current);
-      if (fourLaneHintTimerRef.current) window.clearTimeout(fourLaneHintTimerRef.current);
+      if (tacticalNotifTimerRef.current) window.clearTimeout(tacticalNotifTimerRef.current);
+      if (cinematicAlertTimerRef.current) window.clearTimeout(cinematicAlertTimerRef.current);
       engine.destroy();
       engineRef.current = null;
     };
@@ -437,7 +597,7 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
     };
   }, [mission, runKey]);
 
-  // First-time non-blocking 4-lane navigation hint
+  // First-time non-blocking 4-lane navigation hint (routed into tactical HUD slot)
   useEffect(() => {
     if (hud?.laneCount !== 4) return;
     try {
@@ -446,11 +606,13 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
     } catch {
       return;
     }
-    setShowFourLaneHint(true);
-    if (fourLaneHintTimerRef.current) window.clearTimeout(fourLaneHintTimerRef.current);
-    fourLaneHintTimerRef.current = window.setTimeout(() => {
-      setShowFourLaneHint(false);
-    }, 2000);
+    pushTacticalNotif({
+      tone: 'cyan',
+      icon: 'bonus',
+      text: '4 линии активны · тапайте по полосам или свайпайте',
+      durationMs: 2400,
+      priority: 4,
+    });
   }, [hud?.laneCount]);
 
   // UI-level hard failsafe: if boss defeat cinematic stays active without transitioning to Victory, force completion
@@ -1006,152 +1168,364 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
           </div>
         </div>
 
-        {/* Daily Rift active modifiers compact bar (flex-wrap, 2 separate clickable chips + status badges) */}
-        {hud?.dailyRift && (() => {
-          const dr = hud.dailyRift;
-          const pDef = getPrimaryModifierDef(dr.primaryId);
-          const tDef = getTacticalModifierDef(dr.tacticalId);
-          return (
-            <div className="relative mt-1">
-              <div className="flex flex-wrap items-center gap-1 text-[11px]">
-                <button
-                  type="button"
-                  onClick={() => {
-                    soundEngine.uiClick();
-                    setShowRiftTooltip((prev) => !prev);
-                  }}
-                  title="Показать описание правил Разлома дня"
-                  className="inline-flex items-center gap-1 rounded border border-amber-400/40 bg-amber-500/12 px-1.5 py-0.5 font-semibold text-amber-200 hover:bg-amber-500/20 whitespace-nowrap"
-                >
-                  <span>{pDef.shortName}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    soundEngine.uiClick();
-                    setShowRiftTooltip((prev) => !prev);
-                  }}
-                  title="Показать описание правил Разлома дня"
-                  className="inline-flex items-center gap-1 rounded border border-sky-400/40 bg-sky-500/12 px-1.5 py-0.5 font-semibold text-sky-200 hover:bg-sky-500/20 whitespace-nowrap"
-                >
-                  <span>{tDef.shortName}</span>
-                  <Info className="h-3 w-3 shrink-0 text-slate-300" />
-                </button>
+        {/* Row 3: Smart Tactical Notification Slot (fixed height, 0% layout shift) + Daily Rift / Sector Modifier idle layer */}
+        {(() => {
+          const activeBreather =
+            hud?.nextWaveBreather && !bossCinematic && !rogueliteCards && !outcome
+              ? hud.nextWaveBreather
+              : null;
+          const hasTacticalOverlay = Boolean(tacticalNotif || activeBreather);
 
-                <div className="flex flex-wrap items-center gap-1 font-mono-num">
-                  {dr.commandersTotal > 0 && (
-                    <span className="rounded border border-purple-400/45 bg-purple-500/15 px-1.5 py-0.5 font-bold text-purple-200 whitespace-nowrap">
-                      Ком. {Math.min(dr.commandersTotal, dr.commandersDefeated + (dr.nextCommanderTimer > 0 ? 0 : 1))}/{dr.commandersTotal}
-                      {dr.nextCommanderTimer > 0 && ` · ${dr.nextCommanderTimer.toFixed(1)}с`}
-                    </span>
-                  )}
-                  {dr.overheated && (
-                    <span className="rounded border border-rose-500/55 bg-rose-500/20 px-1.5 py-0.5 font-bold text-rose-200 whitespace-nowrap">
-                      ПЕРЕГРЕВ −50%
-                    </span>
-                  )}
-                  {!dr.overheated && dr.swapBoostTimer > 0 && (
-                    <span className="rounded border border-emerald-400/50 bg-emerald-500/20 px-1.5 py-0.5 font-bold text-emerald-200 whitespace-nowrap">
-                      СМЕНА +15%
-                    </span>
-                  )}
-                  {dr.adrenalineStacks > 0 && (
-                    <span className="rounded border border-amber-400/50 bg-amber-500/20 px-1.5 py-0.5 font-bold text-amber-200 whitespace-nowrap">
-                      АДР. +{Math.min(35, Math.round(dr.adrenalineStacks * 3.5))}%
-                    </span>
-                  )}
-                  {dr.jamDamageBoostActive && (
-                    <span className="rounded border border-cyan-400/50 bg-cyan-500/20 px-1.5 py-0.5 font-bold text-cyan-200 whitespace-nowrap">
-                      НАВЫКИ +15%
-                    </span>
-                  )}
-                  {(dr.chronoGlitchActiveTimer ?? 0) > 0 && (
-                    <span className="rounded border border-purple-400/55 bg-purple-500/20 px-1.5 py-0.5 font-bold text-purple-200 whitespace-nowrap">
-                      КРИТ ×2 ({(dr.chronoGlitchActiveTimer ?? 0).toFixed(1)}с)
-                    </span>
-                  )}
-                  {(dr.stormWarnTimer ?? 0) > 0 && dr.stormWarnLane !== null && dr.stormWarnLane !== undefined && (
-                    <span className="rounded border border-sky-400/55 bg-sky-500/20 px-1.5 py-0.5 font-bold text-sky-200 whitespace-nowrap">
-                      ЭМИ Л.{dr.stormWarnLane + 1}
-                    </span>
-                  )}
-                  {(() => {
-                    const infectedLanes =
-                      dr.infectedLanes && dr.infectedLanes.length > 0
-                        ? dr.infectedLanes
-                        : dr.infectedLane !== null
-                          ? [dr.infectedLane]
-                          : [];
-                    if (infectedLanes.length === 0) return null;
-                    const lanesLabel = infectedLanes.map((l) => l + 1).join(',');
-                    if (dr.infectedActiveTimer > 0) {
-                      return (
-                        <span className="rounded border border-rose-400/50 bg-rose-500/20 px-1.5 py-0.5 font-bold text-rose-200 whitespace-nowrap">
-                          ТОКСИН Л.{lanesLabel}
-                        </span>
-                      );
-                    }
-                    if (dr.infectedWarnTimer > 0) {
-                      return (
-                        <span className="rounded border border-orange-400/50 bg-orange-500/20 px-1.5 py-0.5 font-bold text-orange-200 whitespace-nowrap">
-                          ЗАРАЖЕНИЕ Л.{lanesLabel}
-                        </span>
-                      );
-                    }
-                    return null;
-                  })()}
-                  {dr.gravWarnTimer > 0 && dr.gravDir !== 0 && (
-                    <span className="rounded border border-violet-400/50 bg-violet-500/20 px-1.5 py-0.5 font-bold text-violet-200 whitespace-nowrap">
-                      СДВИГ {dr.gravDir > 0 ? '→' : '←'}
-                    </span>
-                  )}
+          const renderTacticalStrip = () => {
+            if (tacticalNotif) {
+              const st = TACTICAL_TONE_STYLES[tacticalNotif.tone];
+              return (
+                <div
+                  key={tacticalNotif.id}
+                  className={`animate-tactical-slot-in pointer-events-none relative flex h-[26px] w-full items-center gap-1.5 overflow-hidden rounded border pr-2 ${st.bg} ${st.border}`}
+                >
+                  <span
+                    aria-hidden="true"
+                    className="w-[3px] shrink-0 self-stretch"
+                    style={{ backgroundColor: st.marker }}
+                  />
+                  {renderTacticalNotifIcon(tacticalNotif.icon, `h-3 w-3 shrink-0 ${st.icon}`)}
+                  <span
+                    className={`min-w-0 flex-1 truncate whitespace-nowrap text-[11px] font-semibold leading-none ${st.text}`}
+                  >
+                    {tacticalNotif.text}
+                  </span>
+                  <span
+                    aria-hidden="true"
+                    className="animate-tactical-drain pointer-events-none absolute bottom-0 left-[3px] right-0 h-[2px]"
+                    style={{
+                      backgroundColor: st.bar,
+                      animationDuration: `${tacticalNotif.durationMs}ms`,
+                    }}
+                  />
                 </div>
+              );
+            }
+
+            if (activeBreather) {
+              const breatherPct = Math.max(
+                0,
+                Math.min(
+                  100,
+                  (activeBreather.remainingSec / Math.max(0.1, activeBreather.totalSec)) * 100
+                )
+              );
+              return (
+                <div className="animate-tactical-slot-in pointer-events-none relative flex h-[26px] w-full items-center gap-1.5 overflow-hidden rounded border border-cyan-400/40 bg-cyan-950/80 pr-2">
+                  <span aria-hidden="true" className="w-[3px] shrink-0 self-stretch bg-cyan-400" />
+                  <Clock className="h-3 w-3 shrink-0 text-cyan-300" />
+                  <span className="min-w-0 flex-1 truncate whitespace-nowrap text-[11px] font-semibold leading-none text-cyan-100">
+                    Волна {activeBreather.nextWave}
+                    {activeBreather.totalWaves ? `/${activeBreather.totalWaves}` : ''} · передышка
+                  </span>
+                  <span className="font-mono-num shrink-0 text-[10.5px] font-bold text-amber-300">
+                    {activeBreather.remainingSec.toFixed(1)}с
+                  </span>
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute bottom-0 left-[3px] h-[2px] bg-cyan-300 transition-all duration-100"
+                    style={{ width: `calc((100% - 3px) * ${breatherPct / 100})` }}
+                  />
+                </div>
+              );
+            }
+
+            return null;
+          };
+
+          if (hud?.dailyRift) {
+            const dr = hud.dailyRift;
+            const pDef = getPrimaryModifierDef(dr.primaryId);
+            const tDef = getTacticalModifierDef(dr.tacticalId);
+            return (
+              <div className="relative mt-1 min-h-[26px]">
+                <div
+                  className={`flex flex-wrap items-center gap-1 text-[11px] transition-all duration-200 ${
+                    hasTacticalOverlay
+                      ? 'pointer-events-none translate-y-1 opacity-0'
+                      : 'translate-y-0 opacity-100'
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      soundEngine.uiClick();
+                      setShowRiftTooltip((prev) => !prev);
+                    }}
+                    title="Показать описание правил Разлома дня"
+                    className="inline-flex items-center gap-1 rounded border border-amber-400/40 bg-amber-500/12 px-1.5 py-0.5 font-semibold text-amber-200 hover:bg-amber-500/20 whitespace-nowrap"
+                  >
+                    <span>{pDef.shortName}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      soundEngine.uiClick();
+                      setShowRiftTooltip((prev) => !prev);
+                    }}
+                    title="Показать описание правил Разлома дня"
+                    className="inline-flex items-center gap-1 rounded border border-sky-400/40 bg-sky-500/12 px-1.5 py-0.5 font-semibold text-sky-200 hover:bg-sky-500/20 whitespace-nowrap"
+                  >
+                    <span>{tDef.shortName}</span>
+                    <Info className="h-3 w-3 shrink-0 text-slate-300" />
+                  </button>
+
+                  <div className="flex flex-wrap items-center gap-1 font-mono-num">
+                    {dr.commandersTotal > 0 && (
+                      <span className="rounded border border-purple-400/45 bg-purple-500/15 px-1.5 py-0.5 font-bold text-purple-200 whitespace-nowrap">
+                        Ком. {Math.min(dr.commandersTotal, dr.commandersDefeated + (dr.nextCommanderTimer > 0 ? 0 : 1))}/{dr.commandersTotal}
+                        {dr.nextCommanderTimer > 0 && ` · ${dr.nextCommanderTimer.toFixed(1)}с`}
+                      </span>
+                    )}
+                    {dr.overheated && (
+                      <span className="rounded border border-rose-500/55 bg-rose-500/20 px-1.5 py-0.5 font-bold text-rose-200 whitespace-nowrap">
+                        ПЕРЕГРЕВ −50%
+                      </span>
+                    )}
+                    {!dr.overheated && dr.swapBoostTimer > 0 && (
+                      <span className="rounded border border-emerald-400/50 bg-emerald-500/20 px-1.5 py-0.5 font-bold text-emerald-200 whitespace-nowrap">
+                        СМЕНА +15%
+                      </span>
+                    )}
+                    {dr.adrenalineStacks > 0 && (
+                      <span className="rounded border border-amber-400/50 bg-amber-500/20 px-1.5 py-0.5 font-bold text-amber-200 whitespace-nowrap">
+                        АДР. +{Math.min(35, Math.round(dr.adrenalineStacks * 3.5))}%
+                      </span>
+                    )}
+                    {dr.jamDamageBoostActive && (
+                      <span className="rounded border border-cyan-400/50 bg-cyan-500/20 px-1.5 py-0.5 font-bold text-cyan-200 whitespace-nowrap">
+                        НАВЫКИ +15%
+                      </span>
+                    )}
+                    {(dr.chronoGlitchActiveTimer ?? 0) > 0 && (
+                      <span className="rounded border border-purple-400/55 bg-purple-500/20 px-1.5 py-0.5 font-bold text-purple-200 whitespace-nowrap">
+                        КРИТ ×2 ({(dr.chronoGlitchActiveTimer ?? 0).toFixed(1)}с)
+                      </span>
+                    )}
+                    {(dr.stormWarnTimer ?? 0) > 0 && dr.stormWarnLane !== null && dr.stormWarnLane !== undefined && (
+                      <span className="rounded border border-sky-400/55 bg-sky-500/20 px-1.5 py-0.5 font-bold text-sky-200 whitespace-nowrap">
+                        ЭМИ Л.{dr.stormWarnLane + 1}
+                      </span>
+                    )}
+                    {(() => {
+                      const infectedLanes =
+                        dr.infectedLanes && dr.infectedLanes.length > 0
+                          ? dr.infectedLanes
+                          : dr.infectedLane !== null
+                            ? [dr.infectedLane]
+                            : [];
+                      if (infectedLanes.length === 0) return null;
+                      const lanesLabel = infectedLanes.map((l) => l + 1).join(',');
+                      if (dr.infectedActiveTimer > 0) {
+                        return (
+                          <span className="rounded border border-rose-400/50 bg-rose-500/20 px-1.5 py-0.5 font-bold text-rose-200 whitespace-nowrap">
+                            ТОКСИН Л.{lanesLabel}
+                          </span>
+                        );
+                      }
+                      if (dr.infectedWarnTimer > 0) {
+                        return (
+                          <span className="rounded border border-orange-400/50 bg-orange-500/20 px-1.5 py-0.5 font-bold text-orange-200 whitespace-nowrap">
+                            ЗАРАЖЕНИЕ Л.{lanesLabel}
+                          </span>
+                        );
+                      }
+                      return null;
+                    })()}
+                    {dr.gravWarnTimer > 0 && dr.gravDir !== 0 && (
+                      <span className="rounded border border-violet-400/50 bg-violet-500/20 px-1.5 py-0.5 font-bold text-violet-200 whitespace-nowrap">
+                        СДВИГ {dr.gravDir > 0 ? '→' : '←'}
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                {hasTacticalOverlay && (
+                  <div className="pointer-events-none absolute inset-0 z-10 flex items-center">
+                    {renderTacticalStrip()}
+                  </div>
+                )}
+
+                {showRiftTooltip && (
+                  <>
+                    <div
+                      className="fixed inset-0 z-20"
+                      onClick={() => setShowRiftTooltip(false)}
+                      aria-hidden="true"
+                    />
+                    <div className="absolute left-0 right-0 top-full z-30 mt-1.5 rounded-xl border border-amber-400/45 bg-[#0A1120]/98 p-2.5 text-[11px] shadow-2xl">
+                      <div className="mb-1.5 flex items-center justify-between gap-2">
+                        <span className="font-display font-semibold text-amber-200">
+                          Активные правила Разлома дня
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setShowRiftTooltip(false)}
+                          aria-label="Закрыть подсказку"
+                          className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-700/80 bg-slate-900/90 text-slate-300 hover:bg-slate-800 hover:text-slate-100"
+                        >
+                          <X className="h-4 w-4" />
+                        </button>
+                      </div>
+                      <div className="space-y-1.5">
+                        <div className="rounded-lg border border-rose-400/30 bg-rose-500/10 px-2 py-1.5">
+                          <div className="font-semibold text-rose-200">
+                            Главное правило: {pDef.name}
+                          </div>
+                          <div className="mt-0.5 leading-snug text-slate-200">{pDef.summary}</div>
+                        </div>
+                        <div className="rounded-lg border border-sky-400/30 bg-sky-500/10 px-2 py-1.5">
+                          <div className="font-semibold text-sky-200">
+                            Тактический модификатор: {tDef.name}
+                          </div>
+                          <div className="mt-0.5 leading-snug text-slate-200">{tDef.summary}</div>
+                        </div>
+                      </div>
+                    </div>
+                  </>
+                )}
+              </div>
+            );
+          }
+
+          return (
+            <div className="relative mt-1 h-[26px] w-full overflow-hidden">
+              <div
+                className={`absolute inset-0 flex items-center justify-between gap-2 text-[11px] text-slate-400 transition-all duration-200 ${
+                  hasTacticalOverlay
+                    ? 'pointer-events-none translate-y-1 opacity-0'
+                    : 'translate-y-0 opacity-100'
+                }`}
+              >
+                {sector.modifierType !== 'none' && hud ? (
+                  <>
+                    <span className="flex min-w-0 items-center gap-1 truncate">
+                      {sector.modifierType === 'ion_storm' && <Zap className="h-3 w-3 shrink-0 text-cyan-300" />}
+                      {sector.modifierType === 'overheat' && <Flame className="h-3 w-3 shrink-0 text-rose-400" />}
+                      {sector.modifierType === 'cryo_storm' && <Snowflake className="h-3 w-3 shrink-0 text-sky-300" />}
+                      {sector.modifierType === 'gravity_shift' && <Orbit className="h-3 w-3 shrink-0 text-emerald-300" />}
+                      {sector.modifierType === 'time_anomaly' && <Clock className="h-3 w-3 shrink-0 text-purple-300" />}
+                      {sector.modifierType === 'solar_flare' && <Sun className="h-3 w-3 shrink-0 text-amber-400" />}
+                      {sector.modifierType === 'quantum_resonance' && <Sparkles className="h-3 w-3 shrink-0 text-pink-300" />}
+                      {sector.modifierType === 'prism_overclock' && <Zap className="h-3 w-3 shrink-0 text-blue-300" />}
+                      {sector.modifierType === 'singularity_surge' && <Orbit className="h-3 w-3 shrink-0 text-amber-300" />}
+                      {sector.modifierType === 'magnetic_pulse' && <Zap className="h-3 w-3 shrink-0 text-cyan-300" />}
+                      {sector.modifierType === 'nanite_swarm' && <Sparkles className="h-3 w-3 shrink-0 text-emerald-300" />}
+                      {sector.modifierType === 'crimson_overdrive' && <Flame className="h-3 w-3 shrink-0 text-rose-400" />}
+                      {sector.modifierType === 'chrono_rift' && <Clock className="h-3 w-3 shrink-0 text-violet-300" />}
+                      {sector.modifierType === 'eternity_collapse' && <Sun className="h-3 w-3 shrink-0 text-yellow-300" />}
+                      {(sector.modifierType === 'lava_eruptions' || sector.modifierType === 'meteor_shower') && (
+                        <Flame className="h-3 w-3 shrink-0 text-orange-400" />
+                      )}
+                      {(sector.modifierType === 'tailwind_storm' ||
+                        sector.modifierType === 'minefield' ||
+                        sector.modifierType === 'conveyor') && (
+                        <Zap className="h-3 w-3 shrink-0 text-amber-300" />
+                      )}
+                      {(sector.modifierType === 'digital_fog' ||
+                        sector.modifierType === 'polarity_shift' ||
+                        sector.modifierType === 'duplication' ||
+                        sector.modifierType === 'singularity_flux' ||
+                        sector.modifierType === 'act2_mirror_prism' ||
+                        sector.modifierType === 'act2_quantum_seam' ||
+                        sector.modifierType === 'act2_shadow_labyrinth' ||
+                        sector.modifierType === 'act2_singularity_source') && (
+                        <Orbit className="h-3 w-3 shrink-0 text-purple-300" />
+                      )}
+                      {(sector.modifierType === 'corrosion' || sector.modifierType === 'act2_acid_belt') && (
+                        <Sparkles className="h-3 w-3 shrink-0 text-lime-400" />
+                      )}
+                      {sector.modifierType === 'act2_cryo_corona' && (
+                        <Snowflake className="h-3 w-3 shrink-0 text-sky-300" />
+                      )}
+                      {(sector.modifierType === 'act2_plasma_storm' ||
+                        sector.modifierType === 'act2_supernova') && (
+                        <Flame className="h-3 w-3 shrink-0 text-rose-400" />
+                      )}
+                      {sector.modifierType === 'act2_sun_shard' && (
+                        <Sun className="h-3 w-3 shrink-0 text-amber-400" />
+                      )}
+                      {(sector.modifierType === 'act2_fleet_wreckage' ||
+                        sector.modifierType === 'act2_monolith_shadow' ||
+                        sector.modifierType === 'act2_resonance_tunnel' ||
+                        sector.modifierType === 'act2_cyber_necropolis' ||
+                        sector.modifierType === 'act2_gravity_pit' ||
+                        sector.modifierType === 'act2_titan_forge' ||
+                        sector.modifierType === 'act2_echo_nebula' ||
+                        sector.modifierType === 'act2_inquisition' ||
+                        sector.modifierType === 'act2_swarm_bastion' ||
+                        sector.modifierType === 'act2_entropy_limit' ||
+                        sector.modifierType === 'act2_architect_gate' ||
+                        sector.modifierType === 'act3_quantum_drift' ||
+                        sector.modifierType === 'act3_tachyon_surge' ||
+                        sector.modifierType === 'act3_null_field' ||
+                        sector.modifierType === 'act3_omega_nexus' ||
+                        sector.modifierType === 'act4_astral_storm' ||
+                        sector.modifierType === 'act4_dark_forge' ||
+                        sector.modifierType === 'act4_pulsar_ring' ||
+                        sector.modifierType === 'act4_eternity_edge') && (
+                        <Zap className="h-3 w-3 shrink-0 text-cyan-300" />
+                      )}
+                      {(sector.modifierType === 'act3_void_tides' ||
+                        sector.modifierType === 'act3_astral_mirror' ||
+                        sector.modifierType === 'act3_reality_fracture' ||
+                        sector.modifierType === 'act4_abyss_rift' ||
+                        sector.modifierType === 'act4_collapse_field' ||
+                        sector.modifierType === 'act4_prism_horizon' ||
+                        sector.modifierType === 'act4_astral_monolith') && (
+                        <Orbit className="h-3 w-3 shrink-0 text-fuchsia-300" />
+                      )}
+                      {(sector.modifierType === 'act3_entropy_cascade' ||
+                        sector.modifierType === 'act3_eclipse_corona' ||
+                        sector.modifierType === 'act4_crimson_nebula' ||
+                        sector.modifierType === 'act4_supernova_throne') && (
+                        <Flame className="h-3 w-3 shrink-0 text-amber-400" />
+                      )}
+                      {(sector.modifierType === 'act3_beyond_horizon' ||
+                        sector.modifierType === 'act4_eternal_nexus' ||
+                        sector.modifierType === 'act4_rift_heart') && (
+                        <Sparkles className="h-3 w-3 shrink-0 text-yellow-300" />
+                      )}
+                      <span className="truncate text-slate-300">{sector.modifierName}</span>
+                    </span>
+                    <span className="font-mono-num shrink-0 text-rose-300">
+                      {formatSectorDebuffHud(
+                        sector.modifierType,
+                        hud.modifierState.active,
+                        hud.modifierState.countdown,
+                        hud.modifierState.specialLane
+                      )}
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <span className="flex min-w-0 items-center gap-1.5 truncate text-slate-400/90">
+                      <Radio className="h-3 w-3 shrink-0 text-cyan-400/70" />
+                      <span className="truncate">{sector.name}</span>
+                    </span>
+                    <span className="font-mono-num shrink-0 text-[10.5px] text-slate-500">
+                      Такт. канал · норма
+                    </span>
+                  </>
+                )}
               </div>
 
-              {showRiftTooltip && (
-                <>
-                  <div
-                    className="fixed inset-0 z-20"
-                    onClick={() => setShowRiftTooltip(false)}
-                    aria-hidden="true"
-                  />
-                  <div className="absolute left-0 right-0 top-full z-30 mt-1.5 rounded-xl border border-amber-400/45 bg-[#0A1120]/98 p-2.5 text-[11px] shadow-2xl">
-                    <div className="mb-1.5 flex items-center justify-between gap-2">
-                      <span className="font-display font-semibold text-amber-200">
-                        Активные правила Разлома дня
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => setShowRiftTooltip(false)}
-                        aria-label="Закрыть подсказку"
-                        className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-700/80 bg-slate-900/90 text-slate-300 hover:bg-slate-800 hover:text-slate-100"
-                      >
-                        <X className="h-4 w-4" />
-                      </button>
-                    </div>
-                    <div className="space-y-1.5">
-                      <div className="rounded-lg border border-rose-400/30 bg-rose-500/10 px-2 py-1.5">
-                        <div className="font-semibold text-rose-200">
-                          Главное правило: {pDef.name}
-                        </div>
-                        <div className="mt-0.5 leading-snug text-slate-200">{pDef.summary}</div>
-                      </div>
-                      <div className="rounded-lg border border-sky-400/30 bg-sky-500/10 px-2 py-1.5">
-                        <div className="font-semibold text-sky-200">
-                          Тактический модификатор: {tDef.name}
-                        </div>
-                        <div className="mt-0.5 leading-snug text-slate-200">{tDef.summary}</div>
-                      </div>
-                    </div>
-                  </div>
-                </>
+              {hasTacticalOverlay && (
+                <div className="pointer-events-none absolute inset-0 z-10 flex items-center">
+                  {renderTacticalStrip()}
+                </div>
               )}
             </div>
           );
         })()}
 
-        {/* Optional Row 3: Boss HP bar + Cast bar OR Sector modifier */}
-        {hud?.boss ? (
+        {/* Boss HP bar + Cast bar (rendered below Row 3 so tactical notifications stay visible during Boss fights) */}
+        {hud?.boss && (
           <div className="mt-1.5 rounded-lg border border-rose-500/40 bg-rose-950/35 px-2.5 py-1">
             <div className="mb-0.5 flex items-center justify-between text-[11px]">
               <span className="font-display font-semibold text-rose-200">
@@ -1221,107 +1595,7 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
               </div>
             )}
           </div>
-        ) : !mission.isDailyRift && sector.modifierType !== 'none' && hud ? (
-          <div className="mt-1 flex items-center justify-between text-[11px] text-slate-400">
-            <span className="flex items-center gap-1">
-              {sector.modifierType === 'ion_storm' && <Zap className="h-3 w-3 text-cyan-300" />}
-              {sector.modifierType === 'overheat' && <Flame className="h-3 w-3 text-rose-400" />}
-              {sector.modifierType === 'cryo_storm' && <Snowflake className="h-3 w-3 text-sky-300" />}
-              {sector.modifierType === 'gravity_shift' && <Orbit className="h-3 w-3 text-emerald-300" />}
-              {sector.modifierType === 'time_anomaly' && <Clock className="h-3 w-3 text-purple-300" />}
-              {sector.modifierType === 'solar_flare' && <Sun className="h-3 w-3 text-amber-400" />}
-              {sector.modifierType === 'quantum_resonance' && <Sparkles className="h-3 w-3 text-pink-300" />}
-              {sector.modifierType === 'prism_overclock' && <Zap className="h-3 w-3 text-blue-300" />}
-              {sector.modifierType === 'singularity_surge' && <Orbit className="h-3 w-3 text-amber-300" />}
-              {sector.modifierType === 'magnetic_pulse' && <Zap className="h-3 w-3 text-cyan-300" />}
-              {sector.modifierType === 'nanite_swarm' && <Sparkles className="h-3 w-3 text-emerald-300" />}
-              {sector.modifierType === 'crimson_overdrive' && <Flame className="h-3 w-3 text-rose-400" />}
-              {sector.modifierType === 'chrono_rift' && <Clock className="h-3 w-3 text-violet-300" />}
-              {sector.modifierType === 'eternity_collapse' && <Sun className="h-3 w-3 text-yellow-300" />}
-              {(sector.modifierType === 'lava_eruptions' || sector.modifierType === 'meteor_shower') && (
-                <Flame className="h-3 w-3 text-orange-400" />
-              )}
-              {(sector.modifierType === 'tailwind_storm' ||
-                sector.modifierType === 'minefield' ||
-                sector.modifierType === 'conveyor') && (
-                <Zap className="h-3 w-3 text-amber-300" />
-              )}
-              {(sector.modifierType === 'digital_fog' ||
-                sector.modifierType === 'polarity_shift' ||
-                sector.modifierType === 'duplication' ||
-                sector.modifierType === 'singularity_flux' ||
-                sector.modifierType === 'act2_mirror_prism' ||
-                sector.modifierType === 'act2_quantum_seam' ||
-                sector.modifierType === 'act2_shadow_labyrinth' ||
-                sector.modifierType === 'act2_singularity_source') && (
-                <Orbit className="h-3 w-3 text-purple-300" />
-              )}
-              {(sector.modifierType === 'corrosion' || sector.modifierType === 'act2_acid_belt') && (
-                <Sparkles className="h-3 w-3 text-lime-400" />
-              )}
-              {sector.modifierType === 'act2_cryo_corona' && (
-                <Snowflake className="h-3 w-3 text-sky-300" />
-              )}
-              {(sector.modifierType === 'act2_plasma_storm' ||
-                sector.modifierType === 'act2_supernova') && (
-                <Flame className="h-3 w-3 text-rose-400" />
-              )}
-              {sector.modifierType === 'act2_sun_shard' && (
-                <Sun className="h-3 w-3 text-amber-400" />
-              )}
-              {(sector.modifierType === 'act2_fleet_wreckage' ||
-                sector.modifierType === 'act2_monolith_shadow' ||
-                sector.modifierType === 'act2_resonance_tunnel' ||
-                sector.modifierType === 'act2_cyber_necropolis' ||
-                sector.modifierType === 'act2_gravity_pit' ||
-                sector.modifierType === 'act2_titan_forge' ||
-                sector.modifierType === 'act2_echo_nebula' ||
-                sector.modifierType === 'act2_inquisition' ||
-                sector.modifierType === 'act2_swarm_bastion' ||
-                sector.modifierType === 'act2_entropy_limit' ||
-                sector.modifierType === 'act2_architect_gate' ||
-                sector.modifierType === 'act3_quantum_drift' ||
-                sector.modifierType === 'act3_tachyon_surge' ||
-                sector.modifierType === 'act3_null_field' ||
-                sector.modifierType === 'act3_omega_nexus' ||
-                sector.modifierType === 'act4_astral_storm' ||
-                sector.modifierType === 'act4_dark_forge' ||
-                sector.modifierType === 'act4_pulsar_ring' ||
-                sector.modifierType === 'act4_eternity_edge') && (
-                <Zap className="h-3 w-3 text-cyan-300" />
-              )}
-              {(sector.modifierType === 'act3_void_tides' ||
-                sector.modifierType === 'act3_astral_mirror' ||
-                sector.modifierType === 'act3_reality_fracture' ||
-                sector.modifierType === 'act4_abyss_rift' ||
-                sector.modifierType === 'act4_collapse_field' ||
-                sector.modifierType === 'act4_prism_horizon' ||
-                sector.modifierType === 'act4_astral_monolith') && (
-                <Orbit className="h-3 w-3 text-fuchsia-300" />
-              )}
-              {(sector.modifierType === 'act3_entropy_cascade' ||
-                sector.modifierType === 'act3_eclipse_corona' ||
-                sector.modifierType === 'act4_crimson_nebula' ||
-                sector.modifierType === 'act4_supernova_throne') && (
-                <Flame className="h-3 w-3 text-amber-400" />
-              )}
-              {(sector.modifierType === 'act3_beyond_horizon' ||
-                sector.modifierType === 'act4_eternal_nexus' ||
-                sector.modifierType === 'act4_rift_heart') && (
-                <Sparkles className="h-3 w-3 text-yellow-300" />
-              )}
-              <span className="text-slate-300">{sector.modifierName}</span>
-            </span>
-            <span className="font-mono-num text-rose-300">
-              {formatSectorDebuffHud(
-                sector.modifierType,
-                hud.modifierState.active,
-                hud.modifierState.countdown,
-                hud.modifierState.specialLane
-              )}
-            </span>
-          </div>
-        ) : null}
+        )}
       </header>
 
       {/* ==================== FLEXIBLE CENTER BATTLEFIELD ==================== */}
@@ -1418,114 +1692,134 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
           )}
         </div>
 
-        {/* High-contrast Boss attack warning strip (1.5s) directly below Boss HP bar */}
-        {hud?.boss?.warningText && (
-          <div className="pointer-events-none absolute inset-x-2 top-5 z-20 flex justify-center">
-            <div
-              className="max-w-full rounded-md border px-2.5 py-1 text-center font-display text-[11px] font-bold tracking-wide text-slate-50 shadow-lg backdrop-blur-sm animate-pulse"
-              style={{
-                backgroundColor: 'rgba(15, 23, 42, 0.88)',
-                borderColor: hud.boss.warningColor || '#F97316',
-                boxShadow: `0 0 14px -3px ${hud.boss.warningColor || '#F97316'}`,
-              }}
-            >
-              {hud.boss.warningText}
-            </div>
-          </div>
-        )}
-
-        {/* Short Boss Phase transition banner (ФАЗА 2 / ФАЗА 3) — hidden while warningText is active so they never overlap */}
-        {hud?.boss?.phaseBannerText && !hud?.boss?.warningText && (
-          <div className="pointer-events-none absolute inset-x-0 top-14 z-20 flex justify-center">
-            <div className="rounded-lg border border-amber-400/80 bg-slate-950/90 px-4 py-1.5 text-center shadow-[0_0_20px_rgba(251,191,36,0.4)] backdrop-blur-sm">
-              <div className="font-display text-xs font-extrabold tracking-[0.18em] text-amber-300">
-                {hud.boss.phaseBannerText}
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* 2-second inter-wave tactical breather indicator on regular levels */}
-        {hud?.nextWaveBreather && !bossCinematic && !rogueliteCards && !outcome && (
-          <div className="pointer-events-none absolute inset-x-4 top-8 z-20 flex justify-center">
-            <div className="w-full max-w-[260px] rounded-xl border border-cyan-400/35 bg-[#0A1324]/92 px-3 py-2 shadow-[0_8px_24px_rgba(2,6,23,0.65)] backdrop-blur-sm">
-              <div className="flex items-center justify-between gap-2 text-[11px]">
-                <span className="font-display font-bold tracking-wide text-cyan-200">
-                  Волна {hud.nextWaveBreather.nextWave}
-                  {hud.nextWaveBreather.totalWaves ? `/${hud.nextWaveBreather.totalWaves}` : ''}
-                </span>
-                <span className="font-mono-num text-[11px] font-semibold text-amber-300">
-                  через {hud.nextWaveBreather.remainingSec.toFixed(1)}с
-                </span>
-              </div>
-              <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-slate-800">
-                <div
-                  className="h-full bg-gradient-to-r from-cyan-400 to-emerald-400 transition-all duration-100"
-                  style={{
-                    width: `${Math.max(
-                      4,
-                      Math.min(
-                        100,
-                        ((hud.nextWaveBreather.totalSec - hud.nextWaveBreather.remainingSec) /
-                          Math.max(0.1, hud.nextWaveBreather.totalSec)) *
-                          100
-                      )
-                    )}%`,
-                  }}
-                />
-              </div>
-              <div className="mt-1 text-center text-[11px] text-slate-400">
-                Передышка · перезарядка навыков
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Non-blocking 3-second Iskra dialogue banner — positioned in bottom safe zone so it never hides Boss or top lanes */}
-        {toast &&
+        {/* Compact translucent Radio-Intercept strip (Iskra story/phase lines & Boss intercepts) — pinned directly under Top HUD, 0% Hero/Bastion/Boss overlap */}
+        {radioToast &&
+          !outcome &&
           !showControlsHint &&
-          !storyDoneToast &&
           !(storyOnboardingStep === 'combat_1_1' && mission.id === '1-1') &&
           !(storyOnboardingStep === 'combat_1_2_blitz' && mission.id === '1-2') &&
           bossHintRemaining === null &&
           !bossCinematic &&
           !(mission.id === 'deep_raid_tutorial' && raidCalloutWave !== null) && (
-            <div className="pointer-events-none absolute inset-x-3 bottom-2.5 z-20 flex items-center gap-2.5 rounded-xl border border-slate-700/85 bg-[#0B1220]/94 px-3 py-2 shadow-lg backdrop-blur-xs">
-              <IskraAvatar
-                size={30}
-                accentColor={sector.palette.accentHex}
-                mood={toast.mood}
-                className="shrink-0"
-              />
-              <div className="min-w-0">
-                <div
-                  className="text-[11px] font-semibold"
-                  style={{ color: toast.mood === 'alert' ? '#FB7185' : sector.palette.accentHex }}
-                >
-                  Искра
+            <div
+              key={radioToast.id}
+              className={`animate-radio-strip-in pointer-events-none absolute inset-x-2 top-1.5 z-20 flex max-h-[42px] items-center gap-2 overflow-hidden rounded-lg border bg-slate-950/75 px-2 py-1 shadow-[0_6px_18px_rgba(2,6,23,0.45)] backdrop-blur-md ${
+                radioToast.speaker === 'boss'
+                  ? 'border-rose-400/45'
+                  : 'border-cyan-400/35'
+              }`}
+            >
+              {radioToast.speaker === 'boss' ? (
+                <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-rose-400/50 bg-rose-950/80 text-rose-300">
+                  <Radio className="h-3.5 w-3.5" />
                 </div>
-                <p className="text-[11.5px] leading-snug text-slate-100">{toast.text}</p>
-              </div>
+              ) : (
+                <IskraAvatar
+                  size={24}
+                  accentColor={sector.palette.accentHex}
+                  mood={radioToast.mood}
+                  className="shrink-0"
+                />
+              )}
+              <p className="min-w-0 flex-1 line-clamp-2 text-[10.5px] leading-[1.2] text-slate-100">
+                <span
+                  className="mr-1 font-display font-bold uppercase tracking-wide"
+                  style={{
+                    color:
+                      radioToast.speaker === 'boss'
+                        ? '#FDA4AF'
+                        : radioToast.mood === 'alert'
+                          ? '#FB7185'
+                          : '#67E8F9',
+                  }}
+                >
+                  {radioToast.speaker === 'boss'
+                    ? radioToast.speakerName || 'Перехват'
+                    : 'Искра'}
+                  :
+                </span>
+                <span>{radioToast.text}</span>
+              </p>
             </div>
           )}
 
-        {/* Story Onboarding Progressive Combat Callout (reactive: auto-dismisses once action is performed!) */}
-        {!outcome &&
-          !bossCinematic &&
-          !rogueliteCards &&
-          storyDoneToast && (
-            <div className="pointer-events-none absolute inset-x-3 bottom-3 z-25 flex justify-center">
-              <div className="story-holo-pop flex items-center gap-2 rounded-full border border-emerald-400/75 bg-emerald-950/92 px-3.5 py-1.5 text-xs font-bold text-emerald-200 shadow-xl">
-                <Check className="h-3.5 w-3.5 text-emerald-300" />
-                <span>{storyDoneToast}</span>
-              </div>
-            </div>
-          )}
+        {/* Unified Cinematic Alert Ribbon (Boss Attack Warnings, Phase 2/3, Final Surge, Boss/Mini-Boss Spawn) — transparent gradient ribbon, NO dark box, upper-middle safe zone */}
+        {!outcome && !bossCinematic?.bannerVisible && (() => {
+          const activeRibbon = hud?.boss?.warningText
+            ? {
+                key: `warn_${hud.boss.warningText}`,
+                title: hud.boss.warningText,
+                subtitle: undefined as string | undefined,
+                accentColor: hud.boss.warningColor || '#F97316',
+              }
+            : hud?.boss?.phaseBannerText
+              ? {
+                  key: `phase_${hud.boss.phaseBannerText}`,
+                  title: hud.boss.phaseBannerText,
+                  subtitle: hud.boss.name,
+                  accentColor: '#FBBF24',
+                }
+              : cinematicAlert
+                ? {
+                    key: `cin_${cinematicAlert.id}`,
+                    title: cinematicAlert.title,
+                    subtitle: cinematicAlert.subtitle,
+                    accentColor: cinematicAlert.accentColor,
+                  }
+                : null;
 
+          if (!activeRibbon) return null;
+
+          return (
+            <div
+              key={activeRibbon.key}
+              className="animate-cinematic-alert-in pointer-events-none absolute inset-x-0 top-[32%] z-20 flex -translate-y-1/2 flex-col items-center"
+            >
+              <div
+                aria-hidden="true"
+                className="h-[1px] w-full"
+                style={{
+                  background: `linear-gradient(90deg, transparent 4%, ${activeRibbon.accentColor} 50%, transparent 96%)`,
+                }}
+              />
+              <div
+                className="w-full px-4 py-1.5 text-center"
+                style={{
+                  background:
+                    'linear-gradient(90deg, rgba(15,23,42,0) 0%, rgba(15,23,42,0.55) 22%, rgba(15,23,42,0.55) 78%, rgba(15,23,42,0) 100%)',
+                }}
+              >
+                <div
+                  className="flex items-center justify-center gap-1.5 font-display text-[13px] font-extrabold uppercase tracking-[0.14em] text-slate-50"
+                  style={{ textShadow: `0 1px 10px ${activeRibbon.accentColor}CC` }}
+                >
+                  <AlertTriangle
+                    className="h-3.5 w-3.5 shrink-0"
+                    style={{ color: activeRibbon.accentColor }}
+                  />
+                  <span className="truncate">{activeRibbon.title}</span>
+                </div>
+                {activeRibbon.subtitle && (
+                  <div className="mt-0.5 truncate font-mono-num text-[10.5px] font-semibold tracking-wider text-slate-200/90">
+                    {activeRibbon.subtitle}
+                  </div>
+                )}
+              </div>
+              <div
+                aria-hidden="true"
+                className="h-[1px] w-full"
+                style={{
+                  background: `linear-gradient(90deg, transparent 4%, ${activeRibbon.accentColor} 50%, transparent 96%)`,
+                }}
+              />
+            </div>
+          );
+        })()}
+
+        {/* Story Onboarding Progressive Combat Callout — pinned under Top HUD so Hero & Bastion stay 100% unobstructed */}
         {!outcome &&
           !bossCinematic &&
           !rogueliteCards &&
-          !storyDoneToast &&
           ((storyOnboardingStep === 'combat_1_1' && mission.id === '1-1') ||
             (storyOnboardingStep === 'combat_1_2_blitz' &&
               mission.id === '1-2' &&
@@ -1556,24 +1850,33 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
             return (
               <div
                 key={label}
-                className="story-holo-pop pointer-events-none absolute inset-x-3 bottom-2.5 z-20 flex items-center gap-2.5 overflow-hidden rounded-xl border border-teal-400/70 bg-[#081222]/94 px-3 py-2 shadow-[0_8px_24px_rgba(2,6,23,0.75)]"
+                className="story-holo-pop pointer-events-none absolute inset-x-2 top-1.5 z-20 flex items-center gap-2 overflow-hidden rounded-lg border border-teal-400/55 bg-[#081222]/82 px-2.5 py-1.5 shadow-[0_8px_20px_rgba(2,6,23,0.55)] backdrop-blur-md"
               >
                 <div
                   aria-hidden="true"
-                  className="story-scan-sweep pointer-events-none absolute inset-y-0 w-1/3 bg-gradient-to-r from-transparent via-teal-300/25 to-transparent"
+                  className="story-scan-sweep pointer-events-none absolute inset-y-0 w-1/3 bg-gradient-to-r from-transparent via-teal-300/20 to-transparent"
                 />
-                <IskraAvatar size={30} accentColor={isBlitzOverdrive ? '#FBBF24' : '#2DD4BF'} mood="calm" className="relative z-10 shrink-0" />
+                <IskraAvatar
+                  size={24}
+                  accentColor={isBlitzOverdrive ? '#FBBF24' : '#2DD4BF'}
+                  mood="calm"
+                  className="relative z-10 shrink-0"
+                />
                 <div className="relative z-10 min-w-0">
-                  <div className={`font-mono-num text-[11px] font-bold tracking-wider ${isBlitzOverdrive ? 'text-amber-300' : 'text-teal-300'}`}>
+                  <div
+                    className={`font-mono-num text-[10px] font-bold tracking-wider ${
+                      isBlitzOverdrive ? 'text-amber-300' : 'text-teal-300'
+                    }`}
+                  >
                     {label}
                   </div>
-                  <p className="mt-0.5 text-[11px] leading-snug text-slate-100">{text}</p>
+                  <p className="text-[10.5px] leading-snug text-slate-100">{text}</p>
                 </div>
               </div>
             );
           })()}
 
-        {/* Deep Raid interactive tutorial non-blocking Iskra wave callouts (bottom safe zone, never overlaps wave toast or Boss) */}
+        {/* Deep Raid interactive tutorial non-blocking Iskra wave callouts — pinned under Top HUD (0% Hero/Bastion overlap) */}
         {!outcome &&
           !bossCinematic &&
           !rogueliteCards &&
@@ -1594,18 +1897,23 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
             return (
               <div
                 key={`raid_callout_${raidCalloutWave}`}
-                className="story-holo-pop pointer-events-none absolute inset-x-3 bottom-2.5 z-20 flex items-center gap-2.5 overflow-hidden rounded-xl border border-fuchsia-400/75 bg-[#120820]/94 px-3 py-2 shadow-[0_8px_24px_rgba(2,6,23,0.75)]"
+                className="story-holo-pop pointer-events-none absolute inset-x-2 top-1.5 z-20 flex items-center gap-2 overflow-hidden rounded-lg border border-fuchsia-400/55 bg-[#120820]/82 px-2.5 py-1.5 shadow-[0_8px_20px_rgba(2,6,23,0.55)] backdrop-blur-md"
               >
                 <div
                   aria-hidden="true"
-                  className="story-scan-sweep pointer-events-none absolute inset-y-0 w-1/3 bg-gradient-to-r from-transparent via-fuchsia-300/25 to-transparent"
+                  className="story-scan-sweep pointer-events-none absolute inset-y-0 w-1/3 bg-gradient-to-r from-transparent via-fuchsia-300/20 to-transparent"
                 />
-                <IskraAvatar size={30} accentColor="#E879F9" mood={raidCalloutWave >= 3 ? 'alert' : 'calm'} className="relative z-10 shrink-0" />
+                <IskraAvatar
+                  size={24}
+                  accentColor="#E879F9"
+                  mood={raidCalloutWave >= 3 ? 'alert' : 'calm'}
+                  className="relative z-10 shrink-0"
+                />
                 <div className="relative z-10 min-w-0">
-                  <div className="font-mono-num text-[11px] font-bold tracking-wider text-fuchsia-300">
+                  <div className="font-mono-num text-[10px] font-bold tracking-wider text-fuchsia-300">
                     {label}
                   </div>
-                  <p className="mt-0.5 text-[11px] leading-snug text-slate-100">{text}</p>
+                  <p className="text-[10.5px] leading-snug text-slate-100">{text}</p>
                 </div>
               </div>
             );
@@ -1667,89 +1975,6 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
             onDismiss={handleDismissBossHint}
             onSkipAll={handleSkipCombatTutorial}
           />
-        )}
-
-        {/* Brief wave escalation banner */}
-        {waveBanner && !outcome && (
-          <div
-            className={`pointer-events-none absolute inset-x-4 z-20 flex flex-col items-center transition-all ${
-              toast ? 'top-[76px]' : 'top-8'
-            }`}
-          >
-            <div
-              className={`rounded-xl border px-3.5 py-2 text-center shadow-xl backdrop-blur-xs ${
-                waveBanner.isFinaleAssault || waveBanner.isBossWave
-                  ? 'border-rose-400/60 bg-[#1B0B14]/92'
-                  : 'border-amber-400/45 bg-[#0B1220]/92'
-              }`}
-            >
-              <div className="font-display text-xs font-bold tracking-wide text-slate-50">
-                {waveBanner.customTitle
-                  ? waveBanner.customTitle
-                  : waveBanner.totalWaves !== null
-                    ? `Волна ${waveBanner.waveNumber}/${waveBanner.totalWaves}`
-                    : `Волна ${waveBanner.waveNumber}`}
-                {!waveBanner.customTitle && waveBanner.threatPercent > 0 && (
-                  <>
-                    <span
-                      className={`mx-1.5 ${
-                        waveBanner.isFinaleAssault || waveBanner.isBossWave
-                          ? 'text-rose-400'
-                          : 'text-amber-300'
-                      }`}
-                    >
-                      ·
-                    </span>
-                    <span
-                      className={`font-mono-num ${
-                        waveBanner.isFinaleAssault || waveBanner.isBossWave
-                          ? 'text-rose-300'
-                          : 'text-amber-300'
-                      }`}
-                    >
-                      Угроза +{waveBanner.threatPercent}%
-                    </span>
-                  </>
-                )}
-              </div>
-              {(waveBanner.subtitle ||
-                waveBanner.eliteChancePercent > 0 ||
-                waveBanner.isFinaleAssault) && (
-                <div className="mt-0.5 flex items-center justify-center gap-1.5 font-mono-num text-[11px] text-slate-300">
-                  {waveBanner.subtitle && (
-                    <span
-                      className={
-                        waveBanner.isBossWave ? 'font-semibold text-rose-300' : 'text-teal-300'
-                      }
-                    >
-                      {waveBanner.subtitle}
-                    </span>
-                  )}
-                  {waveBanner.subtitle && waveBanner.eliteChancePercent > 0 && (
-                    <span className="text-slate-500">·</span>
-                  )}
-                  {waveBanner.eliteChancePercent > 0 && (
-                    <span className="text-amber-300/90">
-                      Элита +{waveBanner.eliteChancePercent}%
-                    </span>
-                  )}
-                  {!waveBanner.subtitle &&
-                    waveBanner.eliteChancePercent > 0 &&
-                    waveBanner.isFinaleAssault && <span className="text-slate-500">·</span>}
-                  {!waveBanner.subtitle && waveBanner.isFinaleAssault && (
-                    <span className="text-rose-300">Ускоренный штурм</span>
-                  )}
-                </div>
-              )}
-            </div>
-          </div>
-        )}
-
-        {/* First-time 4-lane non-blocking navigation hint */}
-        {showFourLaneHint && !outcome && !bossCinematic && (
-          <div className="pointer-events-none absolute bottom-3 left-1/2 z-20 -translate-x-1/2 whitespace-nowrap rounded-lg border border-cyan-400/55 bg-[#0B1220]/90 px-3 py-1.5 text-[11px] font-medium text-cyan-100 shadow-lg backdrop-blur-xs">
-            ← Нажимай на любую линию или свайпай →
-          </div>
         )}
 
         {/* Cinematic Boss Defeat Banner («БОСС УНИЧТОЖЕН!» / «УГРОЗА ЛИКВИДИРОВАНА») */}

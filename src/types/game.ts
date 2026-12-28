@@ -1605,6 +1605,34 @@ export interface HeroDebuffHudItem {
   color: string;
 }
 
+export type TacticalNotifTone = 'gold' | 'cyan' | 'crimson' | 'violet';
+
+export type TacticalNotifIcon =
+  | 'overdrive'
+  | 'support'
+  | 'combo'
+  | 'wave'
+  | 'cleanse'
+  | 'bonus'
+  | 'anomaly'
+  | 'alert';
+
+export interface TacticalNotificationEvent {
+  tone: TacticalNotifTone;
+  icon: TacticalNotifIcon;
+  text: string;
+  durationMs?: number;
+  priority?: number;
+}
+
+export interface CinematicAlertEvent {
+  title: string;
+  subtitle?: string;
+  accentColor?: string;
+  tone?: 'crimson' | 'amber' | 'violet';
+  durationMs?: number;
+}
+
 export interface MissionOutcome {
   victory: boolean;
   stars: number;
