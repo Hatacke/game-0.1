@@ -1974,7 +1974,7 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                           soundEngine.uiClick();
                           onAdminSetStructureLevel?.(selectedItem.uid, Math.max(1, curLv - 1));
                         }}
-                        className="flex h-6 w-6 items-center justify-center rounded-md border border-fuchsia-400/45 bg-slate-950/85 font-mono-num text-xs font-bold text-fuchsia-100 active:scale-95"
+                        className="flex h-9 w-9 items-center justify-center rounded-md border border-fuchsia-400/45 bg-slate-950/85 font-mono-num text-xs font-bold text-fuchsia-100 active:scale-95"
                       >
                         −
                       </button>
@@ -1987,7 +1987,7 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                             Math.min(selectedDef.maxLevel, curLv + 1)
                           );
                         }}
-                        className="flex h-6 w-6 items-center justify-center rounded-md border border-fuchsia-400/45 bg-slate-950/85 font-mono-num text-xs font-bold text-fuchsia-100 active:scale-95"
+                        className="flex h-9 w-9 items-center justify-center rounded-md border border-fuchsia-400/45 bg-slate-950/85 font-mono-num text-xs font-bold text-fuchsia-100 active:scale-95"
                       >
                         +
                       </button>
@@ -3782,7 +3782,7 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                     ? 'bg-gradient-to-r from-rose-500 via-rose-500 to-orange-500 text-white shadow-[0_4px_16px_rgba(244,63,94,0.35)] hover:brightness-105'
                     : 'border border-white/10 bg-slate-800/90 text-slate-400'
                 }`}
-                title={!citadelDefenseUnlocked ? citadelDefenseLockBadge : 'Запустить 2D-оборону базы'}
+                title={!citadelDefenseUnlocked ? citadelDefenseLockBadge : 'Запустить Оборону базы'}
               >
                 {citadelDefenseUnlocked ? (
                   <Shield className="h-4 w-4 shrink-0" />

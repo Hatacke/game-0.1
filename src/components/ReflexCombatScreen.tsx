@@ -477,11 +477,8 @@ export const ReflexCombatScreen: React.FC<ReflexCombatScreenProps> = ({
         <canvas ref={canvasRef} className="block h-full w-full" />
       </div>
 
-      {/* 3. Ultra-Compact Safe Bottom Footer with Impulse Roll button (single safe-area inset) */}
-      <footer
-        className="shrink-0 border-t border-slate-800/80 bg-[#091020]/95 px-2.5 pt-1.5 text-[11px] text-slate-400"
-        style={{ paddingBottom: 'max(0.375rem, env(safe-area-inset-bottom))' }}
-      >
+      {/* 3. Ultra-Compact Safe Bottom Footer with Impulse Roll button (no double safe-area inset) */}
+      <footer className="shrink-0 border-t border-slate-800/80 bg-[#091020]/95 px-2.5 py-1.5 text-[11px] text-slate-400">
         <div className="flex items-center justify-between gap-2">
           <div className="min-w-0">
             <div className="truncate font-semibold text-cyan-300/90">
@@ -495,7 +492,7 @@ export const ReflexCombatScreen: React.FC<ReflexCombatScreenProps> = ({
             type="button"
             disabled={hud.rollCooldown > 0 || hud.status !== 'playing'}
             onClick={() => engineRef.current?.triggerImpulseRoll()}
-            className={`flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-xl border px-2.5 py-1 text-[11px] font-bold transition-all ${
+            className={`flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl border px-3 py-1.5 text-[11px] font-bold transition-all ${
               hud.rollCooldown <= 0
                 ? 'border-cyan-400/70 bg-cyan-500/20 text-cyan-100 active:scale-[0.96]'
                 : 'border-slate-700/80 bg-slate-900/80 text-slate-500'
@@ -687,7 +684,19 @@ export const ReflexCombatScreen: React.FC<ReflexCombatScreenProps> = ({
                     {victoryReward.diamondsGranted > 0 && (
                       <div className="mb-2 flex items-center justify-center gap-1.5 rounded-xl border border-sky-300/60 bg-sky-500/20 py-2 font-mono-num text-base font-extrabold text-white tabular-nums">
                         <ResourceIcon type="diamonds" size={16} />
-                        <span>+{victoryReward.diamondsGranted} Алмазов (Юбилей!)</span>
+                        <span>
+                          +{victoryReward.diamondsGranted}{' '}
+                          {pluralize(victoryReward.diamondsGranted, [
+                            'Алмаз',
+                            'Алмаза',
+                            'Алмазов',
+                          ])}
+                          {!config.trialFormat || config.trialFormat === 'standard'
+                            ? config.isDiamondMilestone
+                              ? ' (Юбилей!)'
+                              : ''
+                            : ''}
+                        </span>
                       </div>
                     )}
                     <div className="flex flex-wrap justify-center gap-1.5 text-[11px] font-semibold tabular-nums">

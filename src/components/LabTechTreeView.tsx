@@ -157,23 +157,23 @@ export const LabTechTreeView: React.FC<LabTechTreeViewProps> = ({
                 key={slotIdx}
                 type="button"
                 onClick={() => {
-                  soundEngine.uiClick();
+                  soundEngine.uiTab();
                   setActiveSlotIndex(slotIdx as 0 | 1 | 2);
                 }}
-                className={`flex min-h-[44px] items-center gap-1.5 rounded-lg border px-2 py-1.5 text-left transition-all ${
+                className={`flex min-h-[54px] flex-col justify-between gap-1 rounded-lg border px-2 py-1.5 text-left transition-all ${
                   isSelected ? 'bg-slate-800' : 'border-slate-800 bg-slate-950/75'
                 }`}
                 style={isSelected ? { borderColor: sDef.accent } : undefined}
               >
-                <SkillEmblem skill={sDef} size={24} level={lv} />
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center justify-between font-mono-num text-[11px]">
-                    <span className="font-bold" style={{ color: sDef.accent }}>
-                      #{SLOT_NUMS[slotIdx]}
-                    </span>
-                    <span className="text-teal-300">{rating.powerPct}%</span>
-                  </div>
-                  <div className="truncate text-[11px] font-medium text-slate-200">{sDef.name}</div>
+                <div className="flex w-full items-center justify-between gap-1 font-mono-num text-[11px]">
+                  <span className="flex items-center gap-1 font-bold" style={{ color: sDef.accent }}>
+                    <SkillEmblem skill={sDef} size={18} level={lv} />
+                    <span>#{SLOT_NUMS[slotIdx]}</span>
+                  </span>
+                  <span className="text-teal-300">{rating.powerPct}%</span>
+                </div>
+                <div className="line-clamp-2 text-[11px] font-medium leading-tight text-slate-200">
+                  {sDef.name}
                 </div>
               </button>
             );
@@ -674,7 +674,8 @@ export const LabTechTreeView: React.FC<LabTechTreeViewProps> = ({
                   disabled={!inspectedSynth.canSynthesize}
                   onClick={() => {
                     soundEngine.upgradePick();
-                    onSynthesizeSkill(inspectedSkill.id);
+                    soundEngine.synthUnlock();
+                  onSynthesizeSkill(inspectedSkill.id);
                   }}
                   className={`flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-bold whitespace-nowrap transition-all ${
                     inspectedSynth.canSynthesize

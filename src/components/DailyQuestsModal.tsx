@@ -271,11 +271,13 @@ export const DailyQuestsModal: React.FC<DailyQuestsModalProps> = ({
               <button
                 type="button"
                 onClick={onClaimBonus}
-                className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-lg bg-amber-400 py-2 text-xs font-semibold text-slate-950 transition-transform active:scale-[0.98]"
+                className="mt-3 flex min-h-[44px] w-full flex-wrap items-center justify-center gap-1.5 rounded-lg bg-amber-400 px-3 py-2 text-xs font-semibold text-slate-950 transition-transform active:scale-[0.98]"
               >
-                <span>Забрать дневной бонус</span>
-                <span className="flex items-center gap-0.5 font-mono-num tabular-nums">
-                  <ResourceIcon type="crystals" size={12} className="text-slate-950" />+{DAILY_ALL_CLEAR_BONUS}
+                <span>Забрать сундук</span>
+                <span className="inline-flex items-center gap-1 font-mono-num font-bold tabular-nums">
+                  <ResourceIcon type="crystals" size={12} />+{DAILY_ALL_CLEAR_BONUS}
+                  <ResourceIcon type="alloy" size={12} />+150
+                  <ResourceIcon type="diamonds" size={12} />+{DAILY_ALL_CLEAR_DIAMONDS}
                 </span>
               </button>
             )}

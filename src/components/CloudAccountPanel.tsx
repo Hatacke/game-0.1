@@ -343,22 +343,23 @@ export const CloudAccountPanel: React.FC<CloudAccountPanelProps> = ({
 
   return (
     <div className="mt-3 rounded-xl border border-slate-800 bg-slate-900/70 p-3">
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-1.5">
-          <Cloud className="h-4 w-4 text-sky-400" />
+          <Cloud className="h-4 w-4 shrink-0 text-sky-400" />
           <span className="font-display text-xs font-semibold text-slate-100">
             Облачный аккаунт
           </span>
         </div>
-        <div className="grid grid-cols-2 rounded-lg bg-slate-950/90 p-0.5 text-[11px] font-semibold">
+        <div className="flex shrink-0 items-center rounded-lg bg-slate-950/90 p-0.5 text-[11px] font-semibold">
           <button
             type="button"
             onClick={() => {
+              soundEngine.uiTab();
               setMode('login');
               setErrorMsg(null);
               setInfoMsg(null);
             }}
-            className={`rounded-md px-2 py-1 transition-colors ${
+            className={`min-h-[36px] rounded-md px-2.5 py-1 whitespace-nowrap transition-colors ${
               mode === 'login' ? 'bg-slate-800 text-sky-300' : 'text-slate-400 hover:text-slate-200'
             }`}
           >
@@ -367,11 +368,12 @@ export const CloudAccountPanel: React.FC<CloudAccountPanelProps> = ({
           <button
             type="button"
             onClick={() => {
+              soundEngine.uiTab();
               setMode('register');
               setErrorMsg(null);
               setInfoMsg(null);
             }}
-            className={`rounded-md px-2 py-1 transition-colors ${
+            className={`min-h-[36px] rounded-md px-2.5 py-1 whitespace-nowrap transition-colors ${
               mode === 'register'
                 ? 'bg-slate-800 text-teal-300'
                 : 'text-slate-400 hover:text-slate-200'

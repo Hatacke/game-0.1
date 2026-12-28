@@ -80,7 +80,6 @@ export const AudioSettingsPanel: React.FC<AudioSettingsPanelProps> = ({
 
   const handleSfxPreview = () => {
     if (!muted && sfxVolume > 0.01) {
-      soundEngine.setSfxVolume(sfxVolume);
       soundEngine.upgradePick();
     }
   };

@@ -1387,6 +1387,7 @@ export class BaseDefenseActionEngine {
   private adminDamageMult = 1;
   private adminTimeScale: number | null = null;
   private prevUltReady = false;
+  private tmpChainHitSet = new Set<number>();
 
   // ==================== PUBLIC CONTROLS ====================
   public start() {
@@ -2039,7 +2040,7 @@ export class BaseDefenseActionEngine {
       const blastRadius = 560;
 
       this.screenShake = Math.max(this.screenShake, 14);
-      soundEngine.enemyExplode(true);
+      soundEngine.ultCast(ultId, 'climax');
       this.blastWaves.push(
         { x: this.heroX, y: this.heroY, r: 18, maxR: blastRadius, life: 0.52, maxLife: 0.52, color: '#FACC15' },
         { x: this.heroX, y: this.heroY, r: 10, maxR: blastRadius * 0.72, life: 0.42, maxLife: 0.42, color: '#FB923C' },
@@ -2107,7 +2108,7 @@ export class BaseDefenseActionEngine {
       });
       this.spawnBurst(sx, sy, '#C084FC', 26);
       this.screenShake = Math.max(this.screenShake, 8);
-      soundEngine.enemyExplode(true);
+      soundEngine.ultCast(ultId, 'climax');
 
       // Energy return pulse along tether into Hero: +12% shield & -2s to ALL 4 tactical skills!
       this.ultTethers.push({
@@ -2474,7 +2475,8 @@ export class BaseDefenseActionEngine {
             }
           }
           if (first) {
-            const hitSet = new Set<number>();
+            const hitSet = this.tmpChainHitSet;
+            hitSet.clear();
             const pts: Array<{ x: number; y: number }> = [{ x: this.heroX, y: this.heroY }];
             let curX = this.heroX;
             let curY = this.heroY;
@@ -3777,7 +3779,8 @@ export class BaseDefenseActionEngine {
           } else if (b.turretKind === 'tesla') {
             b.fireCd = 1 / Math.max(0.7, baseRate);
             const pts: Array<{ x: number; y: number }> = [{ x: b.x, y: b.y - 10 }];
-            const hitSet = new Set<number>();
+            const hitSet = this.tmpChainHitSet;
+            hitSet.clear();
             let cur: ActionEnemy | null = target;
             const maxJumps = b.specId === 'a' ? 4 : 3;
             for (let j = 0; j < maxJumps && cur; j++) {

@@ -1914,7 +1914,7 @@ export class CombatEngine {
     this.supportHeroAngle = -Math.PI / 2;
     this.supportHeroMuzzleFlash = 0;
 
-    soundEngine.overdriveActivate();
+    soundEngine.heroSupportCast(this.supportHeroKind);
     this.triggerShake(5);
 
     if (this.supportHeroKind === 'titan') {
@@ -2497,14 +2497,17 @@ export class CombatEngine {
     const maxCd = this.getSkillMaxCooldown(skillId);
     this.skillCooldowns[skillId] = maxCd;
 
-    // Daily Rift «Блокировка щитов»: +5% микро-щита при применении любого активного навыка
+    // Daily Rift «Блокировка щитов»: +5% микро-щита при применении любого активного навыка (работает даже при bastionMaxShield === 0)
     if (
       this.mission.dailyRift?.tacticalId === 'shield_lockdown' &&
-      this.mission.dailyRift?.primaryId !== 'glass_cannon' &&
-      this.bastionMaxShield > 0
+      this.mission.dailyRift?.primaryId !== 'glass_cannon'
     ) {
-      const microShield = Math.max(4, Math.round(this.bastionMaxShield * 0.05));
-      this.bastionShield = Math.min(this.bastionMaxShield, this.bastionShield + microShield);
+      const shieldPool =
+        this.bastionMaxShield > 0
+          ? this.bastionMaxShield
+          : Math.max(20, Math.round(this.bastionMaxHp * 0.25));
+      const microShield = Math.max(4, Math.round(shieldPool * 0.05));
+      this.bastionShield = Math.min(shieldPool, this.bastionShield + microShield);
       this.bastionShieldTimer = Math.max(this.bastionShieldTimer, 10);
       this.spawnFloatingText(this.heroX, BASTION_Y - 18, `+${microShield} ЩИТ`, '#38BDF8', 0.85);
     }
@@ -3468,7 +3471,7 @@ export class CombatEngine {
       }
       this.spawnFloatingText(WORLD_W / 2, 250, 'ФОТОННЫЙ КАТАКЛИЗМ!', '#FEF08A', 1.25);
     } else if (skillId === 'aegis_protocol') {
-      soundEngine.shieldDeploy();
+      soundEngine.shieldDeploy(true);
       const cappedDur = Math.min(4.8, dur);
       this.aegisProtocolTimer = Math.max(this.aegisProtocolTimer, cappedDur);
       this.aegisBoltTimer = 0.25;
@@ -16715,35 +16718,6 @@ export class CombatEngine {
 
         ctx.fillStyle = '#FFFFFF';
         ctx.fillRect(-5, -1.3, 22, 2.6);
-      } else if (!p.fromTurret && p.weaponId === 'quantum_devastator') {
-        // Алмазная пушка «Квантовый Опустошитель»: фиолетово-лазурная сингулярная стрела
-        ctx.fillStyle = '#C084FC';
-        ctx.globalAlpha = 0.28;
-        ctx.beginPath();
-        ctx.ellipse(0, 0, 15, 7.2, 0, 0, Math.PI * 2);
-        ctx.fill();
-
-        ctx.globalAlpha = 0.92;
-        ctx.fillStyle = '#A855F7';
-        ctx.beginPath();
-        ctx.moveTo(16, 0);
-        ctx.lineTo(0, -4.8);
-        ctx.lineTo(-14, 0);
-        ctx.lineTo(0, 4.8);
-        ctx.closePath();
-        ctx.fill();
-
-        ctx.globalAlpha = 1;
-        ctx.fillStyle = '#09021A';
-        ctx.strokeStyle = '#67E8F9';
-        ctx.lineWidth = 1.4;
-        ctx.beginPath();
-        ctx.arc(3, 0, 3.2, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-
-        ctx.fillStyle = '#FFFFFF';
-        ctx.fillRect(-2, -1, 13, 2);
       } else if (!p.fromTurret && p.weaponId === 'tesla_storm_mk4') {
         // Алмазная пушка «Тесла-Шторм Мк.IV»: 2-проходной электроразряд без shadowBlur
         const zig = Math.sin(this.elapsedTime * 58 + p.id) * 3.0;

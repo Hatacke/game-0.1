@@ -240,10 +240,10 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
           <button
             type="button"
             onClick={() => {
-              soundEngine.uiClick();
+              soundEngine.uiTab();
               setMainTab('missions');
             }}
-            className={`flex min-w-0 items-center justify-center gap-0.5 rounded-lg px-1 py-2 text-[11px] font-semibold whitespace-nowrap transition-colors ${
+            className={`flex min-h-[40px] min-w-0 items-center justify-center gap-0.5 rounded-lg px-1 py-2 text-[11px] font-semibold whitespace-nowrap transition-colors ${
               mainTab === 'missions'
                 ? 'bg-slate-800 text-emerald-300'
                 : 'text-slate-400 hover:text-slate-200'
@@ -261,10 +261,10 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
           <button
             type="button"
             onClick={() => {
-              soundEngine.uiClick();
+              soundEngine.uiTab();
               setMainTab('achievements');
             }}
-            className={`flex min-w-0 items-center justify-center gap-0.5 rounded-lg px-1 py-2 text-[11px] font-semibold whitespace-nowrap transition-colors ${
+            className={`flex min-h-[40px] min-w-0 items-center justify-center gap-0.5 rounded-lg px-1 py-2 text-[11px] font-semibold whitespace-nowrap transition-colors ${
               mainTab === 'achievements'
                 ? 'bg-slate-800 text-teal-300'
                 : 'text-slate-400 hover:text-slate-200'
@@ -280,10 +280,10 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
           <button
             type="button"
             onClick={() => {
-              soundEngine.uiClick();
+              soundEngine.uiTab();
               setMainTab('daily');
             }}
-            className={`flex min-w-0 items-center justify-center gap-0.5 rounded-lg px-1 py-2 text-[11px] font-semibold whitespace-nowrap transition-colors ${
+            className={`flex min-h-[40px] min-w-0 items-center justify-center gap-0.5 rounded-lg px-1 py-2 text-[11px] font-semibold whitespace-nowrap transition-colors ${
               mainTab === 'daily'
                 ? 'bg-slate-800 text-amber-300'
                 : 'text-slate-400 hover:text-slate-200'
@@ -301,10 +301,10 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
           <button
             type="button"
             onClick={() => {
-              soundEngine.uiClick();
+              soundEngine.uiTab();
               setMainTab('archive');
             }}
-            className={`flex min-w-0 items-center justify-center gap-0.5 rounded-lg px-1 py-2 text-[11px] font-semibold whitespace-nowrap transition-colors ${
+            className={`flex min-h-[40px] min-w-0 items-center justify-center gap-0.5 rounded-lg px-1 py-2 text-[11px] font-semibold whitespace-nowrap transition-colors ${
               mainTab === 'archive'
                 ? 'bg-slate-800 text-cyan-300'
                 : 'text-slate-400 hover:text-slate-200'
@@ -342,7 +342,7 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
                     soundEngine.rewardClaim();
                     onClaimAllMissions100();
                   }}
-                  className="shrink-0 rounded-lg bg-amber-400 px-3 py-1.5 text-xs font-bold text-slate-950 shadow-sm shadow-amber-500/20 whitespace-nowrap transition-transform active:scale-95"
+                  className="min-h-[40px] shrink-0 rounded-lg bg-amber-400 px-3 py-2 text-xs font-bold text-slate-950 shadow-sm shadow-amber-500/20 whitespace-nowrap transition-transform active:scale-95"
                 >
                   Забрать все ({unclaimedMissionsCount})
                 </button>
@@ -373,10 +373,10 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
                   key={cat.id}
                   type="button"
                   onClick={() => {
-                    soundEngine.uiClick();
+                    soundEngine.uiTab();
                     setMissionFilter(cat.id);
                   }}
-                  className={`shrink-0 rounded-lg border px-2.5 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors ${
+                  className={`min-h-[40px] shrink-0 rounded-lg border px-2.5 py-2 text-xs font-semibold whitespace-nowrap transition-colors ${
                     isSelected
                       ? 'border-emerald-400/70 bg-slate-800 text-emerald-300'
                       : 'border-slate-800 bg-slate-950/70 text-slate-400 hover:text-slate-200'
@@ -690,8 +690,17 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
                 <div className="text-xs font-semibold text-amber-300">
                   Ежедневные контракты (обновление в 00:00)
                 </div>
-                <div className="mt-0.5 text-[11px] text-slate-400">
-                  Выполнено {dailySummary.completedCount}/3 · Сундук +{DAILY_ALL_CLEAR_BONUS} Кр. · +150 Сплава · +{DAILY_ALL_CLEAR_DIAMONDS} Алм.
+                <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-400">
+                  <span>Выполнено {dailySummary.completedCount}/3 · Сундук:</span>
+                  <span className="inline-flex items-center gap-0.5 font-mono-num text-cyan-300">
+                    <ResourceIcon type="crystals" size={11} />+{DAILY_ALL_CLEAR_BONUS}
+                  </span>
+                  <span className="inline-flex items-center gap-0.5 font-mono-num text-amber-300">
+                    <ResourceIcon type="alloy" size={11} />+150
+                  </span>
+                  <span className="inline-flex items-center gap-0.5 font-mono-num text-sky-300">
+                    <ResourceIcon type="diamonds" size={11} />+{DAILY_ALL_CLEAR_DIAMONDS}
+                  </span>
                 </div>
               </div>
               {progress.dailyQuests.bonusClaimed ? (

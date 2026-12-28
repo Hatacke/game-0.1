@@ -1523,7 +1523,7 @@ export function drawCollectorResourceBubble(
     ctx.stroke();
 
     ctx.fillStyle = '#FFFBEB';
-    ctx.font = '800 8.5px "JetBrains Mono", monospace';
+    ctx.font = '800 10px "JetBrains Mono", monospace';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText('МАКС', x, py + pillH * 0.54);

@@ -98,6 +98,16 @@ export const StoryOnboardingOverlay: React.FC<StoryOnboardingOverlayProps> = ({
   const selector = spotlight?.targetSelector ?? null;
 
   useLayoutEffect(() => {
+    if (!spotlight || showIntroCinematic || showDeepRaidUnlockAnim || unlockBanner) return;
+    if (cardRef.current) {
+      const h = cardRef.current.offsetHeight;
+      if (h > 40 && Math.abs(h - cardHeight) > 4) {
+        setCardHeight(h);
+      }
+    }
+  }, [spotlight?.id, rect, showIntroCinematic, showDeepRaidUnlockAnim, unlockBanner, cardHeight]);
+
+  useLayoutEffect(() => {
     if (!selector || showIntroCinematic || showDeepRaidUnlockAnim || unlockBanner) {
       setRect(null);
       lastScrolledRef.current = null;
@@ -193,9 +203,9 @@ export const StoryOnboardingOverlay: React.FC<StoryOnboardingOverlayProps> = ({
               soundEngine.uiClick();
               onFinishDeepRaidUnlockAnim();
             }}
-            className="absolute right-3.5 top-3.5 z-20 rounded-lg border border-fuchsia-400/35 bg-slate-950/75 px-2.5 py-1 text-[11px] font-bold text-fuchsia-200 transition-colors hover:bg-fuchsia-950/60"
+            className="absolute right-3.5 top-3.5 z-20 inline-flex min-h-[36px] items-center gap-0.5 rounded-lg border border-fuchsia-400/35 bg-slate-950/75 px-2.5 py-1 text-[11px] font-bold text-fuchsia-200 transition-colors hover:bg-fuchsia-950/60"
           >
-            Пропустить ▸
+            <span>Пропустить</span>
           </button>
         )}
 
@@ -340,7 +350,7 @@ export const StoryOnboardingOverlay: React.FC<StoryOnboardingOverlayProps> = ({
 
         <div className="relative z-10 w-full max-w-[330px] space-y-3.5">
           <div className="font-mono-num text-[11px] font-bold tracking-[0.26em] text-teal-400/90 uppercase">
-            COREWARD · АВАРИЙНЫЙ ПРОТОКОЛ
+            РУБЕЖ · АВАРИЙНЫЙ ПРОТОКОЛ
           </div>
 
           {/* Beat 1: Iskra terminal */}
@@ -521,15 +531,6 @@ export const StoryOnboardingOverlay: React.FC<StoryOnboardingOverlayProps> = ({
 
   const placeAbove = hasHole ? holeCenterY > containerH * 0.52 : false;
   const arrowLeft = Math.max(26, Math.min(containerW - 26, holeCenterX));
-
-  useLayoutEffect(() => {
-    if (cardRef.current) {
-      const h = cardRef.current.offsetHeight;
-      if (h > 40 && Math.abs(h - cardHeight) > 4) {
-        setCardHeight(h);
-      }
-    }
-  });
 
   const cardStyle: React.CSSProperties = hasHole
     ? placeAbove

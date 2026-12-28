@@ -1735,7 +1735,7 @@ export class ReflexEngine {
                 } else {
                   entity.maxCharge = 0.45;
                   entity.chargeTimer = 0.45;
-                  soundEngine.uiClick();
+                  soundEngine.enemySniperCharge();
                 }
               } else if (entity.kind === 'twin_gunner') {
                 if (entity.y > 420 || this.hasLowMobOnLane(entity.lane, entity.id)) {
@@ -1743,7 +1743,7 @@ export class ReflexEngine {
                 } else {
                   entity.maxCharge = entity.twinShotLeft === 0 ? 0.14 : 0.45;
                   entity.chargeTimer = entity.maxCharge;
-                  if (entity.twinShotLeft > 0) soundEngine.uiClick();
+                  if (entity.twinShotLeft > 0) soundEngine.enemySniperCharge();
                 }
               } else if (entity.kind === 'fan_trooper') {
                 const adjBusy =
@@ -1754,7 +1754,7 @@ export class ReflexEngine {
                 } else {
                   entity.maxCharge = 0.6;
                   entity.chargeTimer = 0.6;
-                  soundEngine.uiClick();
+                  soundEngine.enemySniperCharge();
                 }
               } else if (entity.kind === 'laser_sniper') {
                 const targetLane = this.pickSmartAimLane(this.heroLane);
@@ -1768,7 +1768,7 @@ export class ReflexEngine {
                     hitHero: false,
                     color: '#ec4899',
                   });
-                  soundEngine.uiClick();
+                  soundEngine.enemySniperCharge();
                   entity.fireCd = 3.0;
                 } else {
                   entity.fireCd = 0.6;
@@ -1897,7 +1897,7 @@ export class ReflexEngine {
       const prevF = mine.fuseTimer;
       mine.fuseTimer -= hazardDt;
       if (prevF > 0.35 && mine.fuseTimer <= 0.35) {
-        soundEngine.uiClick();
+        soundEngine.enemySniperCharge();
       }
       if (mine.fuseTimer <= 0) {
         this.spawnBurst(this.getLaneCenterNorm(mine.lane), mine.y, '#10b981', 16);
@@ -2147,7 +2147,7 @@ export class ReflexEngine {
             run: () => {
               if (!this.boss) return;
               const aimedLane = this.pickSmartAimLane(this.heroLane) ?? this.heroLane;
-              soundEngine.uiClick();
+              soundEngine.markLock();
               this.boltTelegraphs.push({
                 id: this.nextEntityId++,
                 lane: aimedLane,

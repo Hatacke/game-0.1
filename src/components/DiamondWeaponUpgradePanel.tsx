@@ -182,7 +182,7 @@ export const DiamondWeaponUpgradePanel: React.FC<DiamondWeaponUpgradePanelProps>
           disabled={!canAfford}
           onClick={() => {
             if (!canAfford) return;
-            soundEngine.uiClick();
+            soundEngine.craftForge();
             onUpgrade(weaponId);
           }}
           className={`inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-bold whitespace-nowrap transition-all ${

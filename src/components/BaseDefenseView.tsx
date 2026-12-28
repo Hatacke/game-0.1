@@ -237,7 +237,7 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
     }
     engine.resize();
     engine.start();
-    if (shouldShowOnboardingGuide('base_defense_2d')) {
+    if (!storySiegeTutorial && shouldShowOnboardingGuide('base_defense_2d')) {
       engine.setPaused(true);
     }
 

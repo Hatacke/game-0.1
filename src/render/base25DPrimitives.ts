@@ -2128,7 +2128,6 @@ export function drawExpeditionHangar25D(
     if (tier >= 2) drawMiniDrone(cx - fw * 0.24, dy + 1, 0.56);
     if (tier >= 3) drawMiniDrone(cx + fw * 0.24, dy + 1, 0.56);
   }
-  ctx.fill();
 }
 
 export function drawWorkshopOrDock25D(

@@ -1427,7 +1427,7 @@ export const SKILL_COMBAT_PROFILES: Record<SkillId, SkillCombatProfile> = {
     bonusMicroShieldPct: 0.08,
     adjacentSplashMult: 0,
     utilityScore: 18,
-    tierBonusSummary: 'Неуязвимость (аптайм ≤30%), цепные молнии каждые 0.65с (+35% по Боссам) и щит.',
+    tierBonusSummary: 'Неуязвимость (до 30% времени боя), цепные молнии каждые 0.65с (+35% по Боссам) и щит.',
   },
   omega_resonance: {
     id: 'omega_resonance',

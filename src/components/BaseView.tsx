@@ -946,14 +946,6 @@ export const BaseView: React.FC<BaseViewProps> = ({
                       <span>Центр Синтеза</span>
                     </span>
                     <div className="flex flex-wrap items-center gap-1.5 font-mono-num text-micro font-semibold tabular-nums">
-                      <span className="inline-flex items-center gap-1 rounded-full border border-amber-400/25 bg-amber-500/12 px-2 py-0.5 text-amber-200 whitespace-nowrap" title="Сплав">
-                        <ResourceIcon type="alloy" size={12} />
-                        {progress.alloy.toLocaleString('ru-RU')}
-                      </span>
-                      <span className="inline-flex items-center gap-1 rounded-full border border-purple-400/25 bg-purple-500/12 px-2 py-0.5 text-purple-200 whitespace-nowrap" title="Плазма">
-                        <ResourceIcon type="plasma" size={12} />
-                        {(progress.plasma || 0).toLocaleString('ru-RU')}
-                      </span>
                       <span className="inline-flex items-center gap-1 rounded-full border border-violet-400/30 bg-violet-500/15 px-2 py-0.5 text-violet-200 whitespace-nowrap" title="Техноданные">
                         <ResourceIcon type="techData" size={12} />
                         {progress.techData.toLocaleString('ru-RU')}
@@ -2031,7 +2023,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
                 <span className="truncate">
                   {workshopLv <= 0
                     ? 'Лаборатория Ульт не построена'
-                    : `Лаборатория Ульт · Ур. ${workshopLv} (выбор в «Обороне»)`}
+                    : `Лаборатория Ульт · Ур. ${workshopLv}`}
                 </span>
               </span>
               <span className="shrink-0 text-[11px] font-bold text-purple-300">
@@ -2253,7 +2245,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
                               ok ? `Схема ${slot} загружена` : `Схема ${slot}: конфликт клеток`
                             );
                           }}
-                          className={`min-h-[38px] rounded-md px-1.5 py-1 text-[11px] font-bold transition-colors ${
+                          className={`min-h-[40px] rounded-md px-1.5 py-1 text-[11px] font-bold transition-colors ${
                             preset
                               ? 'bg-teal-500/20 text-teal-200 hover:bg-teal-500/30 active:scale-95'
                               : 'bg-slate-950/60 text-slate-500 cursor-not-allowed'
@@ -2278,7 +2270,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
                             soundEngine.upgradePick();
                             setPresetNotice(`Схема ${slot} сохранена`);
                           }}
-                          className="inline-flex min-h-[34px] items-center justify-center gap-1 rounded-md border border-white/10 bg-slate-950/80 px-1.5 py-0.5 text-[11px] text-slate-300 hover:text-slate-100 active:scale-95"
+                          className="inline-flex min-h-[40px] items-center justify-center gap-1 rounded-md border border-white/10 bg-slate-950/80 px-1.5 py-1 text-[11px] text-slate-300 hover:text-slate-100 active:scale-95"
                         >
                           <Save className="h-3 w-3" />
                           <span>Сохр.</span>

@@ -809,7 +809,7 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
               type="button"
               onClick={toggleSpeed}
               aria-label="Переключить скорость боя"
-              className={`flex h-9 min-w-[40px] items-center justify-center rounded-lg border px-2 font-mono-num text-xs font-bold transition-colors ${
+              className={`flex h-10 min-w-[40px] items-center justify-center rounded-lg border px-2 font-mono-num text-xs font-bold transition-colors ${
                 effectiveSpeed > 1
                   ? 'border-amber-400/70 bg-amber-400/15 text-amber-300'
                   : effectiveSpeed < 1
@@ -823,7 +823,7 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
               type="button"
               onClick={onToggleMute}
               aria-label={muted ? 'Включить звук' : 'Выключить звук'}
-              className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-700/80 bg-slate-900 text-slate-300 hover:text-white"
+              className="flex h-10 w-10 items-center justify-center rounded-lg border border-slate-700/80 bg-slate-900 text-slate-300 hover:text-white"
             >
               {muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
             </button>
@@ -831,7 +831,7 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
               type="button"
               onClick={togglePause}
               aria-label="Пауза"
-              className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-700/80 bg-slate-900 text-slate-300 hover:text-white"
+              className="flex h-10 w-10 items-center justify-center rounded-lg border border-slate-700/80 bg-slate-900 text-slate-300 hover:text-white"
             >
               <Pause className="h-4 w-4" />
             </button>

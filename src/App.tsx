@@ -5353,12 +5353,12 @@ export default function App() {
                   {isCurrencyVisibleInOnboarding('alloy', storyState, progress, adminUnlockAll) && (
                     <span className="story-tab-slide flex items-center gap-0.5 whitespace-nowrap text-amber-300" title={`Сплав: ${progress.alloy}`}>
                       <ResourceIcon type="alloy" size={11} />
-                      {progress.alloy >= 10000 ? `${(progress.alloy / 1000).toFixed(1)}k` : progress.alloy}
+                      {progress.alloy >= 1000 ? `${(progress.alloy / 1000).toFixed(1)}k` : progress.alloy}
                     </span>
                   )}
                   <span className="flex items-center gap-0.5 whitespace-nowrap text-cyan-300" title={`Кристаллы: ${progress.crystals}`}>
                     <ResourceIcon type="crystals" size={11} />
-                    {progress.crystals >= 10000 ? `${(progress.crystals / 1000).toFixed(1)}k` : progress.crystals}
+                    {progress.crystals >= 1000 ? `${(progress.crystals / 1000).toFixed(1)}k` : progress.crystals}
                   </span>
                   {isCurrencyVisibleInOnboarding('diamonds', storyState, progress, adminUnlockAll) && (
                     <button
@@ -5373,7 +5373,7 @@ export default function App() {
                       <span className="flex items-center gap-0.5 rounded-md border border-sky-400/45 bg-gradient-to-r from-sky-500/20 to-violet-500/20 px-1.5 py-1 text-sky-200 hover:border-sky-300">
                         <ResourceIcon type="diamonds" size={11} />
                         <span className="tabular-nums">
-                          {(progress.diamonds || 0) >= 10000
+                          {(progress.diamonds || 0) >= 1000
                             ? `${((progress.diamonds || 0) / 1000).toFixed(1)}k`
                             : progress.diamonds || 0}
                         </span>

@@ -496,7 +496,7 @@ export const CommanderProfileView: React.FC<CommanderProfileViewProps> = ({
                 setImportText(e.target.value);
                 setConfirmImport(false);
               }}
-              placeholder="Вставьте JSON-код сохранения..."
+              placeholder="Вставьте код сохранения..."
               className="w-full rounded-lg border border-slate-700 bg-slate-950 p-2 font-mono text-[11px] text-slate-200 outline-none focus:border-teal-400"
             />
             {confirmImport ? (

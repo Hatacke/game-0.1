@@ -298,7 +298,7 @@ export const DAILY_RIFT_TACTICAL_MODIFIERS: readonly DailyRiftModifierDef<DailyR
     difficultyWeight: 2,
     challengeText: 'Элитные враги раз в 6 с на 1.5 с включают золотое поле (−50% входящего урона).',
     tipText: 'Переключайтесь на соседнюю линию, пока элитный корабль светится золотом.',
-    summary: 'Элита раз в 6 с на 1.5 с получает на 50% меньше урона от выстрелов.',
+    summary: 'Элита раз в 6 с на 1.5 с получает на 50% меньше входящего урона.',
   },
 ];
 

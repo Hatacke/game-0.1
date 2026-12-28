@@ -817,8 +817,11 @@ export const SkillSelector: React.FC<SkillSelectorProps> = ({
       <HorizontalScrollStrip className="flex gap-1.5 pb-1 pr-3">
         <button
           type="button"
-          onClick={() => setBranchFilter('all')}
-          className={`shrink-0 rounded-lg border px-2.5 py-1.5 text-xs font-semibold whitespace-nowrap ${
+          onClick={() => {
+            soundEngine.uiTab();
+            setBranchFilter('all');
+          }}
+          className={`min-h-[40px] shrink-0 rounded-lg border px-2.5 py-2 text-xs font-semibold whitespace-nowrap ${
             branchFilter === 'all'
               ? 'border-teal-400/70 bg-slate-800 text-teal-300'
               : 'border-slate-800 bg-slate-950/70 text-slate-400 hover:text-slate-200'
@@ -830,8 +833,11 @@ export const SkillSelector: React.FC<SkillSelectorProps> = ({
           <button
             key={b.id}
             type="button"
-            onClick={() => setBranchFilter(b.id)}
-            className={`shrink-0 rounded-lg border px-2.5 py-1.5 text-xs font-semibold whitespace-nowrap ${
+            onClick={() => {
+              soundEngine.uiTab();
+              setBranchFilter(b.id);
+            }}
+            className={`min-h-[40px] shrink-0 rounded-lg border px-2.5 py-2 text-xs font-semibold whitespace-nowrap ${
               branchFilter === b.id
                 ? 'bg-slate-800 text-slate-100'
                 : 'border-slate-800 bg-slate-950/70 text-slate-400 hover:text-slate-200'
@@ -851,8 +857,11 @@ export const SkillSelector: React.FC<SkillSelectorProps> = ({
         <div className="flex gap-1.5">
           <button
             type="button"
-            onClick={() => setSortMode('branch')}
-            className={`rounded-lg border px-2.5 py-1 font-semibold transition-colors ${
+            onClick={() => {
+              soundEngine.uiTab();
+              setSortMode('branch');
+            }}
+            className={`min-h-[40px] rounded-lg border px-2.5 py-1.5 font-semibold transition-colors ${
               sortMode === 'branch'
                 ? 'border-teal-400/70 bg-slate-800 text-teal-300'
                 : 'border-slate-800 bg-slate-950/70 text-slate-400 hover:text-slate-200'
@@ -862,8 +871,11 @@ export const SkillSelector: React.FC<SkillSelectorProps> = ({
           </button>
           <button
             type="button"
-            onClick={() => setSortMode('power')}
-            className={`rounded-lg border px-2.5 py-1 font-semibold transition-colors ${
+            onClick={() => {
+              soundEngine.uiTab();
+              setSortMode('power');
+            }}
+            className={`min-h-[40px] rounded-lg border px-2.5 py-1.5 font-semibold transition-colors ${
               sortMode === 'power'
                 ? 'border-amber-400/70 bg-slate-800 text-amber-300'
                 : 'border-slate-800 bg-slate-950/70 text-slate-400 hover:text-slate-200'
