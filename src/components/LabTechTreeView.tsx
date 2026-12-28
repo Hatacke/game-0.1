@@ -27,7 +27,7 @@ import { PlayerProgress, SkillBranch, SkillDef, SkillId } from '../types/game';
 import { HorizontalScrollStrip } from './HorizontalScrollStrip';
 import { SkillEmblem } from './SkillSelector';
 
-const SLOT_KEYS = ['Q', 'W', 'E'] as const;
+const SLOT_NUMS = ['1', '2', '3'] as const;
 
 interface LabTechTreeViewProps {
   progress: PlayerProgress;
@@ -141,7 +141,7 @@ export const LabTechTreeView: React.FC<LabTechTreeViewProps> = ({
               : 'Лаборатория не построена · Построй её на сетке'}
           </span>
           <span className="font-mono-num text-[11px] text-slate-400">
-            Слот {SLOT_KEYS[activeSlotIndex]}
+            Слот {SLOT_NUMS[activeSlotIndex]}
           </span>
         </div>
 
@@ -160,20 +160,20 @@ export const LabTechTreeView: React.FC<LabTechTreeViewProps> = ({
                   soundEngine.uiClick();
                   setActiveSlotIndex(slotIdx as 0 | 1 | 2);
                 }}
-                className={`flex items-center gap-1.5 rounded-lg border px-2 py-1.5 text-left transition-all ${
+                className={`flex min-h-[44px] items-center gap-1.5 rounded-lg border px-2 py-1.5 text-left transition-all ${
                   isSelected ? 'bg-slate-800' : 'border-slate-800 bg-slate-950/75'
                 }`}
                 style={isSelected ? { borderColor: sDef.accent } : undefined}
               >
                 <SkillEmblem skill={sDef} size={24} level={lv} />
                 <div className="min-w-0 flex-1">
-                  <div className="flex items-center justify-between font-mono-num text-[9px]">
+                  <div className="flex items-center justify-between font-mono-num text-[11px]">
                     <span className="font-bold" style={{ color: sDef.accent }}>
-                      {SLOT_KEYS[slotIdx]}
+                      #{SLOT_NUMS[slotIdx]}
                     </span>
                     <span className="text-teal-300">{rating.powerPct}%</span>
                   </div>
-                  <div className="truncate text-[9.5px] font-medium text-slate-200">{sDef.name}</div>
+                  <div className="truncate text-[11px] font-medium text-slate-200">{sDef.name}</div>
                 </div>
               </button>
             );
@@ -196,7 +196,7 @@ export const LabTechTreeView: React.FC<LabTechTreeViewProps> = ({
                 setSelectedBranch(branch.id);
                 setInspectedSkillId(null);
               }}
-              className={`shrink-0 rounded-lg border px-2.5 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors ${
+              className={`min-h-[40px] shrink-0 rounded-lg border px-2.5 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors ${
                 active
                   ? 'bg-slate-800 text-slate-100'
                   : 'border-slate-800 bg-slate-950/70 text-slate-400 hover:text-slate-200'
@@ -204,7 +204,7 @@ export const LabTechTreeView: React.FC<LabTechTreeViewProps> = ({
               style={active ? { borderColor: branch.accent, color: branch.accent } : undefined}
             >
               {branch.name}{' '}
-              <span className="font-mono-num text-[10px] opacity-75">
+              <span className="font-mono-num text-[11px] opacity-75">
                 {unlockedCount}/{branchList.length}
               </span>
             </button>
@@ -214,14 +214,14 @@ export const LabTechTreeView: React.FC<LabTechTreeViewProps> = ({
 
       {/* Interactive Branch Tree Canvas Card */}
       <div className="relative overflow-hidden rounded-2xl border border-slate-800 bg-[#070B14] p-3.5">
-        <div className="mb-3 flex items-center justify-between border-b border-slate-800/80 pb-2 text-xs">
-          <div>
+        <div className="mb-3 flex items-center justify-between gap-2 border-b border-slate-800/80 pb-2 text-xs">
+          <div className="min-w-0">
             <span className="font-semibold" style={{ color: branchMeta.accent }}>
               Ветка «{branchMeta.name}»
             </span>
             <span className="ml-2 text-slate-400">· {branchMeta.subtitle}</span>
           </div>
-          <span className="font-mono-num text-[10px] text-slate-500">
+          <span className="shrink-0 font-mono-num text-[11px] text-slate-500">
             Нажмите на узел
           </span>
         </div>
@@ -314,12 +314,12 @@ export const LabTechTreeView: React.FC<LabTechTreeViewProps> = ({
 
                 {/* Tier Node Row */}
                 <div className="flex items-stretch gap-2">
-                  <div className="flex w-7 shrink-0 flex-col items-center justify-center rounded-lg border border-slate-800/70 bg-slate-900/50 font-mono-num text-[10px] font-bold text-slate-400">
+                  <div className="flex w-7 shrink-0 flex-col items-center justify-center rounded-lg border border-slate-800/70 bg-slate-900/50 font-mono-num text-[11px] font-bold text-slate-400">
                     Т{group.tier}
                   </div>
                   <div
                     className={`grid flex-1 gap-2 ${
-                      group.skills.length > 1 ? 'grid-cols-2' : 'grid-cols-1'
+                      group.skills.length > 1 ? 'grid-cols-1 min-[400px]:grid-cols-2' : 'grid-cols-1'
                     }`}
                   >
                     {group.skills.map((def) => {
@@ -376,7 +376,7 @@ export const LabTechTreeView: React.FC<LabTechTreeViewProps> = ({
                           <div className="min-w-0 flex-1">
                             <div className="flex items-center gap-1">
                               <span
-                                className={`shrink-0 rounded border px-1 font-mono-num text-[8.5px] font-bold ${tierMeta.bgClass} ${tierMeta.borderClass} ${tierMeta.textClass}`}
+                                className={`shrink-0 rounded border px-1 font-mono-num text-[11px] font-bold ${tierMeta.bgClass} ${tierMeta.borderClass} ${tierMeta.textClass}`}
                               >
                                 {tierMeta.shortLabel}
                               </span>
@@ -384,7 +384,7 @@ export const LabTechTreeView: React.FC<LabTechTreeViewProps> = ({
                                 {def.name}
                               </span>
                             </div>
-                            <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 font-mono-num text-[9.5px]">
+                            <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 font-mono-num text-[11px]">
                               <span className="font-bold text-teal-300">
                                 Мощь {rating.powerPct}%
                               </span>
@@ -392,7 +392,7 @@ export const LabTechTreeView: React.FC<LabTechTreeViewProps> = ({
                                 <span className="text-emerald-400">+{vsPrevPct}% к пред.</span>
                               )}
                             </div>
-                            <div className="mt-0.5 flex items-center gap-1.5 text-[9.5px]">
+                            <div className="mt-0.5 flex items-center gap-1.5 text-[11px]">
                               {unlocked ? (
                                 <span className="font-mono-num font-bold" style={{ color: def.accent }}>
                                   Ур.{lv}/{def.maxLevel}
@@ -401,7 +401,7 @@ export const LabTechTreeView: React.FC<LabTechTreeViewProps> = ({
                                 <span className="font-semibold text-violet-300">Готов к синтезу</span>
                               ) : (
                                 <span className="flex items-center gap-0.5 text-slate-500">
-                                  <Lock className="h-2.5 w-2.5" />
+                                  <Lock className="h-3 w-3" />
                                   Лаб.{def.synthesis?.labLevel ?? 1}
                                 </span>
                               )}
@@ -410,10 +410,10 @@ export const LabTechTreeView: React.FC<LabTechTreeViewProps> = ({
 
                           {equippedIdx !== -1 && (
                             <span
-                              className="shrink-0 rounded bg-slate-950 px-1.5 py-0.5 font-mono-num text-[9.5px] font-bold"
+                              className="shrink-0 rounded bg-slate-950 px-1.5 py-0.5 font-mono-num text-[11px] font-bold"
                               style={{ color: def.accent }}
                             >
-                              {SLOT_KEYS[equippedIdx]}
+                              #{SLOT_NUMS[equippedIdx]}
                             </span>
                           )}
                         </button>
@@ -444,13 +444,13 @@ export const LabTechTreeView: React.FC<LabTechTreeViewProps> = ({
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-1.5">
                   <span
-                    className={`rounded border px-1.5 py-0.5 font-mono-num text-[10px] font-bold ${inspectedTierMeta.bgClass} ${inspectedTierMeta.borderClass} ${inspectedTierMeta.textClass}`}
+                    className={`rounded border px-1.5 py-0.5 font-mono-num text-[11px] font-bold ${inspectedTierMeta.bgClass} ${inspectedTierMeta.borderClass} ${inspectedTierMeta.textClass}`}
                   >
                     {inspectedTierMeta.label}
                   </span>
                   <h4 className="text-sm font-bold text-slate-100">{inspectedSkill.name}</h4>
                 </div>
-                <div className="mt-1 flex flex-wrap items-center gap-1.5 font-mono-num text-[10.5px]">
+                <div className="mt-1 flex flex-wrap items-center gap-1.5 font-mono-num text-[11px]">
                   <span className="rounded border border-teal-500/35 bg-teal-950/50 px-1.5 py-0.5 font-bold text-teal-300">
                     Мощь: {inspectedRatingNow.powerPct}%
                     {inspectedSynth.unlocked && !inspectedIsMax && (
@@ -483,8 +483,9 @@ export const LabTechTreeView: React.FC<LabTechTreeViewProps> = ({
             </div>
             <button
               type="button"
+              aria-label="Закрыть детали навыка"
               onClick={() => setInspectedSkillId(null)}
-              className="rounded-lg p-1 text-slate-400 hover:bg-slate-800 hover:text-slate-100"
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-slate-950/70 text-slate-400 hover:bg-slate-800 hover:text-slate-100"
             >
               <X className="h-4 w-4" />
             </button>
@@ -492,7 +493,7 @@ export const LabTechTreeView: React.FC<LabTechTreeViewProps> = ({
 
           {/* 1. Base Effect */}
           <div className="mt-2.5 rounded-lg border border-slate-800/80 bg-slate-950/60 p-2.5">
-            <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
               Основной эффект
             </div>
             <p className="mt-1 text-xs leading-relaxed text-slate-200">
@@ -503,7 +504,7 @@ export const LabTechTreeView: React.FC<LabTechTreeViewProps> = ({
           {/* 2. Tier Bonus (Tier III–VI) */}
           {inspectedSkill.tier >= 3 && (inspectedSkill.tierBonusLabel || inspectedProfile?.tierBonusSummary) && (
             <div className="mt-2 rounded-lg border border-emerald-500/30 bg-emerald-950/25 p-2.5">
-              <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-300">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-300">
                 Бонус {inspectedTierMeta.label}
               </div>
               <p className="mt-1 text-xs leading-relaxed text-emerald-200">
@@ -514,7 +515,7 @@ export const LabTechTreeView: React.FC<LabTechTreeViewProps> = ({
 
           {/* 3. Concrete Params at Lv X -> Lv X+1 */}
           <div className="mt-2 rounded-lg border border-slate-800/90 bg-slate-950/75 p-2.5">
-            <div className="mb-1.5 flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-slate-400">
+            <div className="mb-1.5 flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-slate-400">
               <span>
                 Параметры на Ур.{inspectedLv}
                 {inspectedSynth.unlocked && !inspectedIsMax ? ` → Ур.${inspectedNextLv}` : ''}
@@ -567,8 +568,8 @@ export const LabTechTreeView: React.FC<LabTechTreeViewProps> = ({
                 ))}
               </div>
 
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-1">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5">
                   {[0, 1, 2].map((sIdx) => {
                     const isHere = inspectedSlotIdx === sIdx;
                     return (
@@ -580,14 +581,14 @@ export const LabTechTreeView: React.FC<LabTechTreeViewProps> = ({
                           setActiveSlotIndex(sIdx as 0 | 1 | 2);
                           onEquipSkill(inspectedSkill.id, sIdx);
                         }}
-                        className={`flex min-h-[34px] items-center gap-1 rounded-lg border px-2.5 py-1 font-mono-num text-xs font-bold whitespace-nowrap transition-all ${
+                        className={`flex min-h-[42px] items-center gap-1 rounded-lg border px-2.5 py-1 font-mono-num text-xs font-bold whitespace-nowrap transition-all ${
                           isHere
                             ? 'border-teal-400/70 bg-teal-400/15 text-teal-200'
                             : 'border-slate-700 bg-slate-900 text-slate-200 hover:border-slate-500'
                         }`}
                       >
                         {isHere && <Check className="h-3 w-3" />}
-                        <span>Слот {SLOT_KEYS[sIdx]}</span>
+                        <span>Слот {SLOT_NUMS[sIdx]}</span>
                       </button>
                     );
                   })}
@@ -600,7 +601,7 @@ export const LabTechTreeView: React.FC<LabTechTreeViewProps> = ({
                     soundEngine.upgradePick();
                     onUpgradeSkill(inspectedSkill.id);
                   }}
-                  className={`flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold whitespace-nowrap transition-all ${
+                  className={`flex min-h-[42px] shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold whitespace-nowrap transition-all ${
                     inspectedIsMax
                       ? 'bg-slate-800 text-slate-500 cursor-default'
                       : inspectedCanUpgrade
@@ -626,7 +627,7 @@ export const LabTechTreeView: React.FC<LabTechTreeViewProps> = ({
             </div>
           ) : (
             inspectedSkill.synthesis && (
-              <div className="mt-3 flex items-center justify-between gap-2 border-t border-slate-800/90 pt-2.5">
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-800/90 pt-2.5">
                 <div className="space-y-0.5 text-[11px]">
                   <div className="text-slate-300">
                     <span className={inspectedSynth.labMet ? 'text-teal-300' : 'text-rose-400'}>
@@ -653,7 +654,7 @@ export const LabTechTreeView: React.FC<LabTechTreeViewProps> = ({
                       }`}
                     >
                       <ResourceIcon type="techData" size={12} />
-                      {inspectedSkill.synthesis.techDataCost} Данных
+                      {inspectedSkill.synthesis.techDataCost} Техноданных
                     </span>
                     {(inspectedSkill.synthesis.swarmCoreCost ?? 0) > 0 && (
                       <span
@@ -675,7 +676,7 @@ export const LabTechTreeView: React.FC<LabTechTreeViewProps> = ({
                     soundEngine.upgradePick();
                     onSynthesizeSkill(inspectedSkill.id);
                   }}
-                  className={`flex shrink-0 items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-bold whitespace-nowrap transition-all ${
+                  className={`flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-bold whitespace-nowrap transition-all ${
                     inspectedSynth.canSynthesize
                       ? 'bg-violet-400 text-slate-950 hover:bg-violet-300 active:scale-95'
                       : 'bg-slate-800 text-slate-500 cursor-not-allowed'

@@ -13,6 +13,8 @@ import {
 } from 'lucide-react';
 import { soundEngine } from '../audio/soundEngine';
 import { ResourceIcon } from './ResourceIcon';
+import { pluralize } from '../utils/pluralize';
+import { computeDeepRaidRewards } from '../data/deepRaidRewards';
 import { SECTORS } from '../data/campaign';
 import { getActForSector, getLocalSectorRoman } from '../data/campaignActs';
 import {
@@ -71,8 +73,8 @@ export const DEEP_RAID_MUTATORS: DeepRaidMutatorDef[] = [
   },
   {
     id: 'twin_boss',
-    name: 'Двойной босс',
-    description: 'Финальная волна усиливает босса в режим Омега и добавляет тяжёлый эскорт.',
+    name: 'Омега-флагман',
+    description: 'Босс усилен до режима Омега и выходит с 5 элитными кораблями эскорта.',
     rewardBonusPct: 45,
     accent: '#E879F9',
   },
@@ -144,7 +146,7 @@ export function getHourlyDeepRaidRotation(nowMs = Date.now()): HourlyRotation {
   const nextHourMs = (hourKey + 1) * 3600000;
   const secondsLeft = Math.max(0, Math.floor((nextHourMs - nowMs) / 1000));
 
-  // Deterministic pseudo-random sector from Sectors 19..48
+  // Deterministic pseudo-random sector from Sectors 19..100
   const candidateSectors = SECTORS.filter((s) => s.id >= 19);
   const sector = candidateSectors[hourKey % candidateSectors.length] || SECTORS[0];
   const boss = RAID_BOSS_POOL[(hourKey * 3 + 1) % RAID_BOSS_POOL.length];
@@ -230,6 +232,8 @@ export function createDeepRaidMissionConfig(
     }
   }
 
+  const raidRewards = computeDeepRaidRewards(clampedDepth, rewardMult, mutators.length);
+
   return {
     id: `deep_raid_${rot.hourKey}_d${clampedDepth}`,
     index: 999,
@@ -241,10 +245,10 @@ export function createDeepRaidMissionConfig(
     targetCount: 1,
     bossType: rot.bossType,
     bossIsOmega: twinBoss || clampedDepth >= 7,
-    crystalRewardFirst: Math.round((80 + clampedDepth * 24) * rewardMult),
-    crystalRewardReplay: Math.round((80 + clampedDepth * 24) * rewardMult),
-    alloyReward: Math.round((55 + clampedDepth * 16) * rewardMult),
-    techDataReward: Math.round((28 + clampedDepth * 9) * rewardMult),
+    crystalRewardFirst: raidRewards.crystals,
+    crystalRewardReplay: raidRewards.crystals,
+    alloyReward: raidRewards.alloy,
+    techDataReward: raidRewards.techData,
     briefing: `Секторальный рейд в аномалии «${rot.sectorName}». Множитель наград ×${rewardMult.toFixed(2)}.`,
     bossIntroLine: `Внимание! ${rot.bossName} перехватывает наш рейд на Глубине ${clampedDepth}!`,
     bossPhaseTwoLine: `${rot.bossName} в критической фазе — удерживайте все линии!`,
@@ -405,10 +409,7 @@ export const DeepRaidView: React.FC<DeepRaidViewProps> = ({
     return acc + (def ? def.rewardBonusPct : 0);
   }, 0);
   const rewardMult = Number((1 + (depth - 1) * 0.28 + mutBonusPct / 100).toFixed(2));
-  const estCrystals = Math.round((80 + depth * 24) * rewardMult);
-  const estAlloy = Math.round((55 + depth * 16) * rewardMult);
-  const estPlasma = Math.round((10 + depth * 4) * rewardMult);
-  const estCores = depth >= 4 ? Math.max(1, Math.floor((depth - 2) / 2) + (selectedMutators.length >= 2 ? 1 : 0)) : selectedMutators.length >= 3 ? 1 : 0;
+  const estRewards = computeDeepRaidRewards(depth, rewardMult, selectedMutators.length);
 
   const toggleMutator = (id: DeepRaidMutatorId) => {
     soundEngine.uiClick();
@@ -446,39 +447,48 @@ export const DeepRaidView: React.FC<DeepRaidViewProps> = ({
       >
         <div className="flex items-start justify-between gap-2">
           <div>
-            <div className="flex items-center gap-1.5 text-[11px] font-semibold" style={{ color: rotation.accentHex }}>
-              <Flame className="h-3.5 w-3.5" />
-              <span>Часовая ротация · {rotation.actShortLabel} · Сектор {rotation.sectorRoman}</span>
+            <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold" style={{ color: rotation.accentHex }}>
+              <Flame className="h-3.5 w-3.5 shrink-0" />
+              <span>
+                Часовая ротация · {rotation.actShortLabel} ·{' '}
+                <span className="whitespace-nowrap">Сектор {rotation.sectorId}</span>
+              </span>
             </div>
             <h2 className="font-display mt-0.5 text-base font-bold text-slate-100">
               {rotation.sectorName}
             </h2>
           </div>
-          <div className="flex items-center gap-1 rounded-lg border border-slate-700/80 bg-slate-950/80 px-2 py-1 font-mono-num text-[11px] text-slate-200">
+          <div className="flex shrink-0 items-center gap-1 rounded-lg border border-slate-700/80 bg-slate-950/80 px-2 py-1 font-mono-num text-[11px] text-slate-200 whitespace-nowrap">
             <Clock className="h-3 w-3 text-cyan-300" />
             <span>{formatCountdown(rotation.secondsLeft)}</span>
           </div>
         </div>
 
         <p className="mt-2 text-xs leading-relaxed text-slate-300">
-          <span className="font-semibold" style={{ color: rotation.accentHex }}>
-            {rotation.modifierName}:{' '}
-          </span>
-          {rotation.modifierDescription}
+          {rotation.modifierDescription.toLowerCase().startsWith(rotation.modifierName.toLowerCase()) ? (
+            rotation.modifierDescription
+          ) : (
+            <>
+              <span className="font-semibold" style={{ color: rotation.accentHex }}>
+                {rotation.modifierName}:{' '}
+              </span>
+              {rotation.modifierDescription}
+            </>
+          )}
         </p>
 
-        <div className="mt-2.5 flex items-center justify-between border-t border-slate-800/80 pt-2 text-[11px]">
+        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-slate-800/80 pt-2 text-[11px]">
           <span className="flex items-center gap-1 text-rose-300">
-            <Skull className="h-3.5 w-3.5" />
+            <Skull className="h-3.5 w-3.5 shrink-0" />
             Босс: <strong className="text-slate-100">{rotation.bossName}</strong>
           </span>
-          <span className="font-mono-num text-slate-400">
+          <span className="font-mono-num text-slate-400 whitespace-nowrap">
             Рейтинг: <strong className="text-amber-300">{progress.deepRaid?.totalRating || 0}</strong> · #{playerRank}
           </span>
         </div>
       </div>
 
-      {/* Sub-navigation */}
+      {/* Sub-navigation (min-h-[44px] touch targets) */}
       <div className="mb-3.5 grid grid-cols-3 gap-1 rounded-xl border border-slate-800 bg-slate-950/80 p-1">
         <button
           type="button"
@@ -486,7 +496,7 @@ export const DeepRaidView: React.FC<DeepRaidViewProps> = ({
             soundEngine.uiClick();
             setSection('deploy');
           }}
-          className={`rounded-lg py-1.5 text-xs font-semibold whitespace-nowrap transition-colors ${
+          className={`min-h-[44px] rounded-lg py-2 text-xs font-semibold whitespace-nowrap transition-colors ${
             section === 'deploy' ? 'bg-slate-800 text-teal-300' : 'text-slate-400 hover:text-slate-200'
           }`}
         >
@@ -498,7 +508,7 @@ export const DeepRaidView: React.FC<DeepRaidViewProps> = ({
             soundEngine.uiClick();
             setSection('leaderboard');
           }}
-          className={`rounded-lg py-1.5 text-xs font-semibold whitespace-nowrap transition-colors ${
+          className={`min-h-[44px] rounded-lg py-2 text-xs font-semibold whitespace-nowrap transition-colors ${
             section === 'leaderboard' ? 'bg-slate-800 text-amber-300' : 'text-slate-400 hover:text-slate-200'
           }`}
         >
@@ -510,13 +520,13 @@ export const DeepRaidView: React.FC<DeepRaidViewProps> = ({
             soundEngine.uiClick();
             setSection('milestones');
           }}
-          className={`flex items-center justify-center gap-1 rounded-lg py-1.5 text-xs font-semibold whitespace-nowrap transition-colors ${
+          className={`flex min-h-[44px] items-center justify-center gap-1 rounded-lg py-2 text-xs font-semibold whitespace-nowrap transition-colors ${
             section === 'milestones' ? 'bg-slate-800 text-fuchsia-300' : 'text-slate-400 hover:text-slate-200'
           }`}
         >
           <span>Награды</span>
           {unclaimedMilestonesCount > 0 && (
-            <span className="rounded bg-amber-400 px-1 font-mono-num text-[10px] font-bold text-slate-950">
+            <span className="rounded bg-amber-400 px-1.5 font-mono-num text-[11px] font-bold text-slate-950">
               {unclaimedMilestonesCount}
             </span>
           )}
@@ -525,7 +535,7 @@ export const DeepRaidView: React.FC<DeepRaidViewProps> = ({
 
       {section === 'deploy' && (
         <div className="space-y-3.5">
-          {/* Depth Selector I–X */}
+          {/* Depth Selector 1–10 (min-h-[44px] buttons) */}
           <div className="rounded-xl border border-slate-800 bg-slate-900/65 p-3">
             <div className="mb-2 flex items-center justify-between text-xs">
               <span className="font-semibold text-slate-200">Уровень глубины (Угроза)</span>
@@ -546,7 +556,7 @@ export const DeepRaidView: React.FC<DeepRaidViewProps> = ({
                       soundEngine.uiClick();
                       setDepth(d);
                     }}
-                    className={`min-h-[36px] rounded-lg border font-mono-num text-xs font-bold transition-all ${
+                    className={`min-h-[44px] rounded-lg border font-mono-num text-xs font-bold transition-all ${
                       active
                         ? 'border-teal-400 bg-teal-400/20 text-teal-200'
                         : locked
@@ -564,7 +574,7 @@ export const DeepRaidView: React.FC<DeepRaidViewProps> = ({
             </p>
           </div>
 
-          {/* Risk Mutators */}
+          {/* Risk Mutators (no truncate on 360px) */}
           <div className="rounded-xl border border-slate-800 bg-slate-900/65 p-3">
             <div className="mb-2 flex items-center justify-between text-xs">
               <span className="flex items-center gap-1.5 font-semibold text-slate-200">
@@ -588,15 +598,15 @@ export const DeepRaidView: React.FC<DeepRaidViewProps> = ({
                     }`}
                     style={active ? { borderColor: m.accent } : undefined}
                   >
-                    <div className="flex items-center justify-between gap-1">
-                      <span className="truncate text-[11px] font-semibold text-slate-100">
+                    <div className="flex items-start justify-between gap-1">
+                      <span className="text-[11px] font-semibold leading-tight text-slate-100">
                         {m.name}
                       </span>
-                      <span className="shrink-0 font-mono-num text-[10px] font-bold" style={{ color: m.accent }}>
+                      <span className="shrink-0 font-mono-num text-[11px] font-bold" style={{ color: m.accent }}>
                         +{m.rewardBonusPct}%
                       </span>
                     </div>
-                    <p className="mt-0.5 text-[10px] leading-snug text-slate-400">{m.description}</p>
+                    <p className="mt-1 text-[11px] leading-snug text-slate-400">{m.description}</p>
                   </button>
                 );
               })}
@@ -635,21 +645,22 @@ export const DeepRaidView: React.FC<DeepRaidViewProps> = ({
           <div className="rounded-xl border border-teal-500/35 bg-slate-900/80 p-3.5">
             <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
               <span className="text-slate-400">Прогноз награды за победу:</span>
-              <div className="flex flex-wrap items-center gap-2.5 font-mono-num font-semibold tabular-nums">
-                <span className="flex items-center gap-1 text-cyan-300">
-                  <ResourceIcon type="crystals" size={12} />+{estCrystals}
+              <div className="flex flex-wrap items-center gap-2 font-mono-num font-semibold tabular-nums">
+                <span className="flex items-center gap-1 text-cyan-300" title="Кристаллы">
+                  <ResourceIcon type="crystals" size={12} />+{estRewards.crystals}
                 </span>
-                <span className="flex items-center gap-1 text-amber-300">
-                  <ResourceIcon type="alloy" size={12} />+{estAlloy}
+                <span className="flex items-center gap-1 text-amber-300" title="Сплав">
+                  <ResourceIcon type="alloy" size={12} />+{estRewards.alloy}
                 </span>
-                <span className="flex items-center gap-1 text-purple-300">
-                  <ResourceIcon type="plasma" size={12} />+{estPlasma}
+                <span className="flex items-center gap-1 text-violet-300" title="Техноданные">
+                  <ResourceIcon type="techData" size={12} />+{estRewards.techData}
                 </span>
-                {estCores > 0 && (
-                  <span className="flex items-center gap-1 text-rose-300">
-                    <ResourceIcon type="swarmCores" size={12} />+{estCores}
-                  </span>
-                )}
+                <span className="flex items-center gap-1 text-purple-300" title="Плазма">
+                  <ResourceIcon type="plasma" size={12} />+{estRewards.plasma}
+                </span>
+                <span className="flex items-center gap-1 text-rose-300" title="Ядра Роя">
+                  <ResourceIcon type="swarmCores" size={12} />+{estRewards.swarmCores}
+                </span>
               </div>
             </div>
             {storyRaidTutorial && (
@@ -691,7 +702,7 @@ export const DeepRaidView: React.FC<DeepRaidViewProps> = ({
             <div className="flex items-center justify-between">
               <span className="flex items-center gap-1.5 font-semibold text-amber-300">
                 <Trophy className="h-4 w-4" />
-                Сезонная таблица лидеров
+                Тренировочный рейтинг (ИИ)
               </span>
               <span className="font-mono-num text-slate-400">
                 Ваше место: <strong className="text-teal-300">#{playerRank}</strong>
@@ -729,17 +740,17 @@ export const DeepRaidView: React.FC<DeepRaidViewProps> = ({
                   <div className="truncate font-semibold">
                     {row.name}
                     {row.isPlayer && (
-                      <span className="ml-1.5 text-[10px] font-medium text-teal-300">(Вы)</span>
+                      <span className="ml-1.5 text-[11px] font-medium text-teal-300">(Вы)</span>
                     )}
                   </div>
-                  <div className="font-mono-num text-[10px] text-slate-400">
+                  <div className="font-mono-num text-[11px] text-slate-400">
                     Макс. глубина: {row.depth}/10
                   </div>
                 </div>
               </div>
               <div className="font-mono-num text-right">
                 <div className="font-bold text-amber-300">{row.score}</div>
-                <div className="text-[10px] text-slate-500">рейтинг</div>
+                <div className="text-[11px] text-slate-500">рейтинг</div>
               </div>
             </div>
           ))}
@@ -779,7 +790,7 @@ export const DeepRaidView: React.FC<DeepRaidViewProps> = ({
                       soundEngine.upgradePick();
                       onClaimRatingMilestone(ms.rating);
                     }}
-                    className={`flex min-h-[34px] items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-semibold whitespace-nowrap ${
+                    className={`flex min-h-[44px] items-center gap-1 rounded-lg px-3 py-2 text-xs font-semibold whitespace-nowrap ${
                       claimed
                         ? 'bg-slate-800 text-teal-300 cursor-default'
                         : ready
@@ -813,7 +824,8 @@ export const DeepRaidView: React.FC<DeepRaidViewProps> = ({
                     <ResourceIcon type="plasma" size={12} />+{ms.plasma} плазмы
                   </span>
                   <span className="flex items-center gap-1 text-rose-300">
-                    <ResourceIcon type="swarmCores" size={12} />+{ms.swarmCores} Ядер Роя
+                    <ResourceIcon type="swarmCores" size={12} />+{ms.swarmCores}{' '}
+                    {pluralize(ms.swarmCores, ['Ядро Роя', 'Ядра Роя', 'Ядер Роя'])}
                   </span>
                 </div>
               </div>
@@ -836,7 +848,7 @@ export const DeepRaidView: React.FC<DeepRaidViewProps> = ({
                       <span className="font-semibold text-slate-200">
                         Угроза {run.depth} · {run.sectorName}
                       </span>
-                      <span className="ml-2 text-[10px] text-slate-500">
+                      <span className="ml-2 text-[11px] text-slate-500">
                         {run.mutatorCount > 0 ? `+${run.mutatorCount} мут.` : 'Стандарт'}
                       </span>
                     </div>

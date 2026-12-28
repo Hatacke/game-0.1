@@ -119,9 +119,9 @@ export const DiamondShopModal: React.FC<DiamondShopModalProps> = ({
               type="button"
               onClick={onClose}
               aria-label="Закрыть магазин"
-              className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-800 bg-slate-900 text-slate-400 hover:text-white"
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-slate-800 bg-slate-900 text-slate-300 hover:text-white"
             >
-              <X className="h-4 w-4" />
+              <X className="h-5 w-5" />
             </button>
           </div>
         </div>
@@ -135,14 +135,14 @@ export const DiamondShopModal: React.FC<DiamondShopModalProps> = ({
                 soundEngine.uiClick();
                 setTab('weapons');
               }}
-              className={`flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-bold transition-colors ${
+              className={`flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-bold transition-colors ${
                 tab === 'weapons'
                   ? 'bg-gradient-to-r from-sky-500/25 to-violet-500/25 text-sky-200'
                   : 'text-slate-400 hover:text-slate-200'
               }`}
             >
               <Crosshair className="h-3.5 w-3.5" />
-              <span>Элитное оружие ({DIAMOND_WEAPONS.length})</span>
+              <span>Оружие ({DIAMOND_WEAPONS.length})</span>
             </button>
             <button
               type="button"
@@ -150,7 +150,7 @@ export const DiamondShopModal: React.FC<DiamondShopModalProps> = ({
                 soundEngine.uiClick();
                 setTab('skins');
               }}
-              className={`flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-bold transition-colors ${
+              className={`flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-bold transition-colors ${
                 tab === 'skins'
                   ? 'bg-gradient-to-r from-violet-500/25 to-fuchsia-500/25 text-fuchsia-200'
                   : 'text-slate-400 hover:text-slate-200'
@@ -161,7 +161,7 @@ export const DiamondShopModal: React.FC<DiamondShopModalProps> = ({
             </button>
           </div>
           {tab === 'weapons' && (
-            <div className="mt-2 flex items-center justify-between gap-2 rounded-lg border border-slate-800/80 bg-slate-950/60 px-2.5 py-1.5 text-[10.5px]">
+            <div className="mt-2 flex items-center justify-between gap-2 rounded-lg border border-slate-800/80 bg-slate-950/60 px-2.5 py-1.5 text-[11px]">
               <span className="text-slate-400">Ресурсы для прокачки Ур. 1–5:</span>
               <div className="flex items-center gap-3 font-mono-num font-bold tabular-nums">
                 <span className="inline-flex items-center gap-1 text-amber-300" title="Сплав">
@@ -206,11 +206,12 @@ export const DiamondShopModal: React.FC<DiamondShopModalProps> = ({
                         : undefined,
                   }}
                 >
-                  <div className="relative h-[74px] w-full overflow-hidden rounded-lg">
+                  <div className="mb-1.5 flex items-center justify-between gap-2 font-mono-num text-micro">
+                    <span className="font-semibold text-slate-400">Тир {stats.tier}</span>
+                    <span className="font-bold text-teal-300">Мощь {stats.powerPct}%</span>
+                  </div>
+                  <div className="h-[74px] w-full overflow-hidden rounded-lg">
                     <WeaponArtwork weaponId={w.id} accentColor={w.projectileColor} />
-                    <div className="pointer-events-none absolute right-2 top-1.5 font-mono-num text-[10.5px] font-bold text-teal-300">
-                      Мощь {stats.powerPct}%
-                    </div>
                   </div>
                   <div className="mt-2.5 flex items-start justify-between gap-2">
                     <div className="min-w-0">
@@ -226,7 +227,7 @@ export const DiamondShopModal: React.FC<DiamondShopModalProps> = ({
                       </p>
                     </div>
                     {equipped ? (
-                      <span className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-emerald-400/40 bg-emerald-500/15 px-2.5 py-1.5 text-xs font-bold text-emerald-300">
+                      <span className="inline-flex min-h-[40px] shrink-0 items-center gap-1 rounded-lg border border-emerald-400/40 bg-emerald-500/15 px-3 py-1.5 text-xs font-bold text-emerald-300">
                         <Check className="h-3.5 w-3.5" />
                         В руках
                       </span>
@@ -237,7 +238,7 @@ export const DiamondShopModal: React.FC<DiamondShopModalProps> = ({
                           soundEngine.uiClick();
                           onEquipWeapon(w.id);
                         }}
-                        className="shrink-0 rounded-lg bg-teal-400 px-3 py-1.5 text-xs font-bold text-slate-950 active:scale-95"
+                        className="min-h-[44px] shrink-0 rounded-lg bg-teal-400 px-3.5 py-2 text-xs font-bold text-slate-950 active:scale-95"
                       >
                         Выбрать
                       </button>
@@ -246,10 +247,10 @@ export const DiamondShopModal: React.FC<DiamondShopModalProps> = ({
                         type="button"
                         disabled={!canAfford}
                         onClick={() => {
-                          soundEngine.victory();
+                          soundEngine.purchaseConfirm();
                           onBuyWeapon(w.id);
                         }}
-                        className={`inline-flex shrink-0 items-center gap-1 rounded-lg px-3 py-1.5 font-mono-num text-xs font-bold whitespace-nowrap tabular-nums transition-transform ${
+                        className={`inline-flex min-h-[44px] shrink-0 items-center gap-1 rounded-lg px-3.5 py-2 font-mono-num text-xs font-bold whitespace-nowrap tabular-nums transition-transform ${
                           canAfford
                             ? 'bg-gradient-to-r from-sky-400 to-violet-400 text-slate-950 active:scale-95'
                             : 'cursor-not-allowed bg-slate-800 text-slate-500'
@@ -263,7 +264,7 @@ export const DiamondShopModal: React.FC<DiamondShopModalProps> = ({
                   <p className="mt-1.5 text-[11.5px] leading-relaxed text-slate-300">
                     {w.description}
                   </p>
-                  <div className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 font-mono-num text-[10.5px] text-slate-400">
+                  <div className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 font-mono-num text-[11px] text-slate-400">
                     <span>
                       Урон <strong className="text-slate-100">×{w.damageMult.toFixed(2)}</strong>
                     </span>
@@ -275,10 +276,57 @@ export const DiamondShopModal: React.FC<DiamondShopModalProps> = ({
                         Бронебой {Math.round(w.armorPierce * 100)}%
                       </span>
                     )}
+                    {w.pierceCount > 1 && (
+                      <span className="text-yellow-300">Пробитие {w.pierceCount}</span>
+                    )}
+                    {w.splashRadius > 0 && (
+                      <span className="text-orange-300">
+                        Сплеш {Math.round(w.splashMult * 100)}%
+                      </span>
+                    )}
+                    {w.burnPoolDuration ? (
+                      <span className="text-orange-300">Горение {w.burnPoolDuration}с</span>
+                    ) : null}
+                    {w.acidPoolDuration ? (
+                      <span className="text-lime-300">Кислота {w.acidPoolDuration}с</span>
+                    ) : null}
+                    {w.chainTargetsCount && w.chainTargetsCount > 1 ? (
+                      <span className="text-sky-300">Цепь ×{w.chainTargetsCount}</span>
+                    ) : null}
                     {w.baseCritBonus ? (
                       <span className="text-purple-300">
                         Крит +{Math.round(w.baseCritBonus * 100)}%
                       </span>
+                    ) : null}
+                    {w.continuousBeamRamp ? (
+                      <span className="text-amber-300">
+                        Прожиг +{Math.round(w.continuousBeamRamp * 100)}%
+                      </span>
+                    ) : null}
+                    {w.rampMaxBonus > 0 ? (
+                      <span className="text-fuchsia-300">
+                        Разгон +{Math.round(w.rampMaxBonus * 100)}%
+                      </span>
+                    ) : null}
+                    {w.vulnerabilizeOnHit ? (
+                      <span className="text-violet-300">
+                        Метка +{Math.round(w.vulnerabilizeOnHit * 100)}%
+                      </span>
+                    ) : null}
+                    {w.cryoSlowDuration ? (
+                      <span className="text-cyan-300">
+                        Крио {w.cryoSlowDuration}с
+                        {w.cryoBonusVsSlowed ? ` · +${Math.round(w.cryoBonusVsSlowed * 100)}%` : ''}
+                      </span>
+                    ) : null}
+                    {w.splitOnKillCount ? (
+                      <span className="text-teal-300">{w.splitOnKillCount} осколка</span>
+                    ) : null}
+                    {w.homingSalvoCount ? (
+                      <span className="text-amber-300">Залп ×{w.homingSalvoCount}</span>
+                    ) : null}
+                    {w.singularityPull ? (
+                      <span className="text-fuchsia-300">Стягивание</span>
                     ) : null}
                   </div>
                   {owned && onUpgradeWeapon && (
@@ -302,7 +350,7 @@ export const DiamondShopModal: React.FC<DiamondShopModalProps> = ({
               return (
                 <div
                   key={skin.id}
-                  className="flex items-start gap-3 rounded-xl border border-slate-800/90 bg-slate-900/65 p-3"
+                  className="rounded-xl border border-slate-800/90 bg-slate-900/65 p-3"
                   style={{
                     borderColor: equipped
                       ? `${skin.primaryColor}88`
@@ -311,56 +359,58 @@ export const DiamondShopModal: React.FC<DiamondShopModalProps> = ({
                         : undefined,
                   }}
                 >
-                  <SkinCanvasPreview skin={skin} weaponId={progress.selectedWeapon} />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <h3 className="truncate text-sm font-bold text-slate-100">{skin.name}</h3>
-                        <p
-                          className="truncate text-[11px] font-semibold"
-                          style={{ color: skin.primaryColor }}
-                        >
-                          {skin.tagline}
-                        </p>
-                      </div>
-                      {equipped ? (
-                        <span className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-emerald-400/40 bg-emerald-500/15 px-2.5 py-1 text-[11px] font-bold text-emerald-300">
-                          <Check className="h-3 w-3" />
-                          Надет
-                        </span>
-                      ) : owned ? (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            soundEngine.uiClick();
-                            onEquipSkin(skin.id);
-                          }}
-                          className="shrink-0 rounded-lg bg-teal-400 px-2.5 py-1 text-[11px] font-bold text-slate-950 active:scale-95"
-                        >
-                          Надеть
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          disabled={!canAfford}
-                          onClick={() => {
-                            soundEngine.victory();
-                            onBuySkin(skin.id);
-                          }}
-                          className={`inline-flex shrink-0 items-center gap-1 rounded-lg px-2.5 py-1 font-mono-num text-xs font-bold whitespace-nowrap tabular-nums transition-transform ${
-                            canAfford
-                              ? 'bg-gradient-to-r from-sky-400 to-violet-400 text-slate-950 active:scale-95'
-                              : 'cursor-not-allowed bg-slate-800 text-slate-500'
-                          }`}
-                        >
-                          <ResourceIcon type="diamonds" size={12} />
-                          <span>{price}</span>
-                        </button>
-                      )}
+                  <div className="flex items-start gap-3">
+                    <SkinCanvasPreview skin={skin} weaponId={progress.selectedWeapon} />
+                    <div className="min-w-0 flex-1">
+                      <h3 className="break-words text-sm font-bold leading-snug text-slate-100">
+                        {skin.name}
+                      </h3>
+                      <p
+                        className="mt-0.5 break-words text-label font-semibold leading-snug"
+                        style={{ color: skin.primaryColor }}
+                      >
+                        {skin.tagline}
+                      </p>
+                      <p className="mt-1.5 break-words text-micro leading-relaxed text-slate-400">
+                        {skin.description}
+                      </p>
                     </div>
-                    <p className="mt-1.5 text-[11px] leading-relaxed text-slate-400">
-                      {skin.description}
-                    </p>
+                  </div>
+                  <div className="mt-2.5 flex items-center justify-end border-t border-slate-800/70 pt-2">
+                    {equipped ? (
+                      <span className="inline-flex min-h-[40px] items-center gap-1 rounded-lg border border-emerald-400/40 bg-emerald-500/15 px-3 py-1.5 text-xs font-bold text-emerald-300">
+                        <Check className="h-3.5 w-3.5" />
+                        Надет
+                      </span>
+                    ) : owned ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          soundEngine.skinEquip();
+                          onEquipSkin(skin.id);
+                        }}
+                        className="min-h-[44px] rounded-lg bg-teal-400 px-4 py-2 text-xs font-bold text-slate-950 active:scale-95"
+                      >
+                        Надеть
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={!canAfford}
+                        onClick={() => {
+                          soundEngine.purchaseConfirm();
+                          onBuySkin(skin.id);
+                        }}
+                        className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-lg px-4 py-2 font-mono-num text-xs font-bold whitespace-nowrap tabular-nums transition-transform ${
+                          canAfford
+                            ? 'bg-gradient-to-r from-sky-400 to-violet-400 text-slate-950 active:scale-95'
+                            : 'cursor-not-allowed bg-slate-800 text-slate-500'
+                        }`}
+                      >
+                        <ResourceIcon type="diamonds" size={13} />
+                        <span>Купить за {price}</span>
+                      </button>
+                    )}
                   </div>
                 </div>
               );
@@ -368,7 +418,7 @@ export const DiamondShopModal: React.FC<DiamondShopModalProps> = ({
         </div>
 
         {/* Footer hint */}
-        <div className="shrink-0 border-t border-slate-800/80 bg-slate-950/90 px-4 py-2 text-center text-[10.5px] text-slate-400">
+        <div className="shrink-0 border-t border-slate-800/80 bg-slate-950/90 px-4 py-2 text-center text-[11px] text-slate-400">
           <Sparkles className="mr-1 inline h-3 w-3 text-sky-400" />
           Алмазы добываются за первую победу над Боссами и в Шахте алмазов на Базе.
         </div>

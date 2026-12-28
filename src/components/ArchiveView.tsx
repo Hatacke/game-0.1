@@ -200,22 +200,27 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
         sampleName: string;
         abilities: string[];
         sectorsCount: number;
+        firstSectorId: number;
       }
     >();
-    const allMiniConfigs = SECTORS.map((s) => getMiniBossForSector(s.id));
+    const allMiniConfigs = SECTORS.map((s) => ({
+      sectorId: s.id,
+      config: getMiniBossForSector(s.id),
+    }));
     for (const meta of Object.values(MINI_BOSS_ARCHETYPES)) {
-      const matching = allMiniConfigs.filter((c) => c.archetype === meta.id);
+      const matching = allMiniConfigs.filter((c) => c.config.archetype === meta.id);
       const abilitySet = new Set<string>();
       for (const m of matching) {
-        for (const ab of m.abilities) abilitySet.add(ab);
+        for (const ab of m.config.abilities) abilitySet.add(ab);
       }
       byArchetype.set(meta.id, {
         archetype: meta.id,
         label: meta.label,
         accentColor: meta.accentColor,
-        sampleName: matching[0]?.name || meta.label,
-        abilities: Array.from(abilitySet).slice(0, 4),
+        sampleName: matching[0]?.config.name || meta.label,
+        abilities: Array.from(abilitySet),
         sectorsCount: matching.length,
+        firstSectorId: matching[0]?.sectorId || 1,
       });
     }
     return Array.from(byArchetype.values());
@@ -235,7 +240,7 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
   const [inspectBossPhase, setInspectBossPhase] = useState<1 | 2 | 3>(1);
 
   const discoveredSet = useMemo(
-    () => new Set(progress.discoveredEnemies || []),
+    () => new Set<string>(progress.discoveredEnemies || []),
     [progress.discoveredEnemies]
   );
   const killsByType = progress.stats?.enemiesByType || {};
@@ -318,19 +323,19 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
           <div className="font-mono-num text-xs font-bold text-teal-300">
             {discoveredRegular + discoveredBosses}/{ENEMY_ARCHIVE.length}
           </div>
-          <div className="text-[9.5px] text-slate-400">Записей Кодекса</div>
+          <div className="text-[11px] text-slate-400">Записей Кодекса</div>
         </div>
         <div className="border-x border-slate-800">
           <div className="font-mono-num text-xs font-bold text-rose-300">
             {progress.stats?.totalBossesDefeated || 0}
           </div>
-          <div className="text-[9.5px] text-slate-400">Побед над Боссами</div>
+          <div className="text-[11px] text-slate-400">Побед над Боссами</div>
         </div>
         <div>
           <div className="font-mono-num text-xs font-bold text-amber-300">
             {unlockedTitles.length}/{COMMANDER_TITLES_CATALOG.length}
           </div>
-          <div className="text-[9.5px] text-slate-400">Редких титулов</div>
+          <div className="text-[11px] text-slate-400">Редких титулов</div>
         </div>
       </div>
 
@@ -356,14 +361,14 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
               setInspectElite(false);
               setInspectBossPhase(1);
             }}
-            className={`flex flex-col items-center justify-center rounded-lg py-1.5 text-[10.5px] font-semibold transition-colors ${
+            className={`flex flex-col items-center justify-center rounded-lg py-1.5 text-[11px] font-semibold transition-colors ${
               tab === item.id
                 ? 'bg-slate-800 text-teal-300 shadow-sm'
                 : 'text-slate-400 hover:text-slate-200'
             }`}
           >
             <span className="truncate">{item.label}</span>
-            <span className="font-mono-num text-[8.5px] text-slate-500">{item.count}</span>
+            <span className="font-mono-num text-[11px] text-slate-500">{item.count}</span>
           </button>
         ))}
       </div>
@@ -392,7 +397,7 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
                       <h3 className="font-display truncate text-sm font-bold text-slate-100">
                         {discovered ? activeRegularEntry.name : 'Неизвестная цель'}
                       </h3>
-                      <span className="font-mono-num shrink-0 rounded-md border border-slate-700 bg-slate-950/90 px-1.5 py-0.5 text-[10px] font-bold text-teal-300">
+                      <span className="font-mono-num shrink-0 rounded-md border border-slate-700 bg-slate-950/90 px-1.5 py-0.5 text-[11px] font-bold text-teal-300">
                         Побед: {kills}
                       </span>
                     </div>
@@ -420,7 +425,7 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
                         <button
                           type="button"
                           onClick={() => setInspectDamaged(false)}
-                          className={`rounded-md border px-2 py-0.5 text-[10px] font-semibold transition-colors ${
+                          className={`rounded-md border px-2 py-0.5 text-[11px] font-semibold transition-colors ${
                             !inspectDamaged
                               ? 'border-teal-400/70 bg-teal-500/15 text-teal-200'
                               : 'border-slate-700 bg-slate-950/60 text-slate-400'
@@ -431,7 +436,7 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
                         <button
                           type="button"
                           onClick={() => setInspectDamaged(true)}
-                          className={`rounded-md border px-2 py-0.5 text-[10px] font-semibold transition-colors ${
+                          className={`rounded-md border px-2 py-0.5 text-[11px] font-semibold transition-colors ${
                             inspectDamaged
                               ? 'border-orange-400/70 bg-orange-500/15 text-orange-200'
                               : 'border-slate-700 bg-slate-950/60 text-slate-400'
@@ -442,7 +447,7 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
                         <button
                           type="button"
                           onClick={() => setInspectElite((v) => !v)}
-                          className={`rounded-md border px-2 py-0.5 text-[10px] font-semibold transition-colors ${
+                          className={`rounded-md border px-2 py-0.5 text-[11px] font-semibold transition-colors ${
                             inspectElite
                               ? 'border-amber-400/70 bg-amber-500/15 text-amber-200'
                               : 'border-slate-700 bg-slate-950/60 text-slate-400'
@@ -514,10 +519,10 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
                       </span>
                       {!discovered && <Lock className="h-3 w-3 shrink-0 text-slate-500" />}
                     </div>
-                    <div className="truncate text-[10px] text-slate-400">
+                    <div className="truncate text-[11px] text-slate-400">
                       {discovered ? entry.role : 'Не изучено'}
                     </div>
-                    <div className="font-mono-num mt-0.5 text-[10px] text-teal-300/90">
+                    <div className="font-mono-num mt-0.5 text-[11px] text-teal-300/90">
                       Побед: {kills}
                     </div>
                   </div>
@@ -550,7 +555,7 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
                     Образец: <span className="text-slate-200">{activeMiniEntry.sampleName}</span>
                   </span>
                   <span
-                    className="font-mono-num shrink-0 rounded-md border px-1.5 py-0.5 text-[9.5px] font-bold"
+                    className="font-mono-num shrink-0 rounded-md border px-1.5 py-0.5 text-[11px] font-bold"
                     style={{
                       color: activeMiniEntry.accentColor,
                       borderColor: `${activeMiniEntry.accentColor}55`,
@@ -564,7 +569,7 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
                   <button
                     type="button"
                     onClick={() => setInspectDamaged(false)}
-                    className={`rounded-md border px-2 py-0.5 text-[10px] font-semibold ${
+                    className={`rounded-md border px-2 py-0.5 text-[11px] font-semibold ${
                       !inspectDamaged
                         ? 'border-teal-400/70 bg-teal-500/15 text-teal-200'
                         : 'border-slate-700 bg-slate-950/60 text-slate-400'
@@ -575,7 +580,7 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
                   <button
                     type="button"
                     onClick={() => setInspectDamaged(true)}
-                    className={`rounded-md border px-2 py-0.5 text-[10px] font-semibold ${
+                    className={`rounded-md border px-2 py-0.5 text-[11px] font-semibold ${
                       inspectDamaged
                         ? 'border-orange-400/70 bg-orange-500/15 text-orange-200'
                         : 'border-slate-700 bg-slate-950/60 text-slate-400'
@@ -589,7 +594,7 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
 
             {activeMiniEntry.abilities.length > 0 && (
               <div className="mt-2.5 space-y-1.5 border-t border-slate-800/90 pt-2">
-                <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
                   Боевые способности архетипа
                 </div>
                 {activeMiniEntry.abilities.map((abId) => {
@@ -601,7 +606,7 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
                       className="rounded-lg border border-slate-800/80 bg-slate-950/60 px-2.5 py-1.5"
                     >
                       <div className="text-[11px] font-semibold text-amber-300">{ab.name}</div>
-                      <p className="text-[10.5px] leading-snug text-slate-300">{ab.description}</p>
+                      <p className="text-[11px] leading-snug text-slate-300">{ab.description}</p>
                     </div>
                   );
                 })}
@@ -612,6 +617,9 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
           <div className="grid grid-cols-2 gap-2">
             {miniBossArchetypeList.map((mb) => {
               const isSelected = mb.archetype === activeMiniEntry.archetype;
+              const isMiniDiscovered =
+                discoveredSet.has(`miniboss_${mb.archetype}`) ||
+                progress.clearedSectors.some((sid) => sid >= mb.firstSectorId);
               return (
                 <button
                   key={mb.archetype}
@@ -623,24 +631,35 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
                   className={`flex items-center gap-2 rounded-xl border p-2 text-left transition-all ${
                     isSelected
                       ? 'bg-slate-800/90'
-                      : 'border-slate-800/90 bg-slate-900/50 hover:border-slate-700'
+                      : isMiniDiscovered
+                        ? 'border-slate-800/90 bg-slate-900/50 hover:border-slate-700'
+                        : 'border-slate-800/60 bg-slate-950/60 opacity-75'
                   }`}
                   style={isSelected ? { borderColor: mb.accentColor } : undefined}
                 >
-                  <LiveMiniBossCanvas
-                    archetype={mb.archetype}
-                    accentColor={mb.accentColor}
-                    damaged={false}
-                    size={46}
-                  />
+                  <div className="relative shrink-0">
+                    <LiveMiniBossCanvas
+                      archetype={mb.archetype}
+                      accentColor={isMiniDiscovered ? mb.accentColor : '#475569'}
+                      damaged={false}
+                      size={46}
+                    />
+                    {!isMiniDiscovered && (
+                      <div className="absolute inset-0 flex items-center justify-center rounded-lg bg-slate-950/75">
+                        <Lock className="h-4 w-4 text-slate-400" />
+                      </div>
+                    )}
+                  </div>
                   <div className="min-w-0 flex-1">
                     <div
                       className="truncate text-xs font-semibold"
-                      style={{ color: mb.accentColor }}
+                      style={{ color: isMiniDiscovered ? mb.accentColor : '#94A3B8' }}
                     >
-                      {mb.label}
+                      {isMiniDiscovered ? mb.label : 'Засекречен'}
                     </div>
-                    <div className="truncate text-[10px] text-slate-400">{mb.sampleName}</div>
+                    <div className="truncate text-[11px] text-slate-400">
+                      {isMiniDiscovered ? mb.sampleName : `Сектор ${mb.firstSectorId}+`}
+                    </div>
                   </div>
                 </button>
               );
@@ -675,7 +694,7 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
                       <span>
                         {discovered ? activeBossEntry.role : 'Победите или встретьте в Кампании'}
                       </span>
-                      <span className="font-mono-num shrink-0 rounded-md border border-rose-500/40 bg-rose-950/50 px-1.5 py-0.5 text-[9.5px] font-bold text-rose-200">
+                      <span className="font-mono-num shrink-0 rounded-md border border-rose-500/40 bg-rose-950/50 px-1.5 py-0.5 text-[11px] font-bold text-rose-200">
                         Побед: {kills}
                       </span>
                     </div>
@@ -686,7 +705,7 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
                             key={ph}
                             type="button"
                             onClick={() => setInspectBossPhase(ph)}
-                            className={`rounded-md border px-2 py-0.5 text-[10px] font-semibold transition-colors ${
+                            className={`rounded-md border px-2 py-0.5 text-[11px] font-semibold transition-colors ${
                               inspectBossPhase === ph
                                 ? 'border-rose-400/80 bg-rose-500/20 text-rose-100'
                                 : 'border-slate-700 bg-slate-950/60 text-slate-400'
@@ -712,7 +731,7 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
                   </div>
                 ) : (
                   <p className="mt-2 border-t border-slate-800/80 pt-2 text-xs text-slate-500">
-                    Доберитесь до этого Босса в Кампании, чтобы открыть досье и 3D-превью фаз.
+                    Доберитесь до этого Босса в Кампании, чтобы открыть досье и интерактивное превью фаз.
                   </p>
                 )}
               </div>
@@ -757,7 +776,7 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
                       </span>
                       {!discovered && <Lock className="mt-0.5 h-3 w-3 shrink-0 text-slate-500" />}
                     </div>
-                    <div className="font-mono-num mt-0.5 text-[10px] text-rose-300/90">
+                    <div className="font-mono-num mt-0.5 text-[11px] text-rose-300/90">
                       Побед: {kills}
                     </div>
                   </div>
@@ -779,7 +798,7 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
                 <span>Личные рекорды режимов</span>
               </div>
               <span
-                className="rounded-md border px-1.5 py-0.5 text-[10px] font-bold"
+                className="rounded-md border px-1.5 py-0.5 text-[11px] font-bold"
                 style={{
                   color: activeTitle.accentColor,
                   borderColor: `${activeTitle.accentColor}55`,
@@ -795,21 +814,21 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
                 <div className="font-mono-num text-xs font-bold text-slate-100">
                   Волна {endlessBestWave}
                 </div>
-                <div className="text-[9.5px] text-slate-400">Бездна</div>
+                <div className="text-[11px] text-slate-400">Бездна</div>
               </div>
               <div className="rounded-lg border border-slate-800 bg-slate-950/70 p-2">
                 <Zap className="mx-auto mb-0.5 h-3.5 w-3.5 text-lime-300" />
                 <div className="font-mono-num text-xs font-bold text-slate-100">
                   Исп. {bestReflex}
                 </div>
-                <div className="text-[9.5px] text-slate-400">Полигон</div>
+                <div className="text-[11px] text-slate-400">Полигон</div>
               </div>
               <div className="rounded-lg border border-slate-800 bg-slate-950/70 p-2">
                 <Swords className="mx-auto mb-0.5 h-3.5 w-3.5 text-amber-300" />
                 <div className="font-mono-num text-xs font-bold text-slate-100">
                   Глуб. {bestRaidDepth}
                 </div>
-                <div className="text-[9.5px] text-slate-400">Рейд</div>
+                <div className="text-[11px] text-slate-400">Рейд</div>
               </div>
             </div>
           </div>
@@ -857,16 +876,16 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
                       </span>
                       {!unlocked && <Lock className="mt-0.5 h-3 w-3 shrink-0 text-slate-500" />}
                     </div>
-                    <div className="mt-0.5 flex items-center gap-1 text-[9.5px] text-slate-400">
+                    <div className="mt-0.5 flex items-center gap-1 text-[11px] text-slate-400">
                       <span>{tDef.sourceLabel}</span>
                       <span>·</span>
                       <span>{RARITY_LABEL[tDef.rarity]}</span>
                     </div>
-                    <p className="mt-1 text-[9.5px] leading-snug text-slate-500">
+                    <p className="mt-1 text-[11px] leading-snug text-slate-500">
                       {tDef.requirementLabel}
                     </p>
                     {selected && (
-                      <span className="mt-1 inline-flex items-center gap-1 text-[10px] font-semibold text-teal-300">
+                      <span className="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold text-teal-300">
                         <Check className="h-3 w-3" /> Активен
                       </span>
                     )}
@@ -918,18 +937,18 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
                           {skin.name}
                         </div>
                         <div
-                          className="mt-0.5 text-[9.5px] leading-tight"
+                          className="mt-0.5 text-[11px] leading-tight"
                           style={{ color: skin.primaryColor }}
                         >
                           {skin.tagline}
                         </div>
                       </div>
                     </div>
-                    <p className="mt-1.5 text-[10px] leading-snug text-slate-400">
+                    <p className="mt-1.5 text-[11px] leading-snug text-slate-400">
                       {unlocked ? skin.description : skin.unlockLabel}
                     </p>
                     {selected && (
-                      <span className="mt-1 inline-flex items-center gap-1 text-[10px] font-semibold text-teal-300">
+                      <span className="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold text-teal-300">
                         <Check className="h-3 w-3" /> Выбран
                       </span>
                     )}
@@ -978,7 +997,7 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
                       <div className="flex items-center justify-between gap-2">
                         <h3 className="text-sm font-semibold text-slate-100">{obj.name}</h3>
                         <span
-                          className="font-mono-num text-[10.5px]"
+                          className="font-mono-num text-[11px]"
                           style={{ color: obj.accentColor }}
                         >
                           {obj.role}

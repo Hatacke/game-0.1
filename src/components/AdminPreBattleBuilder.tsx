@@ -113,7 +113,7 @@ export const AdminPreBattleBuilder: React.FC<AdminPreBattleBuilderProps> = ({
         </span>
         <span className="flex shrink-0 items-center gap-1.5">
           {build.enabled && (
-            <span className="rounded bg-fuchsia-500/30 px-1.5 py-0.5 font-mono-num text-[9.5px] font-bold text-fuchsia-100">
+            <span className="rounded bg-fuchsia-500/30 px-1.5 py-0.5 font-mono-num text-[11px] font-bold text-fuchsia-100">
               {build.applyMode === 'override' ? 'Override' : 'Профиль'}
             </span>
           )}
@@ -147,7 +147,7 @@ export const AdminPreBattleBuilder: React.FC<AdminPreBattleBuilderProps> = ({
                 soundEngine.uiClick();
                 patch({ applyMode: 'override' });
               }}
-              className={`rounded-lg border px-2 py-1.5 text-[10.5px] font-semibold transition-colors ${
+              className={`rounded-lg border px-2 py-1.5 text-[11px] font-semibold transition-colors ${
                 build.applyMode === 'override'
                   ? 'border-fuchsia-400 bg-fuchsia-500/25 text-white'
                   : 'border-slate-700 bg-slate-900/70 text-slate-400'
@@ -171,13 +171,13 @@ export const AdminPreBattleBuilder: React.FC<AdminPreBattleBuilderProps> = ({
                   window.setTimeout(() => setAppliedNotice(false), 1800);
                 }
               }}
-              className={`rounded-lg border px-2 py-1.5 text-[10.5px] font-semibold transition-colors ${
+              className={`rounded-lg border px-2 py-1.5 text-[11px] font-semibold transition-colors ${
                 build.applyMode === 'profile'
                   ? 'border-amber-400 bg-amber-500/25 text-amber-100'
                   : 'border-slate-700 bg-slate-900/70 text-slate-400'
               }`}
             >
-              {appliedNotice ? 'Применено ✓' : 'Применить к профилю'}
+              {appliedNotice ? 'Применено' : 'Применить к профилю'}
             </button>
           </div>
 
@@ -192,7 +192,7 @@ export const AdminPreBattleBuilder: React.FC<AdminPreBattleBuilderProps> = ({
                     soundEngine.uiClick();
                     setShowDetailedMeta((v) => !v);
                   }}
-                  className="inline-flex items-center gap-1 text-[10px] font-semibold text-fuchsia-300"
+                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-fuchsia-300"
                 >
                   <Sliders className="h-3 w-3" />
                   <span>{showDetailedMeta ? 'Скрыть детали' : 'Точные уровни'}</span>
@@ -204,7 +204,7 @@ export const AdminPreBattleBuilder: React.FC<AdminPreBattleBuilderProps> = ({
                     key={p.id}
                     type="button"
                     onClick={() => applyPreset(p.id)}
-                    className="rounded-md border border-slate-700 bg-slate-900 py-1 font-mono-num text-[10px] font-bold text-slate-200 hover:border-fuchsia-400 active:scale-95"
+                    className="rounded-md border border-slate-700 bg-slate-900 py-1 font-mono-num text-[11px] font-bold text-slate-200 hover:border-fuchsia-400 active:scale-95"
                   >
                     {p.label}
                   </button>
@@ -215,7 +215,7 @@ export const AdminPreBattleBuilder: React.FC<AdminPreBattleBuilderProps> = ({
                 <div className="mt-2 space-y-1.5 border-t border-slate-800 pt-2">
                   {META_UPGRADES.map((u) => (
                     <div key={u.key} className="flex items-center justify-between gap-2">
-                      <span className="truncate text-[10.5px] text-slate-300">{u.name}</span>
+                      <span className="truncate text-[11px] text-slate-300">{u.name}</span>
                       <div className="flex items-center gap-1.5">
                         <input
                           type="range"
@@ -245,13 +245,13 @@ export const AdminPreBattleBuilder: React.FC<AdminPreBattleBuilderProps> = ({
                               },
                             })
                           }
-                          className="w-11 rounded border border-slate-700 bg-slate-900 px-1 py-0.5 text-center font-mono-num text-[10.5px] text-white"
+                          className="w-11 rounded border border-slate-700 bg-slate-900 px-1 py-0.5 text-center font-mono-num text-[11px] text-white"
                         />
                       </div>
                     </div>
                   ))}
 
-                  <div className="pt-1 text-[10px] font-bold text-cyan-300">Гарнизон (0–{GARRISON_MAX_LEVEL})</div>
+                  <div className="pt-1 text-[11px] font-bold text-cyan-300">Гарнизон (0–{GARRISON_MAX_LEVEL})</div>
                   {(
                     [
                       ['firepowerLevel', 'Огневая мощь'],
@@ -261,7 +261,7 @@ export const AdminPreBattleBuilder: React.FC<AdminPreBattleBuilderProps> = ({
                     ] as const
                   ).map(([k, label]) => (
                     <div key={k} className="flex items-center justify-between gap-2">
-                      <span className="truncate text-[10.5px] text-slate-300">{label}</span>
+                      <span className="truncate text-[11px] text-slate-300">{label}</span>
                       <input
                         type="number"
                         min={0}
@@ -278,16 +278,16 @@ export const AdminPreBattleBuilder: React.FC<AdminPreBattleBuilderProps> = ({
                             },
                           })
                         }
-                        className="w-12 rounded border border-slate-700 bg-slate-900 px-1 py-0.5 text-center font-mono-num text-[10.5px] text-white"
+                        className="w-12 rounded border border-slate-700 bg-slate-900 px-1 py-0.5 text-center font-mono-num text-[11px] text-white"
                       />
                     </div>
                   ))}
 
-                  <div className="pt-1 text-[10px] font-bold text-violet-300">Техно- и Нано-протоколы</div>
+                  <div className="pt-1 text-[11px] font-bold text-violet-300">Техно- и Нано-протоколы</div>
                   <div className="max-h-32 space-y-1 overflow-y-auto custom-scroll pr-1">
                     {TECH_PROTOCOLS.map((tp) => (
                       <div key={tp.id} className="flex items-center justify-between gap-2">
-                        <span className="truncate text-[10px] text-slate-300">{tp.title}</span>
+                        <span className="truncate text-[11px] text-slate-300">{tp.title}</span>
                         <input
                           type="number"
                           min={0}
@@ -304,7 +304,7 @@ export const AdminPreBattleBuilder: React.FC<AdminPreBattleBuilderProps> = ({
                               },
                             })
                           }
-                          className="w-11 rounded border border-slate-700 bg-slate-900 px-1 py-0.5 text-center font-mono-num text-[10px] text-white"
+                          className="w-11 rounded border border-slate-700 bg-slate-900 px-1 py-0.5 text-center font-mono-num text-[11px] text-white"
                         />
                       </div>
                     ))}
@@ -325,7 +325,7 @@ export const AdminPreBattleBuilder: React.FC<AdminPreBattleBuilderProps> = ({
               >
                 {WEAPONS.map((w) => (
                   <option key={w.id} value={w.id}>
-                    {w.unlockSource === 'diamond_shop' ? '[АЛМ] ' : w.isExotic ? '✦ ' : ''}
+                    {w.unlockSource === 'diamond_shop' ? '[АЛМ] ' : w.isExotic ? '[ЭКЗ] ' : ''}
                     {w.name}
                   </option>
                 ))}
@@ -333,14 +333,14 @@ export const AdminPreBattleBuilder: React.FC<AdminPreBattleBuilderProps> = ({
 
               {isDiamondWep && (
                 <div className="flex items-center justify-between gap-2 pt-1">
-                  <span className="text-[10.5px] text-sky-300">Уровень алмазной пушки:</span>
+                  <span className="text-[11px] text-sky-300">Уровень алмазной пушки:</span>
                   <div className="flex gap-1">
                     {([1, 2, 3, 4, 5] as const).map((lv) => (
                       <button
                         key={lv}
                         type="button"
                         onClick={() => patch({ diamondWeaponLevel: lv })}
-                        className={`h-6 w-6 rounded font-mono-num text-[10.5px] font-bold ${
+                        className={`h-6 w-6 rounded font-mono-num text-[11px] font-bold ${
                           build.diamondWeaponLevel === lv
                             ? 'bg-sky-400 text-slate-950'
                             : 'border border-slate-700 bg-slate-900 text-slate-300'
@@ -364,13 +364,13 @@ export const AdminPreBattleBuilder: React.FC<AdminPreBattleBuilderProps> = ({
                 const lv = Math.max(1, Math.min(5, build.skillLevels[sid] ?? 1));
                 return (
                   <div key={slotIdx} className="flex items-center gap-1.5">
-                    <span className="w-5 shrink-0 font-mono-num text-[10px] font-bold text-slate-400">
+                    <span className="w-5 shrink-0 font-mono-num text-[11px] font-bold text-slate-400">
                       С{slotIdx + 1}
                     </span>
                     <select
                       value={sid}
                       onChange={(e) => updateSlotSkill(slotIdx, e.target.value as SkillId)}
-                      className="min-w-0 flex-1 rounded-md border border-slate-700 bg-slate-900 px-1.5 py-1 text-[10.5px] text-slate-100"
+                      className="min-w-0 flex-1 rounded-md border border-slate-700 bg-slate-900 px-1.5 py-1 text-[11px] text-slate-100"
                     >
                       {SKILLS_CATALOG.map((sk) => (
                         <option key={sk.id} value={sk.id}>
@@ -384,7 +384,7 @@ export const AdminPreBattleBuilder: React.FC<AdminPreBattleBuilderProps> = ({
                           key={n}
                           type="button"
                           onClick={() => updateSlotSkillLevel(sid, n)}
-                          className={`h-6 w-5 rounded font-mono-num text-[10px] font-bold ${
+                          className={`h-6 w-5 rounded font-mono-num text-[11px] font-bold ${
                             lv === n
                               ? 'bg-teal-400 text-slate-950'
                               : 'border border-slate-700 bg-slate-900 text-slate-400'
@@ -416,7 +416,7 @@ export const AdminPreBattleBuilder: React.FC<AdminPreBattleBuilderProps> = ({
                 ))}
               </select>
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[10.5px] text-slate-300">Лаборатория Ульт (1–15):</span>
+                <span className="text-[11px] text-slate-300">Лаборатория Ульт (1–15):</span>
                 <div className="flex items-center gap-1.5">
                   <input
                     type="range"
@@ -432,12 +432,12 @@ export const AdminPreBattleBuilder: React.FC<AdminPreBattleBuilderProps> = ({
                 </div>
               </div>
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[10.5px] text-slate-300">Ур. турелей/героев (опц.):</span>
+                <span className="text-[11px] text-slate-300">Ур. турелей/героев (опц.):</span>
                 <div className="flex items-center gap-1">
                   <button
                     type="button"
                     onClick={() => patch({ turretLevelOverride: null })}
-                    className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
+                    className={`rounded px-1.5 py-0.5 text-[11px] font-bold ${
                       build.turretLevelOverride === null
                         ? 'bg-teal-400 text-slate-950'
                         : 'border border-slate-700 bg-slate-900 text-slate-400'
@@ -461,7 +461,7 @@ export const AdminPreBattleBuilder: React.FC<AdminPreBattleBuilderProps> = ({
                         });
                       }
                     }}
-                    className="w-12 rounded border border-slate-700 bg-slate-900 px-1 py-0.5 text-center font-mono-num text-[10.5px] text-white"
+                    className="w-12 rounded border border-slate-700 bg-slate-900 px-1 py-0.5 text-center font-mono-num text-[11px] text-white"
                   />
                 </div>
               </div>
@@ -474,14 +474,14 @@ export const AdminPreBattleBuilder: React.FC<AdminPreBattleBuilderProps> = ({
 
             {!isReflex && !isBaseDefense && (
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[10.5px] text-amber-200">Стартовое золото (+):</span>
+                <span className="text-[11px] text-amber-200">Стартовое золото (+):</span>
                 <div className="flex items-center gap-1">
                   {[0, 2000, 10000].map((val) => (
                     <button
                       key={val}
                       type="button"
                       onClick={() => patch({ startingGold: val })}
-                      className={`rounded px-1.5 py-0.5 font-mono-num text-[10px] font-bold ${
+                      className={`rounded px-1.5 py-0.5 font-mono-num text-[11px] font-bold ${
                         build.startingGold === val
                           ? 'bg-amber-400 text-slate-950'
                           : 'border border-slate-700 bg-slate-900 text-slate-300'
@@ -498,21 +498,21 @@ export const AdminPreBattleBuilder: React.FC<AdminPreBattleBuilderProps> = ({
                     onChange={(e) =>
                       patch({ startingGold: Math.max(0, Math.floor(Number(e.target.value) || 0)) })
                     }
-                    className="w-14 rounded border border-slate-700 bg-slate-900 px-1 py-0.5 text-center font-mono-num text-[10.5px] text-amber-200"
+                    className="w-14 rounded border border-slate-700 bg-slate-900 px-1 py-0.5 text-center font-mono-num text-[11px] text-amber-200"
                   />
                 </div>
               </div>
             )}
 
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[10.5px] text-slate-300">Скорость старта:</span>
+              <span className="text-[11px] text-slate-300">Скорость старта:</span>
               <div className="flex gap-1">
                 {SPEED_OPTIONS.map((sp) => (
                   <button
                     key={sp}
                     type="button"
                     onClick={() => patch({ startingSpeed: sp })}
-                    className={`rounded px-2 py-0.5 font-mono-num text-[10px] font-bold ${
+                    className={`rounded px-2 py-0.5 font-mono-num text-[11px] font-bold ${
                       build.startingSpeed === sp
                         ? 'bg-cyan-400 text-slate-950'
                         : 'border border-slate-700 bg-slate-900 text-slate-300'
@@ -540,7 +540,7 @@ export const AdminPreBattleBuilder: React.FC<AdminPreBattleBuilderProps> = ({
                 <ShieldCheck className="h-3.5 w-3.5" />
                 <span>Бессмертие со старта</span>
               </span>
-              <span className="font-mono-num text-[10px] font-bold">
+              <span className="font-mono-num text-[11px] font-bold">
                 {build.startGodMode ? 'ВКЛ' : 'ВЫКЛ'}
               </span>
             </button>

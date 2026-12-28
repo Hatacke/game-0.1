@@ -1227,7 +1227,7 @@ function drawEquippedGuardianWeapon(
     }
 
     case 'abyss_disruptor': {
-      // Sleek cyan-black twin-rail disruptor carbine with glowing breach coil
+      // Sleek cyan-black twin-rail disruptor carbine with optic sight, breach coil & muzzle stabilizer
       ctx.fillStyle = '#082F49';
       ctx.strokeStyle = '#38BDF8';
       ctx.lineWidth = 1.05;
@@ -1235,25 +1235,33 @@ function drawEquippedGuardianWeapon(
       ctx.fill();
       ctx.stroke();
 
-      // Breach accelerator coil
-      ctx.fillStyle = '#E0F2FE';
-      ctx.fillRect(-1.4, -14, 2.8, 7);
-
-      // Twin parallel disruptor rails + muzzle bridge
-      ctx.fillStyle = '#334155';
-      ctx.fillRect(-2.7, -33, 1.6, 15);
-      ctx.fillRect(1.1, -33, 1.6, 15);
+      // Optic sight housing
+      ctx.fillStyle = '#0F172A';
+      ctx.strokeStyle = '#7DD3FC';
+      ctx.lineWidth = 0.85;
+      drawRoundedRect(ctx, -2.0, -16, 4.0, 6.5, 1);
+      ctx.fill();
+      ctx.stroke();
       ctx.fillStyle = '#38BDF8';
-      ctx.fillRect(-2.8, -28, 5.6, 1.6);
+      ctx.fillRect(-1.0, -14.5, 2.0, 3.5);
 
-      muzzleY = -34;
+      // Twin parallel disruptor rails + muzzle stabilizer
+      ctx.fillStyle = '#334155';
+      ctx.fillRect(-2.8, -33, 1.6, 15);
+      ctx.fillRect(1.2, -33, 1.6, 15);
+      ctx.fillStyle = '#38BDF8';
+      ctx.fillRect(-3.6, -28, 7.2, 1.8);
+      ctx.fillStyle = '#E0F2FE';
+      ctx.fillRect(-3.2, -33.5, 6.4, 2.2);
+
+      muzzleY = -35;
       flashColor = '#38BDF8';
       flashStyle = 'beam';
       break;
     }
 
     case 'dark_star_cannon': {
-      // Heavy violet-black singularity siege cannon with magnetic containment ring
+      // Heavy violet-black singularity siege cannon with larger dark core & rotating ring
       ctx.fillStyle = '#1E1B4B';
       ctx.strokeStyle = '#A855F7';
       ctx.lineWidth = 1.15;
@@ -1263,22 +1271,36 @@ function drawEquippedGuardianWeapon(
 
       // Side capacitor fins
       ctx.fillStyle = '#3B0764';
-      ctx.fillRect(-5.6, -15, 1.4, 10);
-      ctx.fillRect(4.2, -15, 1.4, 10);
+      ctx.fillRect(-5.8, -15, 1.6, 10);
+      ctx.fillRect(4.2, -15, 1.6, 10);
 
-      // Heavy wide shroud barrel + glowing purple core orb
+      // Heavy wide shroud barrel
       ctx.fillStyle = '#0F172A';
       ctx.strokeStyle = '#C084FC';
       ctx.lineWidth = 0.9;
-      ctx.fillRect(-2.8, -32, 5.6, 13);
-      ctx.strokeRect(-2.8, -32, 5.6, 13);
+      ctx.fillRect(-3.2, -32, 6.4, 13);
+      ctx.strokeRect(-3.2, -32, 6.4, 13);
 
-      ctx.fillStyle = '#E9D5FF';
+      // Rotating containment ring + larger dark-star core
+      ctx.save();
+      ctx.translate(0, -25.5);
+      ctx.rotate(time * 2.4);
+      ctx.strokeStyle = '#E879F9';
+      ctx.lineWidth = 1.1;
       ctx.beginPath();
-      ctx.arc(0, -25, 1.9, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.ellipse(0, 0, 5.2, 2.4, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
 
-      muzzleY = -33;
+      ctx.fillStyle = '#090414';
+      ctx.strokeStyle = '#E9D5FF';
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.arc(0, -25.5, 3.1, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      muzzleY = -34;
       flashColor = '#A855F7';
       flashStyle = 'gravity';
       break;
@@ -1312,7 +1334,7 @@ function drawEquippedGuardianWeapon(
     }
 
     case 'crimson_eclipse_blade': {
-      // Crimson bayonet-railgun with forward eclipse blade prongs
+      // Crimson bayonet-railgun with single asymmetric underbarrel eclipse bayonet matching SVG
       ctx.fillStyle = '#4C0519';
       ctx.strokeStyle = '#FB7185';
       ctx.lineWidth = 1.1;
@@ -1324,33 +1346,29 @@ function drawEquippedGuardianWeapon(
       ctx.fillStyle = '#FDA4AF';
       ctx.fillRect(-1.1, -15, 2.2, 9);
 
-      // Central rifle barrel + twin forward eclipse bayonet blades
+      // Main rifle barrel + single right-side eclipse bayonet blade
       ctx.fillStyle = '#1E293B';
-      ctx.fillRect(-1.5, -31, 3, 13);
-      ctx.fillStyle = '#FB7185';
+      ctx.fillRect(-2.2, -31, 3.0, 13);
+      ctx.fillStyle = '#9F1239';
+      ctx.strokeStyle = '#FDA4AF';
+      ctx.lineWidth = 0.9;
       ctx.beginPath();
-      ctx.moveTo(-2.8, -18);
-      ctx.lineTo(-4.8, -28);
-      ctx.lineTo(-1.8, -33);
-      ctx.lineTo(-1.6, -18);
+      ctx.moveTo(0.8, -18);
+      ctx.lineTo(4.2, -26);
+      ctx.lineTo(1.2, -35);
+      ctx.lineTo(0.8, -31);
       ctx.closePath();
       ctx.fill();
-      ctx.beginPath();
-      ctx.moveTo(2.8, -18);
-      ctx.lineTo(4.8, -28);
-      ctx.lineTo(1.8, -33);
-      ctx.lineTo(1.6, -18);
-      ctx.closePath();
-      ctx.fill();
+      ctx.stroke();
 
-      muzzleY = -34;
+      muzzleY = -35;
       flashColor = '#FB7185';
       flashStyle = 'rail';
       break;
     }
 
     case 'eternity_sovereign': {
-      // Supreme Act IV gold-cyan crown cannon with floating halo wing fins
+      // Supreme Act 6 gold-cyan crown cannon with floating halo ring
       ctx.fillStyle = '#17153B';
       ctx.strokeStyle = '#FDE047';
       ctx.lineWidth = 1.2;
@@ -1358,36 +1376,46 @@ function drawEquippedGuardianWeapon(
       ctx.fill();
       ctx.stroke();
 
-      // Swept gold-cyan wing stabilizers
+      // Floating golden crown-halo rotating around barrel
+      ctx.save();
+      ctx.translate(0, -24);
+      ctx.strokeStyle = '#FDE047';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 6.2, 2.6, Math.sin(time * 2) * 0.2, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+
+      // Twin cosmic wing-rails
       ctx.fillStyle = '#0F172A';
       ctx.strokeStyle = '#38BDF8';
-      ctx.lineWidth = 0.9;
+      ctx.lineWidth = 0.95;
       ctx.beginPath();
-      ctx.moveTo(-3.8, -18);
-      ctx.lineTo(-6.8, -26);
-      ctx.lineTo(-2.8, -30);
-      ctx.lineTo(-2, -18);
+      ctx.moveTo(-3.6, -19);
+      ctx.lineTo(-6.2, -29);
+      ctx.lineTo(-2.4, -33);
+      ctx.lineTo(-1.8, -19);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
       ctx.beginPath();
-      ctx.moveTo(3.8, -18);
-      ctx.lineTo(6.8, -26);
-      ctx.lineTo(2.8, -30);
-      ctx.lineTo(2, -18);
+      ctx.moveTo(3.6, -19);
+      ctx.lineTo(6.2, -29);
+      ctx.lineTo(2.4, -33);
+      ctx.lineTo(1.8, -19);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
 
-      // Golden central emitter & sovereign prism core
+      // Golden central emitter & cyan crown crystal
       ctx.fillStyle = '#FDE047';
-      ctx.fillRect(-1.3, -34, 2.6, 15);
-      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(-1.3, -35, 2.6, 16);
+      ctx.fillStyle = '#38BDF8';
       ctx.beginPath();
-      ctx.arc(0, -14, 1.8, 0, Math.PI * 2);
+      ctx.arc(0, -13, 2.2, 0, Math.PI * 2);
       ctx.fill();
 
-      muzzleY = -35;
+      muzzleY = -36;
       flashColor = '#FDE047';
       flashStyle = 'beam';
       break;
@@ -1395,17 +1423,33 @@ function drawEquippedGuardianWeapon(
 
     // ==================== 5 ЭЛИТНЫХ ПУШЕК АЛМАЗНОГО МАГАЗИНА ====================
     case 'star_annihilator': {
+      // Heavy photonic cannon with side radiators & glowing solar chamber
       ctx.fillStyle = '#1F1210';
       ctx.strokeStyle = '#FB923C';
       ctx.lineWidth = 1.2;
-      drawRoundedRect(ctx, -4.5, -16, 9, 20, 2);
+      drawRoundedRect(ctx, -4.8, -17, 9.6, 21, 2);
       ctx.fill();
       ctx.stroke();
+      // Side heat sinks
+      ctx.fillStyle = '#431407';
+      ctx.fillRect(-6.2, -14, 1.6, 12);
+      ctx.fillRect(4.6, -14, 1.6, 12);
+      // Glowing solar core chamber
+      ctx.fillStyle = '#FDE047';
+      ctx.beginPath();
+      ctx.arc(0, -8, 2.6, 0, Math.PI * 2);
+      ctx.fill();
+      // Wide photonic barrel + flash hider
+      ctx.fillStyle = '#1E293B';
+      ctx.strokeStyle = '#FB923C';
+      ctx.lineWidth = 1;
+      ctx.fillRect(-3.4, -33, 6.8, 16);
+      ctx.strokeRect(-3.4, -33, 6.8, 16);
       ctx.fillStyle = '#FB923C';
-      ctx.fillRect(-3, -32, 6, 17);
+      ctx.fillRect(-2.0, -34, 4.0, 17);
       ctx.fillStyle = '#FEF08A';
-      ctx.fillRect(-1.4, -33, 2.8, 17);
-      muzzleY = -34;
+      ctx.fillRect(-0.9, -35, 1.8, 18);
+      muzzleY = -36;
       flashColor = '#FB923C';
       flashStyle = 'cone';
       break;
@@ -1453,15 +1497,28 @@ function drawEquippedGuardianWeapon(
     }
 
     case 'cryo_reaper': {
+      // Twin-barrel cryo gun with visible side nitrogen canister
       ctx.fillStyle = '#083344';
       ctx.strokeStyle = '#67E8F9';
       ctx.lineWidth = 1.1;
-      drawRoundedRect(ctx, -4.5, -14, 9, 18, 2);
+      drawRoundedRect(ctx, -4.4, -14, 8.8, 18, 2);
       ctx.fill();
       ctx.stroke();
+      // Side liquid nitrogen tank
+      ctx.fillStyle = '#0E7490';
+      ctx.strokeStyle = '#A5F3FC';
+      ctx.lineWidth = 0.9;
+      drawRoundedRect(ctx, 4.2, -13, 3.0, 12, 1.4);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#ECFEFF';
+      ctx.fillRect(5.1, -11, 1.2, 8);
+      // Twin cryo barrels + cooling collars
       ctx.fillStyle = '#67E8F9';
-      ctx.fillRect(-3.6, -32, 2.4, 18);
-      ctx.fillRect(1.2, -32, 2.4, 18);
+      ctx.fillRect(-3.6, -32, 2.2, 18);
+      ctx.fillRect(1.4, -32, 2.2, 18);
+      ctx.fillStyle = '#0F172A';
+      ctx.fillRect(-4.0, -25, 8.0, 2.2);
       muzzleY = -33;
       flashColor = '#67E8F9';
       flashStyle = 'cryo';
@@ -1488,57 +1545,337 @@ function drawEquippedGuardianWeapon(
       break;
     }
 
-    case 'grav_impulsor':
-    case 'resonance_carbine':
-    case 'acid_sprayer':
-    case 'plasma_trident':
-    case 'inferno_rail':
-    case 'chrono_rifle':
-    case 'phase_shotgun':
-    case 'void_annihilator':
-    case 'omega_star_gatling':
-    case 'eternity_blade': {
-      const col =
-        weaponId === 'grav_impulsor'
-          ? '#38BDF8'
-          : weaponId === 'resonance_carbine'
-            ? '#22D3EE'
-            : weaponId === 'acid_sprayer'
-              ? '#4ADE80'
-              : weaponId === 'plasma_trident'
-                ? '#F97316'
-                : weaponId === 'inferno_rail'
-                  ? '#FB7185'
-                  : weaponId === 'chrono_rifle'
-                    ? '#C084FC'
-                    : weaponId === 'phase_shotgun'
-                      ? '#E879F9'
-                      : weaponId === 'void_annihilator'
-                        ? '#A855F7'
-                        : weaponId === 'omega_star_gatling'
-                          ? '#FBBF24'
-                          : '#FDE047';
+    // ==================== 10 УНИКАЛЬНЫХ МОДЕЛЕЙ ПУШЕК АКТОВ 7–10 ====================
+    case 'grav_impulsor': {
+      ctx.fillStyle = '#0B1D33';
+      ctx.strokeStyle = '#38BDF8';
+      ctx.lineWidth = 1.15;
+      drawRoundedRect(ctx, -4.4, -17, 8.8, 19, 2);
+      ctx.fill();
+      ctx.stroke();
+      // Open gravity prongs + pulsing ring emitter
+      ctx.fillStyle = '#1E293B';
+      ctx.fillRect(-4.2, -33, 2.0, 16);
+      ctx.fillRect(2.2, -33, 2.0, 16);
+      ctx.strokeStyle = '#7DD3FC';
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.ellipse(0, -26, 4.8, 2.1, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = '#E0F2FE';
+      ctx.beginPath();
+      ctx.arc(0, -33, 2.4, 0, Math.PI * 2);
+      ctx.fill();
+      muzzleY = -35;
+      flashColor = '#38BDF8';
+      flashStyle = 'gravity';
+      break;
+    }
+
+    case 'resonance_carbine': {
+      ctx.fillStyle = '#082430';
+      ctx.strokeStyle = '#22D3EE';
+      ctx.lineWidth = 1.1;
+      drawRoundedRect(ctx, -3.4, -17, 6.8, 18, 1.6);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#164E63';
+      ctx.fillRect(-1.8, -33, 3.6, 16);
+      // 3 sonic resonance arcs along barrel
+      ctx.strokeStyle = '#67E8F9';
+      ctx.lineWidth = 1.2;
+      for (const ry of [-21, -26, -31]) {
+        ctx.beginPath();
+        ctx.arc(0, ry + 2, 4.2, Math.PI * 1.15, Math.PI * 1.85);
+        ctx.stroke();
+      }
+      muzzleY = -35;
+      flashColor = '#22D3EE';
+      flashStyle = 'arc';
+      break;
+    }
+
+    case 'acid_sprayer': {
+      // Industrial bio-sprayer with dual green tanks and wide nozzle
+      ctx.fillStyle = '#0B2416';
+      ctx.strokeStyle = '#4ADE80';
+      ctx.lineWidth = 1.15;
+      drawRoundedRect(ctx, -4.0, -16, 8.0, 18, 2);
+      ctx.fill();
+      ctx.stroke();
+      // Dual side bio-canisters
+      ctx.fillStyle = '#14532D';
+      ctx.strokeStyle = '#86EFAC';
+      ctx.lineWidth = 0.9;
+      drawRoundedRect(ctx, -6.4, -14, 2.6, 11, 1.2);
+      ctx.fill();
+      ctx.stroke();
+      drawRoundedRect(ctx, 3.8, -14, 2.6, 11, 1.2);
+      ctx.fill();
+      ctx.stroke();
+      // Flared sprayer nozzle
       ctx.fillStyle = '#0F172A';
-      ctx.strokeStyle = col;
-      ctx.lineWidth = 1.25;
-      drawRoundedRect(ctx, -4.6, -16, 9.2, 20, 2);
+      ctx.strokeStyle = '#4ADE80';
+      ctx.beginPath();
+      ctx.moveTo(-2.4, -16);
+      ctx.lineTo(-4.4, -32);
+      ctx.lineTo(4.4, -32);
+      ctx.lineTo(2.4, -16);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#86EFAC';
+      ctx.fillRect(-3.0, -33, 6.0, 2.0);
+      muzzleY = -34;
+      flashColor = '#4ADE80';
+      flashStyle = 'cone';
+      break;
+    }
+
+    case 'plasma_trident': {
+      // True 3-prong plasma trident in Hero's hands
+      ctx.fillStyle = '#2A1208';
+      ctx.strokeStyle = '#F97316';
+      ctx.lineWidth = 1.15;
+      drawRoundedRect(ctx, -4.2, -16, 8.4, 18, 1.8);
+      ctx.fill();
+      ctx.stroke();
+      // Outer splayed prongs
+      ctx.fillStyle = '#1E293B';
+      ctx.strokeStyle = '#F97316';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(-3.6, -16);
+      ctx.lineTo(-6.2, -32);
+      ctx.lineTo(-3.6, -34);
+      ctx.lineTo(-2.0, -16);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(3.6, -16);
+      ctx.lineTo(6.2, -32);
+      ctx.lineTo(3.6, -34);
+      ctx.lineTo(2.0, -16);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      // Central glowing prong
+      ctx.fillStyle = '#F97316';
+      ctx.fillRect(-1.4, -36, 2.8, 20);
+      ctx.fillStyle = '#FEF08A';
+      ctx.fillRect(-0.6, -37, 1.2, 20);
+      muzzleY = -37;
+      flashColor = '#F97316';
+      flashStyle = 'cone';
+      break;
+    }
+
+    case 'inferno_rail': {
+      // Heavy molten railgun with 4 glowing heat coils
+      ctx.fillStyle = '#290C14';
+      ctx.strokeStyle = '#FB7185';
+      ctx.lineWidth = 1.2;
+      drawRoundedRect(ctx, -4.2, -17, 8.4, 19, 1.8);
       ctx.fill();
       ctx.stroke();
       ctx.fillStyle = '#1E293B';
-      ctx.fillRect(-4.0, -35, 2.2, 20);
-      ctx.fillRect(1.8, -35, 2.2, 20);
-      ctx.fillStyle = col;
-      ctx.fillRect(-1.4, -36, 2.8, 22);
-      ctx.fillStyle = '#FFFFFF';
-      ctx.fillRect(-0.5, -36, 1.0, 20);
+      ctx.fillRect(-3.6, -37, 2.0, 20);
+      ctx.fillRect(1.6, -37, 2.0, 20);
+      for (const cy of [-21, -26, -31, -35]) {
+        ctx.fillStyle = '#F97316';
+        ctx.fillRect(-4.4, cy, 8.8, 1.8);
+      }
+      ctx.fillStyle = '#FEF08A';
+      ctx.fillRect(-0.8, -38, 1.6, 21);
+      muzzleY = -38;
+      flashColor = '#F97316';
+      flashStyle = 'beam';
+      break;
+    }
+
+    case 'chrono_rifle': {
+      // Sleek sniper chrono-rifle with rotating dial & barrel rings
+      ctx.fillStyle = '#1E0B36';
+      ctx.strokeStyle = '#C084FC';
+      ctx.lineWidth = 1.1;
+      drawRoundedRect(ctx, -3.2, -17, 6.4, 19, 1.6);
+      ctx.fill();
+      ctx.stroke();
+      // Rotating chrono dial
+      ctx.fillStyle = '#0F172A';
+      ctx.strokeStyle = '#E9D5FF';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(0, -11, 3.0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.strokeStyle = '#FFFFFF';
+      ctx.beginPath();
+      ctx.moveTo(0, -11);
+      ctx.lineTo(Math.cos(time * 4) * 2.2, -11 + Math.sin(time * 4) * 2.2);
+      ctx.stroke();
+      // Long thin barrel with 3 floating rings
+      ctx.fillStyle = '#C084FC';
+      ctx.fillRect(-1.1, -37, 2.2, 20);
+      ctx.strokeStyle = '#E9D5FF';
+      for (const ry of [-22, -28, -34]) {
+        ctx.beginPath();
+        ctx.ellipse(0, ry, 3.6, 1.2, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      muzzleY = -38;
+      flashColor = '#C084FC';
+      flashStyle = 'rail';
+      break;
+    }
+
+    case 'phase_shotgun': {
+      // Wide double-shroud phase shotgun
+      ctx.fillStyle = '#260A2E';
+      ctx.strokeStyle = '#E879F9';
+      ctx.lineWidth = 1.2;
+      drawRoundedRect(ctx, -4.8, -16, 9.6, 18, 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#1E293B';
+      ctx.strokeStyle = '#F0ABFC';
+      ctx.lineWidth = 1;
+      ctx.fillRect(-4.2, -31, 3.4, 15);
+      ctx.strokeRect(-4.2, -31, 3.4, 15);
+      ctx.fillRect(0.8, -31, 3.4, 15);
+      ctx.strokeRect(0.8, -31, 3.4, 15);
+      ctx.fillStyle = '#F5D0FE';
+      ctx.fillRect(-3.2, -32, 1.6, 2.5);
+      ctx.fillRect(1.6, -32, 1.6, 2.5);
+      muzzleY = -33;
+      flashColor = '#E879F9';
+      flashStyle = 'cone';
+      break;
+    }
+
+    case 'void_annihilator': {
+      // Heavy siege void cannon with floating dark-matter sphere between pincers
+      ctx.fillStyle = '#140726';
+      ctx.strokeStyle = '#A855F7';
+      ctx.lineWidth = 1.25;
+      drawRoundedRect(ctx, -5.0, -17, 10.0, 20, 2.2);
+      ctx.fill();
+      ctx.stroke();
+      // Pincer arms
+      ctx.fillStyle = '#1E1B4B';
+      ctx.strokeStyle = '#C084FC';
+      ctx.beginPath();
+      ctx.moveTo(-4.8, -17);
+      ctx.lineTo(-6.2, -31);
+      ctx.lineTo(-3.4, -33);
+      ctx.lineTo(-2.6, -17);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(4.8, -17);
+      ctx.lineTo(6.2, -31);
+      ctx.lineTo(3.4, -33);
+      ctx.lineTo(2.6, -17);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      // Floating void sphere
+      ctx.fillStyle = '#090414';
+      ctx.strokeStyle = '#E879F9';
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.arc(0, -30, 3.4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      muzzleY = -35;
+      flashColor = '#A855F7';
+      flashStyle = 'gravity';
+      break;
+    }
+
+    case 'omega_star_gatling': {
+      // True 6-barrel rotating golden gatling using barrelSpin!
+      ctx.fillStyle = '#241908';
+      ctx.strokeStyle = '#FBBF24';
+      ctx.lineWidth = 1.2;
+      drawRoundedRect(ctx, -5.2, -16, 10.4, 19, 2.2);
+      ctx.fill();
+      ctx.stroke();
+      // Side ammo drum
+      ctx.fillStyle = '#78350F';
+      ctx.strokeStyle = '#FDE047';
+      ctx.lineWidth = 0.9;
+      drawRoundedRect(ctx, 4.8, -12, 3.2, 9, 1.4);
+      ctx.fill();
+      ctx.stroke();
+      // 6 rotating golden barrels
+      for (let i = 0; i < 6; i++) {
+        const ang = barrelSpin * 1.4 + (i * Math.PI) / 3;
+        const bx = Math.sin(ang) * 3.6;
+        const depth = Math.cos(ang);
+        ctx.fillStyle = depth >= 0 ? '#FDE047' : '#B45309';
+        ctx.fillRect(bx - 0.75, -36, 1.5, 20);
+      }
+      // Barrel clamp rings
+      ctx.fillStyle = '#0F172A';
+      ctx.strokeStyle = '#FBBF24';
+      ctx.lineWidth = 0.9;
+      ctx.fillRect(-4.6, -24, 9.2, 2.4);
+      ctx.strokeRect(-4.6, -24, 9.2, 2.4);
+      ctx.fillRect(-4.6, -33, 9.2, 2.4);
+      ctx.strokeRect(-4.6, -33, 9.2, 2.4);
       muzzleY = -37;
-      flashColor = col;
-      flashStyle =
-        weaponId === 'eternity_blade' || weaponId === 'inferno_rail'
-          ? 'beam'
-          : weaponId === 'grav_impulsor' || weaponId === 'void_annihilator'
-            ? 'gravity'
-            : 'arc';
+      flashColor = '#FDE047';
+      flashStyle = 'cone';
+      break;
+    }
+
+    case 'eternity_blade': {
+      // Divine Apex golden light-blade weapon with floating fragments
+      ctx.fillStyle = '#1B1606';
+      ctx.strokeStyle = '#FDE047';
+      ctx.lineWidth = 1.25;
+      drawRoundedRect(ctx, -4.0, -16, 8.0, 18, 2);
+      ctx.fill();
+      ctx.stroke();
+      // Floating golden guard fragments
+      const floatShift = Math.sin(time * 4) * 1.1;
+      ctx.fillStyle = '#FDE047';
+      ctx.beginPath();
+      ctx.moveTo(-4.4, -18 + floatShift);
+      ctx.lineTo(-7.6, -25 + floatShift);
+      ctx.lineTo(-4.0, -28 + floatShift);
+      ctx.closePath();
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(4.4, -18 - floatShift);
+      ctx.lineTo(7.6, -25 - floatShift);
+      ctx.lineTo(4.0, -28 - floatShift);
+      ctx.closePath();
+      ctx.fill();
+      // Broad golden light-blade emitter
+      ctx.fillStyle = '#FDE047';
+      ctx.beginPath();
+      ctx.moveTo(0, -40);
+      ctx.lineTo(3.8, -22);
+      ctx.lineTo(2.0, -16);
+      ctx.lineTo(-2.0, -16);
+      ctx.lineTo(-3.8, -22);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#FFFFFF';
+      ctx.beginPath();
+      ctx.moveTo(0, -38);
+      ctx.lineTo(1.5, -22);
+      ctx.lineTo(0, -17);
+      ctx.lineTo(-1.5, -22);
+      ctx.closePath();
+      ctx.fill();
+      muzzleY = -40;
+      flashColor = '#FDE047';
+      flashStyle = 'beam';
       break;
     }
   }
@@ -1643,26 +1980,81 @@ export function drawGuardianHeroUnit(
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
-  } else if (skin.wingStyle === 'seraph' || skin.wingStyle === 'prismatic') {
+  } else if (skin.wingStyle === 'seraph') {
+    // Крио-Серафим: ледяные крылья-кристаллы
     ctx.fillStyle = overdrive ? 'rgba(250, 204, 21, 0.35)' : `${secondary}40`;
     ctx.strokeStyle = accent;
     ctx.lineWidth = 1.3;
+    for (const s of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(s * 10, -2);
+      ctx.lineTo(s * 25, -6);
+      ctx.lineTo(s * 21, 9);
+      ctx.lineTo(s * 11, 7);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+  } else if (skin.wingStyle === 'prismatic') {
+    // Вознёсшийся Предела: двойные призматические крылья-грани + парящий ромб-ореол
+    ctx.save();
+    ctx.strokeStyle = secondary;
+    ctx.lineWidth = 1.1;
+    ctx.globalAlpha = 0.55;
     ctx.beginPath();
-    ctx.moveTo(-10, -2);
-    ctx.lineTo(-25, -6);
-    ctx.lineTo(-21, 9);
-    ctx.lineTo(-11, 7);
+    ctx.moveTo(0, -20);
+    ctx.lineTo(18, 0);
+    ctx.lineTo(0, 19);
+    ctx.lineTo(-18, 0);
     ctx.closePath();
-    ctx.fill();
     ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(10, -2);
-    ctx.lineTo(25, -6);
-    ctx.lineTo(21, 9);
-    ctx.lineTo(11, 7);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
+    ctx.restore();
+    for (const s of [-1, 1]) {
+      ctx.fillStyle = 'rgba(253, 224, 71, 0.25)';
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.moveTo(s * 10, -4);
+      ctx.lineTo(s * 27, -12);
+      ctx.lineTo(s * 23, -1);
+      ctx.lineTo(s * 11, 1);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(45, 212, 191, 0.32)';
+      ctx.strokeStyle = secondary;
+      ctx.beginPath();
+      ctx.moveTo(s * 10, 2);
+      ctx.lineTo(s * 24, 4);
+      ctx.lineTo(s * 18, 13);
+      ctx.lineTo(s * 10, 8);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+  } else if (skin.wingStyle === 'crown' && skin.id === 'raid_vanguard') {
+    // Хищник Глубин: хищные обсидиановые плавники-клыки с янтарными гранями
+    for (const s of [-1, 1]) {
+      ctx.fillStyle = '#1C1107';
+      ctx.strokeStyle = '#F59E0B';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(s * 9, -4);
+      ctx.lineTo(s * 25, -14);
+      ctx.lineTo(s * 20, -2);
+      ctx.lineTo(s * 26, 6);
+      ctx.lineTo(s * 14, 11);
+      ctx.lineTo(s * 9, 6);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.strokeStyle = '#FEF08A';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(s * 12, -3);
+      ctx.lineTo(s * 22, -10);
+      ctx.stroke();
+    }
   } else if (skin.wingStyle === 'crown') {
     ctx.fillStyle = `${accent}33`;
     ctx.strokeStyle = '#FDE047';
@@ -1707,8 +2099,8 @@ export function drawGuardianHeroUnit(
       ctx.fill();
       ctx.stroke();
     }
-  } else if (skin.wingStyle === 'centurion' || skin.wingStyle === 'praetorian') {
-    // Центурион / Преторианец: массивные имперские наплечные щиты
+  } else if (skin.wingStyle === 'centurion') {
+    // Багровый Центурион: массивные угловатые имперские щиты
     ctx.fillStyle = skin.hullColor;
     ctx.strokeStyle = secondary;
     ctx.lineWidth = 1.5;
@@ -1720,6 +2112,29 @@ export function drawGuardianHeroUnit(
       ctx.lineTo(s * 11, 8);
       ctx.closePath();
       ctx.fill();
+      ctx.stroke();
+    }
+  } else if (skin.wingStyle === 'praetorian') {
+    // Золотой Преторианец: парадные ромбовидные щиты-крылья с золотой филигранью
+    for (const s of [-1, 1]) {
+      ctx.fillStyle = '#2B1F09';
+      ctx.strokeStyle = '#FDE047';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(s * 9, -7);
+      ctx.lineTo(s * 23, -12);
+      ctx.lineTo(s * 26, 0);
+      ctx.lineTo(s * 19, 10);
+      ctx.lineTo(s * 10, 6);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.strokeStyle = '#F59E0B';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(s * 12, -4);
+      ctx.lineTo(s * 22, 0);
+      ctx.lineTo(s * 14, 6);
       ctx.stroke();
     }
   } else if (skin.wingStyle === 'wolf') {
@@ -1777,10 +2192,10 @@ export function drawGuardianHeroUnit(
       ctx.fillStyle = '#271A12';
     }
   } else if (skin.wingStyle === 'ronin') {
-    // Неоновый Ронин: развевающийся голографический шарф-шлейф
+    // Неоновый Ронин / Молния Полигона: голографический шарф; у Неонового Ронина — дополнительные лезвия-наплечники
     const wave = Math.sin(time * 7) * 4;
-    ctx.fillStyle = 'rgba(236, 72, 153, 0.55)';
-    ctx.strokeStyle = '#38BDF8';
+    ctx.fillStyle = skin.id === 'neon_ronin' ? 'rgba(236, 72, 153, 0.58)' : 'rgba(34, 211, 238, 0.45)';
+    ctx.strokeStyle = skin.secondaryColor;
     ctx.lineWidth = 1.2;
     ctx.beginPath();
     ctx.moveTo(-6, 5);
@@ -1790,20 +2205,54 @@ export function drawGuardianHeroUnit(
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
+    if (skin.id === 'neon_ronin') {
+      // Парные неоновые лезвия-наплечники
+      for (const s of [-1, 1]) {
+        ctx.fillStyle = '#1E0B26';
+        ctx.strokeStyle = '#EC4899';
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        ctx.moveTo(s * 10, -4);
+        ctx.lineTo(s * 25, -13);
+        ctx.lineTo(s * 21, -3);
+        ctx.lineTo(s * 11, 1);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
   } else if (skin.wingStyle === 'singularity') {
-    // Сингулярность: вращающиеся гравитационные кольца и тёмное ядро
+    // Сингулярность / Владыка Бездны: вращающиеся гравитационные кольца; у Сингулярности — грави-аура и тёмное ядро поверх ранца
     ctx.save();
     ctx.translate(0, 2);
+    if (skin.id === 'singularity_suit') {
+      ctx.globalAlpha = 0.25;
+      ctx.fillStyle = '#A855F7';
+      ctx.beginPath();
+      ctx.arc(0, 0, 22, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    }
     ctx.rotate(time * 1.8);
-    ctx.strokeStyle = '#C084FC';
+    ctx.strokeStyle = skin.primaryColor;
     ctx.lineWidth = 1.6;
     ctx.beginPath();
     ctx.ellipse(0, 0, 22, 8, 0.3, 0, Math.PI * 2);
     ctx.stroke();
-    ctx.strokeStyle = '#818CF8';
+    ctx.strokeStyle = skin.secondaryColor;
     ctx.beginPath();
     ctx.ellipse(0, 0, 22, 8, -0.9, 0, Math.PI * 2);
     ctx.stroke();
+    if (skin.id === 'singularity_suit') {
+      // Видимое тёмное ядро-сингулярность с аккреционным ободком
+      ctx.fillStyle = '#03010A';
+      ctx.strokeStyle = '#E879F9';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(0, 5, 5.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
     ctx.restore();
   } else if (skin.wingStyle === 'chrono') {
     // Хроно-Страж: парящее энергокольцо времени за спиной
@@ -2128,13 +2577,42 @@ export function drawGuardianHeroUnit(
     ctx.lineTo(-2.4, -6.5);
     ctx.closePath();
     ctx.fill();
-  } else if (skin.wingStyle === 'centurion' || skin.wingStyle === 'praetorian') {
-    // Имперский гребень на шлеме + узкая Т-прорезь визора
+  } else if (skin.wingStyle === 'centurion') {
+    // Багровый Центурион: имперский продольный гребень + узкая Т-прорезь визора
     ctx.fillStyle = skin.secondaryColor;
     ctx.fillRect(-1.4, -13.5, 2.8, 7.5);
     ctx.fillStyle = visorColor;
     ctx.fillRect(-4.4, -8.4, 8.8, 2.1);
-  } else if (skin.wingStyle === 'stealth' || skin.wingStyle === 'ronin' || skin.wingStyle === 'toxic') {
+  } else if (skin.wingStyle === 'praetorian') {
+    // Золотой Преторианец: парадный двузубый венец-корона на шлеме + золотой визор
+    ctx.fillStyle = '#FDE047';
+    ctx.beginPath();
+    ctx.moveTo(-4.2, -10.5);
+    ctx.lineTo(-2.4, -14.5);
+    ctx.lineTo(0, -11.5);
+    ctx.lineTo(2.4, -14.5);
+    ctx.lineTo(4.2, -10.5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = visorColor;
+    ctx.fillRect(-4.6, -8.6, 9.2, 2.2);
+  } else if (skin.wingStyle === 'toxic') {
+    // Токсичный Жнец: двойной визор + маска-респиратор с кислотными фильтрами
+    ctx.fillStyle = visorColor;
+    ctx.fillRect(-4.6, -8.8, 3.6, 1.9);
+    ctx.fillRect(1.0, -8.8, 3.6, 1.9);
+    // Маска-респиратор
+    ctx.fillStyle = '#142611';
+    ctx.strokeStyle = '#84CC16';
+    ctx.lineWidth = 1.0;
+    ctx.beginPath();
+    ctx.arc(-4.2, -10.6, 2.1, 0, Math.PI * 2);
+    ctx.arc(4.2, -10.6, 2.1, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#BEF264';
+    ctx.fillRect(-1.8, -11.3, 3.6, 1.6);
+  } else if (skin.wingStyle === 'stealth' || skin.wingStyle === 'ronin') {
     // Кибер-визор с двойной светящейся полосой
     ctx.fillStyle = visorColor;
     ctx.fillRect(-4.6, -8.8, 3.8, 1.9);

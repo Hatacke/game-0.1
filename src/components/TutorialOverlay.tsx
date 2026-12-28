@@ -210,12 +210,12 @@ export const TutorialOverlay: React.FC<TutorialOverlayProps> = ({
             </div>
 
             <div className="min-w-0 flex-1">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex min-w-0 items-center gap-1.5">
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex min-w-0 flex-wrap items-center gap-1.5">
                   <span className="shrink-0 rounded bg-teal-400/20 px-1.5 py-0.5 font-mono-num text-xs font-bold text-teal-300">
                     {hint.stepNumber}/{hint.totalSteps}
                   </span>
-                  <span className="truncate font-display text-[13px] font-bold tracking-tight text-teal-200">
+                  <span className="min-w-0 break-words font-display text-[13px] font-bold leading-tight tracking-tight text-teal-200">
                     {hint.title}
                   </span>
                 </div>
@@ -226,7 +226,8 @@ export const TutorialOverlay: React.FC<TutorialOverlayProps> = ({
                     soundEngine.uiClick();
                     onSkip();
                   }}
-                  className="flex shrink-0 items-center gap-1 rounded-md border border-slate-700/80 bg-slate-900/90 px-2 py-1 text-xs font-semibold text-slate-300 transition-colors hover:border-slate-500 hover:text-white active:scale-95"
+                  aria-label="Пропустить обучение"
+                  className="flex min-h-[40px] shrink-0 items-center gap-1 rounded-md border border-slate-700/80 bg-slate-900/90 px-2 py-1 text-xs font-semibold text-slate-300 transition-colors hover:border-slate-500 hover:text-white active:scale-95"
                 >
                   <SkipForward className="h-3 w-3" />
                   <span>Пропустить</span>

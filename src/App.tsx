@@ -6,6 +6,7 @@ import {
   AlertTriangle,
   Building2,
   CheckCircle2,
+  ChevronDown,
   Lock,
   Map as MapIcon,
   RotateCcw,
@@ -14,6 +15,7 @@ import {
   Trophy,
   Volume2,
   VolumeX,
+  Wrench,
   X,
   XCircle,
   Zap,
@@ -104,11 +106,15 @@ import { DiamondShopModal } from './components/DiamondShopModal';
 import { EndlessView } from './components/EndlessView';
 import { HeroUpgrades } from './components/HeroUpgrades';
 import { QuestsView } from './components/QuestsView';
-import { ReflexCombatScreen } from './components/ReflexCombatScreen';
+import { ReflexCombatScreen, ReflexVictoryResult } from './components/ReflexCombatScreen';
 import { ReflexPolygonView } from './components/ReflexPolygonView';
 import {
+  applyDailyReflexResult,
+  applyExpert8LResult,
   applyReflexLevelVictory,
   getReflexLevelConfig,
+  getTodayDateStr,
+  ReflexLevelConfig,
   sanitizeReflexMode,
 } from './config/reflexMode';
 import { ReflexRunOutcome } from './engine/reflexEngine';
@@ -171,6 +177,7 @@ import {
   getGridUpgradeCost,
   getItemRemainingConstructionSec,
   getMaxBuilderSlots,
+  getUnlockedBounds,
   getSpeedupCrystalCost,
   getStructureMaxCount,
   isAreaFree,
@@ -279,6 +286,7 @@ import {
   MetaUpgradeKey,
   MissionConfig,
   MissionOutcome,
+  MusicThemeId,
   PlayerProgress,
   PlayerStats,
   SectorId,
@@ -449,12 +457,15 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<MenuTab>('map');
   const [mapSubMode, setMapSubMode] = useState<'campaign' | 'endless' | 'reflex' | 'deep_raid'>('campaign');
   const [activeReflexLevel, setActiveReflexLevel] = useState<number | null>(null);
+  const [activeReflexConfigOverride, setActiveReflexConfigOverride] =
+    useState<ReflexLevelConfig | null>(null);
   const [lastReflexLevel, setLastReflexLevel] = useState<number | null>(null);
   const [showSplashScreen, setShowSplashScreen] = useState<boolean>(true);
   const [briefingMission, setBriefingMission] = useState<MissionConfig | null>(null);
   const [showDailyRiftBriefing, setShowDailyRiftBriefing] = useState(false);
   const [activeMission, setActiveMission] = useState<MissionConfig | null>(null);
   const [activeBaseDefense, setActiveBaseDefense] = useState(false);
+  const [activeSiegeLevelOverride, setActiveSiegeLevelOverride] = useState<number | null>(null);
   const [baseDefenseRunKey, setBaseDefenseRunKey] = useState(0);
   const [showSettings, setShowSettings] = useState(false);
   const [settingsResetStep, setSettingsResetStep] = useState<0 | 1 | 2>(0);
@@ -530,23 +541,71 @@ export default function App() {
     };
   }, []);
 
-  // Android hardware Back button handler (pause combat, close modals, return to map, double-tap to exit)
+  // Android hardware Back button handler (pause combat, close modals/modes, return to map, double-tap to exit)
   const lastBackPressRef = useRef<number>(0);
-  const backStateRef = useRef({ activeMission, showSettings, activeTab });
-  backStateRef.current = { activeMission, showSettings, activeTab };
+  const backStateRef = useRef({
+    activeMission,
+    activeBaseDefense,
+    activeReflexLevel,
+    showDailyRiftBriefing,
+    briefingMission,
+    showSettings,
+    activeTab,
+    mapSubMode,
+  });
+  backStateRef.current = {
+    activeMission,
+    activeBaseDefense,
+    activeReflexLevel,
+    showDailyRiftBriefing,
+    briefingMission,
+    showSettings,
+    activeTab,
+    mapSubMode,
+  };
 
   useEffect(() => {
     let listenerHandle: { remove: () => Promise<void> } | null = null;
     let mounted = true;
     void CapacitorApp.addListener('backButton', () => {
-      const { activeMission: curMission, showSettings: curSettings, activeTab: curTab } =
-        backStateRef.current;
+      const {
+        activeMission: curMission,
+        activeBaseDefense: curBaseDefense,
+        activeReflexLevel: curReflex,
+        showDailyRiftBriefing: curDailyBriefing,
+        briefingMission: curBriefing,
+        showSettings: curSettings,
+        activeTab: curTab,
+        mapSubMode: curMapSubMode,
+      } = backStateRef.current;
       if (curMission) {
         window.dispatchEvent(new CustomEvent('rubezh:android-back'));
         return;
       }
+      if (curBaseDefense) {
+        setActiveBaseDefense(false);
+        setActiveSiegeLevelOverride(null);
+        return;
+      }
+      if (curReflex !== null) {
+        setActiveReflexConfigOverride(null);
+        setActiveReflexLevel(null);
+        return;
+      }
+      if (curDailyBriefing) {
+        setShowDailyRiftBriefing(false);
+        return;
+      }
+      if (curBriefing) {
+        setBriefingMission(null);
+        return;
+      }
       if (curSettings) {
         setShowSettings(false);
+        return;
+      }
+      if (curTab === 'map' && curMapSubMode !== 'campaign') {
+        setMapSubMode('campaign');
         return;
       }
       if (curTab !== 'map') {
@@ -714,10 +773,10 @@ export default function App() {
         ? {
             ...baseUnlocks,
             baseUnlocked: true,
-            arsenalUnlocked: true,
             citadelDefenseUnlocked: true,
             labCraftExpeditionsUnlocked: true,
-            specialModesUnlocked: true,
+            endlessAndDeepRaidUnlocked: true,
+            deepRaidUnlocked: true,
           }
         : {
             ...baseUnlocks,
@@ -730,6 +789,7 @@ export default function App() {
   );
 
   const showLockedNotice = useCallback((message: string) => {
+    soundEngine.uiLocked();
     setLockedNotice(message);
     if (lockedNoticeTimerRef.current !== null) {
       window.clearTimeout(lockedNoticeTimerRef.current);
@@ -1213,7 +1273,7 @@ export default function App() {
       });
 
       if (anyCompleted) {
-        soundEngine.victory();
+        soundEngine.buildComplete();
       }
       if (unlockedPopupCandidate) {
         setWeaponUnlockPopup(unlockedPopupCandidate);
@@ -1285,9 +1345,14 @@ export default function App() {
   };
 
   useEffect(() => {
+    soundEngine.installUnlockListeners();
+  }, []);
+
+  useEffect(() => {
     soundEngine.setMuted(progress.muted);
     soundEngine.setSfxVolume(progress.sfxVolume);
     musicEngine.setVolume(progress.musicVolume);
+    musicEngine.setTheme(progress.musicTheme || 'adaptive');
     if (!didMountProgressRef.current) {
       didMountProgressRef.current = true;
       saveProgress(progress, { skipTimestamp: true });
@@ -1330,6 +1395,28 @@ export default function App() {
       return { ...prev, muted: nextMuted, sfxVolume: clamped };
     });
   };
+
+  const handleChangeMusicTheme = (theme: MusicThemeId) => {
+    musicEngine.setTheme(theme);
+    setProgress((prev) => ({ ...prev, musicTheme: theme }));
+  };
+
+  const inAnyBattle =
+    activeMission !== null || activeBaseDefense || activeReflexLevel !== null;
+  const anyMenuModalOpen =
+    showSettings ||
+    showDiamondShop ||
+    showLoginStreakModal ||
+    briefingMission !== null ||
+    showDailyRiftBriefing;
+
+  useEffect(() => {
+    if (inAnyBattle) return;
+    if (!musicEngine.isRunning() || musicEngine.getMode() !== 'base') {
+      musicEngine.start(1, false, 'base');
+    }
+    musicEngine.update({ modalOpen: anyMenuModalOpen });
+  }, [inAnyBattle, anyMenuModalOpen]);
 
   const handleToggleHaptics = () => {
     setProgress((prev) => ({
@@ -2376,14 +2463,20 @@ export default function App() {
 
   const handleConvertAlloyToPlasma = () => {
     setProgress((prev) => {
-      const synth = prev.base.gridItems.find((i) => i.defId === 'plasma_synthesizer');
-      if (!synth || prev.alloy < ALLOY_TO_PLASMA_COST) return prev;
-      const gain =
-        synth.specId === 'b' ? Math.round(ALLOY_TO_PLASMA_YIELD * 1.5) : ALLOY_TO_PLASMA_YIELD;
+      const builtSynths = prev.base.gridItems.filter(
+        (i) => i.defId === 'plasma_synthesizer' && i.level >= 1
+      );
+      if (builtSynths.length === 0 || prev.alloy < ALLOY_TO_PLASMA_COST) return prev;
+      const hasSpecB = builtSynths.some((i) => i.specId === 'b');
+      const gain = hasSpecB ? Math.round(ALLOY_TO_PLASMA_YIELD * 1.5) : ALLOY_TO_PLASMA_YIELD;
       return {
         ...prev,
         alloy: prev.alloy - ALLOY_TO_PLASMA_COST,
         plasma: (prev.plasma || 0) + gain,
+        stats: {
+          ...prev.stats,
+          plasmaCollectedTotal: (prev.stats.plasmaCollectedTotal || 0) + gain,
+        },
       };
     });
   };
@@ -2448,7 +2541,7 @@ export default function App() {
         const nextEnabled = !prev.enabled;
         showLockedNotice(
           nextEnabled
-            ? '🛠 Режим Админа активирован (Облако на паузе)'
+            ? 'Режим Админа активирован (Облако на паузе)'
             : 'Режим Админа выключен'
         );
         return {
@@ -2472,7 +2565,7 @@ export default function App() {
       }));
       setAdminPanelOpen(true);
       setShowSettings(false);
-      showLockedNotice('🛠 Режим Админа открыт (Облако на паузе)');
+      showLockedNotice('Режим Админа открыт (Облако на паузе)');
     } else {
       showLockedNotice('Неверный код доступа');
     }
@@ -2551,7 +2644,7 @@ export default function App() {
 
   const handleApplyAdminBattleBuildToProfile = (build: AdminBattleBuildConfig) => {
     setProgress((prev) => applyAdminBattleBuildToProgress(prev, build));
-    showLockedNotice('🛠 Билд применён к профилю');
+    showLockedNotice('Билд применён к профилю');
   };
 
   const adminPanelHandlers: AdminPanelHandlers = {
@@ -3454,14 +3547,16 @@ export default function App() {
       );
       if (targets.length === 0) return prev;
 
+      const freeBuild = adminConfigRef.current.enabled && adminConfigRef.current.freeBuild;
       const single = getGridUpgradeCost(wallDef, wallLevel);
-      const totalAlloy = single.alloy * targets.length;
-      const totalCrystals = single.crystals * targets.length;
-      const totalPlasma = single.plasma * targets.length;
+      const totalAlloy = freeBuild ? 0 : single.alloy * targets.length;
+      const totalCrystals = freeBuild ? 0 : single.crystals * targets.length;
+      const totalPlasma = freeBuild ? 0 : single.plasma * targets.length;
       if (
-        prev.alloy < totalAlloy ||
-        prev.crystals < totalCrystals ||
-        (prev.plasma || 0) < totalPlasma
+        !freeBuild &&
+        (prev.alloy < totalAlloy ||
+          prev.crystals < totalCrystals ||
+          (prev.plasma || 0) < totalPlasma)
       ) {
         return prev;
       }
@@ -3653,7 +3748,55 @@ export default function App() {
     });
   };
 
-  const handleStartBaseSiege = () => {
+  const handleApplyBaseLayoutPreset = (
+    positions: Array<{ uid: string; defId: GridStructureId; x: number; y: number }>
+  ): boolean => {
+    let applied = false;
+    setProgress((prev) => {
+      const items = prev.base.gridItems || [];
+      if (items.length === 0 || positions.length === 0) return prev;
+      const stage = prev.base.expansionStage ?? 0;
+      const bounds = getUnlockedBounds(stage);
+      const posByUid = new Map(positions.map((p) => [p.uid, p]));
+      const occupied = new Set<string>();
+      const nextItems = items.map((item) => {
+        const target = posByUid.get(item.uid);
+        if (!target || target.defId !== item.defId) return item;
+        const def = getGridStructureById(item.defId);
+        if (
+          target.x < bounds.min ||
+          target.y < bounds.min ||
+          target.x + def.size - 1 > bounds.max ||
+          target.y + def.size - 1 > bounds.max
+        ) {
+          return item;
+        }
+        return { ...item, x: target.x, y: target.y };
+      });
+      // Validate zero overlaps across all items before committing
+      for (const item of nextItems) {
+        const def = getGridStructureById(item.defId);
+        for (let dx = 0; dx < def.size; dx++) {
+          for (let dy = 0; dy < def.size; dy++) {
+            const key = `${item.x + dx},${item.y + dy}`;
+            if (occupied.has(key)) return prev;
+            occupied.add(key);
+          }
+        }
+      }
+      applied = true;
+      return {
+        ...prev,
+        base: {
+          ...prev.base,
+          gridItems: nextItems,
+        },
+      };
+    });
+    return applied;
+  };
+
+  const handleStartBaseSiege = (siegeLevelOverride?: number) => {
     if (!unlocks.citadelDefenseUnlocked) {
       showLockedNotice(UNLOCK_MESSAGES.citadelDefense);
       return;
@@ -3666,6 +3809,11 @@ export default function App() {
         step: 'base_siege_combat',
       }));
     }
+    setActiveSiegeLevelOverride(
+      typeof siegeLevelOverride === 'number' && siegeLevelOverride >= 1
+        ? Math.min(siegeLevelOverride, Math.max(1, progress.base.siegeLevel))
+        : null
+    );
     setBaseDefenseRunKey((k) => k + 1);
     setActiveBaseDefense(true);
   };
@@ -3690,7 +3838,10 @@ export default function App() {
         swarmCores: (prev.swarmCores || 0) + outcome.swarmCoresEarned,
         base: {
           ...prev.base,
-          siegeLevel: outcome.victory ? prev.base.siegeLevel + 1 : prev.base.siegeLevel,
+          siegeLevel:
+            outcome.victory && outcome.siegeLevel >= prev.base.siegeLevel
+              ? prev.base.siegeLevel + 1
+              : prev.base.siegeLevel,
           consumables: nextConsumables,
         },
         stats: {
@@ -4379,11 +4530,12 @@ export default function App() {
       const synced = syncDailyQuests(prev.dailyQuests);
       const summary = getDailyQuestsSummary(synced);
       if (!summary.bonusReady) return prev;
-      soundEngine.victory();
+      soundEngine.rewardClaim();
       return {
         ...prev,
         crystals: prev.crystals + DAILY_ALL_CLEAR_BONUS,
         alloy: prev.alloy + 150,
+        diamonds: (prev.diamonds || 0) + DAILY_ALL_CLEAR_DIAMONDS,
         dailyQuests: {
           ...synced,
           bonusClaimed: true,
@@ -4614,8 +4766,69 @@ export default function App() {
   }, [progress.reflexMode]);
 
   const handleReflexVictory = useCallback(
-    (level: number, _outcome: ReflexRunOutcome) => {
-      const res = applyReflexLevelVictory(progressRef.current, level);
+    (level: number, outcome: ReflexRunOutcome, config: ReflexLevelConfig): ReflexVictoryResult => {
+      const outcomeInput = {
+        score: outcome.score,
+        accuracy: outcome.accuracy,
+        maxCombo: outcome.maxCombo,
+        livesRemaining: outcome.livesRemaining,
+        maxLives: outcome.maxLives,
+        elapsedSec: outcome.elapsedTime,
+        perfectDodges: outcome.perfectDodges,
+        parriesCount: outcome.parriesCount,
+      };
+
+      if (config.trialFormat === 'daily_sprint') {
+        const res = applyDailyReflexResult(
+          progressRef.current,
+          getTodayDateStr(),
+          outcomeInput
+        );
+        progressRef.current = res.nextProgress;
+        saveProgress(res.nextProgress);
+        setProgress(res.nextProgress);
+        hasUnsavedCloudChangesRef.current = true;
+        if (
+          isFirebaseConfigured &&
+          cloudUserRef.current &&
+          initialCloudCheckDoneRef.current &&
+          !cloudConflictRef.current
+        ) {
+          void performCloudUpload(cloudUserRef.current.uid, { force: true });
+        }
+        return {
+          isFirstClear: res.rewardGranted,
+          grantedReward: res.reward,
+          diamondsGranted: res.reward.diamonds,
+          dailyRank: res.rank,
+        };
+      }
+
+      if (config.trialFormat === 'expert_8l') {
+        const res = applyExpert8LResult(progressRef.current, {
+          ...outcomeInput,
+          victory: outcome.victory,
+        });
+        progressRef.current = res.nextProgress;
+        saveProgress(res.nextProgress);
+        setProgress(res.nextProgress);
+        hasUnsavedCloudChangesRef.current = true;
+        if (
+          isFirebaseConfigured &&
+          cloudUserRef.current &&
+          initialCloudCheckDoneRef.current &&
+          !cloudConflictRef.current
+        ) {
+          void performCloudUpload(cloudUserRef.current.uid, { force: true });
+        }
+        return {
+          isFirstClear: res.isFirstClear,
+          grantedReward: res.reward,
+          diamondsGranted: res.reward.diamonds,
+        };
+      }
+
+      const res = applyReflexLevelVictory(progressRef.current, level, outcomeInput);
       progressRef.current = res.nextProgress;
       saveProgress(res.nextProgress);
       setProgress(res.nextProgress);
@@ -4632,6 +4845,8 @@ export default function App() {
         isFirstClear: res.isFirstClear,
         grantedReward: res.grantedReward,
         diamondsGranted: res.diamondsGranted,
+        starsEarned: res.starsEarned,
+        isNewRecord: res.isNewRecord,
       };
     },
     [performCloudUpload]
@@ -4741,7 +4956,7 @@ export default function App() {
     soundEngine.victory();
     if (cost.targetLevel >= DIAMOND_WEAPON_MAX_LEVEL) {
       const perk = DIAMOND_WEAPON_LV5_PERKS[weaponId];
-      showLockedNotice(`«${def.name}» Ур. 5 MAX — открыт перк «${perk.title}»!`);
+      showLockedNotice(`«${def.name}» Ур. 5 МАКС. — открыт перк «${perk.title}»!`);
     } else {
       showLockedNotice(`«${def.name}» улучшено до Ур. ${cost.targetLevel}!`);
     }
@@ -4768,6 +4983,12 @@ export default function App() {
     soundEngine.uiClick();
     const fresh = resetProgress();
     setProgress(fresh);
+    const freshEndless = resetEndlessProgress();
+    setEndlessProgress(freshEndless);
+    resetAllOnboardingGuides();
+    const freshStory = createFreshStoryOnboardingState();
+    saveStoryOnboardingToLocal(freshStory);
+    setStoryState(freshStory);
     setActiveTab('map');
     setMapSubMode('campaign');
     setFocusMissionId(MISSIONS[0].id);
@@ -4997,15 +5218,27 @@ export default function App() {
       <main className="relative flex h-full w-full min-w-0 max-w-[min(430px,100vw)] flex-col overflow-hidden bg-[#0A101D] shadow-[0_0_60px_rgba(0,0,0,0.75)] sm:border-x sm:border-slate-800/80">
         {activeReflexLevel !== null ? (
           <ReflexCombatScreen
-            key={`reflex_${activeReflexLevel}`}
+            key={`reflex_${activeReflexConfigOverride?.trialFormat ?? 'std'}_${activeReflexLevel}`}
             level={activeReflexLevel}
+            configOverride={activeReflexConfigOverride}
+            skinId={progress.selectedSkin}
+            prevRecord={progress.reflexMode?.levelRecords?.[activeReflexLevel]}
             muted={progress.muted}
+            musicVolume={progress.musicVolume}
+            sfxVolume={progress.sfxVolume}
+            musicTheme={progress.musicTheme}
             onToggleMute={handleToggleMute}
+            onChangeMusicVolume={handleChangeMusicVolume}
+            onChangeSfxVolume={handleChangeSfxVolume}
+            onChangeMusicTheme={handleChangeMusicTheme}
             onVictory={handleReflexVictory}
             onLaunchLevel={(nextLv) => {
+              setActiveReflexConfigOverride(null);
+              setLastReflexLevel(nextLv);
               setActiveReflexLevel(nextLv);
             }}
             onExitToMap={() => {
+              setActiveReflexConfigOverride(null);
               setActiveReflexLevel(null);
               setActiveTab('map');
               setMapSubMode('reflex');
@@ -5016,14 +5249,31 @@ export default function App() {
         ) : activeBaseDefense ? (
           <BaseDefenseView
             key={`bd_${baseDefenseRunKey}`}
-            progress={progress}
+            progress={
+              activeSiegeLevelOverride !== null
+                ? {
+                    ...progress,
+                    base: { ...progress.base, siegeLevel: activeSiegeLevelOverride },
+                  }
+                : progress
+            }
             muted={progress.muted}
+            musicVolume={progress.musicVolume}
+            sfxVolume={progress.sfxVolume}
+            musicTheme={progress.musicTheme}
             onToggleMute={handleToggleMute}
+            onChangeMusicVolume={handleChangeMusicVolume}
+            onChangeSfxVolume={handleChangeSfxVolume}
+            onChangeMusicTheme={handleChangeMusicTheme}
             onComplete={handleBaseDefenseComplete}
             onExit={() => {
               setActiveBaseDefense(false);
+              setActiveSiegeLevelOverride(null);
             }}
             onNextSiege={() => {
+              setActiveSiegeLevelOverride((prev) =>
+                prev !== null ? Math.min(prev + 1, Math.max(1, progress.base.siegeLevel)) : null
+              );
               setBaseDefenseRunKey((k) => k + 1);
             }}
             adminMode={adminConfig.enabled}
@@ -5040,11 +5290,13 @@ export default function App() {
             muted={progress.muted}
             musicVolume={progress.musicVolume}
             sfxVolume={progress.sfxVolume}
+            musicTheme={progress.musicTheme}
             hapticsEnabled={progress.hapticsEnabled}
             performanceMode={progress.performanceMode}
             onToggleMute={handleToggleMute}
             onChangeMusicVolume={handleChangeMusicVolume}
             onChangeSfxVolume={handleChangeSfxVolume}
+            onChangeMusicTheme={handleChangeMusicTheme}
             onToggleHaptics={handleToggleHaptics}
             onTogglePerformanceMode={handleTogglePerformanceMode}
             onMarkIntelSeen={handleMarkIntelSeen}
@@ -5074,31 +5326,30 @@ export default function App() {
         ) : (
           <>
             {/* Main Menu Top Bar */}
-            <header className="flex shrink-0 items-center justify-between gap-1.5 overflow-x-clip border-b border-slate-800/90 bg-[#0B1220] px-2 py-2">
-              <div className="flex shrink-0 items-center gap-1.5">
+            <header className="flex shrink-0 items-center justify-between gap-1 overflow-x-clip border-b border-slate-800/90 bg-[#0B1220] px-1.5 py-1">
+              <div className="flex shrink-0 items-center">
                 <button
                   type="button"
                   onClick={() => {
                     soundEngine.uiClick();
                     setActiveTab('hero');
                   }}
-                  title="Coreward · Профиль Героя"
+                  title="Рубеж · Профиль Героя"
                   aria-label="Аватар игры: открыть экран Героя"
-                  className="relative h-9 w-9 shrink-0 overflow-hidden rounded-xl border border-cyan-400/40 bg-[#060B14] shadow-[0_0_12px_rgba(34,211,238,0.22)] transition-transform hover:border-cyan-300 active:scale-95"
+                  className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition-transform active:scale-95"
                 >
-                  <img
-                    src={`${import.meta.env.BASE_URL}app-icon.png`}
-                    alt="Аватар игры Coreward"
-                    className="h-full w-full object-cover"
-                  />
+                  <span className="h-9 w-9 overflow-hidden rounded-xl border border-cyan-400/40 bg-[#060B14] shadow-[0_0_12px_rgba(34,211,238,0.22)] hover:border-cyan-300">
+                    <img
+                      src={`${import.meta.env.BASE_URL}app-icon.png`}
+                      alt="Аватар игры Рубеж: Хроники Разлома"
+                      className="h-full w-full object-cover"
+                    />
+                  </span>
                 </button>
-                <h1 className="font-display hidden min-[440px]:block whitespace-nowrap text-xs font-bold tracking-wider text-slate-100">
-                  COREWARD
-                </h1>
               </div>
 
-              <div className="relative flex min-w-0 shrink items-center gap-1">
-                <div className="flex min-w-0 items-center gap-1 font-mono-num text-[10.5px] font-semibold tabular-nums">
+              <div className="relative flex min-w-0 shrink items-center gap-0.5">
+                <div className="flex min-w-0 items-center gap-1 font-mono-num text-micro font-semibold tabular-nums">
                   {isCurrencyVisibleInOnboarding('alloy', storyState, progress, adminUnlockAll) && (
                     <span className="story-tab-slide flex items-center gap-0.5 whitespace-nowrap text-amber-300" title={`Сплав: ${progress.alloy}`}>
                       <ResourceIcon type="alloy" size={11} />
@@ -5117,13 +5368,15 @@ export default function App() {
                         setShowDiamondShop(true);
                       }}
                       title="Алмазы · Открыть Алмазный магазин"
-                      className="story-tab-slide flex shrink-0 items-center gap-0.5 rounded-md border border-sky-400/45 bg-gradient-to-r from-sky-500/20 to-violet-500/20 px-1 py-0.5 text-sky-200 whitespace-nowrap transition-transform hover:border-sky-300 active:scale-95"
+                      className="story-tab-slide flex h-10 min-w-[40px] shrink-0 items-center justify-center px-0.5 whitespace-nowrap transition-transform active:scale-95"
                     >
-                      <ResourceIcon type="diamonds" size={11} />
-                      <span className="tabular-nums">
-                        {(progress.diamonds || 0) >= 10000
-                          ? `${((progress.diamonds || 0) / 1000).toFixed(1)}k`
-                          : progress.diamonds || 0}
+                      <span className="flex items-center gap-0.5 rounded-md border border-sky-400/45 bg-gradient-to-r from-sky-500/20 to-violet-500/20 px-1.5 py-1 text-sky-200 hover:border-sky-300">
+                        <ResourceIcon type="diamonds" size={11} />
+                        <span className="tabular-nums">
+                          {(progress.diamonds || 0) >= 10000
+                            ? `${((progress.diamonds || 0) / 1000).toFixed(1)}k`
+                            : progress.diamonds || 0}
+                        </span>
                       </span>
                     </button>
                   )}
@@ -5139,14 +5392,18 @@ export default function App() {
                       }}
                       title="Склад редких ресурсов"
                       aria-label="Открыть склад ресурсов"
-                      className={`story-tab-slide flex shrink-0 items-center gap-0.5 rounded-md border px-1 py-0.5 text-[10px] font-bold transition-colors active:scale-95 ${
-                        showResourceVault
-                          ? 'border-teal-400/70 bg-teal-500/20 text-teal-200'
-                          : 'border-slate-700/90 bg-slate-900/90 text-slate-300 hover:border-slate-600'
-                      }`}
+                      className="story-tab-slide flex h-10 w-10 shrink-0 items-center justify-center transition-transform active:scale-95"
                     >
-                      <ResourceIcon type="techData" size={11} />
-                      <span>▾</span>
+                      <span
+                        className={`flex h-7 items-center gap-0.5 rounded-md border px-1.5 text-micro font-bold transition-colors ${
+                          showResourceVault
+                            ? 'border-teal-400/70 bg-teal-500/20 text-teal-200'
+                            : 'border-slate-700/90 bg-slate-900/90 text-slate-300 hover:border-slate-600'
+                        }`}
+                      >
+                        <ResourceIcon type="techData" size={11} />
+                        <ChevronDown className="h-3 w-3 shrink-0" />
+                      </span>
                     </button>
                   )}
                   {isCurrencyVisibleInOnboarding('streak', storyState, progress, adminUnlockAll) && (
@@ -5162,18 +5419,22 @@ export default function App() {
                           ? 'Серия входов · Доступна награда!'
                           : `Серия входов: ${loginStreakStatus.effectiveDisplayStreak} дн.`
                       }
-                      className={`story-tab-slide relative flex shrink-0 items-center gap-0.5 rounded-md border px-1 py-0.5 whitespace-nowrap transition-transform active:scale-95 ${
-                        loginStreakStatus.hasAnyUnclaimed
-                          ? 'border-amber-400/65 bg-amber-500/20 text-amber-200 hover:border-amber-300'
-                          : 'border-slate-700/90 bg-slate-900/90 text-amber-300 hover:border-slate-600'
-                      }`}
+                      className="story-tab-slide relative flex h-10 min-w-[40px] shrink-0 items-center justify-center px-0.5 whitespace-nowrap transition-transform active:scale-95"
                     >
-                      <StreakIcon size={11} />
-                      <span className="tabular-nums">{loginStreakStatus.effectiveDisplayStreak}</span>
+                      <span
+                        className={`flex h-7 items-center gap-0.5 rounded-md border px-1.5 transition-colors ${
+                          loginStreakStatus.hasAnyUnclaimed
+                            ? 'border-amber-400/65 bg-amber-500/20 text-amber-200 hover:border-amber-300'
+                            : 'border-slate-700/90 bg-slate-900/90 text-amber-300 hover:border-slate-600'
+                        }`}
+                      >
+                        <StreakIcon size={11} />
+                        <span className="tabular-nums">{loginStreakStatus.effectiveDisplayStreak}</span>
+                      </span>
                       {loginStreakStatus.hasAnyUnclaimed && (
                         <span
                           aria-hidden="true"
-                          className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full border border-slate-950 bg-rose-500 shadow-[0_0_6px_rgba(244,63,94,0.85)]"
+                          className="absolute right-0.5 top-1 h-2 w-2 rounded-full border border-slate-950 bg-rose-500 shadow-[0_0_6px_rgba(244,63,94,0.85)]"
                         />
                       )}
                     </button>
@@ -5182,26 +5443,27 @@ export default function App() {
 
                 {/* Collapsible Resource Vault Popover */}
                 {showResourceVault && (
-                  <div className="absolute right-0 top-10 z-50 w-56 rounded-2xl border border-white/15 bg-slate-950/95 p-3 shadow-[0_16px_40px_rgba(2,6,23,0.85)] backdrop-blur-md">
+                  <div className="absolute right-0 top-11 z-50 w-56 rounded-2xl border border-white/15 bg-slate-950/95 p-3 shadow-[0_16px_40px_rgba(2,6,23,0.85)] backdrop-blur-md">
                     <div className="mb-2 flex items-center justify-between">
-                      <span className="text-[11px] font-bold tracking-wide text-slate-200 uppercase">
+                      <span className="text-micro font-bold tracking-wide text-slate-200 uppercase">
                         Склад ресурсов
                       </span>
                       <button
                         type="button"
                         onClick={() => setShowResourceVault(false)}
-                        className="rounded p-0.5 text-slate-400 hover:text-white"
+                        aria-label="Закрыть склад ресурсов"
+                        className="flex h-10 w-10 items-center justify-center rounded-lg text-slate-400 hover:text-white"
                       >
-                        <X className="h-3.5 w-3.5" />
+                        <X className="h-4 w-4" />
                       </button>
                     </div>
-                    <div className="grid grid-cols-2 gap-1.5 font-mono-num text-xs">
+                    <div className="grid grid-cols-2 gap-1.5 font-mono-num text-label">
                       <div className="flex items-center gap-2 rounded-lg border border-violet-500/25 bg-violet-950/30 px-2 py-1.5">
                         <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-violet-400/35 bg-violet-500/15">
                           <ResourceIcon type="techData" size={14} />
                         </div>
                         <div className="min-w-0">
-                          <div className="truncate text-[10px] text-slate-400">Техноданные</div>
+                          <div className="truncate text-micro text-slate-400">Техноданные</div>
                           <div className="font-bold text-violet-300">{progress.techData}</div>
                         </div>
                       </div>
@@ -5210,7 +5472,7 @@ export default function App() {
                           <ResourceIcon type="plasma" size={14} />
                         </div>
                         <div className="min-w-0">
-                          <div className="truncate text-[10px] text-slate-400">Плазма</div>
+                          <div className="truncate text-micro text-slate-400">Плазма</div>
                           <div className="font-bold text-purple-300">{progress.plasma ?? 0}</div>
                         </div>
                       </div>
@@ -5219,7 +5481,7 @@ export default function App() {
                           <ResourceIcon type="nanites" size={14} />
                         </div>
                         <div className="min-w-0">
-                          <div className="truncate text-[10px] text-slate-400">Наниты</div>
+                          <div className="truncate text-micro text-slate-400">Наниты</div>
                           <div className="font-bold text-emerald-300">{progress.nanites ?? 0}</div>
                         </div>
                       </div>
@@ -5228,14 +5490,13 @@ export default function App() {
                           <ResourceIcon type="swarmCores" size={14} />
                         </div>
                         <div className="min-w-0">
-                          <div className="truncate text-[10px] text-slate-400">Ядра Роя</div>
+                          <div className="truncate text-micro text-slate-400">Ядра Роя</div>
                           <div className="font-bold text-rose-300">{progress.swarmCores ?? 0}</div>
                         </div>
                       </div>
                     </div>
                   </div>
                 )}
-                <PWAInstallButton variant="icon" />
                 <button
                   type="button"
                   onClick={() => {
@@ -5248,27 +5509,31 @@ export default function App() {
                       ? `Доступно обновление v${updateResult.latestVersion}`
                       : 'Настройки'
                   }
-                  className="relative flex h-7 w-7 items-center justify-center rounded-lg border border-slate-800 bg-slate-900 text-slate-300 transition-colors hover:border-slate-700 hover:text-white"
+                  className="flex h-10 w-10 shrink-0 items-center justify-center transition-transform active:scale-95"
                 >
-                  <Settings className="h-3.5 w-3.5" />
-                  {updateResult?.status === 'available' && (
-                    <span
-                      aria-hidden="true"
-                      className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full border border-slate-950 bg-teal-400 shadow-[0_0_8px_rgba(45,212,191,0.9)]"
-                    />
-                  )}
+                  <span className="relative flex h-8 w-8 items-center justify-center rounded-lg border border-slate-800 bg-slate-900 text-slate-300 transition-colors hover:border-slate-700 hover:text-white">
+                    <Settings className="h-4 w-4" />
+                    {updateResult?.status === 'available' && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full border border-slate-950 bg-teal-400 shadow-[0_0_8px_rgba(45,212,191,0.9)]"
+                      />
+                    )}
+                  </span>
                 </button>
                 <button
                   type="button"
                   onClick={handleToggleMute}
                   aria-label={progress.muted ? 'Включить звук' : 'Выключить звук'}
-                  className="flex h-7 w-7 items-center justify-center rounded-lg border border-slate-800 bg-slate-900 text-slate-300 transition-colors hover:border-slate-700 hover:text-white"
+                  className="flex h-10 w-10 shrink-0 items-center justify-center transition-transform active:scale-95"
                 >
-                  {progress.muted ? (
-                    <VolumeX className="h-3.5 w-3.5" />
-                  ) : (
-                    <Volume2 className="h-3.5 w-3.5" />
-                  )}
+                  <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-800 bg-slate-900 text-slate-300 transition-colors hover:border-slate-700 hover:text-white">
+                    {progress.muted ? (
+                      <VolumeX className="h-4 w-4" />
+                    ) : (
+                      <Volume2 className="h-4 w-4" />
+                    )}
+                  </span>
                 </button>
               </div>
             </header>
@@ -5284,15 +5549,15 @@ export default function App() {
                       soundEngine.uiClick();
                       setMapSubMode('campaign');
                     }}
-                    className={`flex flex-col items-center justify-center rounded-lg px-1 py-1.5 text-[10.5px] leading-tight font-semibold whitespace-nowrap transition-colors ${
+                    className={`flex min-h-[44px] flex-col items-center justify-center rounded-lg px-1 py-1.5 text-label leading-tight font-semibold whitespace-nowrap transition-colors ${
                       mapSubMode === 'campaign'
                         ? 'bg-teal-400/15 text-teal-300'
                         : 'text-slate-400 hover:text-slate-200'
                     }`}
                   >
                     <span>Кампания</span>
-                    <span className="mt-0.5 font-mono-num text-[9px] text-slate-400">
-                      {SECTORS.length} сект.
+                    <span className="mt-0.5 text-micro font-medium text-slate-400 tabular-nums">
+                      {SECTORS.length} секторов
                     </span>
                   </button>
                   <button
@@ -5305,7 +5570,7 @@ export default function App() {
                       }
                       setMapSubMode('endless');
                     }}
-                    className={`flex flex-col items-center justify-center rounded-lg px-1 py-1.5 text-[10.5px] leading-tight font-semibold whitespace-nowrap transition-colors ${
+                    className={`flex min-h-[44px] flex-col items-center justify-center rounded-lg px-1 py-1.5 text-label leading-tight font-semibold whitespace-nowrap transition-colors ${
                       !unlocks.endlessAndDeepRaidUnlocked
                         ? 'text-slate-500 opacity-75'
                         : mapSubMode === 'endless'
@@ -5318,20 +5583,20 @@ export default function App() {
                       <span>Рубеж</span>
                     </span>
                     {!unlocks.endlessAndDeepRaidUnlocked ? (
-                      <span className="mt-0.5 rounded bg-slate-800 px-1 font-mono-num text-[8.5px] font-semibold text-slate-400">
+                      <span className="mt-0.5 rounded bg-slate-800 px-1 font-mono-num text-micro font-semibold text-slate-400">
                         {UNLOCK_BADGES.endlessAndDeepRaid}
                       </span>
                     ) : unclaimedEndlessMilestones > 0 ? (
-                      <span className="mt-0.5 rounded bg-amber-400 px-1 font-mono-num text-[8.5px] font-bold text-slate-950">
+                      <span className="mt-0.5 rounded bg-amber-400 px-1 font-mono-num text-micro font-bold text-slate-950">
                         +{unclaimedEndlessMilestones}
                       </span>
                     ) : (
-                      <span className="mt-0.5 font-mono-num text-[9px] text-slate-400">
+                      <span className="mt-0.5 text-micro font-medium text-slate-400">
                         Волны
                       </span>
                     )}
                   </button>
-                  {/* Strictly between Рубеж and Рейд: ⚡ Полигон Реакции */}
+                  {/* Strictly between Рубеж and Рейд: Полигон Реакции */}
                   <button
                     type="button"
                     data-story-target="map-mode-reflex"
@@ -5339,26 +5604,26 @@ export default function App() {
                       soundEngine.uiClick();
                       setMapSubMode('reflex');
                     }}
-                    className={`flex flex-col items-center justify-center rounded-lg border px-1 py-1.5 text-[10.5px] leading-tight font-semibold whitespace-nowrap transition-colors ${
+                    className={`flex min-h-[44px] flex-col items-center justify-center rounded-lg border px-1 py-1.5 text-label leading-tight font-semibold transition-colors ${
                       mapSubMode === 'reflex'
                         ? 'border-cyan-400/45 bg-cyan-400/15 text-cyan-200'
                         : reflexNextPreview.isDiamondMilestone
                           ? 'border-sky-400/35 bg-sky-500/10 text-sky-200 hover:bg-sky-500/15'
                           : 'border-transparent text-slate-300 hover:text-cyan-200'
                     }`}
-                    title={`Полигон Реакции · Испытание ${reflexNextPreview.level} (${reflexNextPreview.laneCount} линий)`}
+                    title={`Полигон Реакции · Ур. ${reflexNextPreview.level} (${reflexNextPreview.laneCount} линий)`}
                   >
-                    <span className="flex items-center gap-0.5">
+                    <span className="flex items-center gap-0.5 whitespace-nowrap">
                       <Zap className="h-2.5 w-2.5 shrink-0 text-cyan-300" />
                       <span>Полигон</span>
                     </span>
                     {reflexNextPreview.isDiamondMilestone ? (
-                      <span className="mt-0.5 inline-flex items-center gap-0.5 rounded bg-sky-400/25 px-1 font-mono-num text-[8.5px] font-extrabold text-sky-200 tabular-nums">
+                      <span className="mt-0.5 inline-flex items-center gap-0.5 rounded bg-sky-400/25 px-1 font-mono-num text-micro font-extrabold text-sky-200 tabular-nums">
                         <ResourceIcon type="diamonds" size={9} />+{reflexNextPreview.reward.diamonds}
                       </span>
                     ) : (
-                      <span className="mt-0.5 font-mono-num text-[8.5px] text-cyan-300/90">
-                        Исп.{reflexNextPreview.level} · {reflexNextPreview.laneCount}л
+                      <span className="mt-0.5 text-center font-mono-num text-[11px] leading-tight text-cyan-300/90 tabular-nums whitespace-nowrap">
+                        Ур. {reflexNextPreview.level}
                       </span>
                     )}
                   </button>
@@ -5383,7 +5648,7 @@ export default function App() {
                           }
                           setMapSubMode('deep_raid');
                         }}
-                        className={`flex flex-col items-center justify-center rounded-lg px-1 py-1.5 text-[10.5px] leading-tight font-semibold whitespace-nowrap transition-colors ${
+                        className={`flex flex-col items-center justify-center rounded-lg px-1 py-1.5 text-[11px] leading-tight font-semibold whitespace-nowrap transition-colors ${
                           raidHighlight ? 'story-unlock-materialize' : ''
                         } ${
                           !raidTabUnlocked
@@ -5398,15 +5663,15 @@ export default function App() {
                           <span>Рейд</span>
                         </span>
                         {!raidTabUnlocked ? (
-                          <span className="mt-0.5 rounded bg-slate-800 px-1 font-mono-num text-[8.5px] font-semibold text-slate-400">
+                          <span className="mt-0.5 rounded bg-slate-800 px-1 font-mono-num text-[11px] font-semibold text-slate-400">
                             {UNLOCK_BADGES.deepRaid}
                           </span>
                         ) : unclaimedDeepRaidMilestones > 0 ? (
-                          <span className="mt-0.5 rounded bg-amber-400 px-1 font-mono-num text-[8.5px] font-bold text-slate-950">
+                          <span className="mt-0.5 rounded bg-amber-400 px-1 font-mono-num text-[11px] font-bold text-slate-950">
                             +{unclaimedDeepRaidMilestones}
                           </span>
                         ) : (
-                          <span className="mt-0.5 font-mono-num text-[9px] text-slate-400">
+                          <span className="mt-0.5 font-mono-num text-[11px] text-slate-400">
                             Боссы
                           </span>
                         )}
@@ -5496,8 +5761,13 @@ export default function App() {
                   if (storyStateRef.current.activePostEvent === 'post_1_4_reflex') {
                     completePostEvent('post_1_4_reflex');
                   }
+                  setActiveReflexConfigOverride(null);
                   setLastReflexLevel(level);
                   setActiveReflexLevel(level);
+                }}
+                onStartSpecialTrial={(cfg) => {
+                  setActiveReflexConfigOverride(cfg);
+                  setActiveReflexLevel(cfg.level);
                 }}
                 adminMode={adminConfig.enabled}
                 adminUnlockAll={adminConfig.enabled && adminConfig.unlockAllContent}
@@ -5561,6 +5831,7 @@ export default function App() {
                 onUpgradeTechProtocol={handleUpgradeTechProtocol}
                 onUpgradeGarrison={handleUpgradeGarrison}
                 onStartBaseSiege={handleStartBaseSiege}
+                onApplyBaseLayout={handleApplyBaseLayoutPreset}
                 onSubTabChange={setBaseSubTab}
                 onLockedNotice={showLockedNotice}
                 adminMode={adminConfig.enabled}
@@ -5597,6 +5868,8 @@ export default function App() {
                 onImportSave={handleImportSave}
                 onSubTabChange={setHeroSubTab}
                 onLockedNotice={showLockedNotice}
+                adminUnlockAll={adminUnlockAll}
+                onOpenDiamondShop={() => setShowDiamondShop(true)}
               />
             )}
             {activeTab === 'quests' && (
@@ -5633,7 +5906,7 @@ export default function App() {
               return (
             <nav
               aria-label="Основная навигация"
-              className={`grid shrink-0 ${gridColsClass} border-t border-slate-800/90 bg-[#0B1220] px-2 py-1.5`}
+              className={`grid shrink-0 ${gridColsClass} border-t border-slate-800/90 bg-[#0B1220] px-2 pt-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))]`}
             >
               {showMap && (
               <button
@@ -5649,17 +5922,17 @@ export default function App() {
                     : 'text-slate-400 hover:text-slate-200'
                 }`}
               >
-                <div className="relative">
+                <div className="relative inline-flex items-center justify-center overflow-visible px-2.5">
                   <MapIcon className="h-4 w-4" />
                   {unlocks.endlessAndDeepRaidUnlocked &&
                     (unclaimedEndlessMilestones > 0 || unclaimedDeepRaidMilestones > 0) && (
                       <span
-                        className="absolute -right-1.5 -top-1 h-2 w-2 rounded-full bg-amber-400"
+                        className="absolute right-1 -top-1 h-2 w-2 rounded-full bg-amber-400"
                         aria-label="Доступна награда рубежа или рейда"
                       />
                     )}
                 </div>
-                <span className="text-[11px] font-semibold">Карта</span>
+                <span className="text-micro font-semibold">Карта</span>
               </button>
               )}
 
@@ -5675,15 +5948,16 @@ export default function App() {
                   }
                   setActiveTab('base');
                 }}
+                title={unlocks.baseUnlocked ? 'База' : `База · ${UNLOCK_BADGES.base}`}
                 className={`story-tab-slide flex min-h-[46px] flex-col items-center justify-center gap-0.5 rounded-lg transition-colors whitespace-nowrap ${
                   !unlocks.baseUnlocked
-                    ? 'text-slate-500 opacity-75'
+                    ? 'text-slate-400 opacity-85'
                     : activeTab === 'base'
                       ? 'bg-teal-400/12 text-teal-300'
                       : 'text-slate-400 hover:text-slate-200'
                 }`}
               >
-                <div className="relative">
+                <div className="relative inline-flex items-center justify-center overflow-visible px-2.5">
                   {unlocks.baseUnlocked ? (
                     <Building2 className="h-4 w-4" />
                   ) : (
@@ -5693,16 +5967,19 @@ export default function App() {
                     unlocks.labCraftExpeditionsUnlocked &&
                     readyExpeditionsCount > 0 && (
                       <span
-                        className="absolute -right-2 -top-1 rounded-full bg-emerald-400 px-1 font-mono-num text-[9px] font-bold leading-tight text-slate-950"
+                        className="absolute right-0 -top-1 rounded-full bg-emerald-400 px-1 font-mono-num text-micro font-bold leading-tight text-slate-950"
                         aria-label="Готовы экспедиции"
                       >
                         {readyExpeditionsCount}
                       </span>
                     )}
+                  {!unlocks.baseUnlocked && (
+                    <span className="ml-1 rounded bg-slate-800 px-1 font-mono-num text-[11px] font-semibold leading-tight text-slate-300">
+                      {UNLOCK_BADGES.base}
+                    </span>
+                  )}
                 </div>
-                <span className="text-[11px] font-semibold">
-                  {unlocks.baseUnlocked ? 'База' : `База · ${UNLOCK_BADGES.base}`}
-                </span>
+                <span className="text-micro font-semibold">База</span>
               </button>
               )}
 
@@ -5721,7 +5998,7 @@ export default function App() {
                 }`}
               >
                 <Shield className="h-4 w-4" />
-                <span className="text-[11px] font-semibold">Герой</span>
+                <span className="text-micro font-semibold">Герой</span>
               </button>
               )}
 
@@ -5744,18 +6021,18 @@ export default function App() {
                     : 'text-slate-400 hover:text-slate-200'
                 }`}
               >
-                <div className="relative">
+                <div className="relative inline-flex items-center justify-center overflow-visible px-3">
                   <Trophy className="h-4 w-4" />
                   {totalQuestsBadge > 0 && (
                     <span
-                      className="absolute -right-2 -top-1 rounded-full bg-amber-400 px-1 font-mono-num text-[9px] font-bold leading-tight text-slate-950"
+                      className="absolute right-0 -top-1 rounded-full bg-amber-400 px-1 font-mono-num text-[11px] font-bold leading-tight text-slate-950"
                       aria-label="Доступны награды"
                     >
                       {totalQuestsBadge}
                     </span>
                   )}
                 </div>
-                <span className="text-[11px] font-semibold">Задания</span>
+                <span className="text-micro font-semibold">Задания</span>
               </button>
               )}
             </nav>
@@ -5971,7 +6248,7 @@ export default function App() {
                         setShowSettings(false);
                       }}
                       aria-label="Закрыть настройки"
-                      className="flex h-7 w-7 items-center justify-center rounded-lg border border-slate-800 bg-slate-900 text-slate-400 hover:text-slate-100"
+                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-slate-800 bg-slate-900 text-slate-400 hover:text-slate-100"
                     >
                       <X className="h-4 w-4" />
                     </button>
@@ -5986,29 +6263,29 @@ export default function App() {
                       <div className="h-16 w-16 shrink-0 overflow-hidden rounded-2xl border border-cyan-400/40 bg-[#050810] shadow-[0_0_18px_rgba(34,211,238,0.24)]">
                         <img
                           src={`${import.meta.env.BASE_URL}app-icon.png`}
-                          alt="Обложка игры Coreward"
+                          alt="Обложка игры Рубеж: Хроники Разлома"
                           className="h-full w-full object-cover"
                         />
                       </div>
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-1.5">
-                          <span className="text-[9.5px] font-semibold uppercase tracking-wider text-cyan-300">
+                          <span className="text-micro font-semibold uppercase tracking-wider text-cyan-300">
                             Об игре
                           </span>
-                          <span className="rounded border border-cyan-400/35 bg-cyan-500/10 px-1.5 py-px font-mono-num text-[9.5px] font-semibold text-cyan-200">
+                          <span className="rounded border border-cyan-400/35 bg-cyan-500/10 px-1.5 py-px font-mono-num text-micro font-semibold text-cyan-200">
                             v{APP_VERSION}
                           </span>
                           {adminConfig.enabled && (
-                            <span className="rounded border border-fuchsia-400/50 bg-fuchsia-500/20 px-1.5 py-px text-[9px] font-extrabold text-fuchsia-200">
+                            <span className="rounded border border-fuchsia-400/50 bg-fuchsia-500/20 px-1.5 py-px text-micro font-extrabold text-fuchsia-200">
                               АДМИН
                             </span>
                           )}
                         </div>
-                        <div className="font-display mt-0.5 truncate text-xs font-bold tracking-wider text-slate-100">
-                          COREWARD
+                        <div className="font-display mt-0.5 text-label font-bold tracking-wide text-slate-100">
+                          Рубеж: Хроники Разлома
                         </div>
-                        <p className="mt-0.5 text-[10.5px] leading-snug text-slate-400">
-                          Тактическая sci-fi оборона мобильного ядра «Бастион» и штурм Разлома.
+                        <p className="mt-0.5 text-micro leading-snug text-slate-400">
+                          Тактическая научно-фантастическая оборона мобильного ядра «Бастион» и штурм Разлома.
                         </p>
                       </div>
                     </div>
@@ -6031,7 +6308,7 @@ export default function App() {
                         <button
                           type="button"
                           onClick={handleAdminCodeSubmit}
-                          className="rounded-lg bg-fuchsia-500 px-2.5 py-1 text-[11px] font-bold text-slate-950 active:scale-95"
+                          className="min-h-[40px] rounded-lg bg-fuchsia-500 px-3 py-1 text-label font-bold text-slate-950 active:scale-95"
                         >
                           ОК
                         </button>
@@ -6049,9 +6326,10 @@ export default function App() {
                             setShowSettings(false);
                             setAdminPanelOpen(true);
                           }}
-                          className="flex-1 rounded-lg border border-fuchsia-400/50 bg-fuchsia-500/20 py-1.5 text-[11px] font-bold text-fuchsia-100 active:scale-95"
+                          className="flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-lg border border-fuchsia-400/50 bg-fuchsia-500/20 py-1.5 text-label font-bold text-fuchsia-100 active:scale-95"
                         >
-                          🛠 Открыть Панель Админа
+                          <Wrench className="h-3.5 w-3.5 text-fuchsia-300" />
+                          <span>Открыть Панель Админа</span>
                         </button>
                       </div>
                     )}
@@ -6082,11 +6360,13 @@ export default function App() {
                     muted={progress.muted}
                     musicVolume={progress.musicVolume}
                     sfxVolume={progress.sfxVolume}
+                    musicTheme={progress.musicTheme}
                     hapticsEnabled={progress.hapticsEnabled}
                     performanceMode={progress.performanceMode}
                     onToggleMute={handleToggleMute}
                     onChangeMusicVolume={handleChangeMusicVolume}
                     onChangeSfxVolume={handleChangeSfxVolume}
+                    onChangeMusicTheme={handleChangeMusicTheme}
                     onToggleHaptics={handleToggleHaptics}
                     onTogglePerformanceMode={handleTogglePerformanceMode}
                   />
@@ -6302,7 +6582,7 @@ export default function App() {
                         setShowDiagnostics(false);
                       }}
                       aria-label="Закрыть диагностику"
-                      className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-slate-800 bg-slate-900 text-slate-400 hover:text-slate-100"
+                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-slate-800 bg-slate-900 text-slate-400 hover:text-slate-100"
                     >
                       <X className="h-4 w-4" />
                     </button>
@@ -6330,7 +6610,7 @@ export default function App() {
                               {item.title}
                             </span>
                             <span
-                              className={`inline-flex shrink-0 items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10px] font-bold tracking-wide ${badgeCls}`}
+                              className={`inline-flex shrink-0 items-center gap-1 rounded-md border px-1.5 py-0.5 text-[11px] font-bold tracking-wide ${badgeCls}`}
                             >
                               <StatusIcon className="h-3 w-3" />
                               {statusText}
@@ -6343,7 +6623,7 @@ export default function App() {
                             {item.metrics.map((m, idx) => (
                               <li
                                 key={idx}
-                                className="text-[10.5px] leading-tight text-slate-400"
+                                className="text-[11px] leading-tight text-slate-400"
                               >
                                 • {m}
                               </li>
@@ -6402,7 +6682,7 @@ export default function App() {
             )}
 
             {retroDiamondsPopup > 0 && (
-              <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 p-4 backdrop-blur-sm">
+              <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] backdrop-blur-sm">
                 <div className="w-full max-w-[360px] rounded-2xl border border-sky-400/50 bg-gradient-to-b from-[#0E1830] to-[#0A1020] p-5 text-center shadow-[0_0_40px_rgba(56,189,248,0.22)]">
                   <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border border-sky-400/50 bg-sky-500/15">
                     <ResourceIcon type="diamonds" size={30} />

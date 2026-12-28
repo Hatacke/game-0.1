@@ -48,7 +48,7 @@ export const MINI_BOSS_ABILITIES: Record<MiniBossAbilityId, MiniBossAbilityMeta>
     id: 'stealth_cloak',
     name: 'Невидимость',
     shortLabel: 'Невидимость',
-    description: 'Растворяется в воздухе; обычные выстрелы проходят мимо, но AoE-навыки сбивают маскировку.',
+    description: 'Растворяется в воздухе; обычные выстрелы проходят мимо, но навык по областии сбивают маскировку.',
     isDefensive: true,
   },
   invuln_shell: {
@@ -310,8 +310,8 @@ const SECTOR_TITLES: Record<number, string> = {
 };
 
 /**
- * Matches the main Boss base HP curve across Sectors 1–60 in combatEngine.ts
- * so Mini-Boss HP is strictly 35–45% of that sector's main Boss HP.
+ * Matches the main Boss base ОЗ curve across Sectors 1–60 in combatEngine.ts
+ * so Mini-Boss ОЗ is strictly 35–45% of that sector's main Boss ОЗ.
  */
 export function getSectorMainBossBaseHp(sectorId: number): number {
   const table: Record<number, number> = {
@@ -392,7 +392,7 @@ export function getMiniBossForSector(sectorId: SectorId): MiniBossConfig {
 
   abilities = sanitizeAbilities(abilities);
 
-  // 36%–43% of sector's main Boss HP (strictly within 35–45%)
+  // 36%–43% of sector's main Boss ОЗ (strictly within 35–45%)
   const hpRatioOfSectorBoss = Number((0.36 + ((sectorId * 7) % 8) * 0.01).toFixed(2));
   // 36%–43% of standard scout forward speed (slow advance: 22–30s to reach Bastion)
   const speedRatioOfScout = Number((0.36 + ((sectorId * 3) % 8) * 0.01).toFixed(2));

@@ -93,34 +93,55 @@ export const EndlessView: React.FC<EndlessViewProps> = ({
         </p>
 
         {/* Personal Best KPI Strip */}
-        <div className="mt-4 grid grid-cols-3 divide-x divide-slate-800 border-y border-slate-800/90 py-3">
+        <div className="mt-3.5 grid grid-cols-3 divide-x divide-slate-800 border-y border-slate-800/90 py-2.5">
           <div className="pr-2">
-            <div className="text-[10px] text-slate-400">Лучшая волна</div>
+            <div className="text-[11px] text-slate-400 whitespace-nowrap">Волна</div>
             <div className="font-mono-num mt-0.5 text-base font-bold text-slate-100">
               {endlessProgress.bestWave}
             </div>
           </div>
-          <div className="px-3">
-            <div className="text-[10px] text-slate-400">Рекорд очков</div>
+          <div className="px-2.5">
+            <div className="text-[11px] text-slate-400 whitespace-nowrap">Рекорд</div>
             <div className="font-mono-num mt-0.5 text-base font-bold text-amber-300">
               {endlessProgress.bestScore.toLocaleString('ru-RU')}
             </div>
           </div>
-          <div className="pl-3">
-            <div className="text-[10px] text-slate-400">Боссы</div>
+          <div className="pl-2.5">
+            <div className="text-[11px] text-slate-400 whitespace-nowrap">Боссы</div>
             <div className="font-mono-num mt-0.5 text-base font-bold text-rose-300">
               {endlessProgress.totalBossesDefeated}
             </div>
           </div>
         </div>
 
-        <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-slate-400">
-          <span>Босс каждые 5 волн</span>
-          <span aria-hidden="true">·</span>
-          <span>Улучшения после каждой волны</span>
-          <span aria-hidden="true">·</span>
-          <span>Награда кристаллами</span>
+        {/* 3 Clean Chips (rules + honest 3 resources: Crystals, Alloy, TechData) */}
+        <div className="mt-2.5 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-300">
+          <span className="rounded-md border border-slate-700/80 bg-slate-900/80 px-2 py-1">
+            Босс каждые 5 волн
+          </span>
+          <span className="rounded-md border border-slate-700/80 bg-slate-900/80 px-2 py-1">
+            Карты после волны
+          </span>
+          <span className="inline-flex items-center gap-1.5 rounded-md border border-cyan-500/30 bg-cyan-950/25 px-2 py-1 text-cyan-200">
+            <ResourceIcon type="crystals" size={12} />
+            <ResourceIcon type="alloy" size={12} />
+            <ResourceIcon type="techData" size={12} />
+            <span>Награда ресурсами</span>
+          </span>
         </div>
+
+        {/* Primary CTA ABOVE the fold (right below KPI!) */}
+        <button
+          type="button"
+          onClick={() => {
+            soundEngine.uiClick();
+            onStartEndless();
+          }}
+          className="mt-3 flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-teal-400 px-4 py-3 text-sm font-semibold text-slate-950 whitespace-nowrap transition-transform active:scale-[0.98]"
+        >
+          <Play className="h-4 w-4 fill-current" />
+          <span>Начать забег</span>
+        </button>
 
         <div className="mt-3 space-y-2.5">
           <WeaponSelector
@@ -152,18 +173,6 @@ export const EndlessView: React.FC<EndlessViewProps> = ({
             />
           </div>
         )}
-
-        <button
-          type="button"
-          onClick={() => {
-            soundEngine.uiClick();
-            onStartEndless();
-          }}
-          className="mt-4 flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-teal-400 px-4 py-3 text-sm font-semibold text-slate-950 whitespace-nowrap transition-transform active:scale-[0.98]"
-        >
-          <Play className="h-4 w-4 fill-current" />
-          <span>Начать забег</span>
-        </button>
       </section>
 
       {/* Survival Milestones (Independent Rewards) */}
@@ -208,7 +217,7 @@ export const EndlessView: React.FC<EndlessViewProps> = ({
                         style={{ width: `${pct}%` }}
                       />
                     </div>
-                    <span className="font-mono-num shrink-0 text-[10px] text-slate-400">
+                    <span className="font-mono-num shrink-0 text-[11px] text-slate-400">
                       {Math.min(endlessProgress.bestWave, milestone.wave)}/{milestone.wave}
                     </span>
                   </div>
@@ -223,7 +232,7 @@ export const EndlessView: React.FC<EndlessViewProps> = ({
                   <button
                     type="button"
                     onClick={() => onClaimMilestone(milestone.wave)}
-                    className="flex shrink-0 items-center gap-1 rounded-lg bg-amber-400 px-3 py-1.5 font-mono-num text-xs font-bold text-slate-950 whitespace-nowrap transition-transform active:scale-95"
+                    className="flex min-h-[44px] shrink-0 items-center gap-1 rounded-lg bg-amber-400 px-3 py-2 font-mono-num text-xs font-bold text-slate-950 whitespace-nowrap transition-transform active:scale-95"
                   >
                     <ResourceIcon type="crystals" size={14} className="text-slate-950" />+{milestone.crystalReward}
                   </button>
@@ -291,7 +300,7 @@ export const EndlessView: React.FC<EndlessViewProps> = ({
                         {run.score.toLocaleString('ru-RU')} очк.
                       </span>
                     </div>
-                    <div className="mt-0.5 flex items-center gap-1.5 font-mono-num text-[10px] text-slate-400">
+                    <div className="mt-0.5 flex items-center gap-1.5 font-mono-num text-[11px] text-slate-400">
                       <span>Целей: {run.enemiesDefeated}</span>
                       {run.bossesDefeated > 0 && (
                         <>

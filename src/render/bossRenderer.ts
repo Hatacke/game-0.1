@@ -1363,6 +1363,52 @@ export function drawBossFlagship(ctx: CanvasRenderingContext2D, params: BossRend
     ctx.stroke();
   }
 
+  // Signature boss crown / dorsal ornament attachments (distinct silhouettes for landmark bosses & S100 Apex)
+  if (!locked) {
+    if (type === 'boss_eternity_apex') {
+      // Unique S100 Final Boss Crown: rotating golden halo arcs + 6 radiant apex spires
+      ctx.save();
+      ctx.strokeStyle = '#FDE047';
+      ctx.lineWidth = 2.2;
+      for (let k = 0; k < 3; k++) {
+        const a0 = time * 1.1 + (k * Math.PI * 2) / 3;
+        ctx.beginPath();
+        ctx.arc(0, -4, 48, a0, a0 + Math.PI * 0.42);
+        ctx.stroke();
+      }
+      ctx.strokeStyle = '#FFFFFF';
+      ctx.lineWidth = 1.5;
+      for (let s = 0; s < 6; s++) {
+        const a = -time * 0.65 + (s * Math.PI) / 3;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * 40, -4 + Math.sin(a) * 40);
+        ctx.lineTo(Math.cos(a) * 53, -4 + Math.sin(a) * 53);
+        ctx.stroke();
+      }
+      ctx.restore();
+    } else if (
+      type === 'boss_arsenal' ||
+      type === 'boss_megaconveyor' ||
+      type === 'boss_vulcan' ||
+      type === 'boss_stardevourer' ||
+      type === 'boss_nexus_abs' ||
+      type === 'boss_beyond_absolute'
+    ) {
+      ctx.save();
+      ctx.strokeStyle = type === 'boss_vulcan' || type === 'boss_stardevourer' ? '#FDBA74' : '#FDE047';
+      ctx.lineWidth = 1.8;
+      // Twin signature dorsal antennae / crest blades
+      for (const s of [-1, 1] as const) {
+        ctx.beginPath();
+        ctx.moveTo(s * 24, -26);
+        ctx.lineTo(s * 34, -40);
+        ctx.lineTo(s * 28, -20);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
+
   ctx.restore();
 }
 
@@ -1507,12 +1553,12 @@ export function drawBossHologramDecoy(
   ctx.stroke();
   ctx.setLineDash([]);
 
-  ctx.fillStyle = 'rgba(2, 6, 23, 0.78)';
-  ctx.fillRect(-34, 34, 68, 13);
-  ctx.font = '700 8px "JetBrains Mono", monospace';
+  ctx.fillStyle = 'rgba(2, 6, 23, 0.85)';
+  ctx.fillRect(-44, 33, 88, 16);
+  ctx.font = '700 10.5px "JetBrains Mono", monospace';
   ctx.textAlign = 'center';
   ctx.fillStyle = '#A5F3FC';
-  ctx.fillText('ГОЛОГРАММА', 0, 43);
+  ctx.fillText('ГОЛОГРАММА', 0, 44.5);
   ctx.restore();
 }
 

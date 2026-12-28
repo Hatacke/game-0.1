@@ -75,7 +75,7 @@ export const DiscoveryModal: React.FC<DiscoveryModalProps> = ({
             <span>{categoryLabel}</span>
           </div>
           {queueRemaining > 0 && (
-            <span className="font-mono-num text-[10px] text-slate-400">
+            <span className="font-mono-num text-[11px] text-slate-400">
               Ещё +{queueRemaining}
             </span>
           )}
@@ -123,7 +123,7 @@ export const DiscoveryModal: React.FC<DiscoveryModalProps> = ({
               backgroundColor: 'rgba(15, 23, 42, 0.72)',
             }}
           >
-            <div className="mb-0.5 flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-teal-300">
+            <div className="mb-0.5 flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-teal-300">
               <Crosshair className="h-3 w-3" />
               <span>{isItem ? 'Совет «Искры»' : 'Тактика боя'}</span>
             </div>

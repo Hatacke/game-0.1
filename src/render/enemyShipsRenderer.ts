@@ -3955,174 +3955,464 @@ function drawEnemyArmorDamageAndHighlights(
 }
 
 function drawAct7to10Ship(ctx: CanvasRenderingContext2D, opts: EnemyShipRenderOptions): void {
-  const { type, time, hitFlash = false, muzzleFlash = 0 } = opts;
+  const {
+    type,
+    time,
+    hitFlash = false,
+    muzzleFlash = 0,
+    locked = false,
+    elite = false,
+    hpRatio = 1,
+    sniperAimProgress = 0,
+  } = opts;
   const pulse = 0.5 + 0.5 * Math.sin(time * 9);
 
-  // Layer 1: Rear thrusters (layered translucent cones, zero shadowBlur)
-  ctx.save();
-  ctx.globalAlpha = 0.38 + pulse * 0.28;
-  const flameColor =
+  const basePal =
     type === 'corrosive_bomber'
-      ? '#4ADE80'
+      ? {
+          hullDark: '#0C2115',
+          hullMid: '#143823',
+          hullLight: '#1E5234',
+          accent: '#4ADE80',
+          glow: '#86EFAC',
+          flameOuter: '#22C55E',
+          flameCore: '#DCFCE7',
+        }
       : type === 'chrono_stalker'
-        ? '#E2E8F0'
-        : type === 'prism_interceptor'
-          ? '#F472B6'
-          : type === 'siege_breacher'
-            ? '#FB923C'
-            : type === 'ew_saboteur'
-              ? '#FACC15'
-              : type === 'reactor_kamikaze'
-                ? '#C084FC'
-                : '#38BDF8';
-  ctx.fillStyle = flameColor;
-  const fl = 8 + pulse * 5;
-  ctx.beginPath();
-  ctx.moveTo(-8, -14);
-  ctx.lineTo(-5, -14 - fl);
-  ctx.lineTo(-2, -14);
-  ctx.moveTo(2, -14);
-  ctx.lineTo(5, -14 - fl);
-  ctx.lineTo(8, -14);
-  ctx.fill();
-  ctx.restore();
+        ? {
+            hullDark: '#161E2E',
+            hullMid: '#243248',
+            hullLight: '#475569',
+            accent: '#E2E8F0',
+            glow: '#93C5FD',
+            flameOuter: '#60A5FA',
+            flameCore: '#F8FAFC',
+          }
+        : type === 'aegis_frigate'
+          ? {
+              hullDark: '#0A1E2B',
+              hullMid: '#12354A',
+              hullLight: '#1D5270',
+              accent: '#38BDF8',
+              glow: '#67E8F9',
+              flameOuter: '#0EA5E9',
+              flameCore: '#E0F2FE',
+            }
+          : type === 'prism_interceptor'
+            ? {
+                hullDark: '#240B1D',
+                hullMid: '#3F1233',
+                hullLight: '#6B1F56',
+                accent: '#F472B6',
+                glow: '#FBCFE8',
+                flameOuter: '#EC4899',
+                flameCore: '#FDF2F8',
+              }
+            : type === 'siege_breacher'
+              ? {
+                  hullDark: '#26130A',
+                  hullMid: '#432010',
+                  hullLight: '#6B3419',
+                  accent: '#FB923C',
+                  glow: '#FDBA74',
+                  flameOuter: '#F97316',
+                  flameCore: '#FFEDD5',
+                }
+              : type === 'ew_saboteur'
+                ? {
+                    hullDark: '#231D08',
+                    hullMid: '#3D320E',
+                    hullLight: '#5E4D14',
+                    accent: '#FACC15',
+                    glow: '#FEF08A',
+                    flameOuter: '#EAB308',
+                    flameCore: '#FEF9C3',
+                  }
+                : type === 'reactor_kamikaze'
+                  ? {
+                      hullDark: '#1E092C',
+                      hullMid: '#36124F',
+                      hullLight: '#581C87',
+                      accent: '#C084FC',
+                      glow: '#E9D5FF',
+                      flameOuter: '#A855F7',
+                      flameCore: '#FAF5FF',
+                    }
+                  : {
+                      // grav_drifter
+                      hullDark: '#0A1A2E',
+                      hullMid: '#132F52',
+                      hullLight: '#1E4A7D',
+                      accent: '#38BDF8',
+                      glow: '#7DD3FC',
+                      flameOuter: '#0284C7',
+                      flameCore: '#E0F2FE',
+                    };
 
-  // Layer 2 & 3: Distinct multi-layered hull & wings per ship class
+  const p = resolvePalette(basePal, opts);
+
+  // Layer 1: Twin reactive thrusters with nozzle housings
+  const thrusterOffset = type === 'corrosive_bomber' ? 10 : type === 'siege_breacher' ? 11 : 6.5;
+  drawThruster(ctx, -thrusterOffset, -13, 4.4, 9.5, p.flameOuter, p.flameCore, time, 0, locked);
+  drawThruster(ctx, thrusterOffset, -13, 4.4, 9.5, p.flameOuter, p.flameCore, time, 1.4, locked);
+
+  // Layer 2 & 3: Distinct 5-layer sci-fi hulls, armor bevels, barrels & unique modules
   ctx.save();
-  ctx.lineWidth = 1.8;
-  ctx.strokeStyle = hitFlash ? '#FFFFFF' : flameColor;
+  ctx.lineWidth = 1.4;
+  ctx.strokeStyle = p.outline;
 
   if (type === 'grav_drifter') {
-    // Плоский дисковый перехватчик с боковыми соплами
-    ctx.fillStyle = hitFlash ? '#FFFFFF' : '#0B1E33';
-    ctx.beginPath();
-    ctx.ellipse(0, 0, 17, 11, 0, 0, Math.PI * 2);
+    // Грави-Дрифтер: дисковый перехватчик с боковыми грави-стабилизаторами и спаренными пушками
+    if (!locked) softGlow(ctx, 0, 0, 19, p.accent, 0.2);
+    // Lateral grav-wings
+    ctx.fillStyle = p.hullDark;
+    mirrorPoly(ctx, [
+      [11, -9],
+      [21, -3],
+      [20, 6],
+      [12, 9],
+    ]);
     ctx.fill();
     ctx.stroke();
-    ctx.fillStyle = '#1E3A5F';
-    ctx.fillRect(-19, -4, 5, 8);
-    ctx.fillRect(14, -4, 5, 8);
+    // Main saucer hull
+    ctx.fillStyle = p.hullMid;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 15.5, 11.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    // Upper armor deck
+    ctx.fillStyle = p.hullLight;
+    ctx.beginPath();
+    ctx.ellipse(0, -1, 10, 7.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // Rotating grav ring
+    if (!locked) {
+      ctx.strokeStyle = p.accent;
+      ctx.lineWidth = 1.3;
+      ctx.setLineDash([5, 4]);
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 18.5, 6.2, Math.sin(time * 3) * 0.25, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    drawBarrel(ctx, -6, 8, 8, 2.2, p.accent, locked, hitFlash);
+    drawBarrel(ctx, 6, 8, 8, 2.2, p.accent, locked, hitFlash);
+    drawPanelBevel(ctx, -9, -4, 9, -4, locked);
+    drawCanopy(ctx, 0, 2, 3.8, 5.2, p.glow, locked, hitFlash);
   } else if (type === 'corrosive_bomber') {
-    // Тяжёлый двухкорпусный бомбардировщик с зелёными баками
-    ctx.fillStyle = hitFlash ? '#FFFFFF' : '#0E2618';
-    ctx.fillRect(-15, -13, 10, 26);
-    ctx.strokeRect(-15, -13, 10, 26);
-    ctx.fillRect(5, -13, 10, 26);
-    ctx.strokeRect(5, -13, 10, 26);
-    ctx.fillRect(-6, -7, 12, 14);
-    ctx.fillStyle = '#4ADE80';
-    ctx.beginPath();
-    ctx.arc(-10, 2, 3.6, 0, Math.PI * 2);
-    ctx.arc(10, 2, 3.6, 0, Math.PI * 2);
+    // Коррозийный Бомбардир: двухкорпусный катамаран с 4 кислотными резервуарами и бомболюками
+    ctx.fillStyle = p.hullDark;
+    mirrorPoly(ctx, [
+      [5, -14],
+      [17, -12],
+      [18, 9],
+      [13, 16],
+      [5, 13],
+    ]);
     ctx.fill();
+    ctx.stroke();
+    // Central bridge
+    ctx.fillStyle = p.hullMid;
+    poly(ctx, [
+      [-8, -10],
+      [8, -10],
+      [10, 8],
+      [0, 14],
+      [-10, 8],
+    ]);
+    ctx.fill();
+    ctx.stroke();
+    // Armor ribs
+    drawPanelBevel(ctx, -14, -5, -7, -5, locked);
+    drawPanelBevel(ctx, 7, -5, 14, -5, locked);
+    // Glowing acid canisters on both hulls
+    if (!locked) {
+      for (const sx of [-11.5, 11.5]) {
+        softGlow(ctx, sx, 2, 6.5, p.accent, 0.35 + pulse * 0.15);
+        ctx.fillStyle = p.accent;
+        ctx.beginPath();
+        ctx.ellipse(sx, 2, 3.2, 6.2, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = p.glow;
+        ctx.fillRect(sx - 1.1, -2.5, 2.2, 8.5);
+      }
+    }
+    drawBarrel(ctx, -9, 12, 6.5, 2.6, p.accent, locked, hitFlash);
+    drawBarrel(ctx, 9, 12, 6.5, 2.6, p.accent, locked, hitFlash);
+    drawCanopy(ctx, 0, 1, 3.6, 4.8, p.glow, locked, hitFlash);
   } else if (type === 'chrono_stalker') {
-    // Узкий платиновый стелс-корабль
-    ctx.fillStyle = hitFlash ? '#FFFFFF' : '#1E293B';
-    ctx.beginPath();
-    ctx.moveTo(0, 19);
-    ctx.lineTo(12, -8);
-    ctx.lineTo(4, -15);
-    ctx.lineTo(0, -10);
-    ctx.lineTo(-4, -15);
-    ctx.lineTo(-12, -8);
-    ctx.closePath();
+    // Хроно-Сталкер: стреловидный стелс-истребитель с временными стабилизаторами
+    ctx.fillStyle = p.hullDark;
+    mirrorPoly(ctx, [
+      [0, 20],
+      [5, 8],
+      [16, -6],
+      [12, -14],
+      [4, -10],
+      [0, -14],
+    ]);
     ctx.fill();
     ctx.stroke();
+    ctx.fillStyle = p.hullMid;
+    mirrorPoly(ctx, [
+      [0, 16],
+      [6, 2],
+      [10, -8],
+      [0, -6],
+    ]);
+    ctx.fill();
+    ctx.stroke();
+    // Chrono wing blades & dial accents
+    if (!locked) {
+      ctx.strokeStyle = p.glow;
+      ctx.lineWidth = 1.25;
+      ctx.beginPath();
+      ctx.moveTo(-12, -5);
+      ctx.lineTo(-4, 7);
+      ctx.moveTo(12, -5);
+      ctx.lineTo(4, 7);
+      ctx.stroke();
+    }
+    drawPanelBevel(ctx, -6, 0, 6, 0, locked);
+    drawBarrel(ctx, 0, 14, 7.5, 2.2, p.accent, locked, hitFlash);
+    drawCanopy(ctx, 0, 3, 3.0, 6.2, p.glow, locked, hitFlash);
   } else if (type === 'aegis_frigate') {
-    // Корабль поддержки со спутниковой тарелкой
-    ctx.fillStyle = hitFlash ? '#FFFFFF' : '#0A2230';
-    ctx.beginPath();
-    ctx.moveTo(-14, -12);
-    ctx.lineTo(14, -12);
-    ctx.lineTo(17, 6);
-    ctx.lineTo(0, 16);
-    ctx.lineTo(-17, 6);
-    ctx.closePath();
+    // Эгида-Фрегат: широкий фрегат поддержки с вращающейся тарелкой проектора щита
+    ctx.fillStyle = p.hullDark;
+    mirrorPoly(ctx, [
+      [14, -13],
+      [19, -2],
+      [16, 10],
+      [7, 16],
+      [0, 18],
+    ]);
     ctx.fill();
     ctx.stroke();
-    ctx.strokeStyle = '#67E8F9';
-    ctx.beginPath();
-    ctx.arc(0, 0, 7, 0, Math.PI * 2);
+    ctx.fillStyle = p.hullMid;
+    mirrorPoly(ctx, [
+      [10, -9],
+      [13, 4],
+      [0, 13],
+    ]);
+    ctx.fill();
     ctx.stroke();
+    // Rotating shield projector dish
+    ctx.save();
+    ctx.translate(0, 1);
+    ctx.rotate(time * 2.2);
+    ctx.strokeStyle = locked ? '#475569' : p.glow;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(0, 0, 7.5, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(-7.5, 0);
+    ctx.lineTo(7.5, 0);
+    ctx.moveTo(0, -7.5);
+    ctx.lineTo(0, 7.5);
+    ctx.stroke();
+    ctx.restore();
+    if (!locked) softGlow(ctx, 0, 1, 9, p.glow, 0.3 + pulse * 0.2);
+    drawBarrel(ctx, -10, 10, 6, 2.2, p.accent, locked, hitFlash);
+    drawBarrel(ctx, 10, 10, 6, 2.2, p.accent, locked, hitFlash);
+    drawCanopy(ctx, 0, 1, 3.4, 3.4, '#FFFFFF', locked, hitFlash);
   } else if (type === 'prism_interceptor') {
-    // Остроугольный кристаллический истребитель
-    ctx.fillStyle = hitFlash ? '#FFFFFF' : '#260B1E';
-    ctx.beginPath();
-    ctx.moveTo(0, 20);
-    ctx.lineTo(16, 0);
-    ctx.lineTo(7, -15);
-    ctx.lineTo(-7, -15);
-    ctx.lineTo(-16, 0);
-    ctx.closePath();
+    // Призматический Перехватчик: кристальный истребитель с фокусирующей лазерной линзой
+    ctx.fillStyle = p.hullDark;
+    mirrorPoly(ctx, [
+      [0, 21],
+      [7, 10],
+      [17, -1],
+      [11, -14],
+      [4, -15],
+      [0, -10],
+    ]);
     ctx.fill();
     ctx.stroke();
+    // Inner crystalline prism facets
+    ctx.fillStyle = p.hullLight;
+    mirrorPoly(ctx, [
+      [0, 16],
+      [9, 0],
+      [5, -10],
+      [0, -7],
+    ]);
+    ctx.fill();
+    ctx.stroke();
+    // Focusing laser lens & charge ring
+    if (!locked) {
+      const charge = Math.max(pulse * 0.4, sniperAimProgress);
+      softGlow(ctx, 0, 14, 5.5 + charge * 5, p.accent, 0.35 + charge * 0.4);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.beginPath();
+      ctx.arc(0, 14, 2.4 + charge * 1.6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    drawBarrel(ctx, -5.5, 9, 8.5, 2.0, p.accent, locked, hitFlash);
+    drawBarrel(ctx, 5.5, 9, 8.5, 2.0, p.accent, locked, hitFlash);
+    drawCanopy(ctx, 0, 1, 3.2, 5.8, p.glow, locked, hitFlash);
   } else if (type === 'siege_breacher') {
-    // Массивный бронированный клин с плазменным буром в носу
-    ctx.fillStyle = hitFlash ? '#FFFFFF' : '#29150A';
-    ctx.beginPath();
-    ctx.moveTo(-18, -14);
-    ctx.lineTo(18, -14);
-    ctx.lineTo(15, 8);
-    ctx.lineTo(0, 22);
-    ctx.lineTo(-15, 8);
-    ctx.closePath();
+    // Осадный Пробойник: тяжёлый таранный клин с анимированным вращающимся плазменным буром
+    ctx.fillStyle = p.hullDark;
+    mirrorPoly(ctx, [
+      [18, -14],
+      [20, 4],
+      [14, 13],
+      [6, 15],
+      [0, 16],
+    ]);
     ctx.fill();
     ctx.stroke();
-    ctx.fillStyle = '#FDBA74';
-    ctx.beginPath();
-    ctx.moveTo(-5, 13);
-    ctx.lineTo(5, 13);
-    ctx.lineTo(0, 23);
-    ctx.closePath();
+    ctx.fillStyle = p.hullMid;
+    mirrorPoly(ctx, [
+      [13, -10],
+      [14, 6],
+      [6, 12],
+      [0, 13],
+    ]);
     ctx.fill();
+    ctx.stroke();
+    drawPanelBevel(ctx, -13, -4, 13, -4, locked);
+    drawPanelBevel(ctx, -11, 4, 11, 4, locked);
+    // Animated spinning plasma drill cone at nose
+    ctx.fillStyle = locked ? '#475569' : '#EA580C';
+    poly(ctx, [
+      [-6.5, 12],
+      [6.5, 12],
+      [0, 25],
+    ]);
+    ctx.fill();
+    ctx.stroke();
+    if (!locked) {
+      const phase = (time * 12) % 1;
+      ctx.strokeStyle = '#FEF3C7';
+      ctx.lineWidth = 1.4;
+      for (let k = 0; k < 3; k++) {
+        const t = (k / 3 + phase) % 1;
+        const y = 13 + t * 10;
+        const hw = (1 - t) * 5.6;
+        ctx.beginPath();
+        ctx.moveTo(-hw, y);
+        ctx.lineTo(hw, y + 1.5);
+        ctx.stroke();
+      }
+      softGlow(ctx, 0, 22, 6, p.glow, 0.35 + pulse * 0.25);
+    }
+    drawBarrel(ctx, -12, 9, 6.5, 2.8, p.accent, locked, hitFlash);
+    drawBarrel(ctx, 12, 9, 6.5, 2.8, p.accent, locked, hitFlash);
+    drawCanopy(ctx, 0, 1, 4.2, 4.5, p.glow, locked, hitFlash);
   } else if (type === 'ew_saboteur') {
-    // Мини-корвет с антеннами РЭБ
-    ctx.fillStyle = hitFlash ? '#FFFFFF' : '#241E09';
-    ctx.beginPath();
-    ctx.moveTo(0, 15);
-    ctx.lineTo(13, 0);
-    ctx.lineTo(8, -12);
-    ctx.lineTo(-8, -12);
-    ctx.lineTo(-13, 0);
-    ctx.closePath();
+    // Дрон-Диверсант: корвет РЭБ с разведёнными антеннами и мигающими маячками помех
+    ctx.fillStyle = p.hullDark;
+    mirrorPoly(ctx, [
+      [0, 16],
+      [14, 2],
+      [11, -11],
+      [5, -14],
+      [0, -11],
+    ]);
     ctx.fill();
     ctx.stroke();
-    ctx.strokeStyle = '#FDE047';
-    ctx.beginPath();
-    ctx.moveTo(-11, -6);
-    ctx.lineTo(-17, -16);
-    ctx.moveTo(11, -6);
-    ctx.lineTo(17, -16);
+    ctx.fillStyle = p.hullMid;
+    mirrorPoly(ctx, [
+      [0, 12],
+      [8, 0],
+      [6, -8],
+      [0, -7],
+    ]);
+    ctx.fill();
     ctx.stroke();
+    // EW jamming antennae + blinking beacons
+    ctx.strokeStyle = p.accent;
+    ctx.lineWidth = 1.7;
+    ctx.beginPath();
+    ctx.moveTo(-10, -5);
+    ctx.lineTo(-18, -16);
+    ctx.moveTo(10, -5);
+    ctx.lineTo(18, -16);
+    ctx.stroke();
+    if (!locked) {
+      const blink = Math.sin(time * 16) > 0;
+      for (const sx of [-18, 18]) {
+        softGlow(ctx, sx, -16, blink ? 5.5 : 3.2, p.accent, blink ? 0.65 : 0.25);
+        ctx.fillStyle = blink ? '#FFFFFF' : p.accent;
+        ctx.beginPath();
+        ctx.arc(sx, -16, 2.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    drawBarrel(ctx, -6, 8, 6, 2.0, p.accent, locked, hitFlash);
+    drawBarrel(ctx, 6, 8, 6, 2.0, p.accent, locked, hitFlash);
+    drawCanopy(ctx, 0, 2, 3.6, 4.4, p.glow, locked, hitFlash);
   } else {
-    // reactor_kamikaze: корабль-торпеда с нестабильным фиолетовым ядром
-    ctx.fillStyle = hitFlash ? '#FFFFFF' : '#210A30';
-    ctx.beginPath();
-    ctx.moveTo(0, 20);
-    ctx.lineTo(10, 4);
-    ctx.lineTo(13, -12);
-    ctx.lineTo(0, -8);
-    ctx.lineTo(-13, -12);
-    ctx.lineTo(-10, 4);
-    ctx.closePath();
+    // reactor_kamikaze: торпеда с открытым пульсирующим фиолетовым реакторным ядром
+    ctx.fillStyle = p.hullDark;
+    mirrorPoly(ctx, [
+      [0, 21],
+      [8, 10],
+      [14, -4],
+      [13, -14],
+      [5, -10],
+      [0, -13],
+    ]);
     ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = p.hullMid;
+    mirrorPoly(ctx, [
+      [0, 17],
+      [6, 5],
+      [8, -7],
+      [0, -9],
+    ]);
+    ctx.fill();
+    ctx.stroke();
+    // Unstable pulsing purple reactor core (matches Codex!)
+    if (!locked) {
+      const coreR = 5.4 + pulse * 2.2;
+      softGlow(ctx, 0, 2, coreR * 2.1, '#A855F7', 0.45 + pulse * 0.35);
+      ctx.fillStyle = '#C084FC';
+      ctx.beginPath();
+      ctx.arc(0, 2, coreR, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#FFFFFF';
+      ctx.beginPath();
+      ctx.arc(0, 2, coreR * 0.48, 0, Math.PI * 2);
+      ctx.fill();
+      // Containment prongs
+      ctx.strokeStyle = '#E9D5FF';
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.arc(0, 2, coreR + 2.4, time * 4, time * 4 + Math.PI * 1.3);
+      ctx.stroke();
+    } else {
+      drawCanopy(ctx, 0, 2, 4.5, 4.5, p.glow, locked, hitFlash);
+    }
+  }
+
+  // Damage hull cracks below 70% HP
+  if (!locked && hpRatio < 0.7) {
+    ctx.strokeStyle = hpRatio < 0.4 ? '#FB7185' : '#FDE047';
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.moveTo(-4, -3);
+    ctx.lineTo(1, 2);
+    ctx.lineTo(-2, 7);
+    if (hpRatio < 0.4) {
+      ctx.moveTo(4, -5);
+      ctx.lineTo(2, 1);
+      ctx.lineTo(6, 5);
+    }
     ctx.stroke();
   }
 
-  // Layer 4: Cockpit canopy & weapons
-  ctx.fillStyle = '#FFFFFF';
-  ctx.globalAlpha = 0.85;
-  ctx.beginPath();
-  ctx.ellipse(0, 3, 3.6, 5.2, 0, 0, Math.PI * 2);
-  ctx.fill();
+  // Elite golden command trim (previously missing on Act 7-10 ships!)
+  if (elite && !locked) {
+    drawEliteCommandTrim(ctx, 16, 18, -12, time);
+  }
 
-  // Layer 5: Muzzle flash / core pulse
-  if (muzzleFlash > 0.05) {
-    ctx.globalAlpha = muzzleFlash * 0.85;
-    ctx.fillStyle = '#FFFFFF';
-    ctx.beginPath();
-    ctx.arc(0, 19, 5 * muzzleFlash, 0, Math.PI * 2);
-    ctx.fill();
+  // Layer 5: Muzzle flash
+  if (muzzleFlash > 0.05 && !locked) {
+    drawMuzzleFlash(ctx, 0, 19, muzzleFlash, p.accent, 6.5);
   }
   ctx.restore();
 }

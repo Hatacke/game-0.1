@@ -43,6 +43,23 @@ const BOSS_ROTATION: EnemyType[] = [
   'boss_megaconveyor',
   'boss_stardevourer',
   'boss_nexus_abs',
+  'boss_rift_sentinel',
+  'boss_quantum_hydra',
+  'boss_void_empress',
+  'boss_tachyon_titan',
+  'boss_astral_weaver',
+  'boss_eclipse_monarch',
+  'boss_omega_prime',
+  'boss_primal_source',
+  'boss_triple_singularity',
+  'boss_beyond_absolute',
+  'boss_abyss_warden',
+  'boss_astral_seraph',
+  'boss_pulsar_leviathan',
+  'boss_crimson_behemoth',
+  'boss_eternal_horizon',
+  'boss_astral_colossus',
+  'boss_rift_overlord',
 ];
 
 type RegularEnemyType =

@@ -11,6 +11,10 @@
     --font-display: 'Unbounded', system-ui, sans-serif;
     --font-sans: 'Manrope', system-ui, sans-serif;
     --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+    --text-micro: 11px;
+    --text-label: 12px;
+    --text-body: 13px;
+    --text-title: 15px;
   }
 
   * {
@@ -482,29 +486,24 @@
   will-change: opacity;
 }
 
-/* Global mobile-friendly readable typography floor for micro UI labels & hints */
-.text-\[7\.5px\],
-.text-\[8px\] {
-  font-size: 10.5px;
+/* Explicit design-system typography utility tokens */
+.text-micro {
+  font-size: var(--text-micro);
+  line-height: 1.3;
+}
+.text-label {
+  font-size: var(--text-label);
+  line-height: 1.35;
+}
+.text-body {
+  font-size: var(--text-body);
+  line-height: 1.4;
+}
+.text-title {
+  font-size: var(--text-title);
   line-height: 1.3;
 }
 
-.text-\[8\.5px\],
-.text-\[9px\] {
-  font-size: 11px;
-  line-height: 1.3;
-}
-
-.text-\[9\.5px\],
-.text-\[10px\] {
-  font-size: 11.5px;
-  line-height: 1.35;
-}
-
-.text-\[10\.5px\] {
-  font-size: 12px;
-  line-height: 1.35;
-}
 
 .text-\[11px\] {
   font-size: 12.5px;

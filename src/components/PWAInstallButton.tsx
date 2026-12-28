@@ -57,7 +57,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ variant = 'i
         <button
           type="button"
           onClick={handlePress}
-          className="flex w-full items-center justify-center gap-2 rounded-xl border border-teal-400/50 bg-teal-500/15 py-2.5 text-xs font-semibold text-teal-200 transition-colors hover:bg-teal-500/25 active:scale-[0.98]"
+          className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-teal-400/50 bg-teal-500/15 py-2.5 text-label font-semibold text-teal-200 transition-colors hover:bg-teal-500/25 active:scale-[0.98]"
         >
           <Smartphone className="h-4 w-4 text-teal-300" />
           <span>Установить игру на телефон</span>
@@ -99,7 +99,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ variant = 'i
                   setShowGuide(false);
                 }}
                 aria-label="Закрыть окно установки"
-                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-slate-800 bg-slate-900 text-slate-400 hover:text-slate-100"
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-slate-800 bg-slate-900 text-slate-400 hover:text-slate-100"
               >
                 <X className="h-4 w-4" />
               </button>

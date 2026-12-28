@@ -1,11 +1,56 @@
-import { PlayerProgress, ReflexModeState } from '../types/game';
+import { PlayerProgress, ReflexDailySprintState, ReflexLevelRecord, ReflexModeState } from '../types/game';
 
 export const MAX_REFLEX_LEVEL = 100;
 
 export const DEFAULT_REFLEX_MODE: ReflexModeState = {
   highestCompletedLevel: 0,
   claimedDiamondMilestones: [],
+  levelRecords: {},
+  dailySprint: {
+    lastDate: '',
+    streak: 0,
+    bestRank: null,
+    bestScore: 0,
+    claimedDates: [],
+  },
+  expert8LBestScore: 0,
+  expert8LClears: 0,
+  totalPerfectDodges: 0,
+  totalParries: 0,
+  flawlessBossClears: 0,
 };
+
+export type ReflexTrialFormat =
+  | 'standard'
+  | 'sprinter_hunt'
+  | 'sniper_range'
+  | 'mini_assault'
+  | 'boss'
+  | 'daily_sprint'
+  | 'expert_8l';
+
+export interface ReflexArenaTheme {
+  id: string;
+  name: string;
+  bgTop: string;
+  bgBottom: string;
+  gridTint: string;
+  accent: string;
+  starColor: string;
+}
+
+export const REFLEX_ARENA_THEMES: ReflexArenaTheme[] = [
+  { id: 'orbital_dock', name: 'Орбитальный док', bgTop: '#060c1a', bgBottom: '#0a1628', gridTint: 'rgba(56,189,248,0.032)', accent: '#38bdf8', starColor: 'rgba(186,230,253,0.45)' },
+  { id: 'solar_lens', name: 'Солнечная линза', bgTop: '#14081d', bgBottom: '#1c0c29', gridTint: 'rgba(217,70,239,0.032)', accent: '#d946ef', starColor: 'rgba(245,208,254,0.42)' },
+  { id: 'corsair_deck', name: 'Корсарский док', bgTop: '#160d06', bgBottom: '#231308', gridTint: 'rgba(249,115,22,0.034)', accent: '#f97316', starColor: 'rgba(254,215,170,0.42)' },
+  { id: 'zenith_rift', name: 'Разлом Зенита', bgTop: '#180710', bgBottom: '#101528', gridTint: 'rgba(225,29,72,0.032)', accent: '#e11d48', starColor: 'rgba(186,230,253,0.45)' },
+  { id: 'spectral_bastion', name: 'Спектральный бастион', bgTop: '#100820', bgBottom: '#180e2f', gridTint: 'rgba(168,85,247,0.034)', accent: '#a855f7', starColor: 'rgba(233,213,255,0.42)' },
+  { id: 'crimson_eclipse', name: 'Контур Затмения', bgTop: '#1b0714', bgBottom: '#10050e', gridTint: 'rgba(236,72,153,0.034)', accent: '#ec4899', starColor: 'rgba(251,207,232,0.42)' },
+  { id: 'vulcan_core', name: 'Лавовый контур', bgTop: '#1c0806', bgBottom: '#281108', gridTint: 'rgba(239,68,68,0.036)', accent: '#ef4444', starColor: 'rgba(253,224,71,0.42)' },
+  { id: 'pulsar_prism', name: 'Неоновая призма', bgTop: '#04141d', bgBottom: '#072230', gridTint: 'rgba(6,182,212,0.036)', accent: '#06b6d4', starColor: 'rgba(165,243,252,0.46)' },
+  { id: 'quantum_void', name: 'Квантовый разлом', bgTop: '#0b0822', bgBottom: '#071426', gridTint: 'rgba(139,92,246,0.036)', accent: '#8b5cf6', starColor: 'rgba(196,181,253,0.45)' },
+  { id: 'omega_hall', name: 'Золотой Омега-зал', bgTop: '#180912', bgBottom: '#1f1506', gridTint: 'rgba(250,204,21,0.04)', accent: '#fde047', starColor: 'rgba(254,240,138,0.52)' },
+];
 
 export interface ReflexLevelReward {
   alloy: number;
@@ -18,6 +63,7 @@ export interface ReflexLevelReward {
 }
 
 export interface ReflexBossConfig {
+  bossIndex: number; // 0..9 for 10 unique silhouettes
   name: string;
   subtitle: string;
   maxHp: number;
@@ -31,8 +77,14 @@ export interface ReflexBossConfig {
 
 export interface ReflexLevelConfig {
   level: number;
-  laneCount: 5 | 6 | 7;
+  laneCount: 5 | 6 | 7 | 8;
   sectorLabel: string;
+  trialFormat: ReflexTrialFormat;
+  trialFormatLabel: string;
+  theme: ReflexArenaTheme;
+  timeLimitSec?: number;
+  dailyModifierLabel?: string;
+  dailyDate?: string;
   totalWaves: number;
   maxLives: number;
   targetKills: number;
@@ -133,6 +185,13 @@ export function sanitizeReflexMode(raw: unknown): ReflexModeState {
     return {
       highestCompletedLevel: 0,
       claimedDiamondMilestones: [],
+      levelRecords: {},
+      dailySprint: { lastDate: '', streak: 0, bestRank: null, bestScore: 0, claimedDates: [] },
+      expert8LBestScore: 0,
+      expert8LClears: 0,
+      totalPerfectDodges: 0,
+      totalParries: 0,
+      flawlessBossClears: 0,
     };
   }
   const obj = raw as Record<string, unknown>;
@@ -155,9 +214,48 @@ export function sanitizeReflexMode(raw: unknown): ReflexModeState {
   }
   const claimedDiamondMilestones = Array.from(milestoneSet).sort((a, b) => a - b);
 
+  const levelRecords: Record<number, ReflexLevelRecord> = {};
+  if (obj.levelRecords && typeof obj.levelRecords === 'object') {
+    for (const [k, v] of Object.entries(obj.levelRecords as Record<string, unknown>)) {
+      const lv = Math.floor(Number(k));
+      if (!Number.isFinite(lv) || lv < 1 || lv > MAX_REFLEX_LEVEL || !v || typeof v !== 'object') continue;
+      const rec = v as Record<string, unknown>;
+      levelRecords[lv] = {
+        bestStars: typeof rec.bestStars === 'number' ? Math.max(0, Math.min(3, Math.floor(rec.bestStars))) : 0,
+        bestScore: typeof rec.bestScore === 'number' ? Math.max(0, Math.floor(rec.bestScore)) : 0,
+        bestTime: typeof rec.bestTime === 'number' ? Math.max(0, Number(rec.bestTime)) : 0,
+        bestCombo: typeof rec.bestCombo === 'number' ? Math.max(0, Math.floor(rec.bestCombo)) : 0,
+        claimed3StarBonus: Boolean(rec.claimed3StarBonus),
+      };
+    }
+  }
+
+  const rawDaily = obj.dailySprint && typeof obj.dailySprint === 'object'
+    ? (obj.dailySprint as Record<string, unknown>)
+    : {};
+  const validRanks = new Set(['S', 'A', 'B', 'C']);
+  const dailySprint: ReflexDailySprintState = {
+    lastDate: typeof rawDaily.lastDate === 'string' ? rawDaily.lastDate : '',
+    streak: typeof rawDaily.streak === 'number' && Number.isFinite(rawDaily.streak) ? Math.max(0, Math.floor(rawDaily.streak)) : 0,
+    bestRank: typeof rawDaily.bestRank === 'string' && validRanks.has(rawDaily.bestRank)
+      ? (rawDaily.bestRank as 'S' | 'A' | 'B' | 'C')
+      : null,
+    bestScore: typeof rawDaily.bestScore === 'number' && Number.isFinite(rawDaily.bestScore) ? Math.max(0, Math.floor(rawDaily.bestScore)) : 0,
+    claimedDates: Array.isArray(rawDaily.claimedDates)
+      ? rawDaily.claimedDates.filter((d): d is string => typeof d === 'string').slice(-30)
+      : [],
+  };
+
   return {
     highestCompletedLevel,
     claimedDiamondMilestones,
+    levelRecords,
+    dailySprint,
+    expert8LBestScore: typeof obj.expert8LBestScore === 'number' ? Math.max(0, Math.floor(obj.expert8LBestScore)) : 0,
+    expert8LClears: typeof obj.expert8LClears === 'number' ? Math.max(0, Math.floor(obj.expert8LClears)) : 0,
+    totalPerfectDodges: typeof obj.totalPerfectDodges === 'number' ? Math.max(0, Math.floor(obj.totalPerfectDodges)) : 0,
+    totalParries: typeof obj.totalParries === 'number' ? Math.max(0, Math.floor(obj.totalParries)) : 0,
+    flawlessBossClears: typeof obj.flawlessBossClears === 'number' ? Math.max(0, Math.floor(obj.flawlessBossClears)) : 0,
   };
 }
 
@@ -238,43 +336,123 @@ export function getReflexLevelConfig(level: number): ReflexLevelConfig {
         : 'Сектор III · 7 линий';
 
   const isBossLevel = L % 10 === 0;
-  const totalWaves = isBossLevel ? 1 : L <= 4 ? 4 : 5;
-  const maxLives = isBossLevel ? 5 : 3;
+  const themeIndex = Math.min(REFLEX_ARENA_THEMES.length - 1, Math.floor((L - 1) / 10));
+  const theme = REFLEX_ARENA_THEMES[themeIndex];
+
+  // Variety of trial formats across 100 levels (Sprinter Hunt, Sniper Range, Mini-Assault, Boss)
+  let trialFormat: ReflexTrialFormat = 'standard';
+  let trialFormatLabel = 'Стандартные волны';
+  if (isBossLevel) {
+    trialFormat = 'boss';
+    trialFormatLabel = 'Бой с Боссом';
+  } else if (L >= 6 && L % 10 === 4) {
+    trialFormat = 'sprinter_hunt';
+    trialFormatLabel = 'Охота на спринтеров';
+  } else if (L >= 7 && L % 10 === 7) {
+    trialFormat = 'sniper_range';
+    trialFormatLabel = 'Снайперский тир';
+  } else if (L >= 9 && L % 10 === 9) {
+    trialFormat = 'mini_assault';
+    trialFormatLabel = 'Мини-штурм';
+  }
+
+  const totalWaves = isBossLevel
+    ? 1
+    : trialFormat === 'mini_assault'
+      ? 2
+      : trialFormat === 'sprinter_hunt'
+        ? 3
+        : L <= 4
+          ? 4
+          : 5;
+  const maxLives = isBossLevel ? 5 : trialFormat === 'sniper_range' ? 2 : 3;
 
   const targetKills = isBossLevel
     ? 1
-    : Math.min(180, Math.round(totalWaves * 15 + (L - 1) * 1.15));
+    : trialFormat === 'sprinter_hunt'
+      ? Math.min(110, 42 + Math.floor(L * 0.65))
+      : trialFormat === 'sniper_range'
+        ? Math.min(90, 32 + Math.floor(L * 0.5))
+        : Math.min(180, Math.round(totalWaves * 15 + (L - 1) * 1.15));
 
   // Calibrated for fair human reaction across all 100 trials (arena vertical range 0..920)
   const baseSpeed = Math.min(
     335,
-    Math.round(195 + (L - 1) * 2.1 + Math.min(28, Math.floor((L - 1) / 10) * 3.5))
+    Math.round(
+      (195 + (L - 1) * 2.1 + Math.min(28, Math.floor((L - 1) / 10) * 3.5)) *
+        (trialFormat === 'sprinter_hunt' ? 1.14 : trialFormat === 'sniper_range' ? 0.92 : 1.0)
+    )
   );
 
   // Spawn interval shrinks deterministically down to a human-playable 0.54s floor
   const spawnInterval = Math.max(
     0.54,
-    Number((1.0 - Math.min(0.36, (L - 1) * 0.009) - (L > 40 ? Math.min(0.10, (L - 40) * 0.0018) : 0)).toFixed(3))
+    Number(
+      (
+        (1.0 - Math.min(0.36, (L - 1) * 0.009) - (L > 40 ? Math.min(0.10, (L - 40) * 0.0018) : 0)) *
+        (trialFormat === 'sprinter_hunt' ? 0.88 : trialFormat === 'mini_assault' ? 0.9 : 1.0)
+      ).toFixed(3)
+    )
   );
 
-  // Always keep at least 1–2 breathing lanes open for dodging
+  // Always keep at least 2 breathing lanes open for dodging
   const maxSimultaneous = Math.min(
-    Math.max(3, Math.min(5, laneCount - 1)),
-    3 + Math.floor((L - 1) / 12)
+    Math.max(3, Math.min(5, laneCount - 2)),
+    3 + Math.floor((L - 1) / 14)
   );
 
-  // Progressive mob & counter-fire mix probabilities (combined sum stays < 0.9 even on final wave)
-  const shooterChance = L < 2 ? 0 : Math.min(0.11, 0.04 + (L - 2) * 0.0012);
-  const twinGunnerChance = L < 4 ? 0 : Math.min(0.08, 0.03 + (L - 4) * 0.001);
-  const fanTrooperChance = L < 6 ? 0 : Math.min(0.08, 0.03 + (L - 6) * 0.001);
-  const laserSniperChance = L < 8 ? 0 : Math.min(0.07, 0.025 + (L - 8) * 0.0009);
-  const minerChance = L < 11 ? 0 : Math.min(0.06, 0.025 + (L - 11) * 0.0008);
-  const reflectorChance = L < 14 ? 0 : Math.min(0.06, 0.025 + (L - 14) * 0.0008);
-  const armoredChance = L < 3 ? 0 : Math.min(0.1, 0.04 + (L - 3) * 0.0012);
-  const zigzagChance = L < 2 ? 0 : Math.min(0.1, 0.04 + (L - 2) * 0.0012);
-  const sprinterChance = Math.min(0.12, 0.05 + (L - 1) * 0.0014);
-  const decoyChance = Math.min(0.16, 0.07 + (L - 1) * 0.002);
+  // Progressive mob probabilities capped so total special-mob share stays <= 65% (no visual clutter on Lv 80–100!)
+  let shooterChance = L < 2 ? 0 : Math.min(0.085, 0.035 + (L - 2) * 0.0009);
+  let twinGunnerChance = L < 4 ? 0 : Math.min(0.065, 0.025 + (L - 4) * 0.0007);
+  let fanTrooperChance = L < 6 ? 0 : Math.min(0.06, 0.022 + (L - 6) * 0.0007);
+  let laserSniperChance = L < 8 ? 0 : Math.min(0.06, 0.02 + (L - 8) * 0.0007);
+  let minerChance = L < 11 ? 0 : Math.min(0.055, 0.02 + (L - 11) * 0.0006);
+  let reflectorChance = L < 14 ? 0 : Math.min(0.055, 0.02 + (L - 14) * 0.0006);
+  let armoredChance = L < 3 ? 0 : Math.min(0.08, 0.035 + (L - 3) * 0.0009);
+  let zigzagChance = L < 2 ? 0 : Math.min(0.085, 0.035 + (L - 2) * 0.0009);
+  let sprinterChance = Math.min(0.105, 0.045 + (L - 1) * 0.001);
+  let decoyChance = L < 2 ? 0 : Math.min(0.11, 0.045 + (L - 2) * 0.0012);
   const bonusDroneChance = 0.075;
+
+  if (trialFormat === 'sprinter_hunt') {
+    sprinterChance = 0.42;
+    zigzagChance = 0.14;
+    shooterChance *= 0.4;
+    fanTrooperChance *= 0.3;
+    decoyChance = Math.min(0.08, decoyChance);
+  } else if (trialFormat === 'sniper_range') {
+    zigzagChance = 0.22;
+    laserSniperChance = Math.max(0.12, laserSniperChance);
+    decoyChance = 0.14;
+    sprinterChance = 0.08;
+  } else if (trialFormat === 'mini_assault') {
+    armoredChance = Math.max(0.12, armoredChance);
+    reflectorChance = Math.max(0.08, reflectorChance);
+  }
+
+  // Enforce global cap: sum of hostile special probs <= 0.65
+  const specialSum =
+    shooterChance +
+    twinGunnerChance +
+    fanTrooperChance +
+    laserSniperChance +
+    minerChance +
+    reflectorChance +
+    armoredChance +
+    zigzagChance +
+    sprinterChance;
+  if (specialSum > 0.65) {
+    const k = 0.65 / specialSum;
+    shooterChance *= k;
+    twinGunnerChance *= k;
+    fanTrooperChance *= k;
+    laserSniperChance *= k;
+    minerChance *= k;
+    reflectorChance *= k;
+    armoredChance *= k;
+    zigzagChance *= k;
+    sprinterChance *= k;
+  }
 
   // Deterministic seed per level
   const seed = ((L * 2654435761) ^ 0x5f3759df) >>> 0;
@@ -282,12 +460,15 @@ export function getReflexLevelConfig(level: number): ReflexLevelConfig {
   let bossConfig: ReflexBossConfig | null = null;
   if (isBossLevel) {
     const bossTier = Math.floor(L / 10); // 1..10
-    const rosterEntry = REFLEX_BOSS_ROSTER[(bossTier - 1) % REFLEX_BOSS_ROSTER.length];
-    const maxHp = Math.min(260, 60 + (bossTier - 1) * 20);
+    const bossIndex = (bossTier - 1) % REFLEX_BOSS_ROSTER.length;
+    const rosterEntry = REFLEX_BOSS_ROSTER[bossIndex];
+    // Reaches true 260 HP at Level 100 (60 -> 260 across 10 bosses)
+    const maxHp = bossTier === 10 ? 260 : Math.round(60 + (bossTier - 1) * 22.2);
     const dodgeInterval = Math.max(1.75, Number((2.65 - (bossTier - 1) * 0.1).toFixed(2)));
     const attackInterval = Math.max(1.75, Number((2.5 - (bossTier - 1) * 0.085).toFixed(2)));
 
     bossConfig = {
+      bossIndex,
       name: rosterEntry.name,
       subtitle: rosterEntry.subtitle,
       maxHp,
@@ -302,6 +483,9 @@ export function getReflexLevelConfig(level: number): ReflexLevelConfig {
     level: L,
     laneCount,
     sectorLabel,
+    trialFormat,
+    trialFormatLabel,
+    theme,
     totalWaves,
     maxLives,
     targetKills,
@@ -327,16 +511,156 @@ export function getReflexLevelConfig(level: number): ReflexLevelConfig {
   };
 }
 
+export function getTodayDateStr(): string {
+  const d = new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+export function getDailyReflexSprintConfig(dateStr = getTodayDateStr()): ReflexLevelConfig {
+  let hash = 2166136261;
+  for (let i = 0; i < dateStr.length; i++) {
+    hash ^= dateStr.charCodeAt(i);
+    hash = Math.imul(hash, 16777619) >>> 0;
+  }
+  const mods = [
+    { label: 'Спринтеры и Хроно', sprinter: 0.34, zigzag: 0.12, decoy: 0.06, bonus: 0.12, shooter: 0.06 },
+    { label: 'Двойные прыгуны', sprinter: 0.12, zigzag: 0.34, decoy: 0.08, bonus: 0.09, shooter: 0.08 },
+    { label: 'Чистая точность (ЭМИ-ловушки)', sprinter: 0.14, zigzag: 0.14, decoy: 0.14, bonus: 0.09, shooter: 0.1 },
+    { label: 'Перекрёстный огонь', sprinter: 0.12, zigzag: 0.12, decoy: 0.06, bonus: 0.1, shooter: 0.14 },
+  ];
+  const mod = mods[hash % mods.length];
+  const theme = REFLEX_ARENA_THEMES[hash % REFLEX_ARENA_THEMES.length];
+  return {
+    level: 0,
+    laneCount: 6,
+    sectorLabel: 'Спринт дня · 6 линий · 60 с',
+    trialFormat: 'daily_sprint',
+    trialFormatLabel: 'Реакция дня',
+    theme,
+    timeLimitSec: 60,
+    dailyModifierLabel: mod.label,
+    dailyDate: dateStr,
+    totalWaves: 10,
+    maxLives: 3,
+    targetKills: 999,
+    baseSpeed: 245,
+    spawnInterval: 0.68,
+    maxSimultaneous: 4,
+    sprinterChance: mod.sprinter,
+    zigzagChance: mod.zigzag,
+    armoredChance: 0.08,
+    shooterChance: mod.shooter,
+    fanTrooperChance: 0.04,
+    laserSniperChance: 0.05,
+    minerChance: 0.04,
+    reflectorChance: 0.05,
+    twinGunnerChance: 0.05,
+    decoyChance: mod.decoy,
+    bonusDroneChance: mod.bonus,
+    seed: hash || 1337,
+    isDiamondMilestone: false,
+    isBossLevel: false,
+    bossConfig: null,
+    reward: {
+      alloy: 450,
+      crystals: 65,
+      plasma: 180,
+      nanites: 24,
+      techData: 24,
+      swarmCores: 1,
+      diamonds: 0,
+    },
+  };
+}
+
+export function getExpert8LReflexConfig(): ReflexLevelConfig {
+  return {
+    level: 108,
+    laneCount: 8,
+    sectorLabel: 'Эксперт · 8 линий',
+    trialFormat: 'expert_8l',
+    trialFormatLabel: 'Перегрузка 8Л',
+    theme: REFLEX_ARENA_THEMES[9],
+    totalWaves: 5,
+    maxLives: 3,
+    targetKills: 110,
+    baseSpeed: 285,
+    spawnInterval: 0.58,
+    maxSimultaneous: 5,
+    sprinterChance: 0.12,
+    zigzagChance: 0.1,
+    armoredChance: 0.09,
+    shooterChance: 0.09,
+    fanTrooperChance: 0.06,
+    laserSniperChance: 0.06,
+    minerChance: 0.05,
+    reflectorChance: 0.06,
+    twinGunnerChance: 0.06,
+    decoyChance: 0.08,
+    bonusDroneChance: 0.08,
+    seed: 0x88e81337,
+    isDiamondMilestone: false,
+    isBossLevel: false,
+    bossConfig: null,
+    reward: {
+      alloy: 900,
+      crystals: 120,
+      plasma: 320,
+      nanites: 45,
+      techData: 45,
+      swarmCores: 3,
+      diamonds: 3,
+    },
+  };
+}
+
+export function computeDailySprintRank(score: number): 'S' | 'A' | 'B' | 'C' {
+  if (score >= 9500) return 'S';
+  if (score >= 6000) return 'A';
+  if (score >= 3200) return 'B';
+  return 'C';
+}
+
+export function computeReflexStars(outcome: {
+  victory: boolean;
+  livesRemaining: number;
+  maxLives: number;
+  accuracy: number;
+}): number {
+  if (!outcome.victory) return 0;
+  if (outcome.livesRemaining >= outcome.maxLives) return 3;
+  if (outcome.accuracy >= 85 || outcome.livesRemaining >= outcome.maxLives - 1) return 2;
+  return 1;
+}
+
+export interface ReflexVictoryOutcomeInput {
+  score: number;
+  maxCombo: number;
+  accuracy: number;
+  livesRemaining: number;
+  maxLives: number;
+  elapsedSec: number;
+  perfectDodges?: number;
+  parriesCount?: number;
+}
+
 export interface ReflexVictoryResult {
   nextProgress: PlayerProgress;
   isFirstClear: boolean;
   grantedReward: ReflexLevelReward;
   diamondsGranted: number;
+  starsEarned: number;
+  isNewRecord: boolean;
+  granted3StarBonus: boolean;
 }
 
 export function applyReflexLevelVictory(
   progress: PlayerProgress,
-  level: number
+  level: number,
+  outcome?: ReflexVictoryOutcomeInput
 ): ReflexVictoryResult {
   const L = Math.max(1, Math.min(MAX_REFLEX_LEVEL, Math.floor(level)));
   const current = sanitizeReflexMode(progress.reflexMode);
@@ -346,10 +670,28 @@ export function applyReflexLevelVictory(
   const shouldGrantMilestoneDiamonds =
     reward.diamonds > 0 && !current.claimedDiamondMilestones.includes(L);
 
+  const starsEarned = outcome
+    ? computeReflexStars({
+        victory: true,
+        livesRemaining: outcome.livesRemaining,
+        maxLives: outcome.maxLives,
+        accuracy: outcome.accuracy,
+      })
+    : 1;
+
+  const prevRec = current.levelRecords?.[L];
+  const isNewRecord = Boolean(
+    outcome && (!prevRec || outcome.score > prevRec.bestScore || starsEarned > prevRec.bestStars)
+  );
+  const granted3StarBonus = starsEarned >= 3 && !prevRec?.claimed3StarBonus;
+
+  const bonus3StarCrystals = granted3StarBonus ? 20 : 0;
+  const bonus3StarAlloy = granted3StarBonus ? 100 : 0;
+
   const grantedReward: ReflexLevelReward = isFirstClear
     ? {
-        alloy: reward.alloy,
-        crystals: reward.crystals,
+        alloy: reward.alloy + bonus3StarAlloy,
+        crystals: reward.crystals + bonus3StarCrystals,
         plasma: reward.plasma,
         nanites: reward.nanites,
         techData: reward.techData,
@@ -357,8 +699,8 @@ export function applyReflexLevelVictory(
         diamonds: shouldGrantMilestoneDiamonds ? reward.diamonds : 0,
       }
     : {
-        alloy: 0,
-        crystals: 0,
+        alloy: bonus3StarAlloy,
+        crystals: bonus3StarCrystals,
         plasma: 0,
         nanites: 0,
         techData: 0,
@@ -371,6 +713,21 @@ export function applyReflexLevelVictory(
     ? [...current.claimedDiamondMilestones, L].sort((a, b) => a - b)
     : current.claimedDiamondMilestones;
 
+  const nextRecord: ReflexLevelRecord = {
+    bestStars: Math.max(prevRec?.bestStars || 0, starsEarned),
+    bestScore: Math.max(prevRec?.bestScore || 0, outcome?.score || 0),
+    bestTime:
+      outcome && outcome.elapsedSec > 0
+        ? prevRec?.bestTime
+          ? Math.min(prevRec.bestTime, outcome.elapsedSec)
+          : outcome.elapsedSec
+        : prevRec?.bestTime || 0,
+    bestCombo: Math.max(prevRec?.bestCombo || 0, outcome?.maxCombo || 0),
+    claimed3StarBonus: Boolean(prevRec?.claimed3StarBonus || granted3StarBonus),
+  };
+
+  const isBossFlawless = L % 10 === 0 && outcome && outcome.livesRemaining >= outcome.maxLives;
+
   const nextProgress: PlayerProgress = {
     ...progress,
     alloy: progress.alloy + grantedReward.alloy,
@@ -381,8 +738,16 @@ export function applyReflexLevelVictory(
     swarmCores: progress.swarmCores + grantedReward.swarmCores,
     diamonds: progress.diamonds + grantedReward.diamonds,
     reflexMode: {
+      ...current,
       highestCompletedLevel: nextHighest,
       claimedDiamondMilestones: nextClaimedMilestones,
+      levelRecords: {
+        ...(current.levelRecords || {}),
+        [L]: nextRecord,
+      },
+      totalPerfectDodges: (current.totalPerfectDodges || 0) + (outcome?.perfectDodges || 0),
+      totalParries: (current.totalParries || 0) + (outcome?.parriesCount || 0),
+      flawlessBossClears: (current.flawlessBossClears || 0) + (isBossFlawless ? 1 : 0),
     },
   };
 
@@ -391,5 +756,96 @@ export function applyReflexLevelVictory(
     isFirstClear,
     grantedReward,
     diamondsGranted: grantedReward.diamonds,
+    starsEarned,
+    isNewRecord,
+    granted3StarBonus,
   };
+}
+
+export function applyDailyReflexResult(
+  progress: PlayerProgress,
+  dateStr: string,
+  outcome: ReflexVictoryOutcomeInput
+): { nextProgress: PlayerProgress; rank: 'S' | 'A' | 'B' | 'C'; rewardGranted: boolean; reward: ReflexLevelReward } {
+  const current = sanitizeReflexMode(progress.reflexMode);
+  const rank = computeDailySprintRank(outcome.score);
+  const daily = current.dailySprint || { lastDate: '', streak: 0, bestRank: null, bestScore: 0, claimedDates: [] };
+  const alreadyClaimed = daily.claimedDates.includes(dateStr);
+  const rankOrder: Record<'S' | 'A' | 'B' | 'C', number> = { S: 4, A: 3, B: 2, C: 1 };
+  const bestRank =
+    !daily.bestRank || rankOrder[rank] > rankOrder[daily.bestRank] ? rank : daily.bestRank;
+
+  const mult = rank === 'S' ? 1.4 : rank === 'A' ? 1.15 : rank === 'B' ? 1.0 : 0.75;
+  const base = getDailyReflexSprintConfig(dateStr).reward;
+  const reward: ReflexLevelReward = alreadyClaimed
+    ? { alloy: 0, crystals: 0, plasma: 0, nanites: 0, techData: 0, swarmCores: 0, diamonds: 0 }
+    : {
+        alloy: Math.round(base.alloy * mult),
+        crystals: Math.round(base.crystals * mult),
+        plasma: Math.round(base.plasma * mult),
+        nanites: Math.round(base.nanites * mult),
+        techData: Math.round(base.techData * mult),
+        swarmCores: rank === 'S' || rank === 'A' ? 1 : 0,
+        diamonds: rank === 'S' ? 2 : 0,
+      };
+
+  const nextStreak = daily.lastDate === dateStr ? daily.streak : daily.streak + 1;
+  const nextClaimed = alreadyClaimed ? daily.claimedDates : [...daily.claimedDates, dateStr].slice(-30);
+
+  const nextProgress: PlayerProgress = {
+    ...progress,
+    alloy: progress.alloy + reward.alloy,
+    crystals: progress.crystals + reward.crystals,
+    plasma: progress.plasma + reward.plasma,
+    nanites: progress.nanites + reward.nanites,
+    techData: progress.techData + reward.techData,
+    swarmCores: progress.swarmCores + reward.swarmCores,
+    diamonds: progress.diamonds + reward.diamonds,
+    reflexMode: {
+      ...current,
+      dailySprint: {
+        lastDate: dateStr,
+        streak: nextStreak,
+        bestRank,
+        bestScore: Math.max(daily.bestScore, outcome.score),
+        claimedDates: nextClaimed,
+      },
+      totalPerfectDodges: (current.totalPerfectDodges || 0) + (outcome.perfectDodges || 0),
+      totalParries: (current.totalParries || 0) + (outcome.parriesCount || 0),
+    },
+  };
+
+  return { nextProgress, rank, rewardGranted: !alreadyClaimed, reward };
+}
+
+export function applyExpert8LResult(
+  progress: PlayerProgress,
+  outcome: ReflexVictoryOutcomeInput & { victory: boolean }
+): { nextProgress: PlayerProgress; isFirstClear: boolean; reward: ReflexLevelReward } {
+  const current = sanitizeReflexMode(progress.reflexMode);
+  const isFirstClear = outcome.victory && (current.expert8LClears || 0) === 0;
+  const base = getExpert8LReflexConfig().reward;
+  const reward: ReflexLevelReward = isFirstClear
+    ? base
+    : { alloy: 0, crystals: 0, plasma: 0, nanites: 0, techData: 0, swarmCores: 0, diamonds: 0 };
+
+  const nextProgress: PlayerProgress = {
+    ...progress,
+    alloy: progress.alloy + reward.alloy,
+    crystals: progress.crystals + reward.crystals,
+    plasma: progress.plasma + reward.plasma,
+    nanites: progress.nanites + reward.nanites,
+    techData: progress.techData + reward.techData,
+    swarmCores: progress.swarmCores + reward.swarmCores,
+    diamonds: progress.diamonds + reward.diamonds,
+    reflexMode: {
+      ...current,
+      expert8LBestScore: Math.max(current.expert8LBestScore || 0, outcome.score),
+      expert8LClears: (current.expert8LClears || 0) + (outcome.victory ? 1 : 0),
+      totalPerfectDodges: (current.totalPerfectDodges || 0) + (outcome.perfectDodges || 0),
+      totalParries: (current.totalParries || 0) + (outcome.parriesCount || 0),
+    },
+  };
+
+  return { nextProgress, isFirstClear, reward };
 }

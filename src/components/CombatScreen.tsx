@@ -27,6 +27,7 @@ import {
   ZapOff,
 } from 'lucide-react';
 import { soundEngine } from '../audio/soundEngine';
+import { pluralize } from '../utils/pluralize';
 import { ResourceIcon } from './ResourceIcon';
 import {
   getPrimaryModifierDef,
@@ -53,6 +54,7 @@ import {
   HudSnapshot,
   MissionConfig,
   MissionOutcome,
+  MusicThemeId,
   PlayerProgress,
   RogueliteUpgrade,
   SkillId,
@@ -90,11 +92,13 @@ interface CombatScreenProps {
   muted: boolean;
   musicVolume: number;
   sfxVolume: number;
+  musicTheme?: MusicThemeId;
   hapticsEnabled?: boolean;
   performanceMode?: 'auto' | 'high_fps';
   onToggleMute: () => void;
   onChangeMusicVolume: (volume: number) => void;
   onChangeSfxVolume: (volume: number) => void;
+  onChangeMusicTheme?: (theme: MusicThemeId) => void;
   onToggleHaptics?: () => void;
   onTogglePerformanceMode?: () => void;
   onMarkIntelSeen: (event: DiscoveryEvent) => void;
@@ -123,11 +127,13 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
   muted,
   musicVolume,
   sfxVolume,
+  musicTheme = 'adaptive',
   hapticsEnabled = true,
   performanceMode = 'auto',
   onToggleMute,
   onChangeMusicVolume,
   onChangeSfxVolume,
+  onChangeMusicTheme,
   onToggleHaptics,
   onTogglePerformanceMode,
   onMarkIntelSeen,
@@ -238,7 +244,7 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
     }
   }, [hud?.activeLane, storyOnboardingStep, mission.id, storyLaneDone]);
 
-  // Auto-dismiss tactical upgrade hint as soon as player buys ANY tactical upgrade (damage/speed/repair)
+  // Auto-dismiss tactical upgrade hint as soon as player buys ANY damage/speed tactical upgrade
   const totalTacticalLevels =
     (hud?.tacticalLevels.damage ?? 0) + (hud?.tacticalLevels.speed ?? 0);
   useEffect(() => {
@@ -328,6 +334,7 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
       onHudUpdate: (snapshot) => setHud(snapshot),
       onIskraMessage: (text, mood = 'calm', durationMs = 3200) => {
         if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+        soundEngine.iskraPing(mood);
         setToast({ id: Date.now(), text, mood });
         toastTimerRef.current = window.setTimeout(() => {
           setToast(null);
@@ -739,7 +746,7 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
           <div className="min-w-0 flex-1 overflow-hidden">
             <div className="flex min-w-0 items-center gap-1.5 text-[11px] text-slate-400">
               {mission.isDailyRift ? (
-                <span className="inline-flex shrink-0 items-center gap-1 rounded border border-amber-400/50 bg-amber-500/15 px-1.5 py-px text-[10px] font-bold text-amber-200 whitespace-nowrap">
+                <span className="inline-flex shrink-0 items-center gap-1 rounded border border-amber-400/50 bg-amber-500/15 px-1.5 py-px text-[11px] font-bold text-amber-200 whitespace-nowrap">
                   <Zap className="h-3 w-3 shrink-0" />
                   <span>Разлом дня</span>
                 </span>
@@ -748,7 +755,7 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
                 !mission.isBaseSiege &&
                 !mission.isDeepRaid && (
                   <span
-                    className="shrink-0 rounded border px-1.5 py-px font-mono-num text-[10px] font-bold whitespace-nowrap"
+                    className="shrink-0 rounded border px-1.5 py-px font-mono-num text-[11px] font-bold whitespace-nowrap"
                     style={{
                       borderColor: `${sector.palette.accentHex}55`,
                       backgroundColor: `${sector.palette.accentHex}16`,
@@ -759,19 +766,15 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
                   </span>
                 )
               )}
-              <span
-                className={`min-w-0 truncate font-semibold text-slate-200 ${
-                  mission.isDailyRift ? 'leading-tight' : ''
-                }`}
-              >
-                {mission.isDailyRift
-                  ? (mission.dailyRift?.title ?? mission.name)
-                  : mission.isEndless || mission.objectiveType === 'defeat_boss'
+              {!mission.isDailyRift && (
+                <span className="min-w-0 truncate font-semibold text-slate-200">
+                  {mission.isEndless || mission.objectiveType === 'defeat_boss'
                     ? sector.name
                     : mission.id === 'deep_raid_tutorial'
                       ? 'Тренировочный Рейд'
                       : mission.name}
-              </span>
+                </span>
+              )}
               {!(
                 mission.objectiveType === 'defeat_miniboss' ||
                 mission.objectiveType === 'defeat_boss' ||
@@ -806,7 +809,7 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
               type="button"
               onClick={toggleSpeed}
               aria-label="Переключить скорость боя"
-              className={`flex h-6 min-w-[34px] items-center justify-center rounded-md border px-1.5 font-mono-num text-[11px] font-bold transition-colors ${
+              className={`flex h-9 min-w-[40px] items-center justify-center rounded-lg border px-2 font-mono-num text-xs font-bold transition-colors ${
                 effectiveSpeed > 1
                   ? 'border-amber-400/70 bg-amber-400/15 text-amber-300'
                   : effectiveSpeed < 1
@@ -820,17 +823,17 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
               type="button"
               onClick={onToggleMute}
               aria-label={muted ? 'Включить звук' : 'Выключить звук'}
-              className="flex h-6 w-6 items-center justify-center rounded-md border border-slate-700/80 bg-slate-900 text-slate-300 hover:text-white"
+              className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-700/80 bg-slate-900 text-slate-300 hover:text-white"
             >
-              {muted ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
+              {muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
             </button>
             <button
               type="button"
               onClick={togglePause}
               aria-label="Пауза"
-              className="flex h-6 w-6 items-center justify-center rounded-md border border-slate-700/80 bg-slate-900 text-slate-300 hover:text-white"
+              className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-700/80 bg-slate-900 text-slate-300 hover:text-white"
             >
-              <Pause className="h-3.5 w-3.5" />
+              <Pause className="h-4 w-4" />
             </button>
           </div>
         </div>
@@ -841,7 +844,7 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
           Boolean(mission.miniBoss) ||
           mission.isDeepRaid) && (
           <div
-            className={`mt-1 flex items-center justify-between gap-2 rounded-md border px-2 py-0.5 text-[10.5px] ${
+            className={`mt-1 flex items-center justify-between gap-2 rounded-md border px-2 py-0.5 text-[11px] ${
               mission.objectiveType === 'defeat_boss' || mission.isDeepRaid
                 ? 'border-rose-400/40 bg-gradient-to-r from-rose-950/50 via-slate-900/90 to-fuchsia-950/35'
                 : 'border-purple-400/45 bg-gradient-to-r from-purple-950/55 via-slate-900/90 to-amber-950/35'
@@ -863,7 +866,7 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
         {/* Dedicated Blitz Breakthrough continuous wave progress bar */}
         {hud?.blitz && (
           <div className="mt-1 rounded-md border border-amber-400/40 bg-gradient-to-r from-amber-950/35 via-slate-900/85 to-cyan-950/30 px-2 py-1">
-            <div className="mb-0.5 flex items-center justify-between text-[10px]">
+            <div className="mb-0.5 flex items-center justify-between text-[11px]">
               <span className="flex items-center gap-1 font-bold text-amber-200">
                 <Zap className="h-3 w-3 shrink-0" />
                 <span>Блиц:</span>
@@ -872,7 +875,7 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
                 </span>
               </span>
               <span
-                className={`font-mono-num text-[9.5px] font-semibold ${
+                className={`font-mono-num text-[11px] font-semibold ${
                   hud.blitz.phase === 3
                     ? 'text-rose-300'
                     : hud.blitz.phase === 2
@@ -898,9 +901,6 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
                   width: `${Math.min(100, Math.max(0, (hud.blitz.defeated / Math.max(1, hud.blitz.total)) * 100))}%`,
                 }}
               />
-              {/* 33% & 66% Roguelite upgrade card markers */}
-              <div className="pointer-events-none absolute top-0 bottom-0 left-[33%] w-px bg-slate-950/80" />
-              <div className="pointer-events-none absolute top-0 bottom-0 left-[66%] w-px bg-slate-950/80" />
             </div>
           </div>
         )}
@@ -908,11 +908,11 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
         {/* Row 2: Bastion HP bar + Gold & Crystals + Timer */}
         <div className="mt-1 flex items-center gap-2.5">
           <div className="flex-1">
-            <div className="mb-0.5 flex items-center justify-between text-[10px]">
+            <div className="mb-0.5 flex items-center justify-between text-[11px]">
               <span className="font-semibold text-slate-300">
                 Бастион
                 {hud?.dailyRift?.glassCannon && (
-                  <span className="ml-1.5 font-mono-num text-[9.5px] font-bold text-rose-400">
+                  <span className="ml-1.5 font-mono-num text-[11px] font-bold text-rose-400">
                     · СТЕКЛО
                   </span>
                 )}
@@ -967,7 +967,7 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
               )}
             </div>
             {hud && hud.isBaseSiege && hud.baseWallMaxHp > 0 && (
-              <div className="mt-1 flex items-center gap-2 text-[9.5px]">
+              <div className="mt-1 flex items-center gap-2 text-[11px]">
                 <span className="shrink-0 font-semibold text-cyan-300">Стены</span>
                 <div className="h-1 flex-1 overflow-hidden rounded-full bg-slate-800">
                   <div
@@ -1006,14 +1006,14 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
           </div>
         </div>
 
-        {/* Daily Rift active modifiers compact bar + toggleable Russian tooltip */}
+        {/* Daily Rift active modifiers compact bar (flex-wrap, 2 separate clickable chips + status badges) */}
         {hud?.dailyRift && (() => {
           const dr = hud.dailyRift;
           const pDef = getPrimaryModifierDef(dr.primaryId);
           const tDef = getTacticalModifierDef(dr.tacticalId);
           return (
             <div className="relative mt-1">
-              <div className="flex flex-nowrap items-center justify-between gap-1 overflow-x-auto scrollbar-none text-[9.5px]">
+              <div className="flex flex-wrap items-center gap-1 text-[11px]">
                 <button
                   type="button"
                   onClick={() => {
@@ -1021,43 +1021,58 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
                     setShowRiftTooltip((prev) => !prev);
                   }}
                   title="Показать описание правил Разлома дня"
-                  className="flex shrink-0 items-center gap-1 rounded border border-amber-400/35 bg-amber-500/10 px-1.5 py-0.5 text-left transition-colors hover:bg-amber-500/20"
+                  className="inline-flex items-center gap-1 rounded border border-amber-400/40 bg-amber-500/12 px-1.5 py-0.5 font-semibold text-amber-200 hover:bg-amber-500/20 whitespace-nowrap"
                 >
-                  <span className="font-semibold text-amber-200 whitespace-nowrap">
-                    {pDef.shortName}
-                  </span>
-                  <span className="text-slate-500">+</span>
-                  <span className="font-semibold text-sky-200 whitespace-nowrap">
-                    {tDef.shortName}
-                  </span>
-                  <Info className="ml-0.5 h-3 w-3 shrink-0 text-slate-400" />
+                  <span>{pDef.shortName}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundEngine.uiClick();
+                    setShowRiftTooltip((prev) => !prev);
+                  }}
+                  title="Показать описание правил Разлома дня"
+                  className="inline-flex items-center gap-1 rounded border border-sky-400/40 bg-sky-500/12 px-1.5 py-0.5 font-semibold text-sky-200 hover:bg-sky-500/20 whitespace-nowrap"
+                >
+                  <span>{tDef.shortName}</span>
+                  <Info className="h-3 w-3 shrink-0 text-slate-300" />
                 </button>
 
-                <div className="flex shrink-0 flex-nowrap items-center justify-end gap-1 whitespace-nowrap font-mono-num">
+                <div className="flex flex-wrap items-center gap-1 font-mono-num">
                   {dr.commandersTotal > 0 && (
-                    <span className="rounded border border-purple-400/45 bg-purple-500/15 px-1.5 py-0.5 font-bold text-purple-200">
-                      Командир {Math.min(dr.commandersTotal, dr.commandersDefeated + (dr.nextCommanderTimer > 0 ? 0 : 1))}/{dr.commandersTotal}
+                    <span className="rounded border border-purple-400/45 bg-purple-500/15 px-1.5 py-0.5 font-bold text-purple-200 whitespace-nowrap">
+                      Ком. {Math.min(dr.commandersTotal, dr.commandersDefeated + (dr.nextCommanderTimer > 0 ? 0 : 1))}/{dr.commandersTotal}
                       {dr.nextCommanderTimer > 0 && ` · ${dr.nextCommanderTimer.toFixed(1)}с`}
                     </span>
                   )}
                   {dr.overheated && (
-                    <span className="rounded border border-rose-500/55 bg-rose-500/20 px-1.5 py-0.5 font-bold text-rose-200">
-                      ПЕРЕГРЕВ -50%
+                    <span className="rounded border border-rose-500/55 bg-rose-500/20 px-1.5 py-0.5 font-bold text-rose-200 whitespace-nowrap">
+                      ПЕРЕГРЕВ −50%
                     </span>
                   )}
                   {!dr.overheated && dr.swapBoostTimer > 0 && (
-                    <span className="rounded border border-emerald-400/50 bg-emerald-500/20 px-1.5 py-0.5 font-bold text-emerald-200">
+                    <span className="rounded border border-emerald-400/50 bg-emerald-500/20 px-1.5 py-0.5 font-bold text-emerald-200 whitespace-nowrap">
                       СМЕНА +15%
                     </span>
                   )}
                   {dr.adrenalineStacks > 0 && (
-                    <span className="rounded border border-amber-400/50 bg-amber-500/20 px-1.5 py-0.5 font-bold text-amber-200">
-                      АДР. +{Math.min(35, dr.adrenalineStacks * 3)}%
+                    <span className="rounded border border-amber-400/50 bg-amber-500/20 px-1.5 py-0.5 font-bold text-amber-200 whitespace-nowrap">
+                      АДР. +{Math.min(35, Math.round(dr.adrenalineStacks * 3.5))}%
                     </span>
                   )}
                   {dr.jamDamageBoostActive && (
-                    <span className="rounded border border-cyan-400/50 bg-cyan-500/20 px-1.5 py-0.5 font-bold text-cyan-200">
+                    <span className="rounded border border-cyan-400/50 bg-cyan-500/20 px-1.5 py-0.5 font-bold text-cyan-200 whitespace-nowrap">
                       НАВЫКИ +15%
+                    </span>
+                  )}
+                  {(dr.chronoGlitchActiveTimer ?? 0) > 0 && (
+                    <span className="rounded border border-purple-400/55 bg-purple-500/20 px-1.5 py-0.5 font-bold text-purple-200 whitespace-nowrap">
+                      КРИТ ×2 ({(dr.chronoGlitchActiveTimer ?? 0).toFixed(1)}с)
+                    </span>
+                  )}
+                  {(dr.stormWarnTimer ?? 0) > 0 && dr.stormWarnLane !== null && dr.stormWarnLane !== undefined && (
+                    <span className="rounded border border-sky-400/55 bg-sky-500/20 px-1.5 py-0.5 font-bold text-sky-200 whitespace-nowrap">
+                      ЭМИ Л.{dr.stormWarnLane + 1}
                     </span>
                   )}
                   {(() => {
@@ -1071,14 +1086,14 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
                     const lanesLabel = infectedLanes.map((l) => l + 1).join(',');
                     if (dr.infectedActiveTimer > 0) {
                       return (
-                        <span className="rounded border border-rose-400/50 bg-rose-500/20 px-1.5 py-0.5 font-bold text-rose-200">
+                        <span className="rounded border border-rose-400/50 bg-rose-500/20 px-1.5 py-0.5 font-bold text-rose-200 whitespace-nowrap">
                           ТОКСИН Л.{lanesLabel}
                         </span>
                       );
                     }
                     if (dr.infectedWarnTimer > 0) {
                       return (
-                        <span className="rounded border border-orange-400/50 bg-orange-500/20 px-1.5 py-0.5 font-bold text-orange-200">
+                        <span className="rounded border border-orange-400/50 bg-orange-500/20 px-1.5 py-0.5 font-bold text-orange-200 whitespace-nowrap">
                           ЗАРАЖЕНИЕ Л.{lanesLabel}
                         </span>
                       );
@@ -1086,7 +1101,7 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
                     return null;
                   })()}
                   {dr.gravWarnTimer > 0 && dr.gravDir !== 0 && (
-                    <span className="rounded border border-violet-400/50 bg-violet-500/20 px-1.5 py-0.5 font-bold text-violet-200">
+                    <span className="rounded border border-violet-400/50 bg-violet-500/20 px-1.5 py-0.5 font-bold text-violet-200 whitespace-nowrap">
                       СДВИГ {dr.gravDir > 0 ? '→' : '←'}
                     </span>
                   )}
@@ -1094,35 +1109,42 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
               </div>
 
               {showRiftTooltip && (
-                <div className="absolute left-0 right-0 top-full z-30 mt-1.5 rounded-xl border border-amber-400/45 bg-[#0A1120]/98 p-2.5 text-[10.5px] shadow-2xl">
-                  <div className="mb-1.5 flex items-center justify-between gap-2">
-                    <span className="font-display font-semibold text-amber-200">
-                      Активные правила Разлома дня
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setShowRiftTooltip(false)}
-                      aria-label="Закрыть подсказку"
-                      className="rounded p-0.5 text-slate-400 hover:bg-slate-800 hover:text-slate-100"
-                    >
-                      <X className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                  <div className="space-y-1.5">
-                    <div className="rounded-lg border border-rose-400/30 bg-rose-500/10 px-2 py-1.5">
-                      <div className="font-semibold text-rose-200">
-                        Главное правило: {pDef.name}
-                      </div>
-                      <div className="mt-0.5 leading-snug text-slate-200">{pDef.summary}</div>
+                <>
+                  <div
+                    className="fixed inset-0 z-20"
+                    onClick={() => setShowRiftTooltip(false)}
+                    aria-hidden="true"
+                  />
+                  <div className="absolute left-0 right-0 top-full z-30 mt-1.5 rounded-xl border border-amber-400/45 bg-[#0A1120]/98 p-2.5 text-[11px] shadow-2xl">
+                    <div className="mb-1.5 flex items-center justify-between gap-2">
+                      <span className="font-display font-semibold text-amber-200">
+                        Активные правила Разлома дня
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setShowRiftTooltip(false)}
+                        aria-label="Закрыть подсказку"
+                        className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-700/80 bg-slate-900/90 text-slate-300 hover:bg-slate-800 hover:text-slate-100"
+                      >
+                        <X className="h-4 w-4" />
+                      </button>
                     </div>
-                    <div className="rounded-lg border border-sky-400/30 bg-sky-500/10 px-2 py-1.5">
-                      <div className="font-semibold text-sky-200">
-                        Тактический модификатор: {tDef.name}
+                    <div className="space-y-1.5">
+                      <div className="rounded-lg border border-rose-400/30 bg-rose-500/10 px-2 py-1.5">
+                        <div className="font-semibold text-rose-200">
+                          Главное правило: {pDef.name}
+                        </div>
+                        <div className="mt-0.5 leading-snug text-slate-200">{pDef.summary}</div>
                       </div>
-                      <div className="mt-0.5 leading-snug text-slate-200">{tDef.summary}</div>
+                      <div className="rounded-lg border border-sky-400/30 bg-sky-500/10 px-2 py-1.5">
+                        <div className="font-semibold text-sky-200">
+                          Тактический модификатор: {tDef.name}
+                        </div>
+                        <div className="mt-0.5 leading-snug text-slate-200">{tDef.summary}</div>
+                      </div>
                     </div>
                   </div>
-                </div>
+                </>
               )}
             </div>
           );
@@ -1131,7 +1153,7 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
         {/* Optional Row 3: Boss HP bar + Cast bar OR Sector modifier */}
         {hud?.boss ? (
           <div className="mt-1.5 rounded-lg border border-rose-500/40 bg-rose-950/35 px-2.5 py-1">
-            <div className="mb-0.5 flex items-center justify-between text-[10px]">
+            <div className="mb-0.5 flex items-center justify-between text-[11px]">
               <span className="font-display font-semibold text-rose-200">
                 {hud.boss.name}
                 {hud.boss.phase === 2 && (
@@ -1174,7 +1196,7 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
             {/* Boss strong-attack cast / charge bar directly below Boss HP */}
             {hud.boss.castLabel && (hud.boss.castProgress > 0 || hud.boss.phaseTransition) && (
               <div className="mt-1">
-                <div className="mb-0.5 flex items-center justify-between gap-2 text-[9px]">
+                <div className="mb-0.5 flex items-center justify-between gap-2 text-[11px]">
                   <span className="truncate font-semibold text-amber-200">
                     {hud.boss.castLabel}
                   </span>
@@ -1200,7 +1222,7 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
             )}
           </div>
         ) : !mission.isDailyRift && sector.modifierType !== 'none' && hud ? (
-          <div className="mt-1 flex items-center justify-between text-[10px] text-slate-400">
+          <div className="mt-1 flex items-center justify-between text-[11px] text-slate-400">
             <span className="flex items-center gap-1">
               {sector.modifierType === 'ion_storm' && <Zap className="h-3 w-3 text-cyan-300" />}
               {sector.modifierType === 'overheat' && <Flame className="h-3 w-3 text-rose-400" />}
@@ -1369,7 +1391,7 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
 
         {/* Subtle lane markers with active lane highlight */}
         <div
-          className={`pointer-events-none absolute inset-x-0 top-1 grid px-3 text-center font-mono-num text-[10px] ${
+          className={`pointer-events-none absolute inset-x-0 top-1 grid px-3 text-center font-mono-num text-[11px] ${
             hud?.laneCount === 4 ? 'grid-cols-4' : 'grid-cols-3'
           }`}
         >
@@ -1400,7 +1422,7 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
         {hud?.boss?.warningText && (
           <div className="pointer-events-none absolute inset-x-2 top-5 z-20 flex justify-center">
             <div
-              className="max-w-full rounded-md border px-2.5 py-1 text-center font-display text-[10.5px] font-bold tracking-wide text-slate-50 shadow-lg backdrop-blur-sm animate-pulse"
+              className="max-w-full rounded-md border px-2.5 py-1 text-center font-display text-[11px] font-bold tracking-wide text-slate-50 shadow-lg backdrop-blur-sm animate-pulse"
               style={{
                 backgroundColor: 'rgba(15, 23, 42, 0.88)',
                 borderColor: hud.boss.warningColor || '#F97316',
@@ -1432,7 +1454,7 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
                   Волна {hud.nextWaveBreather.nextWave}
                   {hud.nextWaveBreather.totalWaves ? `/${hud.nextWaveBreather.totalWaves}` : ''}
                 </span>
-                <span className="font-mono-num text-[10.5px] font-semibold text-amber-300">
+                <span className="font-mono-num text-[11px] font-semibold text-amber-300">
                   через {hud.nextWaveBreather.remainingSec.toFixed(1)}с
                 </span>
               </div>
@@ -1452,7 +1474,7 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
                   }}
                 />
               </div>
-              <div className="mt-1 text-center text-[9.5px] text-slate-400">
+              <div className="mt-1 text-center text-[11px] text-slate-400">
                 Передышка · перезарядка навыков
               </div>
             </div>
@@ -1462,6 +1484,9 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
         {/* Non-blocking 3-second Iskra dialogue banner — positioned in bottom safe zone so it never hides Boss or top lanes */}
         {toast &&
           !showControlsHint &&
+          !storyDoneToast &&
+          !(storyOnboardingStep === 'combat_1_1' && mission.id === '1-1') &&
+          !(storyOnboardingStep === 'combat_1_2_blitz' && mission.id === '1-2') &&
           bossHintRemaining === null &&
           !bossCinematic &&
           !(mission.id === 'deep_raid_tutorial' && raidCalloutWave !== null) && (
@@ -1474,7 +1499,7 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
               />
               <div className="min-w-0">
                 <div
-                  className="text-[10px] font-semibold"
+                  className="text-[11px] font-semibold"
                   style={{ color: toast.mood === 'alert' ? '#FB7185' : sector.palette.accentHex }}
                 >
                   Искра
@@ -1539,7 +1564,7 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
                 />
                 <IskraAvatar size={30} accentColor={isBlitzOverdrive ? '#FBBF24' : '#2DD4BF'} mood="calm" className="relative z-10 shrink-0" />
                 <div className="relative z-10 min-w-0">
-                  <div className={`font-mono-num text-[9.5px] font-bold tracking-wider ${isBlitzOverdrive ? 'text-amber-300' : 'text-teal-300'}`}>
+                  <div className={`font-mono-num text-[11px] font-bold tracking-wider ${isBlitzOverdrive ? 'text-amber-300' : 'text-teal-300'}`}>
                     {label}
                   </div>
                   <p className="mt-0.5 text-[11px] leading-snug text-slate-100">{text}</p>
@@ -1577,7 +1602,7 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
                 />
                 <IskraAvatar size={30} accentColor="#E879F9" mood={raidCalloutWave >= 3 ? 'alert' : 'calm'} className="relative z-10 shrink-0" />
                 <div className="relative z-10 min-w-0">
-                  <div className="font-mono-num text-[9.5px] font-bold tracking-wider text-fuchsia-300">
+                  <div className="font-mono-num text-[11px] font-bold tracking-wider text-fuchsia-300">
                     {label}
                   </div>
                   <p className="mt-0.5 text-[11px] leading-snug text-slate-100">{text}</p>
@@ -1690,7 +1715,7 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
               {(waveBanner.subtitle ||
                 waveBanner.eliteChancePercent > 0 ||
                 waveBanner.isFinaleAssault) && (
-                <div className="mt-0.5 flex items-center justify-center gap-1.5 font-mono-num text-[10px] text-slate-300">
+                <div className="mt-0.5 flex items-center justify-center gap-1.5 font-mono-num text-[11px] text-slate-300">
                   {waveBanner.subtitle && (
                     <span
                       className={
@@ -1743,7 +1768,7 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
                   background: `linear-gradient(90deg, transparent, ${bossCinematic.accentColor}, transparent)`,
                 }}
               />
-              <div className="font-mono-num text-[9.5px] font-bold tracking-[0.26em] text-slate-300/90 uppercase">
+              <div className="font-mono-num text-[11px] font-bold tracking-[0.26em] text-slate-300/90 uppercase">
                 Подтверждение ликвидации
               </div>
               <div
@@ -1756,7 +1781,7 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
                 {bossCinematic.bossName}
               </div>
               <div
-                className="font-mono-num mt-1.5 text-[10.5px] font-extrabold tracking-[0.2em] uppercase"
+                className="font-mono-num mt-1.5 text-[11px] font-extrabold tracking-[0.2em] uppercase"
                 style={{ color: bossCinematic.accentColor }}
               >
                 • {bossCinematicFinisher} •
@@ -1797,12 +1822,12 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
                 >
                   <div className="flex min-w-0 items-center gap-1">
                     {DebuffIcon(d.type)}
-                    <span className="truncate text-[10px] font-semibold text-slate-100">
+                    <span className="truncate text-[11px] font-semibold text-slate-100">
                       {d.label}
                     </span>
                   </div>
                   <span
-                    className="font-mono-num shrink-0 text-[10px] font-bold"
+                    className="font-mono-num shrink-0 text-[11px] font-bold"
                     style={{ color: d.color }}
                   >
                     {d.remaining.toFixed(1)}с
@@ -1831,7 +1856,7 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
             overdriveReady &&
             !storyOverdriveDone && (
               <div className="story-pointer-down pointer-events-none absolute -top-9 left-1/2 z-30 flex flex-col items-center">
-                <span className="rounded-full border border-amber-100 bg-amber-400 px-2.5 py-0.5 font-mono-num text-[9.5px] font-extrabold tracking-wider text-slate-950 uppercase shadow-lg whitespace-nowrap">
+                <span className="rounded-full border border-amber-100 bg-amber-400 px-2.5 py-0.5 font-mono-num text-[11px] font-extrabold tracking-wider text-slate-950 uppercase shadow-lg whitespace-nowrap">
                   ЖМИ ОВЕРДРАЙВ
                 </span>
                 <ChevronDown className="h-4 w-4 -mt-1 text-amber-300" />
@@ -1852,7 +1877,7 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
               }
             }}
             title="Овердрайв ядра (×1.6 темп на 100%)"
-            className={`relative flex h-8 min-w-0 flex-1 items-center justify-between overflow-hidden rounded-md border px-2 text-[10px] font-semibold transition-all ${
+            className={`relative flex min-h-[44px] min-w-0 flex-1 items-center justify-between overflow-hidden rounded-lg border px-2.5 text-[11px] font-semibold transition-all ${
               overdriveReady
                 ? storyOnboardingStep === 'combat_1_2_blitz' &&
                   mission.id === '1-2' &&
@@ -1904,7 +1929,7 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
               disabled={!hud.supportHero.ready || isHeroStunned}
               onClick={() => engineRef.current?.activateHeroSupport()}
               title={`Поддержка: ${hud.supportHero.name} (${hud.supportHero.charges}/${hud.supportHero.maxCharges} за бой)`}
-              className={`relative flex h-8 shrink-0 items-center gap-1.5 overflow-hidden rounded-md border px-2 text-left transition-all ${
+              className={`relative flex min-h-[44px] shrink-0 items-center gap-1.5 overflow-hidden rounded-lg border px-2 text-left transition-all ${
                 hud.supportHero.activeTimer > 0
                   ? 'border-amber-400 bg-slate-900 text-amber-100 shadow-[0_0_12px_-3px_rgba(250,204,21,0.75)]'
                   : hud.supportHero.ready && !isHeroStunned
@@ -1948,11 +1973,11 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
                 className={`relative z-10 ${hud.supportHero.used ? 'grayscale opacity-55' : ''}`}
               />
               <div className="relative z-10 leading-tight">
-                <div className="text-[9.5px] font-bold text-slate-100 whitespace-nowrap">
+                <div className="text-[11px] font-bold text-slate-100 whitespace-nowrap">
                   {hud.supportHero.name}
                 </div>
                 <div
-                  className="font-mono-num text-[8.5px] font-bold whitespace-nowrap"
+                  className="font-mono-num text-[11px] font-bold whitespace-nowrap"
                   style={{
                     color:
                       hud.supportHero.activeTimer > 0
@@ -1967,8 +1992,8 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
                     : hud.supportHero.activeTimer > 0
                       ? `${hud.supportHero.activeTimer.toFixed(1)}с`
                       : hud.supportHero.ready
-                        ? `Вызов (${hud.supportHero.charges}/${hud.supportHero.maxCharges})`
-                        : 'Использовано (0/1)'}
+                        ? `${hud.supportHero.charges}/${hud.supportHero.maxCharges}`
+                        : `0/${hud.supportHero.maxCharges}`}
                 </div>
               </div>
             </button>
@@ -1990,7 +2015,7 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
             (hud?.waveIndex ?? 1) >= 2 &&
             !storySkillDone && (
               <div className="story-pointer-down pointer-events-none absolute -top-9 left-[16.5%] z-30 flex flex-col items-center">
-                <span className="rounded-full border border-teal-100 bg-teal-400 px-2 py-0.5 font-mono-num text-[9.5px] font-extrabold tracking-wider text-slate-950 uppercase shadow-lg whitespace-nowrap">
+                <span className="rounded-full border border-teal-100 bg-teal-400 px-2 py-0.5 font-mono-num text-[11px] font-extrabold tracking-wider text-slate-950 uppercase shadow-lg whitespace-nowrap">
                   НАВЫК
                 </span>
                 <ChevronDown className="h-4 w-4 -mt-1 text-teal-300" />
@@ -2103,16 +2128,20 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
                           : `${cd.toFixed(1)}с`}
                     </span>
                   </div>
-                  <span className="shrink-0 font-mono-num text-[10px] font-semibold leading-none text-slate-400 tabular-nums">
+                  <span className="shrink-0 font-mono-num text-[11px] font-semibold leading-none text-slate-400 tabular-nums">
                     Ур.{level}
                   </span>
                 </div>
-                <span className="relative z-10 mt-0.5 max-w-full truncate text-[10px] font-semibold text-slate-100">
+                <span className="relative z-10 mt-0.5 line-clamp-2 max-w-full whitespace-normal text-[11px] font-semibold leading-tight text-slate-100">
                   {def.name}
                 </span>
-                <span className="relative z-10 max-w-full truncate text-[8.5px] leading-tight text-slate-400">
-                  {def.shortHint.split(' · ').slice(0, 2).join(' · ')}
-                </span>
+
+                {storyLockedSlot && (
+                  <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-0.5 rounded-xl bg-slate-950/80 backdrop-blur-[1px]">
+                    <Lock className="h-3.5 w-3.5 text-amber-300" />
+                    <span className="text-[11px] font-bold text-amber-200">Позже</span>
+                  </div>
+                )}
 
                 {isSkillsLocked && (
                   <div className="pointer-events-none absolute inset-0 z-20 flex flex-col items-center justify-center bg-[#180408]/75">
@@ -2127,7 +2156,7 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
                         strokeWidth="1.5"
                       />
                     </svg>
-                    <div className="relative flex items-center gap-1 rounded border border-red-500/80 bg-black/85 px-1.5 py-0.5 text-[9px] font-bold text-red-300 shadow">
+                    <div className="relative flex items-center gap-1 rounded border border-red-500/80 bg-black/85 px-1.5 py-0.5 text-[11px] font-bold text-red-300 shadow">
                       <Lock className="h-2.5 w-2.5 text-red-400" />
                       <span>БЛОК</span>
                     </div>
@@ -2148,7 +2177,7 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
                         strokeDasharray="6 3"
                       />
                     </svg>
-                    <div className="relative flex items-center gap-1 rounded border border-rose-500/85 bg-black/90 px-1.5 py-0.5 text-[9px] font-bold text-rose-300 shadow">
+                    <div className="relative flex items-center gap-1 rounded border border-rose-500/85 bg-black/90 px-1.5 py-0.5 text-[11px] font-bold text-rose-300 shadow">
                       <Lock className="h-2.5 w-2.5 text-rose-400" />
                       <span>ВЗЛОМ {hud.jammedSkill.remaining.toFixed(1)}с</span>
                     </div>
@@ -2157,7 +2186,7 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
 
                 {!isSkillsLocked && !isJammed && isHeroStunned && (
                   <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center bg-slate-950/60">
-                    <div className="flex items-center gap-1 rounded border border-amber-400/75 bg-black/85 px-1.5 py-0.5 text-[9px] font-bold text-amber-300">
+                    <div className="flex items-center gap-1 rounded border border-amber-400/75 bg-black/85 px-1.5 py-0.5 text-[11px] font-bold text-amber-300">
                       <ZapOff className="h-2.5 w-2.5 text-amber-400" />
                       <span>СТАН</span>
                     </div>
@@ -2191,7 +2220,7 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
               className="story-pointer-down pointer-events-none absolute -top-9 z-30 flex flex-col items-center"
               style={{ left: canBuyDmg ? '16.5%' : '50%' }}
             >
-              <span className="rounded-full border border-amber-100 bg-amber-400 px-2 py-0.5 font-mono-num text-[9.5px] font-extrabold tracking-wider text-slate-950 uppercase shadow-lg whitespace-nowrap">
+              <span className="rounded-full border border-amber-100 bg-amber-400 px-2 py-0.5 font-mono-num text-[11px] font-extrabold tracking-wider text-slate-950 uppercase shadow-lg whitespace-nowrap">
                 УСИЛЬ
               </span>
               <ChevronDown className="h-4 w-4 -mt-1 text-amber-300" />
@@ -2218,8 +2247,8 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
             <div className="flex min-w-0 items-center gap-1">
               <Crosshair className="h-3.5 w-3.5 shrink-0 text-amber-300" />
               <div className="min-w-0">
-                <div className="truncate text-[10px] font-semibold">Урон</div>
-                <div className="font-mono-num text-[9px] text-slate-400">
+                <div className="truncate text-[11px] font-semibold">Урон</div>
+                <div className="font-mono-num text-[11px] text-slate-400">
                   Ур.{hud?.tacticalLevels.damage ?? 0}
                 </div>
               </div>
@@ -2250,8 +2279,8 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
             <div className="flex min-w-0 items-center gap-1">
               <Gauge className="h-3.5 w-3.5 shrink-0 text-sky-300" />
               <div className="min-w-0">
-                <div className="truncate text-[10px] font-semibold">Темп</div>
-                <div className="font-mono-num text-[9px] text-slate-400">
+                <div className="truncate text-[11px] font-semibold">Темп</div>
+                <div className="font-mono-num text-[11px] text-slate-400">
                   Ур.{hud?.tacticalLevels.speed ?? 0}
                 </div>
               </div>
@@ -2317,9 +2346,9 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
                     }`}
                   />
                   <div className="min-w-0">
-                    <div className="truncate text-[10px] font-semibold">Барьер</div>
+                    <div className="truncate text-[11px] font-semibold">Барьер</div>
                     <div
-                      className={`font-mono-num truncate text-[9px] ${
+                      className={`font-mono-num truncate text-[11px] ${
                         hasDebuffs ? 'text-teal-300' : 'text-slate-400'
                       }`}
                     >
@@ -2348,8 +2377,8 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
               <div className="flex min-w-0 items-center gap-1">
                 <Flame className="h-3.5 w-3.5 shrink-0 text-rose-300" />
                 <div className="min-w-0">
-                  <div className="truncate text-[10px] font-semibold">Турели</div>
-                  <div className="font-mono-num text-[9px] text-slate-400">
+                  <div className="truncate text-[11px] font-semibold">Турели</div>
+                  <div className="font-mono-num text-[11px] text-slate-400">
                     Ур.{hud.tacticalLevels.turretBoost}
                   </div>
                 </div>
@@ -2375,7 +2404,7 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
                 }`}
               >
                 {hud?.blitz
-                  ? `⚡ Блиц-прорыв · ${hud.blitz.defeated} / ${hud.blitz.total}`
+                  ? `Блиц-прорыв · ${hud.blitz.defeated} / ${hud.blitz.total}`
                   : `Волна ${hud?.waveIndex ?? 1} отражена`}
               </div>
               <h3 className="font-display mt-1 text-base font-semibold text-slate-100">
@@ -2386,22 +2415,48 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
             <div className="mt-4 space-y-2.5">
               {rogueliteCards.map((card) => {
                 const currentStack = hud?.activeUpgrades[card.id] || 0;
+                const tagLower = (card.tag || '').toLowerCase();
+                const isEpic = currentStack >= 2 || /эпик|ульт|особый|квантов/i.test(tagLower);
+                const isRare = !isEpic && (currentStack === 1 || /крит|цеп|щит|турел|взрыв/i.test(tagLower));
+                const rarityBorder = isEpic
+                  ? 'border-fuchsia-400/75 bg-fuchsia-950/25 hover:border-fuchsia-300'
+                  : isRare
+                    ? 'border-sky-400/65 bg-sky-950/20 hover:border-sky-300'
+                    : 'border-slate-700/80 bg-slate-900/85 hover:border-teal-400/80';
+                const iconBoxClass = isEpic
+                  ? 'border-fuchsia-400/60 bg-fuchsia-950/60 text-fuchsia-300'
+                  : isRare
+                    ? 'border-sky-400/60 bg-sky-950/60 text-sky-300'
+                    : 'border-slate-700 bg-slate-950 text-teal-300';
+                const CardIcon = /щит|барьер|брон/i.test(tagLower + card.name)
+                  ? Shield
+                  : /крит|урон|мощ/i.test(tagLower + card.name)
+                    ? Crosshair
+                    : /темп|скор|ускор|молн|цеп/i.test(tagLower + card.name)
+                      ? Zap
+                      : /взрыв|плазм|огн|турел/i.test(tagLower + card.name)
+                        ? Flame
+                        : /крио|холод|стазис/i.test(tagLower + card.name)
+                          ? Snowflake
+                          : Sparkles;
                 return (
                   <button
                     key={card.id}
                     type="button"
                     onClick={() => handleUpgradePick(card.id)}
-                    className="group flex w-full items-start gap-3 rounded-xl border border-slate-700/80 bg-slate-900/85 p-3.5 text-left transition-all duration-150 hover:border-teal-400/80 hover:bg-slate-900 active:scale-[0.99]"
+                    className={`group flex w-full items-start gap-3 rounded-xl border p-3.5 text-left transition-all duration-150 active:scale-[0.99] ${rarityBorder}`}
                   >
-                    <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-700 bg-slate-950 text-teal-300">
-                      <Sparkles className="h-4 w-4" />
+                    <div
+                      className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border ${iconBoxClass}`}
+                    >
+                      <CardIcon className="h-4 w-4" />
                     </div>
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-sm font-semibold text-slate-100 group-hover:text-teal-200">
                           {card.name}
                         </span>
-                        <span className="font-mono-num text-[11px] text-slate-400">
+                        <span className="font-mono-num text-[11px] text-slate-300">
                           {card.tag}
                           {currentStack > 0 ? ` · Ур.${currentStack + 1}` : ''}
                         </span>
@@ -2419,7 +2474,7 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
       )}
 
       {/* ==================== FIRST-APPEARANCE DISCOVERY MODAL ==================== */}
-      {discoveryQueue.length > 0 && !outcome && !rogueliteCards && (
+      {discoveryQueue.length > 0 && !outcome && !rogueliteCards && !showRiftTooltip && (
         <DiscoveryModal
           event={discoveryQueue[0]}
           queueRemaining={discoveryQueue.length - 1}
@@ -2458,11 +2513,13 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
                 muted={muted}
                 musicVolume={musicVolume}
                 sfxVolume={sfxVolume}
+                musicTheme={musicTheme}
                 hapticsEnabled={hapticsEnabled}
                 performanceMode={performanceMode}
                 onToggleMute={onToggleMute}
                 onChangeMusicVolume={onChangeMusicVolume}
                 onChangeSfxVolume={onChangeSfxVolume}
+                onChangeMusicTheme={onChangeMusicTheme}
                 onToggleHaptics={onToggleHaptics}
                 onTogglePerformanceMode={onTogglePerformanceMode}
               />
@@ -2517,9 +2574,9 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
       {/* ==================== VICTORY / DEFEAT / ENDLESS SUMMARY MODAL ==================== */}
       {outcome && !showEpilogue && (
         <div className="absolute inset-0 z-40 flex items-center justify-center bg-slate-950/86 p-3 backdrop-blur-xs transition-opacity duration-300">
-          <div className="animate-victory-modal-in max-h-[90dvh] w-full max-w-[360px] overflow-y-auto rounded-2xl border border-slate-700/80 bg-[#0C1322] p-4 text-center shadow-2xl">
+          <div className="animate-victory-modal-in flex max-h-[90dvh] w-full max-w-[360px] flex-col overflow-hidden rounded-2xl border border-slate-700/80 bg-[#0C1322] text-center shadow-2xl">
             {outcome.isEndless ? (
-              <>
+              <div className="overflow-y-auto p-4">
                 <div className="text-xs font-semibold text-teal-300">Бесконечный рубеж</div>
                 <h3 className="font-display mt-1 text-lg font-bold text-slate-100">
                   Забег завершён
@@ -2575,7 +2632,7 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
 
                 {outcome.newlyUnlockedSkills && outcome.newlyUnlockedSkills.length > 0 && (
                   <div className="mt-3 rounded-xl border border-teal-400/50 bg-teal-400/12 px-3 py-2 text-left">
-                    <div className="text-[10px] font-semibold uppercase tracking-wide text-teal-300">
+                    <div className="text-[11px] font-semibold uppercase tracking-wide text-teal-300">
                       Тактический контракт выполнен
                     </div>
                     {outcome.newlyUnlockedSkills.map((sid) => {
@@ -2585,7 +2642,7 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
                           <div className="text-xs font-bold text-slate-100">
                             Навык: {sDef.name}
                           </div>
-                          <div className="text-[10px] text-slate-300">{sDef.shortHint}</div>
+                          <div className="text-[11px] text-slate-300">{sDef.shortHint}</div>
                         </div>
                       );
                     })}
@@ -2617,9 +2674,10 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
                     В меню режима
                   </button>
                 </div>
-              </>
+              </div>
             ) : (
               <>
+                <div className="min-h-0 flex-1 overflow-y-auto p-4">
                 <div
                   className={`text-xs font-semibold ${
                     outcome.victory ? 'text-teal-300' : 'text-rose-400'
@@ -2717,7 +2775,8 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
                           : 'Первая победа над Боссом'}
                       </span>
                       <span className="inline-flex items-center gap-1 font-mono-num font-bold text-sky-300 tabular-nums">
-                        <ResourceIcon type="diamonds" size={14} />+{outcome.diamondsEarned} Алмазов
+                        <ResourceIcon type="diamonds" size={14} />+{outcome.diamondsEarned}{' '}
+                        {pluralize(outcome.diamondsEarned ?? 0, ['Алмаз', 'Алмаза', 'Алмазов'])}
                       </span>
                     </div>
                   )}
@@ -2771,11 +2830,11 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
                       }}
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-1.5 text-[10.5px] font-bold uppercase tracking-wide text-amber-300">
+                        <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-amber-300">
                           <Trophy className="h-3.5 w-3.5 shrink-0" />
                           <span>Новое оружие открыто!</span>
                         </div>
-                        <span className="font-mono-num text-[10px] font-bold text-teal-300">
+                        <span className="font-mono-num text-[11px] font-bold text-teal-300">
                           Мощь {wepStats.powerPct}%
                         </span>
                       </div>
@@ -2789,7 +2848,7 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
                       <div className="mt-2 flex items-baseline justify-between gap-2">
                         <div className="text-sm font-bold text-slate-100">{unlockedWep.name}</div>
                         <div
-                          className="text-[10.5px] font-semibold"
+                          className="text-[11px] font-semibold"
                           style={{ color: unlockedWep.projectileColor }}
                         >
                           {unlockedWep.tagline}
@@ -2798,7 +2857,7 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
                       <p className="mt-1 text-[11px] leading-snug text-slate-300">
                         {unlockedWep.description}
                       </p>
-                      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-slate-800/80 pt-1.5 font-mono-num text-[10.5px] text-slate-300">
+                      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-slate-800/80 pt-1.5 font-mono-num text-[11px] text-slate-300">
                         <span>
                           Урон <strong className="text-slate-100">×{unlockedWep.damageMult.toFixed(2)}</strong>
                         </span>
@@ -2845,7 +2904,7 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
 
                 {outcome.newlyUnlockedSkills && outcome.newlyUnlockedSkills.length > 0 && (
                   <div className="mt-3 rounded-xl border border-teal-400/50 bg-teal-400/12 px-3 py-2 text-left">
-                    <div className="text-[10px] font-semibold uppercase tracking-wide text-teal-300">
+                    <div className="text-[11px] font-semibold uppercase tracking-wide text-teal-300">
                       Тактический контракт выполнен
                     </div>
                     {outcome.newlyUnlockedSkills.map((sid) => {
@@ -2855,7 +2914,7 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
                           <div className="text-xs font-bold text-slate-100">
                             Навык: {sDef.name}
                           </div>
-                          <div className="text-[10px] text-slate-300">{sDef.shortHint}</div>
+                          <div className="text-[11px] text-slate-300">{sDef.shortHint}</div>
                         </div>
                       );
                     })}
@@ -2868,7 +2927,49 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
                   </p>
                 )}
 
-                <div className="sticky -bottom-4 -mx-4 mt-4 border-t border-slate-800/90 bg-[#0C1322]/96 px-4 pb-4 pt-3 backdrop-blur-xs">
+                {outcome.damageBreakdown &&
+                  (() => {
+                    const db = outcome.damageBreakdown;
+                    const total = Math.max(1, db.weapon + db.skills + db.intercept + db.turrets);
+                    if (db.weapon + db.skills + db.intercept + db.turrets <= 0) return null;
+                    const rows = [
+                      { label: 'Основное оружие', val: db.weapon, color: 'bg-teal-400' },
+                      { label: 'Навыки', val: db.skills, color: 'bg-violet-400' },
+                      { label: 'Перехват', val: db.intercept, color: 'bg-amber-400' },
+                      { label: 'Турели', val: db.turrets, color: 'bg-sky-400' },
+                    ].filter((r) => r.val > 0);
+                    return (
+                      <details className="mt-3 rounded-xl border border-slate-800/90 bg-slate-900/65 px-3 py-2 text-left">
+                        <summary className="cursor-pointer select-none text-[11px] font-semibold text-slate-300">
+                          Отчёт боя · распределение урона
+                        </summary>
+                        <div className="mt-2 space-y-1.5">
+                          {rows.map((r) => {
+                            const pct = Math.round((r.val / total) * 100);
+                            return (
+                              <div key={r.label}>
+                                <div className="flex items-center justify-between text-[11px]">
+                                  <span className="text-slate-300">{r.label}</span>
+                                  <span className="font-mono-num text-slate-200 tabular-nums">
+                                    {r.val.toLocaleString('ru-RU')} ({pct}%)
+                                  </span>
+                                </div>
+                                <div className="mt-0.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
+                                  <div
+                                    className={`h-full rounded-full ${r.color}`}
+                                    style={{ width: `${Math.max(4, pct)}%` }}
+                                  />
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </details>
+                    );
+                  })()}
+                </div>
+
+                <div className="shrink-0 border-t border-slate-800/90 bg-[#0C1322]/96 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3">
                   {(() => {
                     const exitLabel = outcome.isBaseSiege
                       ? 'На Базу'

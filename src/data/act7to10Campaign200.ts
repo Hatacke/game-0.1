@@ -362,7 +362,7 @@ export const ACT7TO10_WEAPONS: WeaponDef[] = [
   },
   {
     id: 'eternity_blade',
-    name: 'Клинок Вечности',
+    name: 'Рассекатель Апекса',
     tagline: 'Финальный трофей 100-го Босса',
     description:
       'Выпускает широкие энерго-дуги, прошивающие всю линию (4 цели) и запускающие цепной импульс на соседнюю дорожку.',
@@ -457,18 +457,60 @@ const ENDGAME_BLUEPRINTS: EndgameSectorBlueprint[] = [
   { sectorId: 100, act: 10, name: 'Предел Вечности', subtitle: 'Акт 10 · Сектор 100', bossType: 'boss_eternity_apex', bossName: 'Апекс Вечности', modifierType: 'act4_rift_heart', modifierName: 'Апекс Вечности', modifierDescription: 'Кульминация кампании: урон +40%, темп +48%, откат ×1.5.', accentHex: '#FDE047', bgTop: '#1F1604', bgBottom: '#382807' },
 ];
 
-// Add all 40 new bosses into Enemy Archive
+// Add all 40 new bosses into Enemy Archive with unique thematic descriptions & tactics matching real modules
+const ACT_BOSS_PROFILES: Record<number, { theme: string; moduleHint: string; tactic: string }> = {
+  7: {
+    theme: 'грави-флагман Осколков Горизонта',
+    moduleHint: 'грави-пилоны и прицельные узлы на флангах',
+    tactic: 'Сначала уничтожьте фланговые грави-пилоны и снайперские узлы, чтобы остановить сдвиги линий и открыть ядро.',
+  },
+  8: {
+    theme: 'осадный флагман Кузницы Роя',
+    moduleHint: 'бронированные кузнечные ангары и термальные турели',
+    tactic: 'Сбивайте кузнечные ангары и термальные орудия, следя за сбиваемым перегревом ядра и окном уязвимости.',
+  },
+  9: {
+    theme: 'темпоральный флагман Хроно-Сингулярности',
+    moduleHint: 'хроно-стабилизаторы, крио-проекторы и щитовые маяки',
+    tactic: 'Разбейте хроно-щиты и выходите из замороженной линии; при сбиваемом касте вливайте Овердрайв в центр.',
+  },
+  10: {
+    theme: 'высший флагман Предела Вечности',
+    moduleHint: 'тройной контур боевых модулей (турели, ангары и Омега-щиты)',
+    tactic: 'Поочерёдно разрушьте 3 модуля на 4-линейной арене, используйте окно уязвимости и берегите навыки под финальную фазу.',
+  },
+};
+
 for (const bp of ENDGAME_BLUEPRINTS) {
+  const prof = ACT_BOSS_PROFILES[bp.act] || ACT_BOSS_PROFILES[10];
   ACT7TO10_ENEMY_ARCHIVE.push({
     type: bp.bossType,
     name: bp.bossName,
     role: `Босс Сектора ${bp.sectorId} (Акт ${bp.act})`,
-    threatLevel: 'Абсолютная',
-    description: `Трёхфазный флагман сектора «${bp.name}». Применяет 4-линейные паттерны уклонения, перекрёстный прожиг и щитовые маяки.`,
-    tactic: 'Сбивайте фланговые модули-ретрансляторы, уклоняйтесь на свободную линию и бейте Овердрайвом в окно уязвимости.',
+    threatLevel: bp.sectorId === 100 ? 'Финал Кампании' : 'Абсолютная',
+    description:
+      bp.sectorId === 100
+        ? 'Верховный трёхфазный флагман финала кампании «Предел Вечности» с золотой короной, 3 разрушаемыми Омега-модулями и полной ротацией 4-линейных паттернов.'
+        : `Трёхфазный ${prof.theme} в секторе «${bp.name}» (${bp.modifierName}). Несёт ${prof.moduleHint}.`,
+    tactic:
+      bp.sectorId === 100
+        ? 'Сбейте все 3 Омега-модуля (Апекс I, Центр, Омега-Щит IV), перехватывайте сбиваемые касты и бейте Овердрайвом в открытое ядро.'
+        : prof.tactic,
     accentColor: bp.accentHex,
   });
 }
+
+// Legacy / Abyss / Deep Raid bosses synced into ENEMY_ARCHIVE (100% EnemyType coverage)
+const LEGACY_BOSS_ARCHIVE: EnemyArchiveEntry[] = [
+  { type: 'boss_prism', name: 'Призматический Архонт', role: 'Флагман Бездны и Рейда', threatLevel: 'Особая', description: 'Кристаллический флагман преломления, встречающийся в Глубоком Рейде и Бездне.', tactic: 'Сбивайте орбитальные щиты и ловите момент после фазового скачка.', accentColor: '#60A5FA' },
+  { type: 'boss_singularity', name: 'Ядро Сингулярности', role: 'Флагман Бездны и Рейда', threatLevel: 'Особая', description: 'Гравитационный флагман с искажением траекторий и перекрёстными лучами.', tactic: 'Держитесь свободной линии при гравитационном толчке.', accentColor: '#F43F5E' },
+  { type: 'boss_magnetar', name: 'Магнетар Импульса', role: 'Флагман Бездны и Рейда', threatLevel: 'Особая', description: 'Электромагнитный дредноут, чередующий залпы и импульсы перегрузки.', tactic: 'Прерывайте перегрев ядра концентрированным огнём.', accentColor: '#22D3EE' },
+  { type: 'boss_hydra', name: 'Био-Гидра Разлома', role: 'Флагман Бездны и Рейда', threatLevel: 'Особая', description: 'Регенерирующий био-левиафан с кислотными залпами по линиям.', tactic: 'Не затягивайте бой — сбивайте фланги и вливайте Овердрайв.', accentColor: '#4ADE80' },
+  { type: 'boss_crimson', name: 'Багровый Палач', role: 'Флагман Бездны и Рейда', threatLevel: 'Особая', description: 'Агрессивный штурмовой флагман с серией веерных залпов.', tactic: 'Уклоняйтесь от веера и контратакуйте в окно отката.', accentColor: '#F43F5E' },
+  { type: 'boss_chronos', name: 'Хронос Времени', role: 'Флагман Бездны и Рейда', threatLevel: 'Особая', description: 'Темпоральный архитектор с голограммами и сменой уязвимой линии.', tactic: 'Отличайте голограмму от реального корпуса и бейте по уязвимой линии.', accentColor: '#A78BFA' },
+  { type: 'boss_eternity', name: 'Страж Вечности', role: 'Флагман Бездны и Рейда', threatLevel: 'Особая', description: 'Древний титан золотой брони, охраняющий глубинные уровни Бездны.', tactic: 'Разбейте орбитальные щиты и используйте навыки пробития.', accentColor: '#FDE047' },
+];
+ACT7TO10_ENEMY_ARCHIVE.push(...LEGACY_BOSS_ARCHIVE);
 
 export const ACT7TO10_SECTORS: SectorConfig[] = ENDGAME_BLUEPRINTS.map((bp) => ({
   id: bp.sectorId,

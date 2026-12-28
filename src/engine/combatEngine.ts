@@ -75,6 +75,7 @@ import { drawEnemyModel, getEnemyShardColor } from './enemyRenderer';
 import { drawMiniBossModel } from './miniBossRenderer';
 import { formatMiniBossAbilitiesSummary, getSectorMainBossBaseHp } from '../data/miniBosses';
 import { computePlayerCombatProfile } from '../utils/dailyRiftScaling';
+import { computeDeepRaidRewards } from '../data/deepRaidRewards';
 import {
   BOSS_DEFEAT_FAILSAFE_MS,
   BossDefeatCinematicState,
@@ -263,6 +264,18 @@ interface EnemyEntity {
   riftMaxEnergyShield?: number;
   riftPhantomEligible?: boolean;
   riftPhantomUsed?: boolean;
+  // Elite affixes & Act 7-10 / Audit 05 tactical enemy extensions
+  eliteAffix?: 'barrier' | 'haste' | 'regen' | 'detonate' | 'ricochet';
+  eliteBarrierHp?: number;
+  eliteBarrierMaxHp?: number;
+  eliteRicochetCd?: number;
+  gravDriftUsed?: boolean;
+  reflectTelegraphTimer?: number;
+  berserkerYelled?: boolean;
+  stealthTextCd?: number;
+  afterimageX?: number;
+  afterimageY?: number;
+  afterimageTimer?: number;
   riftPhantomTimer?: number;
   riftLastDamagedElapsed?: number;
   // Visual-only spacecraft animation state
@@ -462,7 +475,7 @@ interface EnemyBoltEntity {
   maxHp?: number;
   radius?: number;
   hitFlash?: number;
-  kind?: 'plasma' | 'ice_shard' | 'sniper_bolt' | 'mortar_shell' | 'rocket' | 'boss_orb' | 'boss_debuff';
+  kind?: 'plasma' | 'ice_shard' | 'sniper_bolt' | 'mortar_shell' | 'rocket' | 'boss_orb' | 'boss_debuff' | 'poison_capsule';
   debuffType?: HeroDebuffType;
   fastSeq?: number;
   vx?: number;
@@ -674,6 +687,8 @@ export class CombatEngine {
   // Overdrive gauge mechanic
   private masteryBonuses: BuildingMasteryBonuses = computeBuildingMasteryBonuses();
   private overdriveCharge = 0; // 0..100
+  private prevOverdriveReady = false;
+  private prevAudioWaveIdx = -1;
   private overdriveActiveTimer = 0;
   private overdriveMaxTimer = 6;
 
@@ -685,6 +700,7 @@ export class CombatEngine {
   private tacticalUpgradesBoughtInMatch = 0;
   private goldSpentInMatch = 0;
   private goldEarnedInMatch = 0;
+  private damageStats = { weapon: 0, skills: 0, intercept: 0, turrets: 0 };
 
   private equippedSkills: SkillId[] = ['pulse_wave', 'orbital_beam', 'stasis_storm'];
   private skillLevels: Partial<Record<SkillId, number>> = {
@@ -784,6 +800,7 @@ export class CombatEngine {
   private miniBossBonusCrystals = 0;
   private thrownMinions: ThrownMinionArc[] = [];
   private jammedSkill: { skillId: SkillId; remaining: number; duration: number } | null = null;
+  private ewSabotageTimer = 0;
 
   // Roguelite stacks
   private upgradeStacks: Record<string, number> = {};
@@ -861,7 +878,7 @@ export class CombatEngine {
   private lastEdgeFastSpawnTime3 = -10;
   private bossSummonedIds = new Set<number>();
 
-  // Blitz Breakthrough («⚡ Блиц-прорыв») runtime state
+  // Blitz Breakthrough («Блиц-прорыв») runtime state
   private isBlitzMission = false;
   private blitzTotalEnemies = 0;
   private blitzDefeatedCount = 0;
@@ -938,6 +955,14 @@ export class CombatEngine {
   private dailyRiftCommandersKilled = 0;
   private dailyRiftNextCommanderTimer = 0;
   private dailyRiftChainDepth = 0;
+  private dailyRiftCorrosionTimer = 4.0;
+  private dailyRiftCorrosionKills = 0;
+  private dailyRiftChronoCycleTimer = 10.0;
+  private dailyRiftChronoActiveTimer = 0;
+  private dailyRiftStormCycleTimer = 12.0;
+  private dailyRiftStormWarnTimer = 0;
+  private dailyRiftStormLane: LaneIndex | null = null;
+  private dailyRiftMirrorClock = 0;
 
   // Camera shake
   private shakeIntensity = 0;
@@ -1190,6 +1215,14 @@ export class CombatEngine {
     this.dailyRiftCommandersKilled = 0;
     this.dailyRiftNextCommanderTimer = 0;
     this.dailyRiftChainDepth = 0;
+    this.dailyRiftCorrosionTimer = 4.0;
+    this.dailyRiftCorrosionKills = 0;
+    this.dailyRiftChronoCycleTimer = 10.0;
+    this.dailyRiftChronoActiveTimer = 0;
+    this.dailyRiftStormCycleTimer = 12.0;
+    this.dailyRiftStormWarnTimer = 0;
+    this.dailyRiftStormLane = null;
+    this.dailyRiftMirrorClock = 0;
 
     if (this.isBaseSiege) {
       this.baseWallMaxHp = getBaseWallMaxHp(this.progress);
@@ -1371,9 +1404,10 @@ export class CombatEngine {
         ) {
           this.forceCompleteBossDefeat();
         } else if (this.bossDefeatCinematic && !this.ended) {
-          // Run boss defeat cinematic strictly on realDt, never blocked by pause/discovery/upgrade flags
-          this.paused = false;
-          this.updateBossDefeatCinematic(clampedDt);
+          // Run boss defeat cinematic strictly on realDt (do not force-clear pause if user paused!)
+          if (!this.paused) {
+            this.updateBossDefeatCinematic(clampedDt);
+          }
         } else if (
           !this.paused &&
           !this.awaitingUpgrade &&
@@ -1763,7 +1797,7 @@ export class CombatEngine {
       this.heroFireTimer = Math.max(0, this.heroFireTimer);
     }
     this.heroWaitingForTarget = false;
-    soundEngine.laneSwitch();
+    soundEngine.laneSwitch(lane - prevLane);
     this.emitHud();
   }
 
@@ -2088,6 +2122,7 @@ export class CombatEngine {
     const prismHorizonOdMult =
       this.sector.modifierType === 'act4_prism_horizon' && this.act4SurgeActive ? 0.65 : 1.0;
     const blitzOdMult = this.isBlitzMission ? 1.1 : 1.0;
+    const ewSabotageMult = this.ewSabotageTimer > 0 ? 0.5 : 1.0;
     this.overdriveCharge = Math.min(
       100,
       this.overdriveCharge +
@@ -2098,6 +2133,7 @@ export class CombatEngine {
           plasmaStormOdMult *
           prismHorizonOdMult *
           blitzOdMult *
+          ewSabotageMult *
           this.masteryBonuses.campaignOverdriveGainMult
     );
   }
@@ -2264,13 +2300,14 @@ export class CombatEngine {
     const riftFireRateMult =
       (rift?.primaryId === 'hyper_accel' ? 1.25 : 1.0) *
       (rift?.primaryId === 'adrenaline_sprint'
-        ? 1 + Math.min(0.35, this.dailyRiftAdrenalineStacks * 0.03)
+        ? 1 + Math.min(0.35, this.dailyRiftAdrenalineStacks * 0.035)
         : 1.0) *
       (rift?.tacticalId === 'infected_lane' &&
       this.dailyRiftInfectedActiveTimer > 0 &&
       this.dailyRiftInfectedLanes.includes(this.activeLane)
         ? 0.65
-        : 1.0);
+        : 1.0) *
+      (rift?.tacticalId === 'chrono_glitch' && this.dailyRiftChronoActiveTimer > 0 ? 0.7 : 1.0);
     return (
       base *
       tac *
@@ -2312,10 +2349,15 @@ export class CombatEngine {
       ? 1 + Math.max(0, this.mission.sectorId - 1) * 0.045
       : 1.0;
     const mult = costMult * sectorCostScale;
+    const shieldLockdownMult =
+      this.mission.dailyRift?.tacticalId === 'shield_lockdown' ? 2 : 1;
     return {
       damage: Math.max(35, Math.round(48 * Math.pow(1.75, dmgLv) * mult)),
       speed: Math.max(35, Math.round(48 * Math.pow(1.75, spdLv) * mult)),
-      repair: Math.max(35, Math.round(45 * Math.pow(1.45, this.tacticalRepairCount) * mult)),
+      repair: Math.max(
+        35,
+        Math.round(45 * Math.pow(1.45, this.tacticalRepairCount) * mult * shieldLockdownMult)
+      ),
       turretBoost: Math.max(35, Math.round((50 + tbLv * 35) * costMult)),
     };
   }
@@ -2454,6 +2496,18 @@ export class CombatEngine {
     const ctrlMult = this.masteryBonuses.campaignControlDurationMult;
     const maxCd = this.getSkillMaxCooldown(skillId);
     this.skillCooldowns[skillId] = maxCd;
+
+    // Daily Rift «Блокировка щитов»: +5% микро-щита при применении любого активного навыка
+    if (
+      this.mission.dailyRift?.tacticalId === 'shield_lockdown' &&
+      this.mission.dailyRift?.primaryId !== 'glass_cannon' &&
+      this.bastionMaxShield > 0
+    ) {
+      const microShield = Math.max(4, Math.round(this.bastionMaxShield * 0.05));
+      this.bastionShield = Math.min(this.bastionMaxShield, this.bastionShield + microShield);
+      this.bastionShieldTimer = Math.max(this.bastionShieldTimer, 10);
+      this.spawnFloatingText(this.heroX, BASTION_Y - 18, `+${microShield} ЩИТ`, '#38BDF8', 0.85);
+    }
 
     const calcSkillDmg = (overrideBase?: number, overrideScale?: number) => {
       const b = overrideBase ?? profile.baseDamage;
@@ -2699,7 +2753,7 @@ export class CombatEngine {
         1.12
       );
     } else if (skillId === 'plasma_barrage') {
-      soundEngine.skillOrbitalBeam();
+      soundEngine.rocketSalvo();
       this.triggerShake(8);
       const dmg = calcSkillDmg();
       const centers = this.getLaneCenters();
@@ -2950,7 +3004,7 @@ export class CombatEngine {
       }
       this.spawnFloatingText(WORLD_W / 2, 320, 'МАГНИТНАЯ ЛОВУШКА!', '#38BDF8', 1.12);
     } else if (skillId === 'sentry_turret') {
-      soundEngine.skillInterceptorDrone();
+      soundEngine.turretDeploy();
       const droneBoost = this.masteryBonuses.campaignDronePowerMult;
       this.tempTurrets.push({
         lane: this.activeLane,
@@ -3017,7 +3071,7 @@ export class CombatEngine {
       }
       this.spawnFloatingText(tx, ty - 20, 'ДРОН-ПОДРЫВНИК!', '#FB923C', 1.15);
     } else if (skillId === 'auto_repair_drone') {
-      soundEngine.upgradePick();
+      soundEngine.repairHum();
       const droneBoost = this.masteryBonuses.campaignDronePowerMult;
       this.repairDroneTimer = dur * (1 + (droneBoost - 1) * 0.35);
       this.repairDroneTickTimer = 0.2;
@@ -3032,7 +3086,7 @@ export class CombatEngine {
       grantMicroShieldAndOd();
       this.spawnFloatingText(WORLD_W / 2, BASTION_Y - 34, 'АВТО-РЕМОНТНИК АКТИВЕН!', '#34D399', 1.1);
     } else if (skillId === 'kinetic_barrier') {
-      soundEngine.upgradePick();
+      soundEngine.shieldDeploy();
       const gain = Math.round(this.bastionMaxHp * profile.shieldPct * eff);
       if (this.mission.dailyRift?.primaryId !== 'glass_cannon') {
         this.bastionShield = Math.min(this.bastionMaxShield + Math.round(gain * 0.45), this.bastionShield + gain);
@@ -3057,7 +3111,7 @@ export class CombatEngine {
         1.12
       );
     } else if (skillId === 'reflective_dome') {
-      soundEngine.upgradePick();
+      soundEngine.shieldDeploy();
       this.reflectiveDomeTimer = Math.min(4.7, dur);
       if (this.mission.dailyRift?.primaryId !== 'glass_cannon' && profile.shieldPct > 0) {
         const gain = Math.round(this.bastionMaxHp * profile.shieldPct * eff);
@@ -3133,12 +3187,12 @@ export class CombatEngine {
       }
       this.spawnFloatingText(WORLD_W / 2, BASTION_Y - 28, 'НЕСОКРУШИМОСТЬ!', '#FDE047', 1.2);
     } else if (skillId === 'twin_barrel') {
-      soundEngine.shot(true);
+      soundEngine.buffCharge();
       this.twinBarrelTimer = dur;
       grantMicroShieldAndOd();
       this.spawnFloatingText(this.heroX, HERO_Y - 36, 'ДВОЙНОЙ СТВОЛ!', '#FB7185', 1.12);
     } else if (skillId === 'headhunter') {
-      soundEngine.shot(true);
+      soundEngine.markLock();
       this.headhunterTimer = dur;
       grantMicroShieldAndOd();
       this.spawnFloatingText(this.heroX, HERO_Y - 36, 'ОХОТНИК ЗА ГОЛОВАМИ!', '#FDE047', 1.12);
@@ -3193,7 +3247,7 @@ export class CombatEngine {
       }
       this.spawnFloatingText(this.heroX, HERO_Y - 36, 'ПЕРЕГРУЗКА РЕАКТОРА!', '#FACC15', 1.15);
     } else if (skillId === 'vulnerability_mark') {
-      soundEngine.gravityShift();
+      soundEngine.markLock();
       const dmg = calcSkillDmg();
       grantMicroShieldAndOd();
       for (const e of [...this.enemies]) {
@@ -3234,7 +3288,7 @@ export class CombatEngine {
       }
       this.spawnFloatingText(WORLD_W / 2, 280, `ВЗЛОМ РОЯ (${targets.length})!`, '#C4B5FD', 1.12);
     } else if (skillId === 'gold_impulse') {
-      soundEngine.upgradePick();
+      soundEngine.goldBurst();
       const bonus = this.grantCombatGold(50 * eff);
       this.goldImpulseTimer = dur;
       grantMicroShieldAndOd();
@@ -3286,7 +3340,7 @@ export class CombatEngine {
       }
       this.spawnFloatingText(WORLD_W / 2, 290, 'ДЕТОНАЦИЯ КРИСТАЛЛОВ!', '#67E8F9', 1.15);
     } else if (skillId === 'acid_field') {
-      soundEngine.gravityShift();
+      soundEngine.acidSizzle();
       grantMicroShieldAndOd();
       const initDmg = calcSkillDmg();
       const tickDmg = Math.max(
@@ -3305,7 +3359,7 @@ export class CombatEngine {
       }
       this.spawnFloatingText(WORLD_W / 2, 320, 'КИСЛОТНОЕ ПОЛЕ!', '#84CC16', 1.15);
     } else if (skillId === 'quantum_singularity') {
-      soundEngine.skillGravityWell();
+      soundEngine.quantumRift();
       this.triggerShake(11);
       grantMicroShieldAndOd();
       const centerX = WORLD_W / 2;
@@ -3349,7 +3403,7 @@ export class CombatEngine {
       this.spawnBurst(centerX, centerY, '#E879F9', 26);
       this.spawnFloatingText(centerX, centerY - 26, 'СИНГУЛЯРНОСТЬ РАЗЛОМА!', '#F0ABFC', 1.22);
     } else if (skillId === 'chrono_inversion') {
-      soundEngine.skillStasisStorm();
+      soundEngine.chronoStop();
       this.triggerShake(8);
       const freezeDur = Math.min(3.8, dur * ctrlMult);
       const rewindDist = Math.round(115 * eff);
@@ -3385,7 +3439,7 @@ export class CombatEngine {
       }
       this.spawnFloatingText(WORLD_W / 2, 240, `ХРОНО-ИНВЕРСИЯ +${hpHeal} ОЗ!`, '#7DD3FC', 1.24);
     } else if (skillId === 'photon_cataclysm') {
-      soundEngine.skillOrbitalBeam();
+      soundEngine.skillOrbitalBeam(true);
       this.triggerShake(13);
       grantMicroShieldAndOd();
       const laneDmg = calcSkillDmg();
@@ -3414,7 +3468,7 @@ export class CombatEngine {
       }
       this.spawnFloatingText(WORLD_W / 2, 250, 'ФОТОННЫЙ КАТАКЛИЗМ!', '#FEF08A', 1.25);
     } else if (skillId === 'aegis_protocol') {
-      soundEngine.overdriveActivate();
+      soundEngine.shieldDeploy();
       const cappedDur = Math.min(4.8, dur);
       this.aegisProtocolTimer = Math.max(this.aegisProtocolTimer, cappedDur);
       this.aegisBoltTimer = 0.25;
@@ -3554,7 +3608,7 @@ export class CombatEngine {
           eliteChancePercent: Math.round(bonusEliteChance * 100),
           isFinaleAssault: isFinaleAssault || isMiniBossFinalWave,
           subtitle: isMiniBossFinalWave && this.mission.miniBoss
-            ? `⚠ ВНИМАНИЕ: ВЫХОДИТ МИНИ-БОСС — ${this.mission.miniBoss.name}`
+            ? `ВНИМАНИЕ: ВЫХОДИТ МИНИ-БОСС — ${this.mission.miniBoss.name}`
             : undefined,
           isBossWave: isMiniBossFinalWave,
         });
@@ -3563,7 +3617,7 @@ export class CombatEngine {
         this.miniBossSpawned = true;
         this.spawnMiniBoss(this.mission.miniBoss);
         this.callbacks.onIskraMessage(
-          `⚠ ВНИМАНИЕ: ВЫХОДИТ МИНИ-БОСС — ${this.mission.miniBoss.name} (${this.mission.miniBoss.archetypeLabel})! Способности: ${formatMiniBossAbilitiesSummary(this.mission.miniBoss.abilities)}.`,
+          `ВНИМАНИЕ: ВЫХОДИТ МИНИ-БОСС — ${this.mission.miniBoss.name} (${this.mission.miniBoss.archetypeLabel})! Способности: ${formatMiniBossAbilitiesSummary(this.mission.miniBoss.abilities)}.`,
           'alert',
           4400
         );
@@ -3704,7 +3758,7 @@ export class CombatEngine {
 
     const totalRegular = regularUnits.length;
     if (this.isBlitzMission && totalRegular > 0) {
-      // «⚡ Блиц-прорыв»: единая непрерывная быстрая волна с 3 скрытыми фазами темпа (0-30%, 30-75%, 75-100%)
+      // «Блиц-прорыв»: единая непрерывная быстрая волна с 3 скрытыми фазами темпа (0-30%, 30-75%, 75-100%)
       // и дозированным выходом тяжеловесов/сапёров (не чаще 1 на 8-10 мобов)
       const lightPool = regularUnits.filter((u) => !this.isBlitzHeavyOrSapper(u.type));
       const heavyPool = regularUnits.filter((u) => this.isBlitzHeavyOrSapper(u.type));
@@ -5204,6 +5258,24 @@ export class CombatEngine {
       fromBlitzWave: Boolean(options?.fromBlitzWave),
     };
 
+    // Assign 1 of 5 tactical elite affixes for elite non-boss enemies (Acts 2–10 / Endgame modes)
+    if (elite && !isBoss && (sectorId >= 11 || isEndless || Boolean(this.mission.dailyRift))) {
+      const affixes: Array<'barrier' | 'haste' | 'regen' | 'detonate' | 'ricochet'> = [
+        'barrier',
+        'haste',
+        'regen',
+        'detonate',
+        'ricochet',
+      ];
+      const picked = affixes[(this.entityCounter + sectorId) % affixes.length];
+      enemy.eliteAffix = picked;
+      if (picked === 'barrier') {
+        const bHp = Math.max(24, Math.round(hp * 0.3));
+        enemy.eliteBarrierHp = bHp;
+        enemy.eliteBarrierMaxHp = bHp;
+      }
+    }
+
     if (isBoss) {
       this.initBossMechanics(enemy);
     }
@@ -5574,24 +5646,52 @@ export class CombatEngine {
         ];
         break;
       }
-      case 'boss_phantom_dreadnought':
-      case 'boss_mirror_emperor':
-      case 'boss_high_inquisitor': {
+      case 'boss_phantom_dreadnought': {
         boss.bossVulnerableLane = rightLane;
         boss.bossShieldedLanes = shieldedExcept(rightLane);
         boss.bossPatternTimer = 6.0;
         boss.bossModules = [
           { id: `${boss.id}_L`, lane: 0, kind: 'sniper_pod', label: 'ФАНТОМ I', hp: modHp(0.15), maxHp: modHp(0.15), destroyed: false, hitFlash: 0, actionTimer: 3.4, sniperAim: 0, accentColor: '#C084FC' },
-          { id: `${boss.id}_R`, lane: rightLane, kind: 'shield_gen', label: `ПРИЗМА ${rightRoman}`, hp: modHp(0.15), maxHp: modHp(0.15), destroyed: false, hitFlash: 0, actionTimer: 4.0, sniperAim: 0, accentColor: '#38BDF8' },
+          { id: `${boss.id}_R`, lane: rightLane, kind: 'shield_gen', label: `ЗАВЕСА ${rightRoman}`, hp: modHp(0.15), maxHp: modHp(0.15), destroyed: false, hitFlash: 0, actionTimer: 4.0, sniperAim: 0, accentColor: '#38BDF8' },
         ];
         break;
       }
-      case 'boss_energy_devourer':
-      case 'boss_entropy_lord': {
+      case 'boss_mirror_emperor': {
+        boss.bossVulnerableLane = 1;
+        boss.bossShieldedLanes = shieldedExcept(1);
+        boss.bossPatternTimer = 5.4;
+        boss.bossModules = [
+          { id: `${boss.id}_L`, lane: 0, kind: 'shield_gen', label: 'ЗЕРКАЛО I', hp: modHp(0.16), maxHp: modHp(0.16), destroyed: false, hitFlash: 0, actionTimer: 3.6, sniperAim: 0, accentColor: '#38BDF8' },
+          { id: `${boss.id}_R`, lane: rightLane, kind: 'sniper_pod', label: `ПРИЗМА ${rightRoman}`, hp: modHp(0.16), maxHp: modHp(0.16), destroyed: false, hitFlash: 0, actionTimer: 3.1, sniperAim: 0, accentColor: '#E879F9' },
+        ];
+        break;
+      }
+      case 'boss_high_inquisitor': {
+        boss.bossInterruptThreshold = Math.max(240, Math.round(boss.maxHp * 0.08));
+        boss.bossVulnerableLane = 0;
+        boss.bossShieldedLanes = shieldedExcept(0);
+        boss.bossPatternTimer = 5.6;
+        boss.bossModules = [
+          { id: `${boss.id}_L`, lane: 0, kind: 'wing_turret', label: 'СУДЬЯ I', hp: modHp(0.16), maxHp: modHp(0.16), destroyed: false, hitFlash: 0, actionTimer: 3.0, sniperAim: 0, accentColor: '#F43F5E' },
+          { id: `${boss.id}_R`, lane: rightLane, kind: 'sniper_pod', label: `КАРА ${rightRoman}`, hp: modHp(0.16), maxHp: modHp(0.16), destroyed: false, hitFlash: 0, actionTimer: 3.5, sniperAim: 0, accentColor: '#FBBF24' },
+        ];
+        break;
+      }
+      case 'boss_energy_devourer': {
         boss.bossInterruptThreshold = Math.max(240, Math.round(boss.maxHp * 0.08));
         boss.bossModules = [
-          { id: `${boss.id}_L`, lane: 0, kind: 'wing_turret', label: 'КАТУШКА I', hp: modHp(0.16), maxHp: modHp(0.16), destroyed: false, hitFlash: 0, actionTimer: 3.2, sniperAim: 0, accentColor: '#F43F5E' },
-          { id: `${boss.id}_R`, lane: rightLane, kind: 'wing_turret', label: `КАТУШКА ${rightRoman}`, hp: modHp(0.16), maxHp: modHp(0.16), destroyed: false, hitFlash: 0, actionTimer: 4.0, sniperAim: 0, accentColor: '#F59E0B' },
+          { id: `${boss.id}_L`, lane: 0, kind: 'wing_turret', label: 'СИФОН I', hp: modHp(0.16), maxHp: modHp(0.16), destroyed: false, hitFlash: 0, actionTimer: 3.2, sniperAim: 0, accentColor: '#F43F5E' },
+          { id: `${boss.id}_R`, lane: rightLane, kind: 'wing_turret', label: `ПОГЛОТ. ${rightRoman}`, hp: modHp(0.16), maxHp: modHp(0.16), destroyed: false, hitFlash: 0, actionTimer: 4.0, sniperAim: 0, accentColor: '#A855F7' },
+        ];
+        break;
+      }
+      case 'boss_entropy_lord': {
+        boss.bossInterruptThreshold = Math.max(250, Math.round(boss.maxHp * 0.08));
+        boss.bossCryoLane = rightLane;
+        boss.bossPatternTimer = 5.8;
+        boss.bossModules = [
+          { id: `${boss.id}_L`, lane: 0, kind: 'shield_gen', label: 'РАСПАД I', hp: modHp(0.16), maxHp: modHp(0.16), destroyed: false, hitFlash: 0, actionTimer: 3.6, sniperAim: 0, accentColor: '#F59E0B' },
+          { id: `${boss.id}_R`, lane: rightLane, kind: 'sniper_pod', label: `ЭНТРОП. ${rightRoman}`, hp: modHp(0.16), maxHp: modHp(0.16), destroyed: false, hitFlash: 0, actionTimer: 3.2, sniperAim: 0, accentColor: '#F43F5E' },
         ];
         break;
       }
@@ -5610,16 +5710,39 @@ export class CombatEngine {
         boss.bossRegenTimer = 4.0;
         break;
       }
-      case 'boss_triple_singularity':
-      case 'boss_primal_source':
-      case 'boss_omega_prime':
+      case 'boss_triple_singularity': {
+        // 3 real synchronized singularity cores across 3 lanes!
+        boss.bossVulnerableLane = 1;
+        boss.bossShieldedLanes = shieldedExcept(1);
+        boss.bossPatternTimer = 5.0;
+        boss.bossModules = [
+          { id: `${boss.id}_L`, lane: 0, kind: 'sniper_pod', label: 'ЯДРО I', hp: modHp(0.13), maxHp: modHp(0.13), destroyed: false, hitFlash: 0, actionTimer: 3.0, sniperAim: 0, accentColor: '#22D3EE' },
+          { id: `${boss.id}_M`, lane: 1, kind: 'wing_turret', label: 'ЯДРО II', hp: modHp(0.13), maxHp: modHp(0.13), destroyed: false, hitFlash: 0, actionTimer: 3.4, sniperAim: 0, accentColor: '#A855F7' },
+          { id: `${boss.id}_R`, lane: rightLane, kind: 'shield_gen', label: `ЯДРО ${rightRoman}`, hp: modHp(0.13), maxHp: modHp(0.13), destroyed: false, hitFlash: 0, actionTimer: 3.8, sniperAim: 0, accentColor: '#FDE047' },
+        ];
+        break;
+      }
       case 'boss_beyond_absolute': {
+        // Unique 3-module finale for Act III
+        boss.bossInterruptThreshold = Math.max(320, Math.round(boss.maxHp * 0.08));
+        boss.bossVulnerableLane = 1;
+        boss.bossShieldedLanes = shieldedExcept(1);
+        boss.bossPatternTimer = 4.9;
+        boss.bossModules = [
+          { id: `${boss.id}_L`, lane: 0, kind: 'sniper_pod', label: 'ПРЕДЕЛ I', hp: modHp(0.14), maxHp: modHp(0.14), destroyed: false, hitFlash: 0, actionTimer: 2.8, sniperAim: 0, accentColor: '#FDE047' },
+          { id: `${boss.id}_M`, lane: 1, kind: 'wing_turret', label: 'АБСОЛЮТ', hp: modHp(0.14), maxHp: modHp(0.14), destroyed: false, hitFlash: 0, actionTimer: 3.3, sniperAim: 0, accentColor: '#E879F9' },
+          { id: `${boss.id}_R`, lane: rightLane, kind: 'shield_gen', label: `ЭГИДА ${rightRoman}`, hp: modHp(0.14), maxHp: modHp(0.14), destroyed: false, hitFlash: 0, actionTimer: 3.6, sniperAim: 0, accentColor: '#22D3EE' },
+        ];
+        break;
+      }
+      case 'boss_primal_source':
+      case 'boss_omega_prime': {
         boss.bossVulnerableLane = 1;
         boss.bossShieldedLanes = shieldedExcept(1);
         boss.bossPatternTimer = 5.2;
         boss.bossModules = [
-          { id: `${boss.id}_L`, lane: 0, kind: 'sniper_pod', label: 'ЯДРО I', hp: modHp(0.16), maxHp: modHp(0.16), destroyed: false, hitFlash: 0, actionTimer: 3.0, sniperAim: 0, accentColor: '#22D3EE' },
-          { id: `${boss.id}_R`, lane: rightLane, kind: 'shield_gen', label: `ЯДРО ${rightRoman}`, hp: modHp(0.16), maxHp: modHp(0.16), destroyed: false, hitFlash: 0, actionTimer: 3.6, sniperAim: 0, accentColor: '#FDE047' },
+          { id: `${boss.id}_L`, lane: 0, kind: 'sniper_pod', label: boss.type === 'boss_omega_prime' ? 'ОМЕГА I' : 'ИСТОК I', hp: modHp(0.16), maxHp: modHp(0.16), destroyed: false, hitFlash: 0, actionTimer: 3.0, sniperAim: 0, accentColor: '#22D3EE' },
+          { id: `${boss.id}_R`, lane: rightLane, kind: 'shield_gen', label: boss.type === 'boss_omega_prime' ? `ПРАЙМ ${rightRoman}` : `ИСТОК ${rightRoman}`, hp: modHp(0.16), maxHp: modHp(0.16), destroyed: false, hitFlash: 0, actionTimer: 3.6, sniperAim: 0, accentColor: '#FDE047' },
         ];
         break;
       }
@@ -5694,28 +5817,102 @@ export class CombatEngine {
         ];
         break;
       }
-      case 'boss_chrono_nemesis':
-      case 'boss_supernova_avatar':
-      case 'boss_eternal_horizon':
-      case 'boss_astral_colossus':
-      case 'boss_rift_overlord': {
+      case 'boss_supernova_avatar': {
         boss.bossInterruptThreshold = Math.max(360, Math.round(boss.maxHp * 0.08));
         boss.bossVulnerableLane = 1;
         boss.bossShieldedLanes = shieldedExcept(1);
-        boss.bossCryoLane =
-          boss.type === 'boss_chrono_nemesis' || boss.type === 'boss_astral_colossus'
-            ? rightLane
-            : null;
+        boss.bossPatternTimer = 5.0;
+        boss.bossModules = [
+          { id: `${boss.id}_L`, lane: 0, kind: 'wing_turret', label: 'КОРОНА I', hp: modHp(0.16), maxHp: modHp(0.16), destroyed: false, hitFlash: 0, actionTimer: 2.8, sniperAim: 0, accentColor: '#F97316' },
+          { id: `${boss.id}_R`, lane: rightLane, kind: 'sniper_pod', label: `ВСПЫШКА ${rightRoman}`, hp: modHp(0.16), maxHp: modHp(0.16), destroyed: false, hitFlash: 0, actionTimer: 3.2, sniperAim: 0, accentColor: '#FDE047' },
+        ];
+        break;
+      }
+      case 'boss_eternal_horizon': {
+        boss.bossInterruptThreshold = Math.max(360, Math.round(boss.maxHp * 0.08));
+        boss.bossVulnerableLane = rightLane;
+        boss.bossShieldedLanes = shieldedExcept(rightLane);
+        boss.bossPatternTimer = 5.1;
+        boss.bossModules = [
+          { id: `${boss.id}_L`, lane: 0, kind: 'shield_gen', label: 'ГОРИЗОНТ I', hp: modHp(0.16), maxHp: modHp(0.16), destroyed: false, hitFlash: 0, actionTimer: 3.4, sniperAim: 0, accentColor: '#38BDF8' },
+          { id: `${boss.id}_R`, lane: rightLane, kind: 'sniper_pod', label: `ВЕЧНОСТЬ ${rightRoman}`, hp: modHp(0.16), maxHp: modHp(0.16), destroyed: false, hitFlash: 0, actionTimer: 2.9, sniperAim: 0, accentColor: '#FDE047' },
+        ];
+        break;
+      }
+      case 'boss_rift_overlord': {
+        boss.bossInterruptThreshold = Math.max(380, Math.round(boss.maxHp * 0.08));
+        boss.bossVulnerableLane = 1;
+        boss.bossShieldedLanes = shieldedExcept(1);
+        boss.bossPatternTimer = 4.8;
+        boss.bossModules = [
+          { id: `${boss.id}_L`, lane: 0, kind: 'wing_turret', label: 'РАЗЛОМ I', hp: modHp(0.14), maxHp: modHp(0.14), destroyed: false, hitFlash: 0, actionTimer: 2.8, sniperAim: 0, accentColor: '#F43F5E' },
+          { id: `${boss.id}_M`, lane: 1, kind: 'hangar', label: 'СЕРДЦЕ', hp: modHp(0.14), maxHp: modHp(0.14), destroyed: false, hitFlash: 0, actionTimer: 4.5, sniperAim: 0, accentColor: '#FB7185' },
+          { id: `${boss.id}_R`, lane: rightLane, kind: 'shield_gen', label: `ТРОН ${rightRoman}`, hp: modHp(0.14), maxHp: modHp(0.14), destroyed: false, hitFlash: 0, actionTimer: 3.4, sniperAim: 0, accentColor: '#FDE047' },
+        ];
+        break;
+      }
+      case 'boss_chrono_nemesis':
+      case 'boss_astral_colossus': {
+        boss.bossInterruptThreshold = Math.max(360, Math.round(boss.maxHp * 0.08));
+        boss.bossVulnerableLane = 1;
+        boss.bossShieldedLanes = shieldedExcept(1);
+        boss.bossCryoLane = rightLane;
         boss.bossPatternTimer = 5.2;
         boss.bossShardTimer = 2.6;
         boss.bossModules = [
-          { id: `${boss.id}_L`, lane: 0, kind: 'sniper_pod', label: 'ЯДРО I', hp: modHp(0.16), maxHp: modHp(0.16), destroyed: false, hitFlash: 0, actionTimer: 2.9, sniperAim: 0, accentColor: '#FDE047' },
+          { id: `${boss.id}_L`, lane: 0, kind: 'sniper_pod', label: boss.type === 'boss_chrono_nemesis' ? 'ХРОНО I' : 'АСТРАЛ I', hp: modHp(0.16), maxHp: modHp(0.16), destroyed: false, hitFlash: 0, actionTimer: 2.9, sniperAim: 0, accentColor: '#FDE047' },
           { id: `${boss.id}_R`, lane: rightLane, kind: 'shield_gen', label: `ЩИТ ${rightRoman}`, hp: modHp(0.16), maxHp: modHp(0.16), destroyed: false, hitFlash: 0, actionTimer: 3.5, sniperAim: 0, accentColor: '#C084FC' },
         ];
         break;
       }
-      default:
+      default: {
+        // Full 4-lane modular boss mechanics for ALL 40 Act 7–10 bosses (no more empty stubs!)
+        const profile = getBossOverhaulProfile(boss.type);
+        const accent = profile.palette.accent;
+        const glow = profile.palette.core;
+        const vulnLane = (this.sector.id % this.laneCount) as LaneIndex;
+        boss.bossVulnerableLane = vulnLane;
+        boss.bossShieldedLanes = shieldedExcept(vulnLane);
+        boss.bossPatternTimer = 5.2;
+        boss.bossInterruptThreshold = Math.max(340, Math.round(boss.maxHp * 0.08));
+
+        if (boss.type === 'boss_eternity_apex') {
+          // Sector 100 Grand Finale: 3 Omega modules + cryo lane + interruptible casts
+          boss.bossCryoLane = 2 as LaneIndex;
+          boss.bossShardTimer = 2.4;
+          boss.bossModules = [
+            { id: `${boss.id}_L`, lane: 0, kind: 'sniper_pod', label: 'АПЕКС I', hp: modHp(0.14), maxHp: modHp(0.14), destroyed: false, hitFlash: 0, actionTimer: 2.8, sniperAim: 0, accentColor: '#FDE047' },
+            { id: `${boss.id}_M`, lane: 1, kind: 'wing_turret', label: 'ВЕЧНОСТЬ', hp: modHp(0.14), maxHp: modHp(0.14), destroyed: false, hitFlash: 0, actionTimer: 3.1, sniperAim: 0, accentColor: '#FFFFFF' },
+            { id: `${boss.id}_R`, lane: rightLane, kind: 'shield_gen', label: `ОМЕГА ${rightRoman}`, hp: modHp(0.14), maxHp: modHp(0.14), destroyed: false, hitFlash: 0, actionTimer: 3.5, sniperAim: 0, accentColor: '#38BDF8' },
+          ];
+        } else if (profile.archetype === 'cyber_carrier' || profile.archetype === 'bio_leviathan') {
+          boss.bossRegenTimer = 3.8;
+          boss.bossModules = [
+            { id: `${boss.id}_L`, lane: 0, kind: 'hangar', label: 'АНГАР I', hp: modHp(0.15), maxHp: modHp(0.15), destroyed: false, hitFlash: 0, actionTimer: 4.4, sniperAim: 0, accentColor: accent },
+            { id: `${boss.id}_R`, lane: rightLane, kind: 'wing_turret', label: `ТУРЕЛЬ ${rightRoman}`, hp: modHp(0.15), maxHp: modHp(0.15), destroyed: false, hitFlash: 0, actionTimer: 3.3, sniperAim: 0, accentColor: glow },
+          ];
+        } else if (profile.archetype === 'cryo_citadel' || profile.archetype === 'chrono_architect') {
+          boss.bossCryoLane = (this.sector.id % 2 === 0 ? 0 : rightLane) as LaneIndex;
+          boss.bossShardTimer = 2.6;
+          boss.bossModules = [
+            { id: `${boss.id}_L`, lane: 0, kind: 'shield_gen', label: 'КРИО-ЩИТ I', hp: modHp(0.15), maxHp: modHp(0.15), destroyed: false, hitFlash: 0, actionTimer: 3.6, sniperAim: 0, accentColor: accent },
+            { id: `${boss.id}_R`, lane: rightLane, kind: 'sniper_pod', label: `ШПИЛЬ ${rightRoman}`, hp: modHp(0.15), maxHp: modHp(0.15), destroyed: false, hitFlash: 0, actionTimer: 3.1, sniperAim: 0, accentColor: glow },
+          ];
+        } else if (this.sector.id >= 91) {
+          // Act 10 bosses get 3-module endgame array
+          boss.bossModules = [
+            { id: `${boss.id}_L`, lane: 0, kind: 'sniper_pod', label: 'ПИЛОН I', hp: modHp(0.13), maxHp: modHp(0.13), destroyed: false, hitFlash: 0, actionTimer: 3.0, sniperAim: 0, accentColor: accent },
+            { id: `${boss.id}_M`, lane: 2 as LaneIndex, kind: 'wing_turret', label: 'ЯДРО III', hp: modHp(0.13), maxHp: modHp(0.13), destroyed: false, hitFlash: 0, actionTimer: 3.4, sniperAim: 0, accentColor: glow },
+            { id: `${boss.id}_R`, lane: rightLane, kind: 'shield_gen', label: `ЭГИДА ${rightRoman}`, hp: modHp(0.13), maxHp: modHp(0.13), destroyed: false, hitFlash: 0, actionTimer: 3.7, sniperAim: 0, accentColor: '#38BDF8' },
+          ];
+        } else {
+          boss.bossModules = [
+            { id: `${boss.id}_L`, lane: 0, kind: 'wing_turret', label: 'ПИЛОН I', hp: modHp(0.15), maxHp: modHp(0.15), destroyed: false, hitFlash: 0, actionTimer: 3.1, sniperAim: 0, accentColor: accent },
+            { id: `${boss.id}_R`, lane: rightLane, kind: 'shield_gen', label: `ЭГИДА ${rightRoman}`, hp: modHp(0.15), maxHp: modHp(0.15), destroyed: false, hitFlash: 0, actionTimer: 3.6, sniperAim: 0, accentColor: glow },
+          ];
+        }
         break;
+      }
     }
     if (boss.bossVulnerableLane !== null) {
       boss.bossHasPermanentVulnPattern = true;
@@ -6218,7 +6415,7 @@ export class CombatEngine {
         if (this.bastionHp < this.bastionMaxHp) {
           const heal = Math.max(1, Math.round(this.bastionMaxHp * bastionRegenPct));
           this.bastionHp = Math.min(this.bastionMaxHp, this.bastionHp + heal);
-          this.spawnFloatingText(WORLD_W / 2, BASTION_Y - 26, `🧬 +${heal} ОЗ`, '#34D399', 0.9);
+          this.spawnFloatingText(WORLD_W / 2, BASTION_Y - 26, `+${heal} ОЗ`, '#34D399', 0.9);
           this.emitHud();
         }
       }
@@ -6587,6 +6784,9 @@ export class CombatEngine {
         this.jammedSkill = null;
       }
     }
+    if (this.ewSabotageTimer > 0) {
+      this.ewSabotageTimer = Math.max(0, this.ewSabotageTimer - realDt);
+    }
     this.updateThrownMinions(dt);
     this.updateMiniBossEscort(dt);
     this.heroRecoil = Math.max(0, this.heroRecoil - dt * 18);
@@ -6739,10 +6939,10 @@ export class CombatEngine {
             threatPercent: 0,
             eliteChancePercent: 0,
             isFinaleAssault: true,
-            customTitle: '⚡ ФИНАЛЬНЫЙ НАТИСК!',
+            customTitle: 'ФИНАЛЬНЫЙ НАТИСК!',
             subtitle: 'Последний шквал — удержите рубеж!',
           });
-          this.callbacks.onIskraMessage('⚡ Финальный натиск! Максимальная плотность потока!', 'alert', 3200);
+          this.callbacks.onIskraMessage('Финальный натиск! Максимальная плотность потока!', 'alert', 3200);
         }
       } else {
         this.spawnEnemy(next.type, next.lane, next.elite);
@@ -7410,8 +7610,13 @@ export class CombatEngine {
         (riftSwarmShields ? 0.1 : 0) +
         this.masteryBonuses.campaignCritChance;
     const isCrit = aimGlitched ? false : isIntercept || Math.random() < critChance;
+    const chronoCritMult =
+      this.mission.dailyRift?.tacticalId === 'chrono_glitch' && this.dailyRiftChronoActiveTimer > 0
+        ? 2.0
+        : 1.0;
     const baseCritMult =
-      (this.weapon.critDamageMult || 2.0) + this.masteryBonuses.campaignCritDamageBonus;
+      ((this.weapon.critDamageMult || 2.0) + this.masteryBonuses.campaignCritDamageBonus) *
+      chronoCritMult;
     const interceptMult = this.instantInterceptTimer > 0 ? 2.25 : 1.8;
     const dmgMult = isIntercept ? interceptMult : isCrit ? baseCritMult : 1.0;
 
@@ -7615,7 +7820,8 @@ export class CombatEngine {
       this.weaponHeat = Math.min(1, this.weaponHeat + heatStep);
       this.heroMuzzleFlash = this.diamondWeaponLevel >= 5 ? 1.35 : 1.0;
       this.heroMuzzleColor = projectileColor;
-      soundEngine.shot(isCrit, this.weapon.id);
+      const shotPan = ((this.activeLane + 0.5) / Math.max(1, this.laneCount) - 0.5) * 1.1;
+      soundEngine.shot(isCrit, this.weapon.id, shotPan);
     }
     return true;
   }
@@ -7991,7 +8197,7 @@ export class CombatEngine {
         if (nextCfg) {
           this.spawnMiniBoss(nextCfg);
           this.callbacks.onIskraMessage(
-            `⚠ КОМАНДИР ${this.dailyRiftCommandersKilled + 1}/3: ${nextCfg.name} (${nextCfg.archetypeLabel})!`,
+            `КОМАНДИР ${this.dailyRiftCommandersKilled + 1}/3: ${nextCfg.name} (${nextCfg.archetypeLabel})!`,
             'alert',
             3800
           );
@@ -7999,6 +8205,97 @@ export class CombatEngine {
         }
       }
     }
+
+    // 8. Bastion Corrosion: -1% max HP every 4s while wave is active (+2% HP every 5 kills in onEnemyKilled)
+    if (
+      rift.primaryId === 'bastion_corrosion' &&
+      !this.ended &&
+      (this.enemies.length > 0 || this.spawnQueue.length > 0)
+    ) {
+      this.dailyRiftCorrosionTimer -= dt;
+      if (this.dailyRiftCorrosionTimer <= 0) {
+        this.dailyRiftCorrosionTimer = 4.0;
+        if (!this.adminGodMode) {
+          const tickDmg = Math.max(1, Math.round(this.bastionMaxHp * 0.01));
+          this.spawnFloatingText(WORLD_W / 2, BASTION_Y - 12, `−${tickDmg} КОРРОЗИЯ`, '#4ADE80', 0.88);
+          this.damageBastion(tickDmg);
+          if (this.ended) return;
+        }
+      }
+    }
+
+    // 9. Chrono Glitch: every 10s for 3s -> fireRate * 0.7, critMult * 2.0
+    if (rift.tacticalId === 'chrono_glitch') {
+      if (this.dailyRiftChronoActiveTimer > 0) {
+        this.dailyRiftChronoActiveTimer = Math.max(0, this.dailyRiftChronoActiveTimer - dt);
+        if (this.dailyRiftChronoActiveTimer <= 0) {
+          this.dailyRiftChronoCycleTimer = 10.0;
+        }
+      } else if (this.enemies.length > 0 || this.spawnQueue.length > 0) {
+        this.dailyRiftChronoCycleTimer -= dt;
+        if (this.dailyRiftChronoCycleTimer <= 0) {
+          this.dailyRiftChronoActiveTimer = 3.0;
+          this.spawnFloatingText(this.heroX, HERO_Y - 46, 'ХРОНО-СБОЙ: КРИТ ×2!', '#C084FC', 1.0);
+        }
+      }
+    }
+
+    // 10. Stunning Storm: every 12s random lane warns 1.3s -> EMP bolt (aim_glitch 2.5s on hit, +12% Overdrive on dodge)
+    if (rift.tacticalId === 'stunning_storm') {
+      if (this.dailyRiftStormWarnTimer > 0 && this.dailyRiftStormLane !== null) {
+        this.dailyRiftStormWarnTimer -= dt;
+        if (this.dailyRiftStormWarnTimer <= 0) {
+          const lane = this.dailyRiftStormLane;
+          const cx = this.getLaneCenters()[lane];
+          this.dailyRiftStormWarnTimer = 0;
+          this.dailyRiftStormLane = null;
+          this.dailyRiftStormCycleTimer = 12.0;
+
+          soundEngine.empBlast();
+          this.effects.push({
+            kind: 'lightning_arc',
+            timer: 0,
+            duration: 0.28,
+            points: [
+              { x: cx, y: 12 },
+              { x: cx + (Math.random() - 0.5) * 18, y: HERO_Y * 0.45 },
+              { x: cx, y: HERO_Y + 6 },
+            ],
+            color: '#38BDF8',
+          });
+          this.spawnBurst(cx, HERO_Y, '#38BDF8', 12);
+
+          if (this.activeLane === lane) {
+            if (!this.adminGodMode) {
+              this.heroDebuffs.aim_glitch = Math.max(this.heroDebuffs.aim_glitch, 2.5);
+              this.spawnFloatingText(cx, HERO_Y - 42, 'ЭМИ: СБОЙ НАВЕДЕНИЯ!', '#38BDF8', 1.02);
+            }
+          } else {
+            this.overdriveCharge = Math.min(100, this.overdriveCharge + 12);
+            this.spawnFloatingText(this.heroX, HERO_Y - 42, 'УКЛОНЕНИЕ +12% ОВЕРДРАЙВА', '#67E8F9', 0.96);
+          }
+        }
+      } else if (this.enemies.length > 0 || this.spawnQueue.length > 0) {
+        this.dailyRiftStormCycleTimer -= dt;
+        if (this.dailyRiftStormCycleTimer <= 0) {
+          const lanes = this.getAllLanes();
+          this.dailyRiftStormLane = lanes[Math.floor(Math.random() * lanes.length)] ?? 0;
+          this.dailyRiftStormWarnTimer = 1.3;
+        }
+      }
+    }
+
+    // 11. Mirror Swarm: global 6s clock; elites gain golden -50% dmg shield for 1.5s every 6s
+    if (rift.tacticalId === 'mirror_swarm') {
+      this.dailyRiftMirrorClock = (this.dailyRiftMirrorClock + dt) % 6.0;
+    }
+  }
+
+  private isDailyRiftMirrorActive(): boolean {
+    return (
+      this.mission.dailyRift?.tacticalId === 'mirror_swarm' &&
+      this.dailyRiftMirrorClock >= 4.5
+    );
   }
 
   private spawnMiniBoss(cfg: MiniBossConfig) {
@@ -8387,7 +8684,7 @@ export class CombatEngine {
 
     if (mb.reflectTelegraphTimer > 0) {
       mb.reflectTelegraphTimer = Math.max(0, mb.reflectTelegraphTimer - dt);
-      mb.castLabel = '⚠ ОТРАЖЕНИЕ!';
+      mb.castLabel = 'ОТРАЖЕНИЕ!';
       mb.castProgress = 1 - mb.reflectTelegraphTimer / 1.0;
       if (mb.reflectTelegraphTimer <= 0) {
         mb.reflectActiveTimer = 2.2;
@@ -8421,8 +8718,7 @@ export class CombatEngine {
           totalHeal += Math.round(e.maxHp * 0.055);
           this.spawnBurst(donor.x, donor.y, '#F43F5E', 8);
           if (donor.hp <= 0) {
-            const dIdx = this.enemies.indexOf(donor);
-            if (dIdx !== -1) this.enemies.splice(dIdx, 1);
+            donor.hp = 0;
             this.onEnemyDefeated(donor);
           }
         }
@@ -8587,7 +8883,21 @@ export class CombatEngine {
         }
       }
 
-      // 8. Damage Reflect (CD >= 8.5s, 1.0s warning -> 2.2s active, capped <= 9% Bastion HP)
+      // 9. Melee Strike mid-field lunge (gives melee_strike real combat impact before Bastion contact)
+      if (
+        abilities.includes('melee_strike') &&
+        e.y >= 220 &&
+        e.y < BASTION_Y - 120 &&
+        mb.roamCd <= 0
+      ) {
+        mb.roamCd = 3.2;
+        e.y = Math.min(HERO_Y - 42, e.y + 48);
+        e.meleeFlash = 1;
+        this.spawnBurst(e.x, e.y, '#FB7185', 8);
+        this.spawnFloatingText(e.x, e.y - 24, 'ВЫПАД!', '#FDA4AF', 0.92);
+      }
+
+      // 8. Damage Reflect (CD >= 8.5s, 1.0s warning -> 2.2s active, capped <= 7% Bastion HP)
       if (
         abilities.includes('damage_reflect') &&
         mb.reflectCd <= 0 &&
@@ -8596,7 +8906,7 @@ export class CombatEngine {
       ) {
         mb.reflectTelegraphTimer = 1.0;
         mb.reflectCd = 8.8;
-        this.spawnFloatingText(e.x, e.y - 30, '⚠ ОТРАЖЕНИЕ!', '#FDE047', 1.08);
+        this.spawnFloatingText(e.x, e.y - 30, 'ОТРАЖЕНИЕ!', '#FDE047', 1.08);
       }
     }
 
@@ -8653,6 +8963,10 @@ export class CombatEngine {
 
     for (let i = this.enemies.length - 1; i >= 0; i--) {
       const e = this.enemies[i];
+      if (e.hp <= 0) {
+        this.enemies.splice(i, 1);
+        continue;
+      }
       e.hitFlash = Math.max(0, e.hitFlash - dt);
       e.shieldFlash = Math.max(0, e.shieldFlash - dt);
       e.bayFlash = Math.max(0, e.bayFlash - dt);
@@ -8680,17 +8994,45 @@ export class CombatEngine {
           e.hp = Math.min(e.maxHp, e.hp + e.maxHp * 0.06 * dt);
         }
       }
-      if (e.reflectTimer && e.reflectTimer > 0) {
+      if (e.reflectTelegraphTimer && e.reflectTelegraphTimer > 0) {
+        e.reflectTelegraphTimer = Math.max(0, e.reflectTelegraphTimer - dt);
+        if (e.reflectTelegraphTimer <= 0) {
+          e.reflectActive = true;
+          e.reflectTimer = e.type === 'entropy_sentinel' ? 2.2 : 1.8;
+        }
+      } else if (e.reflectTimer && e.reflectTimer > 0) {
         e.reflectTimer -= dt;
         if (e.reflectTimer <= 0) {
           if (e.type === 'reflector' || e.type === 'entropy_sentinel') {
-            e.reflectActive = !e.reflectActive;
-            e.reflectTimer = e.reflectActive ? 1.8 : 2.5;
+            if (e.reflectActive) {
+              e.reflectActive = false;
+              e.reflectTimer = e.type === 'entropy_sentinel' ? 2.1 : 2.5;
+            } else {
+              // 0.7s fair warning telegraph before activating reflection
+              e.reflectTelegraphTimer = 0.7;
+              e.reflectTimer = 0;
+            }
           } else {
             e.reflectActive = false;
             e.reflectTimer = 0;
           }
         }
+      }
+      if (e.afterimageTimer && e.afterimageTimer > 0) {
+        e.afterimageTimer = Math.max(0, e.afterimageTimer - dt);
+      }
+      if (e.stealthTextCd && e.stealthTextCd > 0) {
+        e.stealthTextCd = Math.max(0, e.stealthTextCd - dt);
+      }
+      if (e.eliteRicochetCd && e.eliteRicochetCd > 0) {
+        e.eliteRicochetCd = Math.max(0, e.eliteRicochetCd - dt);
+      }
+      if (e.eliteAffix === 'regen' && e.hp > 0 && e.hp < e.maxHp && e.y > 20) {
+        e.hp = Math.min(e.maxHp, e.hp + e.maxHp * 0.035 * dt);
+      }
+      if (e.type === 'berserker' && !e.berserkerYelled && e.hp / Math.max(1, e.maxHp) < 0.52) {
+        e.berserkerYelled = true;
+        this.spawnFloatingText(e.x, e.y - 20, 'ЯРОСТЬ!', '#FB7185', 0.9);
       }
       if (e.recoilY !== 0) {
         e.recoilY *= Math.max(0, 1 - dt * 18);
@@ -8760,13 +9102,16 @@ export class CombatEngine {
       const chronoCommanderAura = this.enemies.some(
         (other) =>
           other.id !== e.id &&
+          other.hp > 0 &&
           (other.type === 'chrono' ||
             other.type === 'commander' ||
             other.type === 'chrono_archon' ||
-            other.type === 'abyssal_leecher') &&
+            other.type === 'abyssal_leecher' ||
+            other.type === 'void_weaver' ||
+            other.eliteAffix === 'haste') &&
           Math.hypot(other.x - e.x, other.y - e.y) < 130
       )
-        ? 1.25
+        ? 1.22
         : 1.0;
 
       const novaSupportSlow =
@@ -9043,19 +9388,127 @@ export class CombatEngine {
         continue;
       }
 
-      // Sniper stops high up-field and charges laser shot
-      if (e.type === 'sniper') {
-        const stopY = 248;
+      // Void Weaver (Act 3): periodic mini-heal beam to injured nearby ally + speed aura
+      if (e.type === 'void_weaver' && e.y > 60 && e.y < BASTION_Y - 70) {
+        e.specialCooldown -= stasisActionDt;
+        if (e.specialCooldown <= 0) {
+          e.specialCooldown = 3.4;
+          const injured = this.enemies.find(
+            (o) =>
+              o.id !== e.id &&
+              !o.isBoss &&
+              o.hp > 0 &&
+              o.hp < o.maxHp &&
+              Math.hypot(o.x - e.x, o.y - e.y) < 165
+          );
+          if (injured) {
+            const healAmt = Math.max(8, Math.round(injured.maxHp * 0.12));
+            injured.hp = Math.min(injured.maxHp, injured.hp + healAmt);
+            this.effects.push({
+              kind: 'medic_heal',
+              timer: 0,
+              duration: 0.45,
+              x: e.x,
+              y: e.y,
+              x2: injured.x,
+              y2: injured.y,
+              color: '#A855F7',
+            });
+            this.spawnBurst(injured.x, injured.y, '#C084FC', 5);
+          }
+        }
+      }
+
+      // Corrosive Bomber (Act 7-10): fires poison_capsule acid volley down the lane
+      if (e.type === 'corrosive_bomber' && e.y > 70 && e.y < BASTION_Y - 90) {
+        e.specialCooldown -= stasisActionDt;
+        if (e.specialCooldown <= 0) {
+          e.specialCooldown = 3.6;
+          e.muzzleFlash = 0.9;
+          e.recoilY = -2.2;
+          this.enemyBolts.push({
+            x: e.x,
+            y: e.y + 16,
+            vy: 205,
+            damage: this.applyOverheatOutgoing(e.damage, e.lane),
+            lane: e.lane,
+            color: '#4ADE80',
+            kind: 'poison_capsule',
+          });
+          this.spawnBurst(e.x, e.y + 16, '#4ADE80', 5);
+        }
+      }
+
+      // Chrono Stalker (Act 7-10): sudden forward chrono-dash every 4.0s with afterimage
+      if (e.type === 'chrono_stalker' && e.y > 70 && e.y < BASTION_Y - 110) {
+        e.specialCooldown -= stasisActionDt;
+        if (e.specialCooldown <= 0) {
+          e.specialCooldown = 4.0;
+          e.afterimageX = e.x;
+          e.afterimageY = e.y;
+          e.afterimageTimer = 0.32;
+          e.y = Math.min(HERO_Y - 40, e.y + 58);
+          this.spawnBurst(e.x, e.y, '#E2E8F0', 7);
+          this.spawnFloatingText(e.x, e.y - 16, 'ХРОНО-РЫВОК!', '#93C5FD', 0.8);
+        }
+      }
+
+      // EW Saboteur (Act 7-10): jammer_wave pulse cutting Overdrive gain by 50% for 3s
+      if (e.type === 'ew_saboteur' && e.y > 80 && e.y < BASTION_Y - 80) {
+        e.specialCooldown -= stasisActionDt;
+        if (e.specialCooldown <= 0) {
+          e.specialCooldown = 4.2;
+          this.ewSabotageTimer = Math.max(this.ewSabotageTimer, 3.0);
+          e.muzzleFlash = 0.85;
+          this.effects.push({
+            kind: 'jammer_wave',
+            timer: 0,
+            duration: 0.5,
+            x: e.x,
+            y: e.y,
+            radius: 75,
+            color: '#FACC15',
+          });
+          this.spawnFloatingText(e.x, e.y - 18, 'ПОМЕХИ ОВЕРДРАЙВА', '#FDE047', 0.88);
+        }
+      }
+
+      // Chrono Archon & Rift Colossus: telegraphed ranged siege shots
+      if ((e.type === 'chrono_archon' || e.type === 'rift_colossus') && e.y > 90 && e.y < BASTION_Y - 100) {
+        e.specialCooldown -= stasisActionDt;
+        if (e.specialCooldown <= 0) {
+          e.specialCooldown = e.type === 'chrono_archon' ? 3.8 : 3.6;
+          e.muzzleFlash = 0.95;
+          e.recoilY = -2.6;
+          const col = e.type === 'chrono_archon' ? '#38BDF8' : '#C084FC';
+          this.enemyBolts.push({
+            x: e.x,
+            y: e.y + 18,
+            vy: e.type === 'chrono_archon' ? 310 : 220,
+            damage: this.applyOverheatOutgoing(Math.round(e.damage * 0.9), e.lane),
+            lane: e.lane,
+            color: col,
+            kind: e.type === 'chrono_archon' ? 'sniper_bolt' : 'plasma',
+          });
+          this.spawnBurst(e.x, e.y + 18, col, 6);
+        }
+      }
+
+      // Sniper & Prism Interceptor (Act 7-10) stop high up-field and charge laser shot
+      if (e.type === 'sniper' || e.type === 'prism_interceptor') {
+        const stopY = e.type === 'prism_interceptor' ? 220 : 248;
         if (e.y < stopY) {
           e.y += e.speed * stormSpeedMult * slowMult * dt;
           e.sniperAimProgress = 0;
         } else {
-          const sniperAimDur = activeRift?.primaryId === 'sniper_range' ? 1.92 * 0.85 : 1.92;
+          const baseAimDur = e.type === 'prism_interceptor' ? 1.15 : 1.92;
+          const sniperAimDur = activeRift?.primaryId === 'sniper_range' ? baseAimDur * 0.85 : baseAimDur;
           e.sniperAimProgress += stasisActionDt / sniperAimDur;
           if (e.sniperAimProgress >= 1) {
             e.sniperAimProgress = 0;
             const dmg = this.applyOverheatOutgoing(e.damage, e.lane);
             const isSniperRangeRift = this.mission.dailyRift?.primaryId === 'sniper_range';
+            const beamCol = e.type === 'prism_interceptor' ? '#F472B6' : '#FB7185';
             e.muzzleFlash = 1;
             e.recoilY = -3.0;
             this.effects.push({
@@ -9066,15 +9519,15 @@ export class CombatEngine {
               y: e.y + 18,
               x2: e.x,
               y2: BASTION_Y - 8,
-              color: '#FB7185',
+              color: beamCol,
             });
             this.enemyBolts.push({
               x: e.x,
               y: e.y + 18,
-              vy: isSniperRangeRift ? 245 : 420,
+              vy: isSniperRangeRift ? 245 : e.type === 'prism_interceptor' ? 460 : 420,
               damage: dmg,
               lane: e.lane,
-              color: '#FB7185',
+              color: beamCol,
               kind: 'sniper_bolt',
             });
             if (isSniperRangeRift) {
@@ -9090,7 +9543,7 @@ export class CombatEngine {
               });
             }
             soundEngine.shot(true);
-            this.spawnBurst(e.x, e.y + 18, '#FB7185', 6);
+            this.spawnBurst(e.x, e.y + 18, beamCol, 6);
           }
         }
         continue;
@@ -9111,15 +9564,30 @@ export class CombatEngine {
             const col = e.type === 'cosmic_juggernaut' ? '#FDE047' : '#FB923C';
             e.muzzleFlash = 1;
             e.recoilY = -2.8;
-            this.enemyBolts.push({
-              x: e.x,
-              y: e.y + 20,
-              vy: e.type === 'cosmic_juggernaut' ? 260 : 230,
-              damage: boltDmg,
-              lane: e.lane,
-              color: col,
-              kind: e.type === 'juggernaut' ? 'rocket' : 'plasma',
-            });
+            if (e.type === 'cosmic_juggernaut') {
+              // Dual fan volley for Cosmic Juggernaut
+              for (const offset of [-10, 10]) {
+                this.enemyBolts.push({
+                  x: e.x + offset,
+                  y: e.y + 20,
+                  vy: 260,
+                  damage: Math.max(4, Math.round(boltDmg * 0.62)),
+                  lane: e.lane,
+                  color: col,
+                  kind: 'plasma',
+                });
+              }
+            } else {
+              this.enemyBolts.push({
+                x: e.x,
+                y: e.y + 20,
+                vy: 230,
+                damage: boltDmg,
+                lane: e.lane,
+                color: col,
+                kind: 'rocket',
+              });
+            }
             this.spawnBurst(e.x, e.y + 20, col, 6);
           }
         }
@@ -9790,10 +10258,10 @@ export class CombatEngine {
       boss.bossCastInterruptible = true;
       this.setBossWarning(
         boss.type === 'boss_supernova_avatar'
-          ? '⚠ ПЕРЕГРЕВ — СБИВАЙ ЦЕНТР!'
+          ? 'ПЕРЕГРЕВ — СБИВАЙ ЦЕНТР!'
           : boss.type === 'boss_rift_overlord'
-            ? '⚠ ИМПУЛЬС РАЗЛОМА — СБИВАЙ ЦЕНТР!'
-            : '⚠ ОТКАТ ВРЕМЕНИ — СБИВАЙ ЦЕНТР!',
+            ? 'ИМПУЛЬС РАЗЛОМА — СБИВАЙ ЦЕНТР!'
+            : 'ОТКАТ ВРЕМЕНИ — СБИВАЙ ЦЕНТР!',
         '#38BDF8'
       );
       soundEngine.bossWarning();
@@ -10043,35 +10511,35 @@ export class CombatEngine {
       const edgesSafe = edgeLanes.some((l) => !telegraphLanes.includes(l));
       const centerSafe = centerLanes.some((l) => !telegraphLanes.includes(l));
       if (hitsCenter && edgesSafe && !centerSafe) {
-        return '⚠ ЛУЧ ПО ЦЕНТРУ — УЙДИ НА КРАЙ';
+        return 'ЛУЧ ПО ЦЕНТРУ — УЙДИ НА КРАЙ';
       }
       if (!hitsCenter && centerSafe) {
-        return '⚠ ЛУЧ ПО ФЛАНГУ — УЙДИ В ЦЕНТР';
+        return 'ЛУЧ ПО ФЛАНГУ — УЙДИ В ЦЕНТР';
       }
-      return '⚠ ПРОЖИГАЮЩИЙ ЛУЧ — СМЕНИ ЛИНИЮ';
+      return 'ПРОЖИГАЮЩИЙ ЛУЧ — СМЕНИ ЛИНИЮ';
     }
     if (kind === 'fan_sweep') {
-      return '⚠ ВЕЕРНЫЙ ЗАЛП — УКЛОНЯЙСЯ ПО ОЧЕРЕДИ';
+      return 'ВЕЕРНЫЙ ЗАЛП — УКЛОНЯЙСЯ ПО ОЧЕРЕДИ';
     }
     if (kind === 'plasma_barrage') {
-      return '⚠ ПЛАЗМЕННЫЙ ОБСТРЕЛ — УЙДИ ИЗ ПРИЦЕЛА';
+      return 'ПЛАЗМЕННЫЙ ОБСТРЕЛ — УЙДИ ИЗ ПРИЦЕЛА';
     }
     if (kind === 'tracking_triple_shot') {
-      return '⚠ ПРИЦЕЛЬНАЯ ОЧЕРЕДЬ — ДВИГАЙСЯ!';
+      return 'ПРИЦЕЛЬНАЯ ОЧЕРЕДЬ — ДВИГАЙСЯ!';
     }
     if (kind === 'cross_beams') {
-      return '⚠ X-ПРОЖИГ — СЛЕДИ ЗА СХОЖДЕНИЕМ!';
+      return 'X-ПРОЖИГ — СЛЕДИ ЗА СХОЖДЕНИЕМ!';
     }
     if (kind === 'cluster_barrage') {
-      return '⚠ КАССЕТНЫЙ ШТОРМ — УХОДИ ИЗ ПРИЦЕЛОВ!';
+      return 'КАССЕТНЫЙ ШТОРМ — УХОДИ ИЗ ПРИЦЕЛОВ!';
     }
     if (kind === 'homing_torpedoes') {
-      return '⚠ ПЛАЗМО-ТОРПЕДЫ — СБИВАЙ ИЛИ УКЛОНЯЙСЯ!';
+      return 'ПЛАЗМО-ТОРПЕДЫ — СБИВАЙ ИЛИ УКЛОНЯЙСЯ!';
     }
     if (kind === 'sweeping_arc') {
-      return '⚠ ЭЛЕКТРО-ВОЛНА — БЕГИ НА СВОБОДНЫЙ КРАЙ!';
+      return 'ЭЛЕКТРО-ВОЛНА — БЕГИ НА СВОБОДНЫЙ КРАЙ!';
     }
-    return '⚠ ЭНЕРГОВОЛНЫ — УЙДИ В БЕЗОПАСНУЮ ЛИНИЮ';
+    return 'ЭНЕРГОВОЛНЫ — УЙДИ В БЕЗОПАСНУЮ ЛИНИЮ';
   }
 
   private updateBossMovement(boss: EnemyEntity, dt: number, actionDt: number) {
@@ -10409,7 +10877,7 @@ export class CombatEngine {
             : Math.random() < 0.5
               ? -1
               : 1;
-      this.setBossWarning('⚠ ГРАВИ-ИМПУЛЬС — СДВИГ ЛИНИИ!', '#C084FC');
+      this.setBossWarning('ГРАВИ-ИМПУЛЬС — СДВИГ ЛИНИИ!', '#C084FC');
       soundEngine.bossWarning();
       this.spawnFloatingText(boss.x, boss.y - 38, label, '#C084FC', 1.0);
     } else if (ability === 'holo_twin') {
@@ -10439,7 +10907,7 @@ export class CombatEngine {
       soundEngine.bossWarning();
       this.spawnBurst(boss.x, boss.y, '#FDE047', 16);
       this.spawnFloatingText(boss.x, boss.y - 38, 'ФОРСАЖ ЯДРА (+35% УРОН)!', '#FDE047', 1.08);
-      this.setBossWarning('⚡ ФОРСАЖ РЕАКТОРА — БЕЙ В ОТКРЫТОЕ ЯДРО (+35%)!', '#FDE047');
+      this.setBossWarning('ФОРСАЖ РЕАКТОРА — БЕЙ В ОТКРЫТОЕ ЯДРО (+35%)!', '#FDE047');
     }
   }
 
@@ -11314,7 +11782,7 @@ export class CombatEngine {
         boss.bossFastAttackSeq += 1;
         this.lastBossFastDebuff = debuff;
         const fastMeta = HERO_DEBUFF_META[debuff];
-        this.setBossWarning(`⚠ БЫСТРЫЙ ВЫПАД (${fastMeta.shortTag}) — СМЕНИ ЛИНИЮ`, fastMeta.color);
+        this.setBossWarning(`БЫСТРЫЙ ВЫПАД (${fastMeta.shortTag}) — СМЕНИ ЛИНИЮ`, fastMeta.color);
         soundEngine.bossFastTelegraph(debuff);
       }
     }
@@ -12170,6 +12638,10 @@ export class CombatEngine {
   ) {
     if (this.hasTriggeredBossDefeat || this.ended) return;
     if (!this.enemies.includes(enemy)) return;
+    if (enemy.elite && this.isDailyRiftMirrorActive()) {
+      rawDmg = Math.max(1, Math.round(rawDmg * 0.5));
+      enemy.shieldFlash = Math.max(enemy.shieldFlash, 0.14);
+    }
     if (this.adminDamageMult > 1) {
       rawDmg =
         this.adminDamageMult >= 999
@@ -12180,9 +12652,14 @@ export class CombatEngine {
     const centers = this.getLaneCenters();
     if (enemy.miniBoss) {
       const mb = enemy.miniBoss;
-      // Stealth Cloak: immune to direct shots, broken immediately by AoE skills!
+      // Stealth Cloak: immune to direct shots (with clear ripple + feedback), broken immediately by AoE skills!
       if (mb.stealthTimer > 0) {
         if (!isSkill) {
+          if ((enemy.stealthTextCd ?? 0) <= 0) {
+            enemy.stealthTextCd = 0.7;
+            this.spawnBurst(enemy.x, enemy.y, '#C084FC', 4);
+            this.spawnFloatingText(enemy.x, enemy.y - 26, 'СКРЫТ (ПО ОБЛАСТИ)', '#E9D5FF', 0.85);
+          }
           return;
         }
         mb.stealthTimer = 0;
@@ -12190,12 +12667,15 @@ export class CombatEngine {
         this.spawnFloatingText(enemy.x, enemy.y - 28, 'ДЕМАСКИРОВАН!', '#E9D5FF', 1.05);
       }
 
-      // Invulnerability Shell: 0 damage + БЛОК
+      // Invulnerability Shell: 0 damage from shots; active skills shorten remaining shell duration!
       if (mb.invulnTimer > 0) {
         enemy.shieldFlash = 0.2;
         soundEngine.hitShield();
         this.spawnBurst(enemy.x, enemy.y + 10, '#FEF08A', 4);
-        if (Math.random() < 0.45 || isSkill) {
+        if (isSkill) {
+          mb.invulnTimer = Math.max(0, mb.invulnTimer - 0.65);
+          this.spawnFloatingText(enemy.x, enemy.y - 26, 'ПРОБИТИЕ СФЕРЫ!', '#FDE047', 0.94);
+        } else if (Math.random() < 0.45) {
           this.spawnFloatingText(enemy.x, enemy.y - 26, 'БЛОК', '#FEF08A', 0.94);
         }
         return;
@@ -12227,8 +12707,13 @@ export class CombatEngine {
         rawDmg = Math.max(1, Math.round(rawDmg * 0.35));
       }
 
-      // Evade Dash: after 4 direct hits (CD 3.8s), snappy 0.13s dash + occasional 30-50px back-hop
-      if (mb.config.abilities.includes('evade_dash') && !isSkill && mb.evadeCd <= 0) {
+      // Evade Dash: after 4 direct hits (CD 3.8s), never during active rangedChargeTimer
+      if (
+        mb.config.abilities.includes('evade_dash') &&
+        !isSkill &&
+        mb.evadeCd <= 0 &&
+        mb.rangedChargeTimer <= 0
+      ) {
         mb.hitBurstCounter += 1;
         if (mb.hitBurstCounter >= 4) {
           mb.hitBurstCounter = 0;
@@ -12248,6 +12733,51 @@ export class CombatEngine {
           }
         }
       }
+    }
+
+    // Grav Drifter (Act 7-10): shifts to an adjacent lane on first hit with afterimage
+    if (enemy.type === 'grav_drifter' && !enemy.gravDriftUsed && enemy.y > 70) {
+      enemy.gravDriftUsed = true;
+      const adj: LaneIndex[] = [];
+      if (enemy.lane > 0) adj.push((enemy.lane - 1) as LaneIndex);
+      if (enemy.lane < this.laneCount - 1) adj.push((enemy.lane + 1) as LaneIndex);
+      if (adj.length > 0) {
+        enemy.afterimageX = enemy.x;
+        enemy.afterimageY = enemy.y;
+        enemy.afterimageTimer = 0.28;
+        const nextL = adj[Math.floor(Math.random() * adj.length)];
+        enemy.lane = nextL;
+        enemy.x = centers[nextL];
+        this.spawnBurst(enemy.x, enemy.y, '#38BDF8', 7);
+        this.spawnFloatingText(enemy.x, enemy.y - 18, 'ГРАВИ-СДВИГ!', '#7DD3FC', 0.82);
+      }
+    }
+
+    // Elite affix: Ricochet (22% chance to deflect 1 regular shot, 2.2s CD)
+    if (
+      enemy.eliteAffix === 'ricochet' &&
+      !isSkill &&
+      (enemy.eliteRicochetCd ?? 0) <= 0 &&
+      Math.random() < 0.22
+    ) {
+      enemy.eliteRicochetCd = 2.2;
+      enemy.shieldFlash = 0.22;
+      soundEngine.hitShield();
+      this.spawnBurst(enemy.x, enemy.y, '#FDE047', 6);
+      this.spawnFloatingText(enemy.x, enemy.y - 20, 'РИКОШЕТ!', '#FDE047', 0.85);
+      return;
+    }
+
+    // Elite affix: Barrier absorbs damage before HP
+    if (enemy.eliteAffix === 'barrier' && (enemy.eliteBarrierHp ?? 0) > 0) {
+      const absorb = Math.min(enemy.eliteBarrierHp!, Math.max(1, Math.round(rawDmg)));
+      enemy.eliteBarrierHp = Math.max(0, enemy.eliteBarrierHp! - absorb);
+      enemy.shieldFlash = 0.2;
+      soundEngine.hitShield();
+      this.spawnBurst(enemy.x, enemy.y, '#38BDF8', 4);
+      if (enemy.eliteBarrierHp > 0) return;
+      rawDmg = Math.max(1, rawDmg - absorb);
+      this.spawnFloatingText(enemy.x, enemy.y - 20, 'БАРЬЕР СНЯТ!', '#38BDF8', 0.85);
     }
 
     if (enemy.isBoss && (enemy.bossInvulnerable || enemy.bossPhaseTransitionTimer > 0)) {
@@ -12562,6 +13092,11 @@ export class CombatEngine {
       if (dmgToHp > 0) {
         enemy.hp -= dmgToHp;
       }
+    }
+    if (finalDmg > 0) {
+      if (isSkill) this.damageStats.skills += finalDmg;
+      else if (isIntercept) this.damageStats.intercept += finalDmg;
+      else this.damageStats.weapon += finalDmg;
     }
     enemy.hitFlash = 0.085;
     enemy.recoilY = enemy.isBoss ? -2.4 : isCrit ? -5.5 : -3.4;
@@ -12968,6 +13503,42 @@ export class CombatEngine {
       this.spawnFloatingText(enemy.x, enemy.y - 16, 'РАСКОЛ!', '#4ADE80', 0.85);
     }
 
+    // Killing a skill-jamming mini-boss immediately lifts the skill jam!
+    if (enemy.miniBoss && enemy.miniBoss.config.abilities.includes('skill_jam') && this.jammedSkill) {
+      this.jammedSkill = null;
+      this.spawnFloatingText(enemy.x, enemy.y - 26, 'ПОМЕХИ СНЯТЫ!', '#34D399', 0.95);
+    }
+
+    // Reactor Kamikaze (Act 7-10) & Elite Detonate affix: plasma pool / blast on death
+    if (
+      !this.hasTriggeredBossDefeat &&
+      (enemy.type === 'reactor_kamikaze' || enemy.eliteAffix === 'detonate')
+    ) {
+      const isKamikaze = enemy.type === 'reactor_kamikaze';
+      this.effects.push({
+        kind: 'sapper_blast',
+        timer: 0,
+        duration: isKamikaze ? 0.65 : 0.42,
+        x: enemy.x,
+        y: enemy.y,
+        color: isKamikaze ? '#C084FC' : '#F97316',
+      });
+      if (isKamikaze && enemy.y > BASTION_Y - 190) {
+        this.damageBastion(Math.max(8, Math.round(enemy.damage * 0.85)));
+        this.spawnFloatingText(enemy.x, enemy.y - 18, 'ПЛАЗМА-ЛУЖА!', '#E9D5FF', 0.9);
+      } else if (enemy.eliteAffix === 'detonate') {
+        const blastDmg = Math.max(20, Math.round(enemy.maxHp * 0.2));
+        for (const other of [...this.enemies]) {
+          if (!other.isBoss && other.id !== enemy.id && Math.hypot(other.x - enemy.x, other.y - enemy.y) < 105) {
+            this.damageEnemy(other, blastDmg, true, false);
+          }
+        }
+        if (enemy.y > BASTION_Y - 140) {
+          this.damageBastion(Math.max(6, Math.round(enemy.damage * 0.55)));
+        }
+      }
+    }
+
     // Volatile detonates on death, scorching nearby enemies and Bastion if close (blocked after Boss defeat)
     if (!this.hasTriggeredBossDefeat && enemy.type === 'volatile') {
       this.effects.push({
@@ -12990,12 +13561,14 @@ export class CombatEngine {
     }
 
     if (!isBossUnit) {
+      const explodePan = ((enemy.lane + 0.5) / Math.max(1, this.laneCount) - 0.5) * 1.1;
       soundEngine.enemyExplode(
         enemy.type === 'shieldbearer' ||
           enemy.type === 'juggernaut' ||
           enemy.type === 'carrier' ||
           enemy.type === 'sapper' ||
-          enemy.type === 'breaker'
+          enemy.type === 'breaker',
+        explodePan
       );
       const shardColor = getEnemyShardColor(enemy.type, this.sector.palette.enemyPrimary);
       this.spawnBurst(enemy.x, enemy.y, shardColor, 8);
@@ -13027,12 +13600,23 @@ export class CombatEngine {
       this.endlessScore += pts;
     }
 
-    // Daily Rift on-kill effects (Adrenaline Sprint + Chain Detonation)
+    // Daily Rift on-kill effects (Adrenaline Sprint + Bastion Corrosion + Chain Detonation)
     const riftKill = this.mission.dailyRift;
     if (riftKill && !this.hasTriggeredBossDefeat) {
       if (riftKill.primaryId === 'adrenaline_sprint') {
-        this.dailyRiftAdrenalineStacks = Math.min(12, this.dailyRiftAdrenalineStacks + 1);
+        this.dailyRiftAdrenalineStacks = Math.min(10, this.dailyRiftAdrenalineStacks + 1);
         this.dailyRiftAdrenalineTimer = 2.0;
+      }
+      if (riftKill.primaryId === 'bastion_corrosion') {
+        this.dailyRiftCorrosionKills += 1;
+        if (this.dailyRiftCorrosionKills >= 5) {
+          this.dailyRiftCorrosionKills = 0;
+          const healAmt = Math.max(2, Math.round(this.bastionMaxHp * 0.02));
+          if (this.bastionHp < this.bastionMaxHp) {
+            this.bastionHp = Math.min(this.bastionMaxHp, this.bastionHp + healAmt);
+            this.spawnFloatingText(WORLD_W / 2, BASTION_Y - 20, `+${healAmt} ОЗ`, '#34D399', 0.92);
+          }
+        }
       }
       if (riftKill.tacticalId === 'chain_detonation' && this.dailyRiftChainDepth < 4) {
         this.dailyRiftChainDepth += 1;
@@ -13308,7 +13892,7 @@ export class CombatEngine {
         onBannerShow: () => {
           this.bossDefeatChordPlayed = true;
           try {
-            soundEngine.bossDefeatVictoryChord();
+            soundEngine.bossDefeatVictoryChord(this.mission.sectorId);
           } catch {
             // ignore audio errors
           }
@@ -13711,7 +14295,7 @@ export class CombatEngine {
           this.miniBossSpawned = true;
           this.spawnMiniBoss(this.mission.miniBoss);
           this.callbacks.onIskraMessage(
-            `⚠ ВНИМАНИЕ: ВЫХОДИТ МИНИ-БОСС — ${this.mission.miniBoss.name}!`,
+            `ВНИМАНИЕ: ВЫХОДИТ МИНИ-БОСС — ${this.mission.miniBoss.name}!`,
             'alert',
             4000
           );
@@ -13864,11 +14448,12 @@ export class CombatEngine {
         const rewMult = this.mission.deepRaidRewardMult || 1;
         const mutCount = this.mission.deepRaidMutators?.length || 0;
         if (victory) {
-          crystalsEarned = Math.round((45 + depth * 18) * rewMult);
-          alloyEarned += Math.round((35 + depth * 14) * rewMult);
-          techDataEarned += Math.round((16 + depth * 7) * rewMult);
-          plasmaEarned = Math.round((12 + depth * 5) * rewMult);
-          swarmCoresEarned = Math.max(1, Math.floor((depth + mutCount) / 2));
+          const raidRew = computeDeepRaidRewards(depth, rewMult, mutCount);
+          crystalsEarned = raidRew.crystals;
+          alloyEarned += raidRew.alloy;
+          techDataEarned += raidRew.techData;
+          plasmaEarned = raidRew.plasma;
+          swarmCoresEarned = raidRew.swarmCores;
           deepRaidScore = Math.round(
             (depth * 1400 + this.enemiesDefeatedTotal * 28 + hpPercent * 12) * rewMult
           );
@@ -13911,11 +14496,13 @@ export class CombatEngine {
           plasmaEarned = 4 + Math.floor((this.mission.sectorId - 40) * 1.4);
           if (this.mission.objectiveType === 'defeat_boss') {
             swarmCoresEarned =
-              this.mission.id === '60-5'
-                ? 3
-                : this.mission.id === '50-5'
-                  ? 2
-                  : 1;
+              this.mission.id === '100-4'
+                ? 4
+                : this.mission.sectorId >= 80
+                  ? 3
+                  : this.mission.sectorId >= 60
+                    ? 2
+                    : 1;
           }
         }
         // Строго одноразовая награда Алмазами за первую победу над каждым Боссом кампании
@@ -14019,6 +14606,7 @@ export class CombatEngine {
         enemiesKilledByType: { ...this.enemiesKilledByType },
         fieldObjectsByKind: { ...this.fieldObjectsByKind },
         tacticalUpgradesBought: this.tacticalUpgradesBoughtInMatch,
+        damageBreakdown: { ...this.damageStats },
         goldSpent: this.goldSpentInMatch,
         goldEarned: this.goldEarnedInMatch,
         weaponId: this.weapon.id,
@@ -14206,6 +14794,17 @@ export class CombatEngine {
 
   private emitHud() {
     this.syncMusic();
+    const isOdReady = this.overdriveCharge >= 100 && this.overdriveActiveTimer <= 0;
+    if (isOdReady && !this.prevOverdriveReady) {
+      soundEngine.readyChime();
+    }
+    this.prevOverdriveReady = isOdReady;
+    if (this.currentWaveIdx > this.prevAudioWaveIdx) {
+      if (this.prevAudioWaveIdx >= 0) {
+        soundEngine.waveStart();
+      }
+      this.prevAudioWaveIdx = this.currentWaveIdx;
+    }
     const activeBoss = this.enemies.find((e) => e.isBoss);
     const isEndless = Boolean(this.mission.isEndless);
     let objCurrent = this.currentWaveIdx + 1;
@@ -14220,7 +14819,7 @@ export class CombatEngine {
       const blitzTotal = Math.max(1, this.blitzTotalEnemies || this.mission.targetCount || 50);
       objCurrent = Math.min(this.blitzDefeatedCount, blitzTotal);
       objTarget = blitzTotal;
-      objText = `⚡ Блиц: ${objCurrent} / ${objTarget}`;
+      objText = `Блиц: ${objCurrent} / ${objTarget}`;
     } else if (this.mission.objectiveType === 'collect_crystals') {
       objCurrent = Math.min(this.crystalsDestroyed, this.mission.targetCount);
       objTarget = this.mission.targetCount;
@@ -14534,6 +15133,16 @@ export class CombatEngine {
               glassCannon: dr.primaryId === 'glass_cannon',
               jamDamageBoostActive:
                 dr.tacticalId === 'arsenal_jam' && Boolean(this.jammedSkill),
+              chronoGlitchActiveTimer:
+                dr.tacticalId === 'chrono_glitch' ? this.dailyRiftChronoActiveTimer : 0,
+              stormWarnLane:
+                dr.tacticalId === 'stunning_storm' ? this.dailyRiftStormLane : null,
+              stormWarnTimer:
+                dr.tacticalId === 'stunning_storm' ? this.dailyRiftStormWarnTimer : 0,
+              corrosionKillsToHeal:
+                dr.primaryId === 'bastion_corrosion'
+                  ? Math.max(1, 5 - this.dailyRiftCorrosionKills)
+                  : 0,
             };
             return state;
           })()
@@ -14631,7 +15240,7 @@ export class CombatEngine {
             this.overdriveCharge = Math.min(100, this.overdriveCharge + 25);
             soundEngine.crystalShatter();
             this.spawnBurst(c.x, c.y, '#22D3EE', 18);
-            this.spawnFloatingText(c.x, c.y - 14, '+10 💎 · +25% ОД!', '#67E8F9', 1.1);
+            this.spawnFloatingText(c.x, c.y - 14, '+10 Алм. · +25% ОД!', '#67E8F9', 1.1);
             this.crystalConvoy = null;
             break;
           }
@@ -14660,14 +15269,14 @@ export class CombatEngine {
           maxHp: convoyHp,
           hitFlash: 0,
         };
-        this.spawnFloatingText(WORLD_W / 2, 118, '✦ КОНВОЙ С КРИСТАЛЛАМИ!', '#67E8F9', 1.04);
+        this.spawnFloatingText(WORLD_W / 2, 118, 'КОНВОЙ С КРИСТАЛЛАМИ!', '#67E8F9', 1.04);
         soundEngine.crystalShatter();
       } else if (roll < 0.72) {
         // Event 2: Energy Cell ×2 on a random lane for 5.5s
         this.energyCellLane = this.randomLane();
         this.energyCellTimer = 5.5;
         const cx = this.getLaneCenters()[this.energyCellLane];
-        this.spawnFloatingText(cx, 120, '⚡ ЭНЕРГО-ЯЧЕЙКА +20%', '#FDE047', 1.0);
+        this.spawnFloatingText(cx, 120, 'ЭНЕРГО-ЯЧЕЙКА +20%', '#FDE047', 1.0);
         soundEngine.crystalShatter();
       } else {
         // Event 3: Meteor Rain on 2 random lanes dealing AoE to enemies
@@ -14678,7 +15287,7 @@ export class CombatEngine {
           { lane: l1, timer: 0.75, maxTimer: 0.75 },
           { lane: l2, timer: 0.95, maxTimer: 0.95 }
         );
-        this.spawnFloatingText(WORLD_W / 2, 110, '☄ МЕТЕОРИТНЫЙ ДОЖДЬ!', '#FDBA74', 1.02);
+        this.spawnFloatingText(WORLD_W / 2, 110, 'МЕТЕОРИТНЫЙ ДОЖДЬ!', '#FDBA74', 1.02);
       }
     }
   }
@@ -14936,7 +15545,7 @@ export class CombatEngine {
       ctx.font = '800 9px system-ui, sans-serif';
       ctx.textAlign = 'center';
       ctx.fillStyle = '#FEF08A';
-      ctx.fillText('⚡ ×2 ЯЧЕЙКА', eCenters[this.energyCellLane], 38);
+      ctx.fillText('×2 ЯЧЕЙКА', eCenters[this.energyCellLane], 38);
       ctx.restore();
     }
     // Golden Crystal Convoy flying horizontally across the arena
@@ -15198,10 +15807,32 @@ export class CombatEngine {
         if (isWarn) ctx.setLineDash([8, 6]);
         ctx.strokeRect(left + 1.5, 9, laneW - 3, BASTION_Y - 14);
         ctx.setLineDash([]);
-        ctx.font = '800 8px "JetBrains Mono", monospace';
+        ctx.font = '800 11px "JetBrains Mono", monospace';
         ctx.textAlign = 'center';
         ctx.fillStyle = isWarn ? '#ECFCCB' : '#D9F99D';
-        ctx.fillText(isWarn ? '⚠ ЗАРАЖЕНИЕ' : '☣ -50% / +25%', cx, 42);
+        ctx.fillText(isWarn ? 'ЗАРАЖЕНИЕ' : 'ЗАРАЖЕНИЕ −35%', cx, 42);
+        ctx.restore();
+      }
+
+      // Daily Rift «Оглушающий шторм» EMP lightning telegraph overlay (ZERO shadowBlur)
+      if (
+        this.mission.dailyRift?.tacticalId === 'stunning_storm' &&
+        this.dailyRiftStormLane === laneIdx &&
+        this.dailyRiftStormWarnTimer > 0
+      ) {
+        const pulse = 0.5 + 0.5 * Math.sin(this.elapsedTime * 22);
+        ctx.save();
+        ctx.fillStyle = `rgba(56, 189, 248, ${(0.1 + pulse * 0.14).toFixed(3)})`;
+        ctx.fillRect(left + 1, 8, laneW - 2, BASTION_Y - 12);
+        ctx.strokeStyle = `rgba(125, 211, 252, ${(0.65 + pulse * 0.35).toFixed(3)})`;
+        ctx.lineWidth = 2.2;
+        ctx.setLineDash([7, 5]);
+        ctx.strokeRect(left + 1.5, 9, laneW - 3, BASTION_Y - 14);
+        ctx.setLineDash([]);
+        ctx.font = '800 11px "JetBrains Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#E0F2FE';
+        ctx.fillText('ЭМИ-МОЛНИЯ', cx, 42);
         ctx.restore();
       }
 
@@ -15532,9 +16163,9 @@ export class CombatEngine {
           }
 
           if (heroInDanger) {
-            ctx.font = '700 8px "JetBrains Mono", monospace';
+            ctx.font = '700 10.5px "JetBrains Mono", monospace';
             ctx.textAlign = 'center';
-            ctx.fillStyle = `rgba(167, 243, 208, ${(0.72 + safePulse * 0.25).toFixed(3)})`;
+            ctx.fillStyle = `rgba(167, 243, 208, ${(0.78 + safePulse * 0.22).toFixed(3)})`;
             ctx.fillText('СЮДА', sx, HERO_Y - 40);
           }
           ctx.restore();
@@ -15936,7 +16567,7 @@ export class CombatEngine {
             if (linked >= 2) break;
           }
         }
-      } else if (e.type === 'shield_proj') {
+      } else if (e.type === 'shield_proj' || e.type === 'aegis_frigate') {
         let bestAlly: EnemyEntity | null = null;
         let bestDist = 185;
         for (const ally of this.enemies) {
@@ -16676,67 +17307,264 @@ export class CombatEngine {
         ctx.fillStyle = '#FFFFFF';
         ctx.fillRect(-4, -1.1, 21, 2.2);
       } else if (!p.fromTurret && p.weaponId === 'abyss_disruptor') {
-        // Разрушитель Бездны (без shadowBlur)
-        ctx.fillStyle = 'rgba(56, 189, 248, 0.28)';
+        // Разрушитель Бездны: высокий союзный силуэтный контраст (бело-бирюзовое копье)
+        ctx.fillStyle = 'rgba(34, 211, 238, 0.30)';
         ctx.beginPath();
-        ctx.ellipse(0, 0, 19, 6.5, 0, 0, Math.PI * 2);
+        ctx.ellipse(0, 0, 21, 7, 0, 0, Math.PI * 2);
         ctx.fill();
-        ctx.fillStyle = '#38BDF8';
+        ctx.fillStyle = '#22D3EE';
         ctx.beginPath();
-        ctx.moveTo(20, 0);
-        ctx.lineTo(-4, -4.2);
+        ctx.moveTo(22, 0);
+        ctx.lineTo(-4, -4.6);
         ctx.lineTo(-18, -1.2);
         ctx.lineTo(-12, 0);
         ctx.lineTo(-18, 1.2);
-        ctx.lineTo(-4, 4.2);
-        ctx.closePath();
-        ctx.fill();
-        ctx.fillStyle = '#E0F2FE';
-        ctx.fillRect(-6, -1.1, 20, 2.2);
-      } else if (!p.fromTurret && p.weaponId === 'dark_star_cannon') {
-        // Сфера Тёмной Звезды (без shadowBlur)
-        ctx.fillStyle = 'rgba(168, 85, 247, 0.26)';
-        ctx.beginPath();
-        ctx.ellipse(0, 0, 14, 6.5, 0.3, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.strokeStyle = '#C084FC';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.ellipse(0, 0, 12, 4.5, 0.3, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.fillStyle = '#090218';
-        ctx.strokeStyle = '#FDE047';
-        ctx.lineWidth = 1.6;
-        ctx.beginPath();
-        ctx.arc(0, 0, 5.2, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-      } else if (!p.fromTurret && p.weaponId === 'pulsar_storm_gun') {
-        // Пульсарный болт (без shadowBlur)
-        ctx.fillStyle = '#22D3EE';
-        ctx.beginPath();
-        ctx.moveTo(16, 0);
-        ctx.lineTo(0, -3.4);
-        ctx.lineTo(-15, 0);
-        ctx.lineTo(0, 3.4);
+        ctx.lineTo(-4, 4.6);
         ctx.closePath();
         ctx.fill();
         ctx.fillStyle = '#FFFFFF';
-        ctx.fillRect(-3, -0.9, 15, 1.8);
-      } else if (!p.fromTurret && p.weaponId === 'crimson_eclipse_blade') {
-        // Алый клинок Затмения (без shadowBlur)
-        ctx.strokeStyle = 'rgba(251, 113, 133, 0.28)';
-        ctx.lineWidth = 5.6;
+        ctx.fillRect(-5, -1.5, 22, 3.0);
+      } else if (!p.fromTurret && p.weaponId === 'dark_star_cannon') {
+        // Сфера Тёмной Звезды: чёткий союзный бело-золотой обод + направленный хвост
+        ctx.fillStyle = 'rgba(192, 132, 252, 0.24)';
         ctx.beginPath();
-        ctx.arc(3, 0, 8.2, -Math.PI * 0.45, Math.PI * 0.45);
+        ctx.ellipse(-2, 0, 17, 7, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.lineWidth = 2.0;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 12.5, 4.8, 0.3, 0, Math.PI * 2);
         ctx.stroke();
-        ctx.strokeStyle = '#FB7185';
-        ctx.lineWidth = 2.8;
+        ctx.fillStyle = '#090218';
+        ctx.strokeStyle = '#67E8F9';
+        ctx.lineWidth = 2.0;
+        ctx.beginPath();
+        ctx.arc(0, 0, 5.4, 0, Math.PI * 2);
+        ctx.fill();
         ctx.stroke();
-        ctx.strokeStyle = '#FDE047';
+        ctx.fillStyle = '#FFFFFF';
+        ctx.beginPath();
+        ctx.arc(1.5, 0, 1.8, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (!p.fromTurret && p.weaponId === 'pulsar_storm_gun') {
+        // Двойная бирюзовая пульсирующая дуга (без shadowBlur)
+        ctx.strokeStyle = 'rgba(34, 211, 238, 0.32)';
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.arc(4, 0, 8.5, -Math.PI * 0.42, Math.PI * 0.42);
+        ctx.stroke();
+        ctx.strokeStyle = '#22D3EE';
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.arc(4, 0, 8.5, -Math.PI * 0.42, Math.PI * 0.42);
+        ctx.stroke();
+        ctx.strokeStyle = '#E0F2FE';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.arc(-2, 0, 5.5, -Math.PI * 0.38, Math.PI * 0.38);
+        ctx.stroke();
+      } else if (!p.fromTurret && p.weaponId === 'pulse_rifle') {
+        // Импульсная винтовка: характерный трассер с двойной вспышкой и микро-гильзами
+        ctx.fillStyle = 'rgba(56, 189, 248, 0.25)';
+        ctx.fillRect(-14, -3.2, 26, 6.4);
+        ctx.fillStyle = '#38BDF8';
+        ctx.fillRect(-11, -1.8, 23, 3.6);
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(2, -1.1, 11, 2.2);
+        ctx.fillStyle = '#FDE047';
+        ctx.fillRect(-9, -3.2, 2.2, 1.2);
+        ctx.fillRect(-5, 2.0, 2.2, 1.2);
+      } else if (!p.fromTurret && p.weaponId === 'quantum_devastator') {
+        // Квантовый Опустошитель: сфера тёмной материи с ярким бело-бирюзовым союзным кольцом
+        ctx.fillStyle = 'rgba(34, 211, 238, 0.24)';
+        ctx.beginPath();
+        ctx.arc(0, 0, 12, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.lineWidth = 2.0;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 14, 5.2, 0.35, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = '#090414';
+        ctx.strokeStyle = '#22D3EE';
+        ctx.lineWidth = 2.0;
+        ctx.beginPath();
+        ctx.arc(0, 0, 5.8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#E0F2FE';
+        ctx.beginPath();
+        ctx.arc(2, 0, 2.0, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (!p.fromTurret && p.weaponId === 'grav_impulsor') {
+        // Грави-Импульсар: грави-кольцевой снаряд
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
+        ctx.lineWidth = 4.5;
+        ctx.beginPath();
+        ctx.ellipse(2, 0, 10, 6.5, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.strokeStyle = '#7DD3FC';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.ellipse(2, 0, 10, 6.5, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = '#E0F2FE';
+        ctx.beginPath();
+        ctx.arc(3, 0, 3.2, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (!p.fromTurret && p.weaponId === 'resonance_carbine') {
+        // Резонансный Карабин: расширяющиеся звуковые дуги
+        ctx.strokeStyle = '#22D3EE';
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.arc(5, 0, 9.5, -Math.PI * 0.44, Math.PI * 0.44);
+        ctx.stroke();
+        ctx.strokeStyle = '#67E8F9';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.arc(-1, 0, 6.5, -Math.PI * 0.4, Math.PI * 0.4);
+        ctx.stroke();
+        ctx.strokeStyle = '#FFFFFF';
         ctx.lineWidth = 1.4;
         ctx.beginPath();
-        ctx.arc(5, 0, 5.5, -Math.PI * 0.38, Math.PI * 0.38);
+        ctx.arc(-6, 0, 4.0, -Math.PI * 0.35, Math.PI * 0.35);
+        ctx.stroke();
+      } else if (!p.fromTurret && p.weaponId === 'acid_sprayer') {
+        // Кислотный Распылитель: пенно-кислотная струя
+        ctx.fillStyle = 'rgba(74, 222, 128, 0.32)';
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 13, 5.8, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#4ADE80';
+        ctx.beginPath();
+        ctx.arc(5, 0, 4.2, 0, Math.PI * 2);
+        ctx.arc(-2, -2.2, 2.8, 0, Math.PI * 2);
+        ctx.arc(-4, 2.2, 2.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#ECFCCB';
+        ctx.beginPath();
+        ctx.arc(6, -0.8, 1.5, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (!p.fromTurret && p.weaponId === 'plasma_trident') {
+        // Плазменный Тридент: огненный болт с трезубым следом
+        ctx.fillStyle = 'rgba(249, 115, 22, 0.3)';
+        ctx.beginPath();
+        ctx.moveTo(15, 0);
+        ctx.lineTo(-10, -5.5);
+        ctx.lineTo(-6, 0);
+        ctx.lineTo(-10, 5.5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#F97316';
+        ctx.beginPath();
+        ctx.moveTo(14, 0);
+        ctx.lineTo(-8, -3.2);
+        ctx.lineTo(-4, 0);
+        ctx.lineTo(-8, 3.2);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#FEF08A';
+        ctx.fillRect(-3, -1.1, 13, 2.2);
+      } else if (!p.fromTurret && p.weaponId === 'inferno_rail') {
+        // Инферно-Рельса: плазменно-лавовый луч с горящим следом
+        ctx.fillStyle = 'rgba(251, 113, 133, 0.28)';
+        ctx.fillRect(-20, -4.5, 42, 9);
+        ctx.fillStyle = '#F97316';
+        ctx.fillRect(-16, -2.6, 36, 5.2);
+        ctx.fillStyle = '#FEF08A';
+        ctx.fillRect(-12, -1.2, 32, 2.4);
+      } else if (!p.fromTurret && p.weaponId === 'chrono_rifle') {
+        // Хроно-Винтовка: игла со светящимися хроно-кольцами
+        ctx.strokeStyle = '#E9D5FF';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.ellipse(-5, 0, 3.2, 6.5, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = '#C084FC';
+        ctx.beginPath();
+        ctx.moveTo(18, 0);
+        ctx.lineTo(0, -2.5);
+        ctx.lineTo(-12, 0);
+        ctx.lineTo(0, 2.5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(1, -0.9, 14, 1.8);
+      } else if (!p.fromTurret && p.weaponId === 'phase_shotgun') {
+        // Фазовый Дробовик: залп фазовых осколков
+        ctx.fillStyle = '#E879F9';
+        for (const [ox, oy] of [[7, 0], [1, -4.2], [1, 4.2], [-6, -2.2], [-6, 2.2]]) {
+          ctx.beginPath();
+          ctx.moveTo(ox + 5, oy);
+          ctx.lineTo(ox - 2, oy - 1.8);
+          ctx.lineTo(ox - 2, oy + 1.8);
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(5, -0.8, 5, 1.6);
+      } else if (!p.fromTurret && p.weaponId === 'void_annihilator') {
+        // Аннигилятор Пустоты: сфера тёмной материи с грави-шлейфом
+        ctx.fillStyle = 'rgba(168, 85, 247, 0.28)';
+        ctx.beginPath();
+        ctx.ellipse(-4, 0, 16, 6.2, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#090414';
+        ctx.strokeStyle = '#C084FC';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(3, 0, 5.4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#FFFFFF';
+        ctx.beginPath();
+        ctx.arc(4.5, 0, 1.8, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (!p.fromTurret && p.weaponId === 'omega_star_gatling') {
+        // Звёздный Гатлинг «Омега»: звёздные золотые трассеры
+        ctx.fillStyle = 'rgba(251, 191, 36, 0.3)';
+        ctx.fillRect(-15, -3.4, 30, 6.8);
+        ctx.fillStyle = '#FBBF24';
+        ctx.fillRect(-13, -1.8, 26, 3.6);
+        ctx.fillStyle = '#FEF9C3';
+        ctx.beginPath();
+        ctx.moveTo(15, 0);
+        ctx.lineTo(9, -3.6);
+        ctx.lineTo(7, 0);
+        ctx.lineTo(9, 3.6);
+        ctx.closePath();
+        ctx.fill();
+      } else if (!p.fromTurret && p.weaponId === 'eternity_blade') {
+        // Рассекатель Апекса (Сектор 100): широкие бело-золотые дуговые энерго-волны
+        ctx.strokeStyle = 'rgba(103, 232, 249, 0.34)';
+        ctx.lineWidth = 8.5;
+        ctx.beginPath();
+        ctx.arc(3, 0, 14, -Math.PI * 0.48, Math.PI * 0.48);
+        ctx.stroke();
+        ctx.strokeStyle = '#FDE047';
+        ctx.lineWidth = 4.0;
+        ctx.beginPath();
+        ctx.arc(3, 0, 14, -Math.PI * 0.48, Math.PI * 0.48);
+        ctx.stroke();
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.arc(5, 0, 11.5, -Math.PI * 0.42, Math.PI * 0.42);
+        ctx.stroke();
+      } else if (!p.fromTurret && p.weaponId === 'crimson_eclipse_blade') {
+        // Алый клинок Затмения: широкий белый серп-лезвие внутри алой дуги (не путается с врагами)
+        ctx.strokeStyle = 'rgba(251, 113, 133, 0.32)';
+        ctx.lineWidth = 6.5;
+        ctx.beginPath();
+        ctx.arc(3, 0, 9.2, -Math.PI * 0.46, Math.PI * 0.46);
+        ctx.stroke();
+        ctx.strokeStyle = '#FB7185';
+        ctx.lineWidth = 3.2;
+        ctx.stroke();
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.arc(5.5, 0, 6.8, -Math.PI * 0.40, Math.PI * 0.40);
         ctx.stroke();
       } else if (!p.fromTurret && p.weaponId === 'eternity_sovereign') {
         // Владыка Вечности (без shadowBlur)
@@ -17538,6 +18366,13 @@ export class CombatEngine {
           ? '#A78BFA'
           : skin.primaryColor;
 
+    const trailColor =
+      this.overdriveActiveTimer > 0
+        ? '#FDE047'
+        : this.stasisTimer > 0
+          ? '#A78BFA'
+          : skin.trailColor || skin.primaryColor;
+
     // Crisp teleport-dash energy trail & ghost afterimage between old and new lane
     if (this.heroDashTrail) {
       const tr = this.heroDashTrail;
@@ -17546,12 +18381,12 @@ export class CombatEngine {
       const dist = Math.abs(trailToX - tr.fromX);
       if (dist > 4) {
         ctx.save();
-        // Outer luminous energy ribbon
+        // Outer luminous energy ribbon using skin.trailColor
         const trailGrad = ctx.createLinearGradient(tr.fromX, y, trailToX, y);
         trailGrad.addColorStop(0, 'rgba(255,255,255,0)');
-        trailGrad.addColorStop(0.45, accent);
+        trailGrad.addColorStop(0.45, trailColor);
         trailGrad.addColorStop(1, '#FFFFFF');
-        ctx.globalAlpha = fade * 0.52;
+        ctx.globalAlpha = fade * 0.56;
         ctx.fillStyle = trailGrad;
         ctx.beginPath();
         ctx.moveTo(tr.fromX, y);
@@ -17570,9 +18405,9 @@ export class CombatEngine {
         ctx.stroke();
 
         // Secondary flanking speed lines
-        ctx.globalAlpha = fade * 0.45;
-        ctx.strokeStyle = accent;
-        ctx.lineWidth = 1.2;
+        ctx.globalAlpha = fade * 0.5;
+        ctx.strokeStyle = trailColor;
+        ctx.lineWidth = 1.25;
         ctx.beginPath();
         ctx.moveTo(tr.fromX + (trailToX - tr.fromX) * 0.15, y - 6);
         ctx.lineTo(trailToX, y - 6);
@@ -17580,9 +18415,74 @@ export class CombatEngine {
         ctx.lineTo(trailToX, y + 6);
         ctx.stroke();
 
+        // Thematic diamond-skin swipe particles (zero shadowBlur)
+        const dir = trailToX >= tr.fromX ? 1 : -1;
+        if (skin.wingStyle === 'stealth') {
+          // Кибер-Призрак: цифровые пиксели
+          ctx.fillStyle = trailColor;
+          ctx.globalAlpha = fade * 0.85;
+          for (let i = 0; i < 6; i++) {
+            const frac = (i + 0.5) / 6;
+            const px = tr.fromX + (trailToX - tr.fromX) * frac;
+            const py = y + ((i % 2 === 0 ? -1 : 1) * (5 + (i % 3) * 3));
+            ctx.fillRect(px - 2, py - 2, 4, 3);
+          }
+        } else if (skin.wingStyle === 'centurion' || skin.wingStyle === 'titan') {
+          // Центурион / Солнечный Титан: огненные искры
+          ctx.fillStyle = '#FDE047';
+          ctx.globalAlpha = fade * 0.9;
+          for (let i = 0; i < 5; i++) {
+            const frac = (i + 0.4) / 5;
+            const px = tr.fromX + (trailToX - tr.fromX) * frac;
+            const py = y + Math.sin(i * 2.4 + tr.timer * 24) * 9;
+            ctx.beginPath();
+            ctx.arc(px, py, 1.8 * fade + 0.6, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        } else if (skin.wingStyle === 'wolf') {
+          // Арктический Волк: морозные ромбы
+          ctx.fillStyle = '#E0F2FE';
+          ctx.globalAlpha = fade * 0.85;
+          for (let i = 0; i < 4; i++) {
+            const frac = (i + 0.5) / 4;
+            const px = tr.fromX + (trailToX - tr.fromX) * frac;
+            const py = y + (i % 2 === 0 ? -7 : 7);
+            ctx.beginPath();
+            ctx.moveTo(px, py - 3.5);
+            ctx.lineTo(px + 2.5, py);
+            ctx.lineTo(px, py + 3.5);
+            ctx.lineTo(px - 2.5, py);
+            ctx.closePath();
+            ctx.fill();
+          }
+        } else if (skin.wingStyle === 'toxic') {
+          // Токсичный Жнец: кислотные капли
+          ctx.fillStyle = '#A3E635';
+          ctx.globalAlpha = fade * 0.8;
+          for (let i = 0; i < 5; i++) {
+            const frac = (i + 0.3) / 5;
+            const px = tr.fromX + (trailToX - tr.fromX) * frac;
+            const py = y + (i % 2 === 0 ? -6 : 6) + (1 - fade) * 5;
+            ctx.beginPath();
+            ctx.arc(px, py, 2.2, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        } else if (skin.wingStyle === 'chrono') {
+          // Хроно-Страж: двойной темпоральный призрак-кольцо на полпути
+          ctx.strokeStyle = trailColor;
+          ctx.lineWidth = 1.5;
+          for (const frac of [0.35, 0.68]) {
+            ctx.globalAlpha = fade * frac * 0.65;
+            const px = tr.fromX + (trailToX - tr.fromX) * frac;
+            ctx.beginPath();
+            ctx.arc(px - dir * 3, y, 9 * fade + 3, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+        }
+
         // Fading departure ghost ring at old lane
-        ctx.globalAlpha = fade * 0.34;
-        ctx.strokeStyle = accent;
+        ctx.globalAlpha = fade * 0.36;
+        ctx.strokeStyle = trailColor;
         ctx.lineWidth = 1.8;
         ctx.beginPath();
         ctx.ellipse(tr.fromX, y + 4, 14 * fade + 4, 6 * fade + 2, 0, 0, Math.PI * 2);
@@ -18009,10 +18909,10 @@ export class CombatEngine {
       ctx.fillStyle = '#FEF08A';
       ctx.fillRect(barX, barY, barW * ratio, 1.6);
 
-      ctx.font = '700 8px "JetBrains Mono", monospace';
+      ctx.font = '700 10.5px "JetBrains Mono", monospace';
       ctx.textAlign = 'center';
       ctx.fillStyle = '#FEF08A';
-      ctx.fillText(`${this.supportHeroActiveTimer.toFixed(1)}с`, x, barY - 3);
+      ctx.fillText(`${this.supportHeroActiveTimer.toFixed(1)}с`, x, barY - 4);
       ctx.restore();
     }
   }
@@ -18183,10 +19083,10 @@ export class CombatEngine {
         ctx.stroke();
         ctx.setLineDash([]);
         if (isReconfig) {
-          ctx.font = '700 9px "JetBrains Mono", monospace';
+          ctx.font = '700 10.5px "JetBrains Mono", monospace';
           ctx.textAlign = 'center';
           ctx.fillStyle = '#A5F3FC';
-          ctx.fillText('ПЕРЕСТРОЙКА', e.x, drawY - e.radius - 18);
+          ctx.fillText('ПЕРЕСТРОЙКА', e.x, drawY - e.radius - 19);
         }
       }
 
@@ -18416,6 +19316,23 @@ export class CombatEngine {
 
     ctx.restore();
 
+    // Daily Rift «Зеркальный рой»: golden -50% damage shield ring on elite enemies (ZERO shadowBlur)
+    if (e.elite && this.isDailyRiftMirrorActive()) {
+      const mPulse = 0.72 + 0.28 * Math.sin(this.elapsedTime * 14);
+      const mRad = Math.max(20, (e.radius || 18) * 1.38);
+      ctx.save();
+      ctx.fillStyle = `rgba(250, 204, 21, ${(0.12 * mPulse).toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(e.x, drawY, mRad, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = `rgba(254, 240, 138, ${mPulse.toFixed(3)})`;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(e.x, drawY, mRad, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
     // Render orbiting shield satellites & combat holo-twin above Boss hull (ZERO shadowBlur)
     if (e.isBoss && e.bossOverhaul) {
       const bo = e.bossOverhaul;
@@ -18511,7 +19428,7 @@ export class CombatEngine {
           ctx.fillStyle = mod.accentColor;
           ctx.fillRect(bx + 0.5, by + 0.5, Math.max(2, (bw - 1) * (mod.hp / mod.maxHp)), bh - 1);
 
-          ctx.font = '700 8px "JetBrains Mono", monospace';
+          ctx.font = '700 10.5px "JetBrains Mono", monospace';
           ctx.textAlign = 'center';
           ctx.fillStyle = '#E2E8F0';
           ctx.fillText(mod.label, mx, my - 19);
@@ -18520,37 +19437,132 @@ export class CombatEngine {
       }
     }
 
-    // Cleaner HP bar: visible when damaged, elite, or holding a Daily Rift energy shield
+    // Cleaner HP bar: visible when damaged, elite, or holding a Daily Rift energy shield (never duplicate on mini-bosses!)
     const hasRiftShield = Boolean(e.riftMaxEnergyShield && (e.riftEnergyShield ?? 0) > 0);
-    if (!e.isBoss && (e.hp < e.maxHp || e.elite || hasRiftShield)) {
+    if (!e.isBoss && !e.miniBoss && (e.hp < e.maxHp || e.elite || hasRiftShield)) {
       const bw = Math.max(24, e.radius * 2.05 * entityScale);
-      const bh = e.elite ? 4.5 : 3.8;
+      const bh = e.elite ? 4.8 : 4.0;
       const bx = e.x - bw / 2;
       const by = drawY - e.radius * entityScale - (e.elite ? 13 : 9);
       const ratio = Math.max(0, Math.min(1, e.hp / e.maxHp));
 
       ctx.save();
-      ctx.fillStyle = 'rgba(2, 6, 23, 0.86)';
-      ctx.strokeStyle = e.elite ? 'rgba(251, 191, 36, 0.55)' : 'rgba(148, 163, 184, 0.28)';
-      ctx.lineWidth = 0.9;
+      ctx.fillStyle = 'rgba(2, 6, 23, 0.90)';
+      ctx.strokeStyle = e.elite ? 'rgba(251, 191, 36, 0.75)' : 'rgba(15, 23, 42, 0.95)';
+      ctx.lineWidth = 1.0;
       ctx.beginPath();
       ctx.roundRect(bx, by, bw, bh, 2);
       ctx.fill();
       ctx.stroke();
 
-      ctx.fillStyle = e.elite
-        ? '#FBBF24'
-        : getEnemyShardColor(e.type, pal.enemyPrimary);
+      // Unified warm hostile HP bar color (no green/cyan/white enemy HP confusion)
+      ctx.fillStyle = e.elite ? '#FBBF24' : '#F43F5E';
       if (ratio > 0) {
         ctx.beginPath();
         ctx.roundRect(bx + 0.5, by + 0.5, Math.max(2, (bw - 1) * ratio), bh - 1, 1.5);
         ctx.fill();
       }
 
+      // Dedicated thin shield/phase bar for shieldbearer & nexus_guard above hostile red HP bar
+      if ((e.type === 'shieldbearer' || e.type === 'nexus_guard') && e.hp > 0) {
+        const sby = by - 3.6;
+        ctx.fillStyle = 'rgba(2, 6, 23, 0.85)';
+        ctx.fillRect(bx, sby, bw, 2.6);
+        ctx.fillStyle = e.type === 'nexus_guard' ? '#38BDF8' : '#7DD3FC';
+        ctx.fillRect(bx + 0.5, sby + 0.5, Math.max(2, (bw - 1) * Math.min(1, ratio + 0.15)), 1.6);
+      }
+
+      // Elite Barrier bar & tactical elite affix tag above HP bar
+      if (e.elite && e.eliteAffix) {
+        if (e.eliteAffix === 'barrier' && e.eliteBarrierMaxHp && (e.eliteBarrierHp ?? 0) > 0) {
+          const bRatio = Math.max(0, Math.min(1, (e.eliteBarrierHp || 0) / e.eliteBarrierMaxHp));
+          const bby = by - 3.8;
+          ctx.fillStyle = 'rgba(2, 6, 23, 0.85)';
+          ctx.fillRect(bx, bby, bw, 2.8);
+          ctx.fillStyle = '#38BDF8';
+          ctx.fillRect(bx + 0.5, bby + 0.5, Math.max(2, (bw - 1) * bRatio), 1.8);
+        }
+        const affixLabel =
+          e.eliteAffix === 'barrier'
+            ? 'БАРЬЕР'
+            : e.eliteAffix === 'haste'
+              ? 'УСКОР.'
+              : e.eliteAffix === 'regen'
+                ? 'РЕГЕН'
+                : e.eliteAffix === 'detonate'
+                  ? 'ВЗРЫВ'
+                  : 'РИКОШ.';
+        const affixCol =
+          e.eliteAffix === 'barrier'
+            ? '#38BDF8'
+            : e.eliteAffix === 'haste'
+              ? '#60A5FA'
+              : e.eliteAffix === 'regen'
+                ? '#4ADE80'
+                : e.eliteAffix === 'detonate'
+                  ? '#FB923C'
+                  : '#FDE047';
+        ctx.font = '700 10.5px "JetBrains Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = 'rgba(2, 6, 23, 0.82)';
+        ctx.fillRect(e.x - 24, by - 16, 48, 11.5);
+        ctx.fillStyle = affixCol;
+        ctx.fillText(affixLabel, e.x, by - 6.5);
+      }
+
+      // Reflector / Entropy Sentinel 0.7s pre-reflect yellow warning frame
+      if (e.reflectTelegraphTimer && e.reflectTelegraphTimer > 0) {
+        const blink = Math.sin(this.elapsedTime * 28) > 0;
+        ctx.strokeStyle = blink ? '#FDE047' : '#F59E0B';
+        ctx.lineWidth = 1.8;
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        ctx.arc(e.x, drawY, e.radius + 6, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      // Mirror drone: 3 charge pips showing 3-hit block cycle
+      if (e.type === 'mirror') {
+        const rem = e.hitCounter % 3;
+        for (let k = 0; k < 3; k++) {
+          ctx.fillStyle = k < rem ? '#FDE047' : 'rgba(148, 163, 184, 0.45)';
+          ctx.beginPath();
+          ctx.arc(e.x - 6 + k * 6, drawY + e.radius + 5, 2.0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      // Chrono / Void Weaver / Haste Elite speed aura ring
+      if (
+        e.type === 'chrono' ||
+        e.type === 'void_weaver' ||
+        e.eliteAffix === 'haste'
+      ) {
+        ctx.strokeStyle = e.type === 'void_weaver' ? 'rgba(192, 132, 252, 0.45)' : 'rgba(56, 189, 248, 0.42)';
+        ctx.lineWidth = 1.2;
+        ctx.setLineDash([5, 5]);
+        ctx.beginPath();
+        ctx.arc(e.x, drawY, e.radius + 9 + Math.sin(this.elapsedTime * 5) * 2, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      // Ghost afterimage on lane-blink / grav-drift / chrono-stalker dash
+      if (e.afterimageTimer && e.afterimageTimer > 0 && e.afterimageX !== undefined && e.afterimageY !== undefined) {
+        ctx.globalAlpha = Math.min(0.45, e.afterimageTimer * 1.4);
+        ctx.strokeStyle = '#93C5FD';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(e.afterimageX, e.afterimageY, e.radius * 0.85, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
+
       // Daily Rift «Энергощиты Роя» cyan shield bar stacked cleanly above HP bar (NO shadowBlur)
       if (hasRiftShield && e.riftMaxEnergyShield) {
         const sRatio = Math.max(0, Math.min(1, (e.riftEnergyShield || 0) / e.riftMaxEnergyShield));
-        const sby = by - 4.2;
+        const sby = by - (e.type === 'shieldbearer' || e.type === 'nexus_guard' ? 7.4 : 4.2);
         ctx.fillStyle = 'rgba(2, 6, 23, 0.85)';
         ctx.fillRect(bx, sby, bw, 3);
         ctx.fillStyle = '#22D3EE';

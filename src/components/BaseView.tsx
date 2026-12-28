@@ -1,13 +1,19 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowRight,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  ChevronUp,
   Clock,
   Cpu,
   FlaskConical,
+  HelpCircle,
   LayoutGrid,
   Lock,
   Play,
   Radar,
+  Save,
   Shield,
   Sparkles,
   Swords,
@@ -16,6 +22,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { soundEngine } from '../audio/soundEngine';
+import { pluralizeRu } from '../utils/pluralize';
 import { ResourceIcon } from './ResourceIcon';
 import {
   UNLOCK_BADGES,
@@ -79,6 +86,57 @@ import {
 } from '../data/baseDefenseUlts';
 import { AdminPreBattleBuilder } from './AdminPreBattleBuilder';
 import { AdminBattleBuildConfig } from '../state/adminSandbox';
+import { createBaseSiegeMissionConfig, getBaseSiegeRewards } from '../data/baseConfig';
+import { isSiegeBossLevel, resolveSiegeBossForLevel } from '../data/siegeBosses';
+
+const LAYOUT_PRESETS_STORAGE_KEY = 'coreward_base_layout_presets_v1';
+
+interface SavedBaseLayoutPreset {
+  savedAt: number;
+  count: number;
+  positions: Array<{ uid: string; defId: GridStructureId; x: number; y: number }>;
+}
+
+function readLayoutPresets(): Record<string, SavedBaseLayoutPreset | undefined> {
+  try {
+    const raw = localStorage.getItem(LAYOUT_PRESETS_STORAGE_KEY);
+    if (!raw) return {};
+    return JSON.parse(raw) || {};
+  } catch {
+    return {};
+  }
+}
+
+function writeLayoutPreset(slot: 1 | 2 | 3, preset: SavedBaseLayoutPreset): void {
+  try {
+    const all = readLayoutPresets();
+    all[String(slot)] = preset;
+    localStorage.setItem(LAYOUT_PRESETS_STORAGE_KEY, JSON.stringify(all));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+const ENEMY_CLASS_LABELS: Partial<Record<string, string>> = {
+  scout: 'Разведчики',
+  shieldbearer: 'Щитоносцы',
+  sapper: 'Сапёры',
+  phase_jumper: 'Прыгуны',
+  medic: 'Медики',
+  stealth: 'Невидимки',
+  splitter: 'Делители',
+  sniper: 'Снайперы',
+  berserker: 'Берсерки',
+  breaker: 'Пробойники',
+  jammer: 'Глушители',
+  shield_proj: 'Проекторы щита',
+  juggernaut: 'Джаггернауты',
+  carrier: 'Авианосцы',
+  mortar: 'Мортиры',
+  mirror: 'Зеркальщики',
+  chrono: 'Хроно-юниты',
+  commander: 'Командиры',
+};
 
 interface BaseViewProps {
   progress: PlayerProgress;
@@ -113,7 +171,10 @@ interface BaseViewProps {
   onConvertSurplus?: (recipeId: SurplusRecipeId, times: 1 | 5) => void;
   onUpgradeTechProtocol?: (protocolId: TechProtocolId) => void;
   onUpgradeGarrison?: (branch: GarrisonBranch) => void;
-  onStartBaseSiege: () => void;
+  onStartBaseSiege: (siegeLevelOverride?: number) => void;
+  onApplyBaseLayout?: (
+    positions: Array<{ uid: string; defId: GridStructureId; x: number; y: number }>
+  ) => boolean;
   onSubTabChange?: (tab: 'grid' | 'lab' | 'ops' | 'siege') => void;
   onLockedNotice?: (message: string) => void;
   adminMode?: boolean;
@@ -164,6 +225,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
   onUpgradeTechProtocol,
   onUpgradeGarrison,
   onStartBaseSiege,
+  onApplyBaseLayout,
   onSubTabChange,
   onLockedNotice,
   adminMode = false,
@@ -181,10 +243,22 @@ export const BaseView: React.FC<BaseViewProps> = ({
 }) => {
   const [subTab, setSubTab] = useState<'grid' | 'lab' | 'ops' | 'siege'>('grid');
   const [labSection, setLabSection] = useState<'convert' | 'protocols' | 'garrison' | 'skills'>('convert');
+  const [localFocusStructureDefId, setLocalFocusStructureDefId] = useState<GridStructureId | null>(null);
   const [activeHintId, setActiveHintId] = useState<BaseHeaderResourceId | 'builders' | null>(null);
   const [masteryModalOpen, setMasteryModalOpen] = useState(false);
   const [siegeUltPickerOpen, setSiegeUltPickerOpen] = useState(false);
+  const [resourceGuideOpen, setResourceGuideOpen] = useState(false);
+  const [expandedProtoId, setExpandedProtoId] = useState<TechProtocolId | null>(null);
+  const [selectedSiegeLevel, setSelectedSiegeLevel] = useState<number>(() =>
+    Math.max(1, progress.base?.siegeLevel || 1)
+  );
+  const [presetNotice, setPresetNotice] = useState<string | null>(null);
+  const [layoutPresetsVer, setLayoutPresetsVer] = useState(0);
   const [now, setNow] = useState<number>(() => Date.now());
+
+  useEffect(() => {
+    setSelectedSiegeLevel(Math.max(1, progress.base?.siegeLevel || 1));
+  }, [progress.base?.siegeLevel]);
   const baseUnlocks = useMemo(() => getFeatureUnlocks(progress), [progress]);
   const unlocks = useMemo(
     () =>
@@ -192,10 +266,10 @@ export const BaseView: React.FC<BaseViewProps> = ({
         ? {
             ...baseUnlocks,
             baseUnlocked: true,
-            arsenalUnlocked: true,
             citadelDefenseUnlocked: true,
             labCraftExpeditionsUnlocked: true,
-            specialModesUnlocked: true,
+            endlessAndDeepRaidUnlocked: true,
+            deepRaidUnlocked: true,
           }
         : storyForceUnlockSiege
           ? {
@@ -273,38 +347,76 @@ export const BaseView: React.FC<BaseViewProps> = ({
 
   const readyExpeditionsCount = (base.expeditions || []).filter((e) => e.endsAt <= now).length;
 
+  const garrisonBonuses = useMemo(
+    () => getGarrisonBonuses(progress.garrison),
+    [progress.garrison]
+  );
+
   const defenseStats = useMemo(() => {
     let turrets = 0;
     let walls = 0;
     let traps = 0;
     let totalHp = 0;
+    let turretRating = 0;
+    const hpGlobalMult =
+      (1 + garrisonBonuses.fortificationHpPct / 100) *
+      (masteryBonuses.baseAllStructuresHpMult || 1);
+    const dmgGlobalMult = 1 + garrisonBonuses.defenseDamagePct / 100;
+
     for (const item of gridItems) {
       if (item.level <= 0) continue;
       const def = getGridStructureById(item.defId);
-      const hp = def.hpBase + (item.level - 1) * def.hpPerLevel;
+      const specHpMult =
+        (def.id === 'flame_bunker' && item.specId === 'b') ||
+        (def.id === 'energy_wall' && item.specId === 'a')
+          ? 1.35
+          : 1;
+      const hp = Math.round((def.hpBase + (item.level - 1) * def.hpPerLevel) * hpGlobalMult * specHpMult);
       totalHp += hp;
-      if (def.isTurret) turrets += 1;
+      if (def.isTurret) {
+        turrets += 1;
+        const lvMult = 1 + (item.level - 1) * 0.28;
+        const dps = (def.attackDamage || 16) * (def.attackRate || 1.2) * lvMult * dmgGlobalMult;
+        const specBonus = item.specId ? 1.15 : 1;
+        turretRating += Math.round((65 + dps * 2.2) * specBonus);
+      }
       if (def.isWall) walls += 1;
       if (def.isTrap) traps += 1;
     }
-    return { turrets, walls, traps, totalHp };
-  }, [gridItems]);
+    const powerRating =
+      turretRating +
+      walls * 18 +
+      traps * 42 +
+      Math.round(totalHp * 0.11);
+    return { turrets, walls, traps, totalHp, powerRating };
+  }, [gridItems, garrisonBonuses, masteryBonuses]);
 
   const activeHint =
     activeHintId && activeHintId !== 'builders'
       ? RESOURCE_HINTS.find((h) => h.id === activeHintId)
       : undefined;
 
+  const effectiveSiegeLevel = Math.max(1, Math.min(selectedSiegeLevel, Math.max(1, base.siegeLevel)));
   const earlyRadarLvSum = gridItems
-    .filter((i) => i.defId === 'early_warning_radar')
+    .filter((i) => i.defId === 'early_warning_radar' && i.level >= 1)
     .reduce((sum, i) => sum + i.level, 0);
-  const radarLv = base.buildings.radar_array || 0;
-  const radarMult = 1 + radarLv * 0.1 + earlyRadarLvSum * 0.08;
-  const expectedAlloy = 32 + base.siegeLevel * 12;
-  const expectedTech = Math.round((16 + base.siegeLevel * 7) * radarMult);
-  const expectedNanites = 10 + base.siegeLevel * 4;
-  const expectedCrystals = 20 + Math.min(60, base.siegeLevel * 5);
-  const expectedCores = base.siegeLevel % 3 === 0 ? (base.siegeLevel >= 9 ? 2 : 1) : 0;
+  const radarLv =
+    gridItems
+      .filter((i) => i.defId === 'radar_array' && i.level >= 1)
+      .reduce((sum, i) => sum + i.level, 0) || (base.buildings.radar_array || 0);
+  const labSpecB = gridItems.some(
+    (i) => i.defId === 'synthesis_lab' && i.level >= 5 && i.specId === 'b'
+  );
+  const siegeRewards = getBaseSiegeRewards(effectiveSiegeLevel, radarLv, {
+    earlyRadarLvSum,
+    masteryTechDataMult: masteryBonuses.baseDefenseTechDataMult,
+    labSpecB,
+  });
+  const expectedAlloy = siegeRewards.alloy;
+  const expectedTech = siegeRewards.techData;
+  const expectedNanites = siegeRewards.nanites;
+  const expectedCrystals = siegeRewards.crystals;
+  const expectedCores = siegeRewards.swarmCores;
 
   const renderHintMetrics = () => {
     if (!activeHint) return null;
@@ -319,7 +431,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
             : progress.nanites || 0;
       const maxStorage = storageCaps[activeHint.id];
       return (
-        <div className="mt-2 space-y-1 border-t border-slate-800/80 pt-1.5 font-mono-num text-[10.5px]">
+        <div className="mt-2 space-y-1 border-t border-slate-800/80 pt-1.5 font-mono-num text-[11px]">
           <div className="flex items-center justify-between text-slate-300">
             <span>
               На складе: {inWarehouse} / {maxStorage}
@@ -344,7 +456,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
     if (activeHint.id === 'energy') {
       const pct = energyStats.produced > 0 ? Math.min(100, Math.round((energyStats.used / energyStats.produced) * 100)) : 100;
       return (
-        <div className="mt-2 space-y-1 border-t border-slate-800/80 pt-1.5 font-mono-num text-[10.5px]">
+        <div className="mt-2 space-y-1 border-t border-slate-800/80 pt-1.5 font-mono-num text-[11px]">
           <div className="flex items-center justify-between text-slate-300">
             <span>Нагрузка: {energyStats.used} / {energyStats.produced} МВт</span>
             <span className={energyStats.free <= 1 ? 'text-rose-300' : 'text-cyan-300'}>
@@ -366,7 +478,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
     const val = activeHint.id === 'techData' ? progress.techData : progress.swarmCores || 0;
     const totalRadarPct = radarLv * 10 + earlyRadarLvSum * 8;
     return (
-      <div className="mt-2 flex items-center justify-between border-t border-slate-800/80 pt-1.5 font-mono-num text-[10.5px] text-slate-300">
+      <div className="mt-2 flex items-center justify-between border-t border-slate-800/80 pt-1.5 font-mono-num text-[11px] text-slate-300">
         <span>Текущий запас на складе: {val}</span>
         {activeHint.id === 'techData' && totalRadarPct > 0 && (
           <span className="text-violet-300">Бонус РЛС: +{totalRadarPct}%</span>
@@ -393,35 +505,39 @@ export const BaseView: React.FC<BaseViewProps> = ({
   return (
     <div className="relative flex flex-1 min-h-0 flex-col overflow-hidden bg-[#060A13]">
       {/* Compact Glassmorphic Tactical Top HUD */}
-      <div className="relative z-20 shrink-0 border-b border-white/10 bg-slate-900/85 px-2.5 pb-2 pt-2 shadow-[0_6px_24px_rgba(2,6,23,0.45)] backdrop-blur-md">
-        {/* Row 1: HQ Level on left; Builders & Bonuses pills on right (zero overlap on 360px+) */}
-        <div className="flex items-center justify-between gap-2">
-          <span className="font-display shrink-0 text-xs font-semibold tracking-tight text-slate-100 whitespace-nowrap">
+      <div className="relative z-20 shrink-0 border-b border-white/10 bg-slate-900/90 px-2 pb-1.5 pt-1 shadow-[0_6px_24px_rgba(2,6,23,0.45)] backdrop-blur-md">
+        {/* Row 1: HQ Level on left; muted Builders & Bonuses pills on right (40px tap targets, zero overlap on 360px+) */}
+        <div className="flex items-center justify-between gap-1.5">
+          <span className="font-display shrink-0 text-label font-semibold tracking-tight text-slate-100 whitespace-nowrap">
             Штаб Ур. {ccLv}
           </span>
 
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1">
             <button
               type="button"
               onClick={() => {
                 soundEngine.uiClick();
                 setActiveHintId((v) => (v === 'builders' ? null : 'builders'));
               }}
-              className={`flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 font-mono-num text-[10.5px] font-semibold tabular-nums whitespace-nowrap transition-transform active:scale-[0.97] ${
-                activeHintId === 'builders'
-                  ? 'border-cyan-400/70 bg-cyan-500/20 text-cyan-200 shadow-[0_0_12px_rgba(34,211,238,0.2)]'
-                  : freeBuilders === 0
-                    ? 'border-amber-400/50 bg-amber-500/15 text-amber-300'
-                    : 'border-white/10 bg-slate-950/75 text-cyan-300 hover:bg-slate-800/80'
-              }`}
+              className="flex min-h-[40px] shrink-0 items-center justify-center px-0.5 whitespace-nowrap transition-transform active:scale-[0.97]"
               title="Свободные дроны-строители"
             >
-              <Wrench className="h-3 w-3 shrink-0" />
-              <span className="hidden min-[390px]:inline font-sans font-medium text-slate-300">
-                Строители
-              </span>
-              <span>
-                {freeBuilders}/{maxBuilders}
+              <span
+                className={`flex h-7 items-center gap-1 rounded-full border px-2 font-mono-num text-micro font-semibold tabular-nums whitespace-nowrap ${
+                  activeHintId === 'builders'
+                    ? 'border-cyan-400/60 bg-cyan-500/20 text-cyan-200'
+                    : freeBuilders === 0
+                      ? 'border-amber-400/40 bg-amber-500/10 text-amber-300'
+                      : 'border-white/10 bg-slate-950/75 text-slate-200 hover:bg-slate-800/80'
+                }`}
+              >
+                <Wrench className="h-3.5 w-3.5 shrink-0 text-cyan-300" />
+                <span className="hidden min-[390px]:inline font-sans font-medium text-slate-300">
+                  Строители
+                </span>
+                <span className="whitespace-nowrap">
+                  {freeBuilders}/{maxBuilders}
+                </span>
               </span>
             </button>
 
@@ -432,22 +548,26 @@ export const BaseView: React.FC<BaseViewProps> = ({
                 setActiveHintId(null);
                 setMasteryModalOpen(true);
               }}
-              className={`flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-0.5 font-mono-num text-[10.5px] font-semibold tabular-nums whitespace-nowrap transition-transform active:scale-[0.97] ${
-                masteryBonuses.unlockedCount > 0
-                  ? 'border-amber-400/55 bg-gradient-to-r from-amber-500/25 via-yellow-500/15 to-amber-500/20 text-amber-200 shadow-[0_0_14px_rgba(251,191,36,0.18)] hover:brightness-110'
-                  : 'border-amber-400/30 bg-amber-500/10 text-amber-200/90 hover:bg-amber-500/20'
-              }`}
+              className="flex min-h-[40px] shrink-0 items-center justify-center px-0.5 whitespace-nowrap transition-transform active:scale-[0.97]"
               title="Сводка постоянных бонусов мастерства зданий"
             >
-              <Sparkles className="h-3 w-3 shrink-0 text-amber-300" />
-              <span className="font-sans">Бонусы</span>
-              <span className="text-amber-300/95">({masteryBonuses.unlockedCount})</span>
+              <span
+                className={`flex h-7 items-center gap-1 rounded-full border px-2 font-mono-num text-micro font-semibold tabular-nums whitespace-nowrap ${
+                  masteryBonuses.unlockedCount > 0
+                    ? 'border-amber-400/40 bg-amber-500/12 text-amber-200 hover:bg-amber-500/20'
+                    : 'border-white/10 bg-slate-950/75 text-slate-300 hover:bg-slate-800/80'
+                }`}
+              >
+                <Sparkles className="h-3.5 w-3.5 shrink-0 text-amber-300/90" />
+                <span className="font-sans">Бонусы</span>
+                <span className="text-amber-300/90">({masteryBonuses.unlockedCount})</span>
+              </span>
             </button>
           </div>
         </div>
 
-        {/* Row 2: 4-Column Main Resources (Alloy, Plasma, Nanites, Energy MW) with thin storage fill bars */}
-        <div className="mt-2 grid grid-cols-4 gap-1.5">
+        {/* Row 2: Compact 1-Row Main Resources (Alloy, Plasma, Nanites, Energy MW) with >=42px tap height */}
+        <div className="mt-1 grid grid-cols-4 gap-1">
           {/* Alloy */}
           <button
             type="button"
@@ -455,19 +575,20 @@ export const BaseView: React.FC<BaseViewProps> = ({
               soundEngine.uiClick();
               setActiveHintId((v) => (v === 'alloy' ? null : 'alloy'));
             }}
-            className={`rounded-xl border px-2 py-1.5 text-left transition-all active:scale-[0.97] ${
+            title={`Сплав: ${progress.alloy}`}
+            className={`flex min-h-[42px] flex-col justify-center rounded-xl border px-1.5 py-1 text-left transition-all active:scale-[0.97] ${
               activeHintId === 'alloy'
                 ? 'border-amber-400/60 bg-amber-500/15 shadow-[0_0_12px_rgba(245,158,11,0.18)]'
-                : 'border-white/10 bg-slate-950/70 hover:bg-slate-800/70'
+                : 'border-white/10 bg-slate-950/80 hover:bg-slate-800/70'
             }`}
           >
-            <div className="flex items-center justify-between gap-1">
+            <div className="flex items-center justify-between gap-1 whitespace-nowrap">
               <ResourceIcon type="alloy" size={12} />
-              <span className="font-mono-num truncate text-[11px] font-bold tabular-nums text-slate-100">
+              <span className="font-mono-num truncate text-micro font-bold tabular-nums text-slate-100">
                 {progress.alloy}
               </span>
             </div>
-            <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-slate-800/90">
+            <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-slate-800/90">
               <div
                 className="h-full rounded-full transition-all"
                 style={{
@@ -485,19 +606,20 @@ export const BaseView: React.FC<BaseViewProps> = ({
               soundEngine.uiClick();
               setActiveHintId((v) => (v === 'plasma' ? null : 'plasma'));
             }}
-            className={`rounded-xl border px-2 py-1.5 text-left transition-all active:scale-[0.97] ${
+            title={`Плазма: ${progress.plasma || 0}`}
+            className={`flex min-h-[42px] flex-col justify-center rounded-xl border px-1.5 py-1 text-left transition-all active:scale-[0.97] ${
               activeHintId === 'plasma'
                 ? 'border-purple-400/60 bg-purple-500/15 shadow-[0_0_12px_rgba(192,132,252,0.18)]'
-                : 'border-white/10 bg-slate-950/70 hover:bg-slate-800/70'
+                : 'border-white/10 bg-slate-950/80 hover:bg-slate-800/70'
             }`}
           >
-            <div className="flex items-center justify-between gap-1">
+            <div className="flex items-center justify-between gap-1 whitespace-nowrap">
               <ResourceIcon type="plasma" size={12} />
-              <span className="font-mono-num truncate text-[11px] font-bold tabular-nums text-slate-100">
+              <span className="font-mono-num truncate text-micro font-bold tabular-nums text-slate-100">
                 {progress.plasma || 0}
               </span>
             </div>
-            <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-slate-800/90">
+            <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-slate-800/90">
               <div
                 className="h-full rounded-full transition-all"
                 style={{
@@ -515,19 +637,20 @@ export const BaseView: React.FC<BaseViewProps> = ({
               soundEngine.uiClick();
               setActiveHintId((v) => (v === 'nanites' ? null : 'nanites'));
             }}
-            className={`rounded-xl border px-2 py-1.5 text-left transition-all active:scale-[0.97] ${
+            title={`Наниты: ${progress.nanites || 0}`}
+            className={`flex min-h-[42px] flex-col justify-center rounded-xl border px-1.5 py-1 text-left transition-all active:scale-[0.97] ${
               activeHintId === 'nanites'
                 ? 'border-emerald-400/60 bg-emerald-500/15 shadow-[0_0_12px_rgba(52,211,153,0.18)]'
-                : 'border-white/10 bg-slate-950/70 hover:bg-slate-800/70'
+                : 'border-white/10 bg-slate-950/80 hover:bg-slate-800/70'
             }`}
           >
-            <div className="flex items-center justify-between gap-1">
+            <div className="flex items-center justify-between gap-1 whitespace-nowrap">
               <ResourceIcon type="nanites" size={12} />
-              <span className="font-mono-num truncate text-[11px] font-bold tabular-nums text-slate-100">
+              <span className="font-mono-num truncate text-micro font-bold tabular-nums text-slate-100">
                 {progress.nanites || 0}
               </span>
             </div>
-            <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-slate-800/90">
+            <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-slate-800/90">
               <div
                 className="h-full rounded-full transition-all"
                 style={{
@@ -538,28 +661,29 @@ export const BaseView: React.FC<BaseViewProps> = ({
             </div>
           </button>
 
-          {/* Color-Coded Energy (MW) */}
+          {/* Color-Coded Energy (МВт) */}
           <button
             type="button"
             onClick={() => {
               soundEngine.uiClick();
               setActiveHintId((v) => (v === 'energy' ? null : 'energy'));
             }}
-            className={`rounded-xl border px-2 py-1.5 text-left transition-all active:scale-[0.97] ${
+            title={`Энергия: ${energyStats.used} / ${energyStats.produced} МВт`}
+            className={`flex min-h-[42px] flex-col justify-center rounded-xl border px-1.5 py-1 text-left transition-all active:scale-[0.97] ${
               activeHintId === 'energy'
                 ? 'border-cyan-400/60 bg-cyan-500/15 shadow-[0_0_12px_rgba(34,211,238,0.18)]'
                 : energyState === 'deficit'
                   ? 'border-rose-500/50 bg-rose-950/40'
-                  : 'border-white/10 bg-slate-950/70 hover:bg-slate-800/70'
+                  : 'border-white/10 bg-slate-950/80 hover:bg-slate-800/70'
             }`}
           >
-            <div className="flex items-center justify-between gap-0.5">
-              <span className="text-[9px] font-bold uppercase text-slate-400">МВт</span>
-              <span className={`font-mono-num truncate text-[10.5px] font-bold tabular-nums ${energyTextClass}`}>
+            <div className="flex items-center justify-between gap-0.5 whitespace-nowrap">
+              <span className="text-micro font-bold normal-case text-slate-400">МВт</span>
+              <span className={`font-mono-num truncate text-micro font-bold tabular-nums ${energyTextClass}`}>
                 {energyStats.used}/{energyStats.produced}
               </span>
             </div>
-            <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-slate-800/90">
+            <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-slate-800/90">
               <div
                 className="h-full rounded-full transition-all"
                 style={{
@@ -571,51 +695,8 @@ export const BaseView: React.FC<BaseViewProps> = ({
           </button>
         </div>
 
-        {/* Rare Resources Mini-Bar (Tech Data & Swarm Cores) — cleanly separated from Row 1 */}
-        <div className="mt-1.5 flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => {
-              soundEngine.uiClick();
-              setActiveHintId((v) => (v === 'techData' ? null : 'techData'));
-            }}
-            className={`flex flex-1 items-center justify-between gap-1.5 rounded-lg border px-2 py-1 font-mono-num text-[10.5px] font-semibold tabular-nums transition-all active:scale-[0.98] ${
-              activeHintId === 'techData'
-                ? 'border-violet-400/60 bg-violet-500/20 text-violet-200'
-                : 'border-white/10 bg-slate-950/60 text-violet-300 hover:bg-slate-800/75'
-            }`}
-            title="Техноданные"
-          >
-            <span className="flex items-center gap-1 text-[10px] font-sans font-medium text-slate-400">
-              <ResourceIcon type="techData" size={12} />
-              <span>Техноданные</span>
-            </span>
-            <span className="text-violet-200">{progress.techData.toLocaleString('ru-RU')}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              soundEngine.uiClick();
-              setActiveHintId((v) => (v === 'swarmCores' ? null : 'swarmCores'));
-            }}
-            className={`flex flex-1 items-center justify-between gap-1.5 rounded-lg border px-2 py-1 font-mono-num text-[10.5px] font-semibold tabular-nums transition-all active:scale-[0.98] ${
-              activeHintId === 'swarmCores'
-                ? 'border-rose-400/60 bg-rose-500/20 text-rose-200'
-                : 'border-white/10 bg-slate-950/60 text-rose-300 hover:bg-slate-800/75'
-            }`}
-            title="Ядра Роя"
-          >
-            <span className="flex items-center gap-1 text-[10px] font-sans font-medium text-slate-400">
-              <ResourceIcon type="swarmCores" size={12} />
-              <span>Ядра Роя</span>
-            </span>
-            <span className="text-rose-200">{(progress.swarmCores || 0).toLocaleString('ru-RU')}</span>
-          </button>
-        </div>
-
-        {/* Row 3: Modern Segmented Control (Сетка | Синтез | Дроны | Оборона) */}
-        <div className="mt-2 grid grid-cols-4 gap-1 rounded-xl border border-white/10 bg-slate-950/85 p-1 shadow-inner">
+        {/* Row 3: Modern Segmented Control (Сетка | Синтез | Дроны | Оборона) — 40px+ touch targets */}
+        <div className="mt-1.5 grid grid-cols-4 gap-1 rounded-xl border border-white/10 bg-slate-950/85 p-0.5 shadow-inner">
           <button
             type="button"
             onClick={() => {
@@ -623,13 +704,13 @@ export const BaseView: React.FC<BaseViewProps> = ({
               setSubTab('grid');
             }}
             data-tutorial-target="base-tab-grid"
-            className={`flex items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-semibold whitespace-nowrap transition-all active:scale-[0.97] ${
+            className={`flex min-h-[40px] items-center justify-center gap-1 rounded-lg px-1 text-micro font-semibold whitespace-nowrap transition-all active:scale-[0.97] ${
               subTab === 'grid'
                 ? 'bg-gradient-to-r from-cyan-500/25 via-sky-500/20 to-teal-500/25 text-cyan-100 ring-1 ring-cyan-400/45 shadow-sm'
                 : 'text-slate-400 hover:text-slate-200'
             }`}
           >
-            <LayoutGrid className="h-3 w-3 shrink-0" />
+            <LayoutGrid className="h-3.5 w-3.5 shrink-0" />
             <span>Сетка</span>
           </button>
 
@@ -644,7 +725,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
               }
               setSubTab('lab');
             }}
-            className={`flex items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-semibold whitespace-nowrap transition-all active:scale-[0.97] ${
+            className={`flex min-h-[40px] items-center justify-center gap-1 rounded-lg px-1 text-micro font-semibold whitespace-nowrap transition-all active:scale-[0.97] ${
               !unlocks.labCraftExpeditionsUnlocked
                 ? 'text-slate-500 opacity-75'
                 : subTab === 'lab'
@@ -654,9 +735,9 @@ export const BaseView: React.FC<BaseViewProps> = ({
             title={!unlocks.labCraftExpeditionsUnlocked ? UNLOCK_BADGES.labCraftExpeditions : undefined}
           >
             {!unlocks.labCraftExpeditionsUnlocked ? (
-              <Lock className="h-3 w-3 shrink-0" />
+              <Lock className="h-3.5 w-3.5 shrink-0" />
             ) : (
-              <FlaskConical className="h-3 w-3 shrink-0" />
+              <FlaskConical className="h-3.5 w-3.5 shrink-0" />
             )}
             <span>Синтез</span>
           </button>
@@ -671,7 +752,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
               }
               setSubTab('ops');
             }}
-            className={`flex items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-semibold whitespace-nowrap transition-all active:scale-[0.97] ${
+            className={`flex min-h-[40px] items-center justify-center gap-1 rounded-lg px-1 text-micro font-semibold whitespace-nowrap transition-all active:scale-[0.97] ${
               !unlocks.labCraftExpeditionsUnlocked
                 ? 'text-slate-500 opacity-75'
                 : subTab === 'ops'
@@ -681,13 +762,13 @@ export const BaseView: React.FC<BaseViewProps> = ({
             title={!unlocks.labCraftExpeditionsUnlocked ? UNLOCK_BADGES.labCraftExpeditions : undefined}
           >
             {!unlocks.labCraftExpeditionsUnlocked ? (
-              <Lock className="h-3 w-3 shrink-0" />
+              <Lock className="h-3.5 w-3.5 shrink-0" />
             ) : (
-              <Radar className="h-3 w-3 shrink-0" />
+              <Radar className="h-3.5 w-3.5 shrink-0" />
             )}
             <span>Дроны</span>
             {unlocks.labCraftExpeditionsUnlocked && readyExpeditionsCount > 0 && (
-              <span className="rounded-full bg-amber-400 px-1 font-mono-num text-[9px] font-extrabold tabular-nums text-slate-950">
+              <span className="rounded-full bg-amber-400 px-1 font-mono-num text-[11px] font-extrabold tabular-nums text-slate-950">
                 {readyExpeditionsCount}
               </span>
             )}
@@ -704,7 +785,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
               }
               setSubTab('siege');
             }}
-            className={`flex items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-semibold whitespace-nowrap transition-all active:scale-[0.97] ${
+            className={`flex min-h-[40px] items-center justify-center gap-1 rounded-lg px-1 text-micro font-semibold whitespace-nowrap transition-all active:scale-[0.97] ${
               !unlocks.citadelDefenseUnlocked
                 ? 'text-slate-500 opacity-75'
                 : subTab === 'siege'
@@ -714,9 +795,9 @@ export const BaseView: React.FC<BaseViewProps> = ({
             title={!unlocks.citadelDefenseUnlocked ? UNLOCK_BADGES.citadelDefense : undefined}
           >
             {!unlocks.citadelDefenseUnlocked ? (
-              <Lock className="h-3 w-3 shrink-0" />
+              <Lock className="h-3.5 w-3.5 shrink-0" />
             ) : (
-              <Shield className="h-3 w-3 shrink-0" />
+              <Shield className="h-3.5 w-3.5 shrink-0" />
             )}
             <span>Оборона</span>
           </button>
@@ -732,7 +813,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
               <button
                 type="button"
                 onClick={() => setActiveHintId(null)}
-                className="text-[10.5px] font-semibold text-slate-400 hover:text-slate-100"
+                className="text-[11px] font-semibold text-slate-400 hover:text-slate-100"
               >
                 Закрыть
               </button>
@@ -764,7 +845,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
               <button
                 type="button"
                 onClick={() => setActiveHintId(null)}
-                className="text-[10.5px] font-semibold text-slate-400 hover:text-slate-100"
+                className="text-[11px] font-semibold text-slate-400 hover:text-slate-100"
               >
                 Закрыть
               </button>
@@ -786,8 +867,11 @@ export const BaseView: React.FC<BaseViewProps> = ({
           <BaseGridView
             progress={progress}
             now={now}
-            focusStructureDefId={focusStructureDefId}
-            onConsumeFocusStructure={onConsumeFocusStructure}
+            focusStructureDefId={focusStructureDefId || localFocusStructureDefId}
+            onConsumeFocusStructure={() => {
+              setLocalFocusStructureDefId(null);
+              onConsumeFocusStructure?.();
+            }}
             onPlaceStructure={onPlaceStructure}
             onMoveStructure={onMoveStructure}
             onUpgradeStructure={onUpgradeStructure}
@@ -806,10 +890,13 @@ export const BaseView: React.FC<BaseViewProps> = ({
             onExpandPerimeter={onExpandPerimeter}
             onResetBaseLayout={onResetBaseLayout}
             onClaimOnboarding={onClaimOnboarding}
-            onOpenLabTab={() => {
+            onOpenLabTab={(section) => {
               if (!unlocks.labCraftExpeditionsUnlocked) {
                 onLockedNotice?.(UNLOCK_MESSAGES.labCraftExpeditions);
                 return;
+              }
+              if (section) {
+                setLabSection(section);
               }
               setSubTab('lab');
             }}
@@ -851,23 +938,27 @@ export const BaseView: React.FC<BaseViewProps> = ({
             const gb = getGarrisonBonuses(progress.garrison);
             return (
               <div className="space-y-3">
-                {/* Compact Resource Strip + Pill Sub-Tabs */}
+                {/* Compact Rare Resources (TechData & SwarmCores) + Pill Sub-Tabs */}
                 <div className="rounded-2xl border border-white/10 bg-slate-900/80 p-3 shadow-lg backdrop-blur-md">
                   <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-2.5">
-                    <span className="flex items-center gap-1.5 font-display text-xs font-semibold tracking-tight text-slate-100">
+                    <span className="flex items-center gap-1.5 font-display text-label font-semibold tracking-tight text-slate-100">
                       <FlaskConical className="h-3.5 w-3.5 text-cyan-300" />
                       <span>Центр Синтеза</span>
                     </span>
-                    <div className="flex flex-wrap items-center gap-1.5 font-mono-num text-[10.5px] font-semibold tabular-nums">
-                      <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/30 bg-emerald-500/15 px-2 py-0.5 text-emerald-300" title="Наниты">
-                        <ResourceIcon type="nanites" size={12} />
-                        {(progress.nanites || 0).toLocaleString('ru-RU')}
+                    <div className="flex flex-wrap items-center gap-1.5 font-mono-num text-micro font-semibold tabular-nums">
+                      <span className="inline-flex items-center gap-1 rounded-full border border-amber-400/25 bg-amber-500/12 px-2 py-0.5 text-amber-200 whitespace-nowrap" title="Сплав">
+                        <ResourceIcon type="alloy" size={12} />
+                        {progress.alloy.toLocaleString('ru-RU')}
                       </span>
-                      <span className="inline-flex items-center gap-1 rounded-full border border-violet-400/30 bg-violet-500/15 px-2 py-0.5 text-violet-300" title="Техноданные">
+                      <span className="inline-flex items-center gap-1 rounded-full border border-purple-400/25 bg-purple-500/12 px-2 py-0.5 text-purple-200 whitespace-nowrap" title="Плазма">
+                        <ResourceIcon type="plasma" size={12} />
+                        {(progress.plasma || 0).toLocaleString('ru-RU')}
+                      </span>
+                      <span className="inline-flex items-center gap-1 rounded-full border border-violet-400/30 bg-violet-500/15 px-2 py-0.5 text-violet-200 whitespace-nowrap" title="Техноданные">
                         <ResourceIcon type="techData" size={12} />
                         {progress.techData.toLocaleString('ru-RU')}
                       </span>
-                      <span className="inline-flex items-center gap-1 rounded-full border border-rose-400/25 bg-rose-500/15 px-2 py-0.5 text-rose-300" title="Ядра Роя">
+                      <span className="inline-flex items-center gap-1 rounded-full border border-rose-400/25 bg-rose-500/15 px-2 py-0.5 text-rose-200 whitespace-nowrap" title="Ядра Роя">
                         <ResourceIcon type="swarmCores" size={12} />
                         {(progress.swarmCores || 0).toLocaleString('ru-RU')}
                       </span>
@@ -877,10 +968,10 @@ export const BaseView: React.FC<BaseViewProps> = ({
                   <div className="mt-2.5 grid grid-cols-4 gap-1 rounded-xl border border-white/10 bg-slate-950/85 p-1">
                     {(
                       [
-                        { id: 'convert', label: 'Обмен', fullLabel: 'Переработка', activeClass: 'bg-gradient-to-r from-sky-500/25 to-cyan-500/20 text-sky-100 border-sky-400/45 shadow-sm' },
-                        { id: 'protocols', label: 'Протоколы', fullLabel: 'Протоколы', activeClass: 'bg-gradient-to-r from-sky-500/25 to-emerald-500/20 text-cyan-100 border-cyan-400/45 shadow-sm' },
-                        { id: 'garrison', label: 'Гарнизон', fullLabel: 'Гарнизон', activeClass: 'bg-gradient-to-r from-amber-500/25 to-orange-500/20 text-amber-100 border-amber-400/45 shadow-sm' },
-                        { id: 'skills', label: 'Навыки', fullLabel: 'Навыки', activeClass: 'bg-gradient-to-r from-teal-500/25 to-emerald-500/20 text-teal-100 border-teal-400/45 shadow-sm' },
+                        { id: 'convert', label: 'Обмен', activeClass: 'bg-gradient-to-r from-sky-500/25 to-cyan-500/20 text-sky-100 border-sky-400/45 shadow-sm' },
+                        { id: 'protocols', label: 'Протоколы', activeClass: 'bg-gradient-to-r from-sky-500/25 to-emerald-500/20 text-cyan-100 border-cyan-400/45 shadow-sm' },
+                        { id: 'garrison', label: 'Гарнизон', activeClass: 'bg-gradient-to-r from-amber-500/25 to-orange-500/20 text-amber-100 border-amber-400/45 shadow-sm' },
+                        { id: 'skills', label: 'Навыки', activeClass: 'bg-gradient-to-r from-teal-500/25 to-emerald-500/20 text-teal-100 border-teal-400/45 shadow-sm' },
                       ] as const
                     ).map((t) => (
                       <button
@@ -891,34 +982,75 @@ export const BaseView: React.FC<BaseViewProps> = ({
                           soundEngine.uiClick();
                           setLabSection(t.id);
                         }}
-                        className={`rounded-lg border px-1 py-1.5 text-[10.5px] font-semibold transition-all whitespace-nowrap active:scale-[0.97] ${
+                        className={`flex min-h-[42px] items-center justify-center rounded-lg border px-1 text-micro font-semibold transition-all whitespace-nowrap active:scale-[0.97] ${
                           labSection === t.id
                             ? t.activeClass
                             : 'border-transparent text-slate-400 hover:text-slate-200'
                         }`}
                       >
-                        <span className="min-[390px]:hidden">{t.label}</span>
-                        <span className="hidden min-[390px]:inline">{t.fullLabel}</span>
+                        <span>{t.label}</span>
                       </button>
                     ))}
                   </div>
                 </div>
 
-                {/* SUBTAB 1: ПЕРЕРАБОТКА ИЗБЫТКОВ */}
+                {/* SUBTAB 1: ОБМЕН РЕСУРСОВ */}
                 {labSection === 'convert' && onConvertSurplus && (
                   <section className="rounded-2xl border border-white/10 bg-slate-900/80 p-3.5 shadow-lg backdrop-blur-md">
                     <div className="flex items-center justify-between gap-2">
                       <div>
                         <h3 className="font-display text-sm font-semibold tracking-tight text-slate-100">
-                          Переработка избытков
+                          Обмен ресурсов
                         </h3>
                         <p className="mt-0.5 text-xs text-slate-400">
-                          Мгновенный обмен ресурсов без строителей
+                          Мгновенный обмен избытков без строителей
                         </p>
                       </div>
                       <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-sky-400/30 bg-sky-500/15 text-sky-300">
                         <Zap className="h-4 w-4" />
                       </div>
+                    </div>
+
+                    {/* Collapsible 1-line resource guide for newcomers */}
+                    <div className="mt-2.5 rounded-xl border border-white/10 bg-slate-950/70">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          soundEngine.uiClick();
+                          setResourceGuideOpen((v) => !v);
+                        }}
+                        className="flex min-h-[40px] w-full items-center justify-between gap-2 px-3 py-1.5 text-left text-[11px] font-semibold text-cyan-200"
+                      >
+                        <span className="inline-flex items-center gap-1.5">
+                          <HelpCircle className="h-3.5 w-3.5 shrink-0 text-cyan-300" />
+                          <span>Зачем нужен каждый ресурс?</span>
+                        </span>
+                        {resourceGuideOpen ? (
+                          <ChevronUp className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                        ) : (
+                          <ChevronDown className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                        )}
+                      </button>
+                      {resourceGuideOpen && (
+                        <div className="space-y-1.5 border-t border-white/10 px-3 py-2 text-[11px] leading-snug text-slate-300">
+                          <div className="flex items-start gap-1.5">
+                            <ResourceIcon type="plasma" size={12} className="mt-0.5 shrink-0" />
+                            <span><b className="text-purple-300">Плазма:</b> ускорение стройки, расширение сектора, высокие уровни зданий.</span>
+                          </div>
+                          <div className="flex items-start gap-1.5">
+                            <ResourceIcon type="nanites" size={12} className="mt-0.5 shrink-0" />
+                            <span><b className="text-emerald-300">Наниты:</b> Нано-протоколы выживаемости, Нано-броня Гарнизона, ремонт.</span>
+                          </div>
+                          <div className="flex items-start gap-1.5">
+                            <ResourceIcon type="techData" size={12} className="mt-0.5 shrink-0" />
+                            <span><b className="text-violet-300">Техноданные:</b> синтез навыков (Тир 1–6) и Технологические протоколы.</span>
+                          </div>
+                          <div className="flex items-start gap-1.5">
+                            <ResourceIcon type="swarmCores" size={12} className="mt-0.5 shrink-0" />
+                            <span><b className="text-rose-300">Ядра Роя:</b> Специализации Ур. 5 и Модули Мастерства Ур. 10 / 15.</span>
+                          </div>
+                        </div>
+                      )}
                     </div>
 
                     <div className="mt-3 space-y-2.5">
@@ -944,8 +1076,11 @@ export const BaseView: React.FC<BaseViewProps> = ({
                                 : 'border-white/10 bg-slate-950/75'
                             }`}
                           >
-                            {/* Clean 1-line visual exchange flow: [Cost] -> [Reward] */}
+                            {/* Title + Exchange flow: [Cost] -> [RewardIcon + Reward] */}
                             <div className="min-w-0 flex-1">
+                              <div className="mb-1 text-[11px] font-semibold text-slate-200">
+                                {rec.title}
+                              </div>
                               <div className="flex flex-wrap items-center gap-1.5 font-mono-num text-[11px] tabular-nums">
                                 <div className="flex flex-wrap items-center gap-1.5">
                                   {rec.costAlloy > 0 && (
@@ -1001,10 +1136,11 @@ export const BaseView: React.FC<BaseViewProps> = ({
                                 <ArrowRight className="h-3.5 w-3.5 shrink-0 text-slate-500" />
 
                                 <span
-                                  className="rounded-md bg-slate-900/90 px-2 py-0.5 text-xs font-bold"
+                                  className="inline-flex items-center gap-1 rounded-md bg-slate-900/90 px-2 py-0.5 text-xs font-bold"
                                   style={{ color: rec.accent }}
                                 >
-                                  {rec.rewardLabel}
+                                  <ResourceIcon type={rec.rewardKind} size={13} />
+                                  <span>{rec.rewardLabel}</span>
                                 </span>
                               </div>
                             </div>
@@ -1017,7 +1153,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
                                   soundEngine.upgradePick();
                                   onConvertSurplus(rec.id, 1);
                                 }}
-                                className={`h-8 rounded-lg px-2.5 font-mono-num text-xs font-bold tabular-nums transition-transform ${
+                                className={`min-h-[44px] min-w-[44px] rounded-lg px-2.5 font-mono-num text-label font-bold tabular-nums transition-transform ${
                                   can1
                                     ? isNaniteRecipe
                                       ? 'bg-gradient-to-r from-emerald-400 to-teal-300 text-slate-950 shadow-sm active:scale-[0.97]'
@@ -1034,7 +1170,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
                                   soundEngine.victory();
                                   onConvertSurplus(rec.id, 5);
                                 }}
-                                className={`h-8 rounded-lg px-2.5 font-mono-num text-xs font-bold tabular-nums transition-transform ${
+                                className={`min-h-[44px] min-w-[44px] rounded-lg px-2.5 font-mono-num text-label font-bold tabular-nums transition-transform ${
                                   can5
                                     ? 'bg-gradient-to-r from-amber-400 to-yellow-300 text-slate-950 shadow-sm active:scale-[0.97]'
                                     : 'cursor-not-allowed border border-white/5 bg-slate-800/80 text-slate-500'
@@ -1062,6 +1198,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
                     const balance = isNano ? (progress.nanites || 0) : progress.techData;
                     const canAfford = !isMax && balance >= cost;
                     const pct = Math.min(100, (lv / proto.maxLevel) * 100);
+                    const isExpanded = expandedProtoId === proto.id;
 
                     return (
                       <div
@@ -1073,7 +1210,14 @@ export const BaseView: React.FC<BaseViewProps> = ({
                         }`}
                       >
                         <div className="flex items-start justify-between gap-2.5">
-                          <div className="flex min-w-0 flex-1 items-start gap-2.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              soundEngine.uiClick();
+                              setExpandedProtoId((cur) => (cur === proto.id ? null : proto.id));
+                            }}
+                            className="flex min-w-0 flex-1 items-start gap-2.5 text-left"
+                          >
                             <div
                               className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border ${
                                 isNano
@@ -1091,14 +1235,11 @@ export const BaseView: React.FC<BaseViewProps> = ({
                                 >
                                   {proto.title}
                                 </span>
-                                <span className="rounded-md border border-white/10 bg-slate-900 px-1.5 py-0.5 font-mono-num text-[10px] font-bold tabular-nums text-slate-200">
+                                <span className="rounded-md border border-white/10 bg-slate-900 px-1.5 py-0.5 font-mono-num text-[11px] font-bold tabular-nums text-slate-200">
                                   Ур. {lv}/{proto.maxLevel}
                                 </span>
                               </div>
-                              <p className="mt-0.5 text-[11px] leading-snug text-slate-400">
-                                {proto.description}
-                              </p>
-                              <div className="mt-1.5 flex flex-wrap items-center gap-1.5 font-mono-num text-[10.5px] tabular-nums">
+                              <div className="mt-1 flex flex-wrap items-center gap-1.5 font-mono-num text-[11px] tabular-nums">
                                 <span className="rounded-md bg-slate-900/90 px-1.5 py-0.5 font-semibold text-emerald-300">
                                   {proto.formatEffect(lv)}
                                   {!isMax && (
@@ -1122,12 +1263,19 @@ export const BaseView: React.FC<BaseViewProps> = ({
                                     ) : (
                                       <ResourceIcon type="techData" size={12} />
                                     )}
-                                    {cost.toLocaleString('ru-RU')}
+                                    {canAfford
+                                      ? cost.toLocaleString('ru-RU')
+                                      : `${balance.toLocaleString('ru-RU')}/${cost.toLocaleString('ru-RU')}`}
                                   </span>
                                 )}
                               </div>
+                              {isExpanded && (
+                                <p className="mt-1.5 text-[11px] leading-snug text-slate-300">
+                                  {proto.description}
+                                </p>
+                              )}
                             </div>
-                          </div>
+                          </button>
 
                           <button
                             type="button"
@@ -1136,7 +1284,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
                               soundEngine.upgradePick();
                               onUpgradeTechProtocol(proto.id);
                             }}
-                            className={`shrink-0 rounded-xl px-3 py-1.5 text-xs font-bold whitespace-nowrap transition-transform ${
+                            className={`min-h-[42px] shrink-0 rounded-xl px-3 py-1.5 text-xs font-bold whitespace-nowrap transition-transform ${
                               isMax
                                 ? 'cursor-default border border-white/10 bg-slate-800/80 text-slate-500'
                                 : canAfford
@@ -1210,8 +1358,8 @@ export const BaseView: React.FC<BaseViewProps> = ({
                         <p className="mt-0.5 font-mono-num text-[11px] font-semibold tabular-nums text-amber-300">
                           Урон +{gb.defenseDamagePct}% · Броня +{gb.fortificationHpPct}% · ИИ +{gb.defenseAttackSpeedPct}%
                         </p>
-                        <p className="mt-0.5 font-mono-num text-[11px] font-semibold tabular-nums text-emerald-300">
-                          HP Героев +{gb.defenseHeroHpPct}% · Снижение урона -{gb.damageReductionPct}%
+                        <p className="mt-0.5 font-mono-num text-micro font-semibold tabular-nums text-emerald-300">
+                          <span className="font-sans text-slate-400">ОЗ</span> Героев +{gb.defenseHeroHpPct}% · Снижение урона -{gb.damageReductionPct}%
                         </p>
                       </div>
                       <Shield className="h-4 w-4 shrink-0 text-amber-300" />
@@ -1231,14 +1379,22 @@ export const BaseView: React.FC<BaseViewProps> = ({
                         const isMax = lv >= GARRISON_MAX_LEVEL;
                         const cost = getGarrisonUpgradeCost(lv, branch);
                         const pct = Math.min(100, (lv / GARRISON_MAX_LEVEL) * 100);
+                        const nextGb = !isMax
+                          ? getGarrisonBonuses({
+                              firepowerLevel: branch === 'firepower' ? lv + 1 : gb.firepowerLevel,
+                              armorLevel: branch === 'armor' ? lv + 1 : gb.armorLevel,
+                              tacticalAiLevel: branch === 'tactical_ai' ? lv + 1 : gb.tacticalAiLevel,
+                              nanoArmorLevel: branch === 'nano_armor' ? lv + 1 : gb.nanoArmorLevel,
+                            })
+                          : null;
                         const activeBonusText =
                           branch === 'firepower'
-                            ? `+${gb.defenseDamagePct}% урона`
+                            ? `+${gb.defenseDamagePct}%${nextGb ? ` → +${nextGb.defenseDamagePct}%` : ''} урона`
                             : branch === 'armor'
-                              ? `+${gb.fortificationHpPct}% брони`
+                              ? `+${gb.fortificationHpPct}%${nextGb ? ` → +${nextGb.fortificationHpPct}%` : ''} брони`
                               : branch === 'tactical_ai'
-                                ? `+${gb.defenseAttackSpeedPct}% скорости`
-                                : `+${gb.defenseHeroHpPct}% HP · -${gb.damageReductionPct}% урона`;
+                                ? `+${gb.defenseAttackSpeedPct}%${nextGb ? ` → +${nextGb.defenseAttackSpeedPct}%` : ''} скорости`
+                                : `+${gb.defenseHeroHpPct}%${nextGb ? ` → +${nextGb.defenseHeroHpPct}%` : ''} ОЗ`;
                         const canAfford =
                           !isMax &&
                           progress.alloy >= cost.alloy &&
@@ -1258,11 +1414,11 @@ export const BaseView: React.FC<BaseViewProps> = ({
                             <div className="flex items-center justify-between gap-2.5">
                               <div className="flex min-w-0 items-center gap-2.5">
                                 <div
-                                  className="flex h-10 w-10 shrink-0 flex-col items-center justify-center rounded-xl border border-white/10 bg-slate-900 font-mono-num tabular-nums"
+                                  className="flex h-11 w-11 shrink-0 flex-col items-center justify-center rounded-xl border border-white/10 bg-slate-900 font-mono-num tabular-nums"
                                   style={{ borderColor: `${meta.accent}55` }}
                                 >
-                                  <span className="text-[8.5px] uppercase text-slate-400">Ур</span>
-                                  <span className="text-xs font-extrabold leading-none" style={{ color: meta.accent }}>
+                                  <span className="text-[11px] leading-none text-slate-400">Ур</span>
+                                  <span className="mt-0.5 text-xs font-extrabold leading-none" style={{ color: meta.accent }}>
                                     {lv}
                                   </span>
                                 </div>
@@ -1274,11 +1430,11 @@ export const BaseView: React.FC<BaseViewProps> = ({
                                     >
                                       {meta.title}
                                     </span>
-                                    <span className="rounded-md bg-slate-900 px-1.5 py-0.5 font-mono-num text-[10px] font-semibold tabular-nums text-emerald-300">
+                                    <span className="rounded-md bg-slate-900 px-1.5 py-0.5 font-mono-num text-[11px] font-semibold tabular-nums text-emerald-300">
                                       {activeBonusText}
                                     </span>
                                   </div>
-                                  <p className="mt-0.5 text-[10.5px] text-slate-400">
+                                  <p className="mt-0.5 text-[11px] text-slate-400">
                                     {meta.perLevelLabel}
                                   </p>
                                 </div>
@@ -1290,7 +1446,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
                                   soundEngine.upgradePick();
                                   onUpgradeGarrison(branch);
                                 }}
-                                className={`shrink-0 rounded-xl px-3 py-1.5 text-xs font-bold whitespace-nowrap transition-transform ${
+                                className={`min-h-[42px] shrink-0 rounded-xl px-3 py-1.5 text-xs font-bold whitespace-nowrap transition-transform ${
                                   isMax
                                     ? 'cursor-default border border-white/10 bg-slate-800/80 text-slate-500'
                                     : canAfford
@@ -1302,7 +1458,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
                                       : 'cursor-not-allowed border border-white/5 bg-slate-800/80 text-slate-500'
                                 }`}
                               >
-                                {isMax ? 'Макс.' : 'Инвестировать'}
+                                {isMax ? 'Макс.' : 'Улучшить'}
                               </button>
                             </div>
 
@@ -1314,7 +1470,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
                             </div>
 
                             {!isMax && (
-                              <div className="mt-2 flex flex-wrap items-center gap-2 font-mono-num text-[10.5px] tabular-nums">
+                              <div className="mt-2 flex flex-wrap items-center gap-2 font-mono-num text-[11px] tabular-nums">
                                 {cost.alloy > 0 && (
                                   <span
                                     className={`inline-flex items-center gap-1 ${
@@ -1324,7 +1480,9 @@ export const BaseView: React.FC<BaseViewProps> = ({
                                     }`}
                                   >
                                     <ResourceIcon type="alloy" size={12} />
-                                    {cost.alloy.toLocaleString('ru-RU')} Сплава
+                                    {progress.alloy >= cost.alloy
+                                      ? `${cost.alloy.toLocaleString('ru-RU')} Сплава`
+                                      : `${progress.alloy.toLocaleString('ru-RU')}/${cost.alloy.toLocaleString('ru-RU')} Сплава`}
                                   </span>
                                 )}
                                 {cost.plasma > 0 && (
@@ -1336,7 +1494,9 @@ export const BaseView: React.FC<BaseViewProps> = ({
                                     }`}
                                   >
                                     <ResourceIcon type="plasma" size={12} />
-                                    {cost.plasma.toLocaleString('ru-RU')} Плазмы
+                                    {(progress.plasma || 0) >= cost.plasma
+                                      ? `${cost.plasma.toLocaleString('ru-RU')} Плазмы`
+                                      : `${(progress.plasma || 0).toLocaleString('ru-RU')}/${cost.plasma.toLocaleString('ru-RU')} Плазмы`}
                                   </span>
                                 )}
                                 {cost.techData > 0 && (
@@ -1348,7 +1508,9 @@ export const BaseView: React.FC<BaseViewProps> = ({
                                     }`}
                                   >
                                     <ResourceIcon type="techData" size={12} />
-                                    {cost.techData.toLocaleString('ru-RU')} Техноданных
+                                    {progress.techData >= cost.techData
+                                      ? `${cost.techData.toLocaleString('ru-RU')} Техноданных`
+                                      : `${progress.techData.toLocaleString('ru-RU')}/${cost.techData.toLocaleString('ru-RU')} Техноданных`}
                                   </span>
                                 )}
                                 {cost.nanites > 0 && (
@@ -1360,7 +1522,9 @@ export const BaseView: React.FC<BaseViewProps> = ({
                                     }`}
                                   >
                                     <ResourceIcon type="nanites" size={12} />
-                                    {cost.nanites.toLocaleString('ru-RU')} Нанитов
+                                    {(progress.nanites || 0) >= cost.nanites
+                                      ? `${cost.nanites.toLocaleString('ru-RU')} Нанитов`
+                                      : `${(progress.nanites || 0).toLocaleString('ru-RU')}/${cost.nanites.toLocaleString('ru-RU')} Нанитов`}
                                   </span>
                                 )}
                               </div>
@@ -1385,12 +1549,20 @@ export const BaseView: React.FC<BaseViewProps> = ({
             );
           })()}
 
-      {/* TAB 3: EXPEDITIONS HANGAR & CONSUMABLES WORKSHOP */}
+      {/* TAB 3: EXPEDITIONS HANGAR */}
       {subTab === 'ops' && (() => {
         const activeExpeditions = base.expeditions || [];
         const techBonuses = getTechProtocolBonuses(progress.techProtocols);
         const hangarRewardMult = hangarItem?.specId === 'a' ? 1.3 : 1.0;
-        const normalExpRewardMult = hangarRewardMult * techBonuses.expeditionYieldMult;
+        const normalExpRewardMult =
+          hangarRewardMult *
+          techBonuses.expeditionYieldMult *
+          (masteryBonuses.baseExpeditionRewardMult || 1);
+        const hangarTimeMult = hangarItem?.specId === 'b' ? 0.75 : 1.0;
+        const effectiveTimeMult =
+          hangarTimeMult *
+          techBonuses.expeditionTimeMult *
+          (masteryBonuses.baseExpeditionTimeMult || 1);
 
         // Map active expeditions to explicit 0..3 slots
         const slotMap = new Map<number, (typeof activeExpeditions)[number]>();
@@ -1431,7 +1603,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
                       Ангар Экспедиций
                     </h3>
                     {hangarLv > 0 && (
-                      <span className="rounded-md border border-emerald-400/30 bg-emerald-500/15 px-1.5 py-0.5 font-mono-num text-[10px] font-semibold tabular-nums text-emerald-300">
+                      <span className="rounded-md border border-emerald-400/30 bg-emerald-500/15 px-1.5 py-0.5 font-mono-num text-[11px] font-semibold tabular-nums text-emerald-300">
                         Ур. {hangarLv}/{EXPEDITION_HANGAR_MAX_LEVEL}
                       </span>
                     )}
@@ -1442,9 +1614,9 @@ export const BaseView: React.FC<BaseViewProps> = ({
                         <span className="font-semibold text-slate-200 tabular-nums">
                           Активные дроны: {activeExpeditions.length} / {expeditionSlots}
                         </span>
-                        {hangarRewardMult > 1.01 && (
+                        {normalExpRewardMult > 1.01 && (
                           <span className="ml-2 text-emerald-300 tabular-nums">
-                            · Добыча +{Math.round((hangarRewardMult - 1) * 100)}%
+                            · Добыча +{Math.round((normalExpRewardMult - 1) * 100)}%
                           </span>
                         )}
                       </>
@@ -1461,7 +1633,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
                       soundEngine.victory();
                       onClaimAllExpeditions();
                     }}
-                    className="shrink-0 rounded-xl bg-gradient-to-r from-emerald-400 via-teal-300 to-emerald-400 px-3 py-1.5 text-xs font-bold text-slate-950 shadow-[0_4px_14px_rgba(52,211,153,0.3)] transition-transform active:scale-[0.97]"
+                    className="min-h-[42px] shrink-0 rounded-xl bg-gradient-to-r from-emerald-400 via-teal-300 to-emerald-400 px-3 py-1.5 text-xs font-bold text-slate-950 shadow-[0_4px_14px_rgba(52,211,153,0.3)] transition-transform active:scale-[0.97]"
                   >
                     Забрать всё ({readyExpeditionsCount})
                   </button>
@@ -1471,8 +1643,12 @@ export const BaseView: React.FC<BaseViewProps> = ({
               {hangarLv <= 0 ? (
                 <button
                   type="button"
-                  onClick={() => setSubTab('grid')}
-                  className="mt-3 w-full rounded-xl border border-emerald-400/40 bg-emerald-500/15 py-2.5 text-xs font-semibold text-emerald-200 transition-transform active:scale-[0.97]"
+                  onClick={() => {
+                    soundEngine.uiClick();
+                    setLocalFocusStructureDefId('expedition_hangar');
+                    setSubTab('grid');
+                  }}
+                  className="mt-3 flex min-h-[44px] w-full items-center justify-center rounded-xl bg-gradient-to-r from-emerald-400 to-teal-300 px-4 py-2.5 text-label font-bold text-slate-950 shadow-[0_4px_16px_rgba(52,211,153,0.28)] transition-transform active:scale-[0.97]"
                 >
                   Перейти к постройке на сетке
                 </button>
@@ -1480,7 +1656,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
                 <div className="mt-3.5 space-y-4">
                   {/* Top Block: 4 Drone Slots */}
                   <div>
-                    <div className="mb-2 flex items-center justify-between text-[10.5px] font-semibold uppercase tracking-wide text-slate-400">
+                    <div className="mb-2 flex items-center justify-between text-[11px] font-semibold uppercase tracking-wide text-slate-400">
                       <span>Слоты дронов</span>
                       <span className="font-mono-num tabular-nums text-slate-300">
                         Открыто {expeditionSlots} / {EXPEDITION_SLOT_UNLOCK_LEVELS.length}
@@ -1505,7 +1681,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
                                   <div className="text-xs font-semibold text-slate-400">
                                     Слот {idx + 1} · Закрыт
                                   </div>
-                                  <div className="text-[10.5px] text-slate-500">
+                                  <div className="text-[11px] text-slate-500">
                                     Откроется на Ур. {unlockLv} Ангара
                                   </div>
                                 </div>
@@ -1524,11 +1700,11 @@ export const BaseView: React.FC<BaseViewProps> = ({
                                 <div className="text-xs font-semibold text-slate-200">
                                   Свободный дрон #{idx + 1}
                                 </div>
-                                <div className="text-[10.5px] text-slate-400">
+                                <div className="text-[11px] text-slate-400">
                                   Выберите маршрут ниже
                                 </div>
                               </div>
-                              <span className="shrink-0 rounded-full border border-emerald-400/30 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-300">
+                              <span className="shrink-0 rounded-full border border-emerald-400/30 bg-emerald-500/15 px-2 py-0.5 text-[11px] font-semibold text-emerald-300">
                                 Готов
                               </span>
                             </div>
@@ -1543,7 +1719,13 @@ export const BaseView: React.FC<BaseViewProps> = ({
                           ? 100
                           : Math.min(100, Math.max(2, ((now - act.startedAt) / totalMs) * 100));
                         const isDiamond = Boolean(def.isDiamondExpedition);
+                        const slotMult = isDiamond ? hangarRewardMult : normalExpRewardMult;
                         const slotCrystals = Math.round(def.rewards.crystals * normalExpRewardMult);
+                        const slotAlloy = Math.round(def.rewards.alloy * slotMult);
+                        const slotPlasma = Math.round(def.rewards.plasma * slotMult);
+                        const slotNanites = Math.round(def.rewards.nanites * slotMult);
+                        const slotTech = Math.round(def.rewards.techData * slotMult);
+                        const slotCores = def.rewards.swarmCores || 0;
 
                         return (
                           <div
@@ -1559,7 +1741,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
                             <div className="flex items-start justify-between gap-2">
                               <div className="min-w-0">
                                 <div className="flex items-center gap-1.5">
-                                  <span className="rounded-md bg-slate-800/90 px-1.5 py-0.5 font-mono-num text-[9.5px] font-semibold tabular-nums text-slate-400">
+                                  <span className="rounded-md bg-slate-800/90 px-1.5 py-0.5 font-mono-num text-[11px] font-semibold tabular-nums text-slate-400">
                                     #{idx + 1}
                                   </span>
                                   <span className="inline-flex min-w-0 items-center gap-1 truncate text-xs font-semibold text-slate-100">
@@ -1588,14 +1770,39 @@ export const BaseView: React.FC<BaseViewProps> = ({
                                   >
                                     {done ? 'Дрон вернулся!' : formatDurationShort(remSec)}
                                   </span>
+                                  {(def.rewards.diamonds || 0) > 0 && (
+                                    <span title="Алмазы" className="inline-flex items-center gap-1 rounded-md border border-amber-300/40 bg-sky-500/20 px-1.5 py-0.5 text-[11px] font-bold text-sky-200">
+                                      <ResourceIcon type="diamonds" size={10} />+{def.rewards.diamonds}
+                                    </span>
+                                  )}
                                   {slotCrystals > 0 && (
-                                    <span className="inline-flex items-center gap-1 rounded-md bg-cyan-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-cyan-300">
+                                    <span title="Кристаллы" className="inline-flex items-center gap-1 rounded-md bg-cyan-500/15 px-1.5 py-0.5 text-[11px] font-semibold text-cyan-300">
                                       <ResourceIcon type="crystals" size={10} />+{slotCrystals}
                                     </span>
                                   )}
-                                  {(def.rewards.diamonds || 0) > 0 && (
-                                    <span className="inline-flex items-center gap-1 rounded-md border border-amber-300/40 bg-sky-500/20 px-1.5 py-0.5 text-[10px] font-bold text-sky-200">
-                                      <ResourceIcon type="diamonds" size={10} />+{def.rewards.diamonds}
+                                  {slotAlloy > 0 && (
+                                    <span title="Сплав" className="inline-flex items-center gap-1 rounded-md bg-amber-500/12 px-1.5 py-0.5 text-[11px] text-amber-300">
+                                      <ResourceIcon type="alloy" size={10} />+{slotAlloy}
+                                    </span>
+                                  )}
+                                  {slotPlasma > 0 && (
+                                    <span title="Плазма" className="inline-flex items-center gap-1 rounded-md bg-purple-500/12 px-1.5 py-0.5 text-[11px] text-purple-300">
+                                      <ResourceIcon type="plasma" size={10} />+{slotPlasma}
+                                    </span>
+                                  )}
+                                  {slotNanites > 0 && (
+                                    <span title="Наниты" className="inline-flex items-center gap-1 rounded-md bg-emerald-500/12 px-1.5 py-0.5 text-[11px] text-emerald-300">
+                                      <ResourceIcon type="nanites" size={10} />+{slotNanites}
+                                    </span>
+                                  )}
+                                  {slotTech > 0 && (
+                                    <span title="Техноданные" className="inline-flex items-center gap-1 rounded-md bg-violet-500/12 px-1.5 py-0.5 text-[11px] text-violet-300">
+                                      <ResourceIcon type="techData" size={10} />+{slotTech}
+                                    </span>
+                                  )}
+                                  {slotCores > 0 && (
+                                    <span title="Ядра Роя" className="inline-flex items-center gap-1 rounded-md bg-rose-500/15 px-1.5 py-0.5 text-[11px] text-rose-300">
+                                      <ResourceIcon type="swarmCores" size={10} />+{slotCores}
                                     </span>
                                   )}
                                 </div>
@@ -1608,7 +1815,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
                                   soundEngine.victory();
                                   onClaimExpedition(act.uid);
                                 }}
-                                className={`shrink-0 rounded-xl px-3 py-1.5 text-xs font-bold whitespace-nowrap transition-transform ${
+                                className={`min-h-[42px] shrink-0 rounded-xl px-3 py-1.5 text-xs font-bold whitespace-nowrap transition-transform ${
                                   done
                                     ? isDiamond
                                       ? 'bg-gradient-to-r from-sky-400 via-cyan-300 to-amber-300 text-slate-950 shadow-sm active:scale-[0.97]'
@@ -1641,9 +1848,9 @@ export const BaseView: React.FC<BaseViewProps> = ({
 
                   {/* Bottom Block: Routes Catalog */}
                   <div>
-                    <div className="mb-2 flex items-center justify-between text-[10.5px] font-semibold uppercase tracking-wide text-slate-400">
+                    <div className="mb-2 flex items-center justify-between text-[11px] font-semibold uppercase tracking-wide text-slate-400">
                       <span>Маршруты экспедиций</span>
-                      <span className="text-[10.5px] normal-case text-slate-500">
+                      <span className="text-[11px] normal-case text-slate-500">
                         Дальше полёт — ценнее добыча
                       </span>
                     </div>
@@ -1661,6 +1868,10 @@ export const BaseView: React.FC<BaseViewProps> = ({
                         const canStart = !locked && !slotsFull && !maxConcurrentReached;
 
                         const routeMult = isDiamond ? hangarRewardMult : normalExpRewardMult;
+                        const realDurationSec = isDiamond
+                          ? ex.durationSec
+                          : Math.max(60, Math.round(ex.durationSec * effectiveTimeMult));
+                        const durationHours = realDurationSec / 3600;
                         const previewCrystals = Math.round(ex.rewards.crystals * normalExpRewardMult);
                         const previewAlloy = Math.round(ex.rewards.alloy * routeMult);
                         const previewPlasma = Math.round(ex.rewards.plasma * routeMult);
@@ -1668,6 +1879,15 @@ export const BaseView: React.FC<BaseViewProps> = ({
                         const previewTech = Math.round(ex.rewards.techData * routeMult);
                         const previewCores = ex.rewards.swarmCores;
                         const previewDiamonds = ex.rewards.diamonds || 0;
+                        const perHourHint = isDiamond
+                          ? 'Алмаз · не ускоряется'
+                          : previewCores > 0
+                            ? `~${Math.round(previewTech / durationHours)} Данных/ч · Ядра`
+                            : previewTech > 0
+                              ? `~${Math.round(previewTech / durationHours)} Данных/ч`
+                              : previewAlloy > 0
+                                ? `~${Math.round(previewAlloy / durationHours)} Сплава/ч`
+                                : null;
 
                         return (
                           <div
@@ -1678,7 +1898,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
                                 : 'border-white/10 bg-slate-950/70'
                             }`}
                           >
-                            {/* Clean Route Header: Title + Duration Pill + Send Button */}
+                            {/* Clean Route Header: Title + Real Duration Pill + Send Button */}
                             <div className="flex items-start justify-between gap-2">
                               <div className="min-w-0 flex-1">
                                 <div className="flex flex-wrap items-center gap-1.5">
@@ -1691,24 +1911,31 @@ export const BaseView: React.FC<BaseViewProps> = ({
                                     {ex.name}
                                   </span>
                                   <span
-                                    className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-mono-num text-[10px] font-semibold tabular-nums ${
+                                    className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-mono-num text-[11px] font-semibold tabular-nums ${
                                       isDiamond
                                         ? 'border border-amber-300/40 bg-sky-500/20 text-amber-200'
                                         : 'border border-white/10 bg-slate-900 text-slate-300'
                                     }`}
                                   >
-                                    <Clock className="h-2.5 w-2.5" />
-                                    {ex.durationLabel}
+                                    <Clock className="h-3 w-3" />
+                                    {formatDurationShort(realDurationSec)}
                                   </span>
                                   {isDiamond && (
-                                    <span className="rounded-full border border-sky-400/35 bg-sky-500/15 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-sky-200">
+                                    <span className="rounded-full border border-sky-400/35 bg-sky-500/15 px-1.5 py-0.5 text-[11px] font-bold text-sky-200">
                                       Макс. 1
                                     </span>
                                   )}
                                 </div>
                                 <p className="mt-1 text-[11px] leading-snug text-slate-400">
-                                  {ex.description}
+                                  {isDiamond
+                                    ? `${ex.description} Макс. 1 дрон одновременно, не ускоряется.`
+                                    : ex.description}
                                 </p>
+                                {perHourHint && (
+                                  <div className="mt-1 font-mono-num text-[11px] font-semibold text-teal-300/90">
+                                    {perHourHint}
+                                  </div>
+                                )}
                               </div>
 
                               <button
@@ -1718,7 +1945,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
                                   soundEngine.uiClick();
                                   onStartExpedition(ex.id);
                                 }}
-                                className={`inline-flex shrink-0 items-center justify-center gap-1 rounded-xl px-3 py-1.5 text-xs font-bold whitespace-nowrap transition-transform ${
+                                className={`inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1 rounded-xl px-3 py-1.5 text-xs font-bold whitespace-nowrap transition-transform ${
                                   canStart
                                     ? isDiamond
                                       ? 'bg-gradient-to-r from-sky-400 via-cyan-300 to-amber-300 text-slate-950 shadow-sm active:scale-[0.97]'
@@ -1738,40 +1965,41 @@ export const BaseView: React.FC<BaseViewProps> = ({
                             </div>
 
                             {/* Rewards Mini-Chips */}
-                            <div className="mt-2.5 flex flex-wrap items-center gap-1.5 font-mono-num text-[10.5px] tabular-nums">
+                            <div className="mt-2.5 flex flex-wrap items-center gap-1.5 font-mono-num text-[11px] tabular-nums">
                               {previewDiamonds > 0 && (
-                                <span className="inline-flex items-center gap-1 rounded-full border border-sky-400/45 bg-gradient-to-r from-sky-500/20 to-amber-500/20 px-2 py-0.5 font-bold text-sky-100">
-                                  <ResourceIcon type="diamonds" size={11} />+{previewDiamonds} Алмаз
+                                <span title="Алмазы" className="inline-flex items-center gap-1 rounded-full border border-sky-400/45 bg-gradient-to-r from-sky-500/20 to-amber-500/20 px-2 py-0.5 font-bold whitespace-nowrap text-sky-100">
+                                  <ResourceIcon type="diamonds" size={11} />+{previewDiamonds}{' '}
+                                  {pluralizeRu(previewDiamonds, ['Алмаз', 'Алмаза', 'Алмазов'])}
                                 </span>
                               )}
                               {previewCrystals > 0 && (
-                                <span className="inline-flex items-center gap-1 rounded-full border border-cyan-400/30 bg-cyan-500/15 px-2 py-0.5 font-semibold text-cyan-300">
-                                  <ResourceIcon type="crystals" size={10} />+{previewCrystals}
+                                <span title="Кристаллы" className="inline-flex items-center gap-1 rounded-full border border-cyan-400/30 bg-cyan-500/15 px-2 py-0.5 font-semibold text-cyan-300">
+                                  <ResourceIcon type="crystals" size={11} />+{previewCrystals}
                                 </span>
                               )}
                               {previewAlloy > 0 && (
-                                <span className="inline-flex items-center gap-1 rounded-full border border-amber-400/20 bg-amber-500/10 px-2 py-0.5 text-amber-300">
-                                  <ResourceIcon type="alloy" size={10} />+{previewAlloy}
+                                <span title="Сплав" className="inline-flex items-center gap-1 rounded-full border border-amber-400/20 bg-amber-500/10 px-2 py-0.5 text-amber-300">
+                                  <ResourceIcon type="alloy" size={11} />+{previewAlloy}
                                 </span>
                               )}
                               {previewPlasma > 0 && (
-                                <span className="inline-flex items-center gap-1 rounded-full border border-purple-400/20 bg-purple-500/10 px-2 py-0.5 text-purple-300">
-                                  <ResourceIcon type="plasma" size={10} />+{previewPlasma}
+                                <span title="Квантовая плазма" className="inline-flex items-center gap-1 rounded-full border border-purple-400/20 bg-purple-500/10 px-2 py-0.5 text-purple-300">
+                                  <ResourceIcon type="plasma" size={11} />+{previewPlasma}
                                 </span>
                               )}
                               {previewNanites > 0 && (
-                                <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/20 bg-emerald-500/10 px-2 py-0.5 text-emerald-300">
-                                  <ResourceIcon type="nanites" size={10} />+{previewNanites}
+                                <span title="Наниты" className="inline-flex items-center gap-1 rounded-full border border-emerald-400/20 bg-emerald-500/10 px-2 py-0.5 text-emerald-300">
+                                  <ResourceIcon type="nanites" size={11} />+{previewNanites}
                                 </span>
                               )}
                               {previewTech > 0 && (
-                                <span className="inline-flex items-center gap-1 rounded-full border border-violet-400/20 bg-violet-500/10 px-2 py-0.5 text-violet-300">
-                                  <ResourceIcon type="techData" size={10} />+{previewTech}
+                                <span title="Техноданные" className="inline-flex items-center gap-1 rounded-full border border-violet-400/20 bg-violet-500/10 px-2 py-0.5 text-violet-300">
+                                  <ResourceIcon type="techData" size={11} />+{previewTech}
                                 </span>
                               )}
                               {previewCores > 0 && (
-                                <span className="inline-flex items-center gap-1 rounded-full border border-rose-400/25 bg-rose-500/15 px-2 py-0.5 font-semibold text-rose-300">
-                                  <ResourceIcon type="swarmCores" size={10} />+{previewCores}
+                                <span title="Ядра Роя" className="inline-flex items-center gap-1 rounded-full border border-rose-400/25 bg-rose-500/15 px-2 py-0.5 font-semibold text-rose-300">
+                                  <ResourceIcon type="swarmCores" size={11} />+{previewCores}
                                 </span>
                               )}
                             </div>
@@ -1784,52 +2012,40 @@ export const BaseView: React.FC<BaseViewProps> = ({
               )}
             </section>
 
-          {/* Ult Lab Section (replaces old Consumables Workshop) */}
-          <section className="rounded-xl border border-purple-500/30 bg-slate-900/70 p-3.5">
-            {workshopLv <= 0 ? (
-              <div>
-                <div className="flex items-center justify-between gap-2">
-                  <div>
-                    <h3 className="font-display text-sm font-bold text-purple-100">
-                      Лаборатория Ульт
-                    </h3>
-                    <p className="text-[11px] text-slate-400">
-                      Постройте «Лабораторию Ульт» на сетке Цитадели (вкладка «Технологии и Герои») — каждый уровень открывает новую Ульту для Обороны базы.
-                    </p>
-                  </div>
-                  <Sparkles className="h-4 w-4 text-purple-300 shrink-0" />
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setSubTab('grid')}
-                  className="mt-3 w-full rounded-lg border border-purple-400/45 bg-purple-500/15 py-2 text-xs font-semibold text-purple-200 hover:bg-purple-500/25"
-                >
-                  Перейти к постройке на сетке
-                </button>
-              </div>
-            ) : (
-              <UltLabSelector
-                labLevel={workshopLv}
-                selectedUltId={base.selectedBaseDefenseUlt}
-                onSelectUlt={(ultId) => {
-                  soundEngine.uiClick();
-                  onSelectBaseDefenseUlt?.(ultId);
-                }}
-              />
-            )}
-          </section>
-        </div>
+            {/* Compact 1-line link to Ult Lab (no full duplicate list here) */}
+            <button
+              type="button"
+              onClick={() => {
+                soundEngine.uiClick();
+                if (workshopLv <= 0) {
+                  setLocalFocusStructureDefId('consumables_workshop');
+                  setSubTab('grid');
+                } else {
+                  setSubTab('siege');
+                }
+              }}
+              className="flex min-h-[44px] w-full items-center justify-between gap-2 rounded-xl border border-purple-400/30 bg-slate-900/75 px-3.5 py-2 text-left text-xs font-semibold text-purple-200 transition-colors hover:bg-purple-950/35 active:scale-[0.99]"
+            >
+              <span className="flex items-center gap-2 min-w-0">
+                <Sparkles className="h-4 w-4 shrink-0 text-purple-300" />
+                <span className="truncate">
+                  {workshopLv <= 0
+                    ? 'Лаборатория Ульт не построена'
+                    : `Лаборатория Ульт · Ур. ${workshopLv} (выбор в «Обороне»)`}
+                </span>
+              </span>
+              <span className="shrink-0 text-[11px] font-bold text-purple-300">
+                {workshopLv <= 0 ? 'Построить →' : 'К Обороне →'}
+              </span>
+            </button>
+          </div>
         );
       })()}
 
       {/* TAB 4: BASE DEFENSE 4.0 TACTICAL BRIEFING */}
       {subTab === 'siege' && (() => {
-        const basePowerRating =
-          defenseStats.turrets * 125 +
-          defenseStats.walls * 18 +
-          defenseStats.traps * 35 +
-          Math.round(defenseStats.totalHp * 0.12);
-        const recommendedRating = 340 + base.siegeLevel * 210;
+        const basePowerRating = defenseStats.powerRating;
+        const recommendedRating = 340 + effectiveSiegeLevel * 210;
         const readinessRatio = Math.min(1.5, basePowerRating / Math.max(1, recommendedRating));
         const readinessLabel =
           readinessRatio >= 1.0
@@ -1844,15 +2060,59 @@ export const BaseView: React.FC<BaseViewProps> = ({
               ? 'border-amber-400/40 bg-amber-500/15 text-amber-300'
               : 'border-rose-400/40 bg-rose-500/15 text-rose-300';
 
+        const missionPreview = createBaseSiegeMissionConfig(effectiveSiegeLevel);
+        const bossStage = isSiegeBossLevel(effectiveSiegeLevel);
+        const totalWaves = bossStage ? 4 : 3;
+        const bossInfo = bossStage ? resolveSiegeBossForLevel(effectiveSiegeLevel) : null;
+        const enemyTypes = Array.from(
+          new Set(
+            missionPreview.waves.flatMap((w) => w.spawns.map((e) => e.type))
+          )
+        )
+          .map((t) => ENEMY_CLASS_LABELS[t])
+          .filter(Boolean)
+          .slice(0, 4);
+        const savedPresets = layoutPresetsVer >= 0 ? readLayoutPresets() : {};
+
         return (
           <div className="space-y-3">
             <div className="rounded-2xl border border-rose-400/30 bg-gradient-to-br from-rose-950/35 via-slate-900/85 to-slate-900/90 p-3.5 shadow-xl backdrop-blur-md">
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <div className="inline-flex items-center gap-1.5 rounded-full border border-rose-400/35 bg-rose-500/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-rose-200">
-                    <span>Осада {base.siegeLevel}</span>
-                    <span>·</span>
-                    <span>{perimeterLabel}</span>
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  {/* Siege level selector ← Осада N → */}
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <div className="inline-flex items-center rounded-xl border border-rose-400/35 bg-rose-500/15">
+                      <button
+                        type="button"
+                        aria-label="Предыдущий уровень осады"
+                        disabled={effectiveSiegeLevel <= 1}
+                        onClick={() => {
+                          soundEngine.uiClick();
+                          setSelectedSiegeLevel((lv) => Math.max(1, lv - 1));
+                        }}
+                        className="flex h-10 w-10 items-center justify-center text-rose-200 disabled:opacity-35"
+                      >
+                        <ChevronLeft className="h-4 w-4" />
+                      </button>
+                      <span className="px-1 font-mono-num text-xs font-bold tabular-nums text-rose-100 whitespace-nowrap">
+                        Осада {effectiveSiegeLevel}/{Math.max(1, base.siegeLevel)}
+                      </span>
+                      <button
+                        type="button"
+                        aria-label="Следующий уровень осады"
+                        disabled={effectiveSiegeLevel >= Math.max(1, base.siegeLevel)}
+                        onClick={() => {
+                          soundEngine.uiClick();
+                          setSelectedSiegeLevel((lv) => Math.min(Math.max(1, base.siegeLevel), lv + 1));
+                        }}
+                        className="flex h-10 w-10 items-center justify-center text-rose-200 disabled:opacity-35"
+                      >
+                        <ChevronRight className="h-4 w-4" />
+                      </button>
+                    </div>
+                    <span className="rounded-full border border-white/10 bg-slate-950/75 px-2 py-0.5 font-mono-num text-[11px] font-semibold tabular-nums text-slate-300">
+                      {perimeterLabel}
+                    </span>
                   </div>
                   <h3 className="font-display mt-1.5 text-base font-semibold tracking-tight text-slate-100">
                     Оборона Цитадели
@@ -1867,23 +2127,53 @@ export const BaseView: React.FC<BaseViewProps> = ({
                 Рой штурмует вашу планировку периметра со всех четырёх сторон. Удержите Командный Центр и получите гарантированные трофеи.
               </p>
 
-              {/* Base Rating vs Recommended Rating */}
-              <div className="mt-3 rounded-xl border border-white/10 bg-slate-950/75 p-3">
-                <div className="flex items-center justify-between gap-2">
+              {/* Wave & Threat Intel Card */}
+              <div className="mt-2.5 rounded-xl border border-white/10 bg-slate-950/70 px-3 py-2 text-[11px]">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-semibold text-slate-200">
+                    Разведка угроз · <span className="font-mono-num text-cyan-300">{totalWaves} {pluralizeRu(totalWaves, ['волна', 'волны', 'волн'])}</span>
+                  </span>
+                  {bossInfo ? (
+                    <span className="rounded-full border border-rose-400/45 bg-rose-500/20 px-2 py-0.5 font-bold text-rose-200">
+                      Босс: {bossInfo.def.name}
+                    </span>
+                  ) : (
+                    <span className="rounded-full border border-white/10 bg-slate-900 px-2 py-0.5 text-slate-400">
+                      Без босса
+                    </span>
+                  )}
+                </div>
+                {enemyTypes.length > 0 && (
+                  <div className="mt-1.5 flex flex-wrap gap-1">
+                    {enemyTypes.map((label) => (
+                      <span
+                        key={label}
+                        className="rounded-md border border-white/10 bg-slate-900/90 px-1.5 py-0.5 text-[11px] text-slate-300"
+                      >
+                        {label}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Base Rating vs Recommended Rating (compact 1-block + CTA ABOVE the fold!) */}
+              <div className="mt-2.5 rounded-xl border border-white/10 bg-slate-950/75 p-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-1.5">
                   <span className="text-[11px] font-medium text-slate-400">Оценка обороны</span>
-                  <span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${readinessClass}`}>
+                  <span className={`rounded-full border px-2 py-0.5 text-[11px] font-bold whitespace-nowrap ${readinessClass}`}>
                     {readinessLabel}
                   </span>
                 </div>
                 <div className="mt-2 grid grid-cols-2 gap-2 font-mono-num tabular-nums">
                   <div className="rounded-lg border border-white/10 bg-slate-900/80 px-2.5 py-1.5">
-                    <div className="text-[9.5px] text-slate-400">Рейтинг вашей Базы</div>
+                    <div className="font-sans text-[11px] text-slate-400">Рейтинг Базы</div>
                     <div className="mt-0.5 text-sm font-bold text-cyan-300">
                       {basePowerRating.toLocaleString('ru-RU')}
                     </div>
                   </div>
                   <div className="rounded-lg border border-white/10 bg-slate-900/80 px-2.5 py-1.5">
-                    <div className="text-[9.5px] text-slate-400">Рекомендуемый</div>
+                    <div className="font-sans text-[11px] text-slate-400">Рекомендуемый</div>
                     <div className="mt-0.5 text-sm font-bold text-amber-300">
                       {recommendedRating.toLocaleString('ru-RU')}
                     </div>
@@ -1891,50 +2181,158 @@ export const BaseView: React.FC<BaseViewProps> = ({
                 </div>
 
                 {/* Real Grid Defense Metrics */}
-                <div className="mt-2.5 grid grid-cols-3 divide-x divide-white/10 border-t border-white/10 pt-2 text-center font-mono-num tabular-nums">
+                <div className="mt-2 grid grid-cols-3 divide-x divide-white/10 border-t border-white/10 pt-2 text-center font-mono-num tabular-nums">
                   <div>
                     <div className="text-xs font-bold text-rose-300">{defenseStats.turrets}</div>
-                    <div className="text-[9.5px] text-slate-400">Башен</div>
+                    <div className="font-sans text-[11px] text-slate-400">Башен</div>
                   </div>
                   <div>
                     <div className="text-xs font-bold text-cyan-300">
                       {defenseStats.walls} / {defenseStats.traps}
                     </div>
-                    <div className="text-[9.5px] text-slate-400">Стен / Ловушек</div>
+                    <div className="font-sans text-[11px] text-slate-400">Стен / Лов.</div>
                   </div>
                   <div>
                     <div className="text-xs font-bold text-amber-300">
                       {defenseStats.totalHp.toLocaleString('ru-RU')}
                     </div>
-                    <div className="text-[9.5px] text-slate-400">ОЗ базы</div>
+                    <div className="font-sans text-[11px] whitespace-nowrap text-slate-400">ОЗ базы</div>
                   </div>
                 </div>
               </div>
 
+              {/* Primary CTA ABOVE the fold (right below compact rating!) */}
+              <button
+                type="button"
+                data-tutorial-target="base-start-siege"
+                data-story-target="base-siege-start"
+                onClick={() => {
+                  soundEngine.uiClick();
+                  onStartBaseSiege(effectiveSiegeLevel);
+                }}
+                className="mt-3 flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-rose-500 via-rose-500 to-orange-500 px-4 text-sm font-bold text-white whitespace-nowrap shadow-[0_6px_22px_rgba(244,63,94,0.4)] transition-transform hover:brightness-105 active:scale-[0.97]"
+              >
+                <Play className="h-4 w-4 fill-current" />
+                <span>Начать Оборону (Осада {effectiveSiegeLevel})</span>
+              </button>
+
+              {/* Quick Jump to Grid + 3 Base Layout Preset Slots */}
+              <div className="mt-2.5 rounded-xl border border-white/10 bg-slate-950/70 p-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-semibold text-slate-300">
+                    Схемы расстановки
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      soundEngine.uiClick();
+                      setSubTab('grid');
+                    }}
+                    className="inline-flex min-h-[40px] items-center gap-1 rounded-lg border border-cyan-400/35 bg-cyan-500/12 px-2.5 py-1 text-[11px] font-semibold text-cyan-200 hover:bg-cyan-500/20 active:scale-95"
+                  >
+                    <LayoutGrid className="h-3.5 w-3.5" />
+                    <span>Изменить расстановку</span>
+                  </button>
+                </div>
+                <div className="mt-2 grid grid-cols-3 gap-1.5">
+                  {([1, 2, 3] as const).map((slot) => {
+                    const preset = savedPresets[String(slot)];
+                    return (
+                      <div
+                        key={slot}
+                        className="flex flex-col gap-1 rounded-lg border border-white/10 bg-slate-900/75 p-1.5"
+                      >
+                        <button
+                          type="button"
+                          disabled={!preset || !onApplyBaseLayout}
+                          onClick={() => {
+                            if (!preset || !onApplyBaseLayout) return;
+                            const ok = onApplyBaseLayout(preset.positions);
+                            soundEngine.uiClick();
+                            setPresetNotice(
+                              ok ? `Схема ${slot} загружена` : `Схема ${slot}: конфликт клеток`
+                            );
+                          }}
+                          className={`min-h-[38px] rounded-md px-1.5 py-1 text-[11px] font-bold transition-colors ${
+                            preset
+                              ? 'bg-teal-500/20 text-teal-200 hover:bg-teal-500/30 active:scale-95'
+                              : 'bg-slate-950/60 text-slate-500 cursor-not-allowed'
+                          }`}
+                        >
+                          Схема {slot}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            writeLayoutPreset(slot, {
+                              savedAt: Date.now(),
+                              count: gridItems.length,
+                              positions: gridItems.map((i) => ({
+                                uid: i.uid,
+                                defId: i.defId,
+                                x: i.x,
+                                y: i.y,
+                              })),
+                            });
+                            setLayoutPresetsVer((v) => v + 1);
+                            soundEngine.upgradePick();
+                            setPresetNotice(`Схема ${slot} сохранена`);
+                          }}
+                          className="inline-flex min-h-[34px] items-center justify-center gap-1 rounded-md border border-white/10 bg-slate-950/80 px-1.5 py-0.5 text-[11px] text-slate-300 hover:text-slate-100 active:scale-95"
+                        >
+                          <Save className="h-3 w-3" />
+                          <span>Сохр.</span>
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+                {presetNotice && (
+                  <div className="mt-1.5 text-center text-[11px] font-semibold text-emerald-300">
+                    {presetNotice}
+                  </div>
+                )}
+              </div>
+
               {expectedCores > 0 && (
-                <div className="mt-2.5 flex items-center gap-2 rounded-xl border border-rose-400/40 bg-rose-500/15 px-3 py-2 text-xs font-semibold text-rose-200">
+                <div className="mt-2.5 flex items-center gap-2 rounded-xl border border-rose-400/40 bg-rose-500/15 px-3 py-2 text-label font-semibold text-rose-200">
                   <ResourceIcon type="swarmCores" size={16} />
-                  <span>Босс осады: победа принесёт +{expectedCores} Ядро Роя!</span>
+                  <span>
+                    Босс осады: победа принесёт +{expectedCores}{' '}
+                    {pluralizeRu(expectedCores, ['Ядро', 'Ядра', 'Ядер'])} Роя!
+                  </span>
                 </div>
               )}
 
               {/* Guaranteed Rewards Chips */}
               <div className="mt-3">
-                <div className="mb-1.5 text-[10.5px] font-semibold uppercase tracking-wide text-slate-400">
+                <div className="mb-1.5 text-micro font-semibold uppercase tracking-wide text-slate-400">
                   Гарантированные награды
                 </div>
-                <div className="flex flex-wrap items-center gap-1.5 font-mono-num text-[11px] font-semibold tabular-nums">
-                  <span className="inline-flex items-center gap-1 rounded-full border border-amber-400/25 bg-amber-500/15 px-2 py-0.5 text-amber-300">
-                    <ResourceIcon type="alloy" size={12} />+{expectedAlloy} Сплав
+                <div className="flex flex-wrap items-center gap-1.5 font-mono-num text-micro font-semibold tabular-nums">
+                  <span
+                    title={`Сплав: +${expectedAlloy}`}
+                    className="inline-flex items-center gap-1 rounded-full border border-amber-400/25 bg-amber-500/15 px-2.5 py-0.5 whitespace-nowrap text-amber-300"
+                  >
+                    <ResourceIcon type="alloy" size={12} />+{expectedAlloy}
                   </span>
-                  <span className="inline-flex items-center gap-1 rounded-full border border-violet-400/25 bg-violet-500/15 px-2 py-0.5 text-violet-300">
-                    <ResourceIcon type="techData" size={12} />+{expectedTech} Данные
+                  <span
+                    title={`Техноданные: +${expectedTech}`}
+                    className="inline-flex items-center gap-1 rounded-full border border-violet-400/25 bg-violet-500/15 px-2.5 py-0.5 whitespace-nowrap text-violet-300"
+                  >
+                    <ResourceIcon type="techData" size={12} />+{expectedTech}
                   </span>
-                  <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/25 bg-emerald-500/15 px-2 py-0.5 text-emerald-300">
-                    <ResourceIcon type="nanites" size={12} />+{expectedNanites} Наниты
+                  <span
+                    title={`Наниты: +${expectedNanites}`}
+                    className="inline-flex items-center gap-1 rounded-full border border-emerald-400/25 bg-emerald-500/15 px-2.5 py-0.5 whitespace-nowrap text-emerald-300"
+                  >
+                    <ResourceIcon type="nanites" size={12} />+{expectedNanites}
                   </span>
-                  <span className="inline-flex items-center gap-1 rounded-full border border-cyan-400/25 bg-cyan-500/15 px-2 py-0.5 text-cyan-300">
-                    <ResourceIcon type="crystals" size={12} />+{expectedCrystals} Кр.
+                  <span
+                    title={`Кристаллы: +${expectedCrystals}`}
+                    className="inline-flex items-center gap-1 rounded-full border border-cyan-400/25 bg-cyan-500/15 px-2.5 py-0.5 whitespace-nowrap text-cyan-300"
+                  >
+                    <ResourceIcon type="crystals" size={12} />+{expectedCrystals}
                   </span>
                 </div>
               </div>
@@ -1944,7 +2342,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
                 const activeUltId = resolveSelectedBaseDefenseUlt(base.selectedBaseDefenseUlt, workshopLv);
                 const activeUlt = getBaseDefenseUltById(activeUltId);
                 const omega = getUltLabOmegaBonuses(workshopLv);
-                const unlockedCount = Math.min(10, Math.max(1, workshopLv));
+                const unlockedCount = Math.min(10, workshopLv);
                 const effectivePower = Math.round(activeUlt.powerIndexPct * omega.powerMult);
 
                 return (
@@ -1962,11 +2360,11 @@ export const BaseView: React.FC<BaseViewProps> = ({
                           <UltIcon icon={activeUlt.icon} className="h-4 w-4" />
                         </div>
                         <div className="min-w-0">
-                          <div className="flex items-center gap-1.5">
-                            <span className="text-[10px] font-bold uppercase tracking-wide text-purple-300">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="text-[11px] font-bold uppercase tracking-wide text-purple-300">
                               Ульта Героя
                             </span>
-                            <span className="rounded bg-slate-900 px-1.5 py-0.5 font-mono-num text-[9.5px] font-bold text-slate-300">
+                            <span className="rounded bg-slate-900 px-1.5 py-0.5 font-mono-num text-[11px] font-bold text-slate-300">
                               Индекс {effectivePower}%
                             </span>
                           </div>
@@ -1975,34 +2373,36 @@ export const BaseView: React.FC<BaseViewProps> = ({
                           </div>
                         </div>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          soundEngine.uiClick();
-                          setSiegeUltPickerOpen((v) => !v);
-                        }}
-                        className="shrink-0 rounded-lg border border-purple-400/50 bg-purple-500/20 px-2.5 py-1.5 text-[11px] font-bold text-purple-100 hover:bg-purple-500/30 active:scale-95"
-                      >
-                        {siegeUltPickerOpen ? 'Скрыть' : `Сменить (${unlockedCount}/10)`}
-                      </button>
-                    </div>
-                    <p className="mt-1 text-[10.5px] leading-snug text-slate-300">
-                      {activeUlt.summary}
-                    </p>
-                    {siegeUltPickerOpen && (
-                      <div className="mt-2.5 border-t border-purple-400/20 pt-2.5">
-                        <UltLabSelector
-                          labLevel={workshopLv}
-                          selectedUltId={base.selectedBaseDefenseUlt}
-                          compact
-                          onSelectUlt={(ultId) => {
+                      {workshopLv <= 0 ? (
+                        <button
+                          type="button"
+                          onClick={() => {
                             soundEngine.uiClick();
-                            onSelectBaseDefenseUlt?.(ultId);
-                            setSiegeUltPickerOpen(false);
+                            setLocalFocusStructureDefId('consumables_workshop');
+                            setSubTab('grid');
                           }}
-                        />
-                      </div>
-                    )}
+                          className="flex min-h-[42px] shrink-0 items-center justify-center rounded-lg border border-slate-700 bg-slate-900/90 px-2.5 py-1.5 text-[11px] font-semibold text-slate-200 hover:border-purple-400/50 active:scale-95"
+                        >
+                          Базовая · Построить
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            soundEngine.uiClick();
+                            setSiegeUltPickerOpen(true);
+                          }}
+                          className="flex min-h-[42px] shrink-0 items-center justify-center rounded-lg border border-purple-400/50 bg-purple-500/20 px-3 py-1.5 font-mono-num text-micro font-bold tabular-nums whitespace-nowrap text-purple-100 hover:bg-purple-500/30 active:scale-95"
+                        >
+                          Сменить ({unlockedCount}/10)
+                        </button>
+                      )}
+                    </div>
+                    <p className="mt-1 text-[11px] leading-snug text-slate-300">
+                      {workshopLv <= 0
+                        ? 'Базовая · Лаб. не построена. Постройте Лабораторию Ульт, чтобы открывать Ульты 2–10.'
+                        : activeUlt.summary}
+                    </p>
                   </div>
                 );
               })()}
@@ -2018,21 +2418,57 @@ export const BaseView: React.FC<BaseViewProps> = ({
                   />
                 </div>
               )}
-
-              <button
-                type="button"
-                data-tutorial-target="base-start-siege"
-                data-story-target="base-siege-start"
-                onClick={() => {
-                  soundEngine.uiClick();
-                  onStartBaseSiege();
-                }}
-                className="mt-3.5 flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-rose-500 via-rose-500 to-orange-500 px-4 text-sm font-bold text-white whitespace-nowrap shadow-[0_6px_22px_rgba(244,63,94,0.4)] transition-transform hover:brightness-105 active:scale-[0.97]"
-              >
-                <Play className="h-4 w-4 fill-current" />
-                <span>Начать Оборону (Осада {base.siegeLevel})</span>
-              </button>
             </div>
+
+            {/* Clean overlay modal for Ult selection so "Начать Оборону" stays unobstructed */}
+            {siegeUltPickerOpen && (
+              <div
+                className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/80 p-2.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] backdrop-blur-sm sm:items-center sm:p-3"
+                onClick={() => setSiegeUltPickerOpen(false)}
+              >
+                <div
+                  className="flex max-h-[86dvh] w-full max-w-[440px] flex-col overflow-hidden rounded-2xl border border-purple-400/45 bg-slate-900/95 shadow-2xl"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <div className="flex items-center justify-between border-b border-white/10 bg-slate-950/80 px-4 py-3">
+                    <div className="flex items-center gap-2">
+                      <Sparkles className="h-4 w-4 text-purple-300" />
+                      <span className="font-display text-sm font-bold text-purple-100">
+                        Выбор Ульты Обороны
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        soundEngine.uiClick();
+                        setSiegeUltPickerOpen(false);
+                      }}
+                      aria-label="Закрыть выбор Ульты"
+                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-slate-900 text-slate-400 hover:text-slate-100"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
+                  <div className="flex-1 overflow-y-auto p-3.5">
+                    <UltLabSelector
+                      labLevel={workshopLv}
+                      selectedUltId={base.selectedBaseDefenseUlt}
+                      masteryBonusText={
+                        masteryBonuses.baseConsumablePowerMult > 1.001 ||
+                        masteryBonuses.baseConsumableCraftDiscount > 0
+                          ? `Сила +${Math.round((masteryBonuses.baseConsumablePowerMult - 1) * 100)}%, заряд −${Math.round(masteryBonuses.baseConsumableCraftDiscount * 100)}%`
+                          : undefined
+                      }
+                      onSelectUlt={(ultId) => {
+                        soundEngine.uiClick();
+                        onSelectBaseDefenseUlt?.(ultId);
+                        setSiegeUltPickerOpen(false);
+                      }}
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
         );
       })()}
@@ -2042,7 +2478,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
       {/* SUMMARY MODAL: Бонусы базы (Mastery Lv.10 & Lv.15) */}
       {masteryModalOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/80 p-2.5 backdrop-blur-sm sm:items-center sm:p-3"
+          className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/80 p-2.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] backdrop-blur-sm sm:items-center sm:p-3"
           onClick={() => setMasteryModalOpen(false)}
         >
           <div
@@ -2059,7 +2495,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
                   <Sparkles className="h-4 w-4 text-amber-300" />
                   <span>Бонусы базы</span>
                 </div>
-                <div className="mt-0.5 font-mono-num text-[10.5px] tabular-nums text-slate-400">
+                <div className="mt-0.5 font-mono-num text-[11px] tabular-nums text-slate-400">
                   Активировано модулей: {masteryBonuses.unlockedCount} /{' '}
                   {BUILDING_MASTERY_CATALOG.length * 2} (Ур.10: {masteryBonuses.lv10Count} · Ур.15:{' '}
                   {masteryBonuses.lv15Count})
@@ -2072,7 +2508,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
                   setMasteryModalOpen(false);
                 }}
                 aria-label="Закрыть сводку бонусов"
-                className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 bg-slate-900/80 text-slate-400 transition-transform hover:text-slate-100 active:scale-[0.95]"
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-slate-900/80 text-slate-400 transition-transform hover:text-slate-100 active:scale-[0.95]"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -2090,7 +2526,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
                     базы, чтобы активировать постоянные двойные баффы за{' '}
                     <span className="font-semibold text-rose-300">Ядра Роя</span> (10 и 30 Ядер).
                   </p>
-                  <p className="mt-1.5 text-[10.5px] text-slate-500">
+                  <p className="mt-1.5 text-[11px] text-slate-500">
                     1 покупка навсегда усиливает все постройки этого типа на Базе и одновременно даёт бонус в
                     Кампании, Боссах, Рейде и Бездне.
                   </p>
@@ -2100,10 +2536,11 @@ export const BaseView: React.FC<BaseViewProps> = ({
                   {/* Base & Citadel Defense section (Teal accent) */}
                   <div className="rounded-xl border border-teal-400/35 bg-gradient-to-br from-teal-950/35 via-slate-950/80 to-slate-950/80 p-3 shadow-inner">
                     <div className="mb-2 flex items-center justify-between">
-                      <span className="font-display text-xs font-semibold tracking-tight text-teal-200">
-                        🏰 Бонусы Базы и Обороны
+                      <span className="inline-flex items-center gap-1.5 font-display text-label font-semibold tracking-tight text-teal-200">
+                        <Shield className="h-3.5 w-3.5 shrink-0 text-teal-300" />
+                        <span>Бонусы Базы и Обороны</span>
                       </span>
-                      <span className="rounded-md bg-teal-500/15 px-1.5 py-0.5 font-mono-num text-[10px] font-semibold tabular-nums text-teal-300">
+                      <span className="rounded-md bg-teal-500/15 px-1.5 py-0.5 font-mono-num text-[11px] font-semibold tabular-nums text-teal-300">
                         {masterySummary.baseLines.length} эфф.
                       </span>
                     </div>
@@ -2136,7 +2573,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
                         <Swords className="h-3.5 w-3.5 shrink-0 text-amber-300" />
                         <span>Бонусы Кампании и Боёв</span>
                       </span>
-                      <span className="rounded-md bg-amber-500/15 px-1.5 py-0.5 font-mono-num text-[10px] font-semibold tabular-nums text-amber-300">
+                      <span className="rounded-md bg-amber-500/15 px-1.5 py-0.5 font-mono-num text-[11px] font-semibold tabular-nums text-amber-300">
                         {masterySummary.campaignLines.length} эфф.
                       </span>
                     </div>
@@ -2156,7 +2593,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
                             <span className="flex shrink-0 items-center gap-1 font-mono-num font-bold tabular-nums text-amber-300">
                               <span>{line.value}</span>
                               {line.capped && (
-                                <span className="rounded bg-amber-500/20 px-1 py-0.5 text-[9px] text-amber-200">
+                                <span className="rounded bg-amber-500/20 px-1 py-0.5 text-[11px] text-amber-200">
                                   МАКС
                                 </span>
                               )}
@@ -2168,7 +2605,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
                   </div>
 
                   {/* Balance caps note */}
-                  <div className="rounded-lg border border-white/10 bg-slate-950/55 px-3 py-2 text-[10.5px] text-slate-400">
+                  <div className="rounded-lg border border-white/10 bg-slate-950/55 px-3 py-2 text-[11px] text-slate-400">
                     Лимиты баланса мастерства: снижение входящего урона до{' '}
                     <span className="font-mono-num font-bold tabular-nums text-slate-200">
                       -{Math.round(MASTERY_MAX_DAMAGE_REDUCTION * 100)}%

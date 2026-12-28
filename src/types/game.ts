@@ -670,6 +670,9 @@ export interface WeaponDef {
   splitOnKillCount?: number;
   // 5.0 exotic mechanics
   singularityPull?: boolean;
+  singularityPullMult?: number;
+  burnDamageMult?: number;
+  chainSlowPct?: number;
   executeThreshold?: number;
   cooldownRefundOnKill?: number;
   vulnerabilizeOnHit?: number;
@@ -1116,6 +1119,10 @@ export interface DailyRiftHudState {
   nextCommanderTimer: number;
   glassCannon: boolean;
   jamDamageBoostActive: boolean;
+  chronoGlitchActiveTimer?: number;
+  stormWarnLane?: LaneIndex | null;
+  stormWarnTimer?: number;
+  corrosionKillsToHeal?: number;
 }
 
 export type GarrisonBranch = 'firepower' | 'armor' | 'tactical_ai' | 'nano_armor';
@@ -1254,6 +1261,12 @@ export interface PlayerStats {
   weaponsUsedWins: Partial<Record<WeaponId, number>>;
   skillsUsedTotal: number;
   tacticalUpgradesBought: number;
+  damageBreakdown?: {
+    weapon: number;
+    skills: number;
+    intercept: number;
+    turrets: number;
+  };
   goldSpentInCombat: number;
   goldEarnedTotal: number;
   streakFlawlessMissions: number;
@@ -1379,9 +1392,32 @@ export interface PlayerProgress {
   reflexMode: ReflexModeState;
 }
 
+export interface ReflexLevelRecord {
+  bestStars: number;
+  bestScore: number;
+  bestTime: number;
+  bestCombo: number;
+  claimed3StarBonus?: boolean;
+}
+
+export interface ReflexDailySprintState {
+  lastDate: string;
+  streak: number;
+  bestRank: 'S' | 'A' | 'B' | 'C' | null;
+  bestScore: number;
+  claimedDates: string[];
+}
+
 export interface ReflexModeState {
   highestCompletedLevel: number;
   claimedDiamondMilestones: number[];
+  levelRecords?: Record<number, ReflexLevelRecord>;
+  dailySprint?: ReflexDailySprintState;
+  expert8LBestScore?: number;
+  expert8LClears?: number;
+  totalPerfectDodges?: number;
+  totalParries?: number;
+  flawlessBossClears?: number;
 }
 
 export interface LoginStreakState {
@@ -1613,6 +1649,12 @@ export interface MissionOutcome {
   enemiesKilledByType: Partial<Record<EnemyType, number>>;
   fieldObjectsByKind: Partial<Record<FieldObjectKind, number>>;
   tacticalUpgradesBought: number;
+  damageBreakdown?: {
+    weapon: number;
+    skills: number;
+    intercept: number;
+    turrets: number;
+  };
   goldSpent: number;
   goldEarned: number;
   weaponId: WeaponId;

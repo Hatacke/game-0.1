@@ -187,7 +187,7 @@ export const BUILDING_MASTERY_CATALOG: BuildingMasteryDef[] = [
       cost: MASTERY_LV15_CORE_COST,
       title: 'Омега-термояд',
       baseSummary: '+20% энергии (МВт) и +8% темпа стрельбы всех турелей',
-      campaignSummary: '-8% КД всех активных навыков и старт боя с +20% Овердрайва',
+      campaignSummary: '-8% отката всех активных навыков и старт боя с +20% Овердрайва',
     },
   },
   {
@@ -307,7 +307,7 @@ export const BUILDING_MASTERY_CATALOG: BuildingMasteryDef[] = [
     lv15: {
       cost: MASTERY_LV15_CORE_COST,
       title: 'Омега-нейросеть',
-      baseSummary: '-8% КД тактических навыков в Обороне Цитадели',
+      baseSummary: '-8% отката тактических навыков в Обороне Цитадели',
       campaignSummary: '+12% силы всех навыков и +15% урона по элите и Мини-боссам',
     },
   },
@@ -389,7 +389,7 @@ export const BUILDING_MASTERY_CATALOG: BuildingMasteryDef[] = [
       cost: MASTERY_LV10_CORE_COST,
       title: 'Осколочная гильза',
       baseSummary: '+10% урона Осадных Мортир',
-      campaignSummary: '+4% урона по площади (AoE)',
+      campaignSummary: '+4% урона по области',
     },
     lv15: {
       cost: MASTERY_LV15_CORE_COST,
@@ -435,17 +435,17 @@ export const BUILDING_MASTERY_CATALOG: BuildingMasteryDef[] = [
   {
     buildingId: 'flame_bunker',
     category: 'defense',
-    name: 'Огнемётный ДОТ',
+    name: 'Огнемётный бункер',
     lv10: {
       cost: MASTERY_LV10_CORE_COST,
       title: 'Титановая заслонка',
-      baseSummary: '+10% урона и ОЗ Огнемётных ДОТов',
+      baseSummary: '+10% урона и ОЗ Огнемётных бункеров',
       campaignSummary: '+4% урона по врагам в ближней зоне Бастиона',
     },
     lv15: {
       cost: MASTERY_LV15_CORE_COST,
       title: 'Омега-напалм',
-      baseSummary: '+20% урона и +20% дальности конуса Огнемётных ДОТов',
+      baseSummary: '+20% урона и +20% дальности конуса Огнемётных бункеров',
       campaignSummary: '+8% урона по врагам, подошедшим к Бастиону',
     },
   },
@@ -514,7 +514,7 @@ export const BUILDING_MASTERY_CATALOG: BuildingMasteryDef[] = [
       cost: MASTERY_LV15_CORE_COST,
       title: 'Омега-резонатор',
       baseSummary: '+20% силы ауры и +0.6 кл. её радиуса',
-      campaignSummary: '-6% КД навыков и +6% скорости набора Овердрайва',
+      campaignSummary: '-6% отката навыков и +6% скорости набора Овердрайва',
     },
   },
   {
@@ -1286,7 +1286,7 @@ export function buildMasterySummaryLists(bonuses: BuildingMasteryBonuses): {
   }
   if (bonuses.baseDefenseSkillCdMult < 0.999) {
     baseLines.push({
-      label: 'КД навыков в Обороне Цитадели',
+      label: 'Перезарядка навыков в Обороне Цитадели',
       value: minusPct(1 - bonuses.baseDefenseSkillCdMult),
     });
   }
@@ -1304,12 +1304,12 @@ export function buildMasterySummaryLists(bonuses: BuildingMasteryBonuses): {
   }
   if (bonuses.baseConsumableCraftDiscount > 0) {
     baseLines.push({
-      label: 'Скидка на крафт расходников',
+      label: 'Заряд Ульт Обороны',
       value: minusPct(bonuses.baseConsumableCraftDiscount),
     });
   }
   if (bonuses.baseConsumablePowerMult > 1.001) {
-    baseLines.push({ label: 'Мощь расходников', value: pct(bonuses.baseConsumablePowerMult) });
+    baseLines.push({ label: 'Сила Ульт Обороны', value: pct(bonuses.baseConsumablePowerMult) });
   }
 
   // Per-turret specialized highlights
@@ -1386,7 +1386,7 @@ export function buildMasterySummaryLists(bonuses: BuildingMasteryBonuses): {
     campaignLines.push({ label: 'Урон в ближней зоне Бастиона', value: pct(bonuses.campaignCloseRangeDamageMult) });
   }
   if (bonuses.campaignAoeDamageMult > 1.001) {
-    campaignLines.push({ label: 'Урон по площади (AoE)', value: pct(bonuses.campaignAoeDamageMult) });
+    campaignLines.push({ label: 'Урон по области', value: pct(bonuses.campaignAoeDamageMult) });
   }
   if (bonuses.campaignAoeRadiusMult > 1.001) {
     campaignLines.push({ label: 'Радиус взрывов по площади', value: pct(bonuses.campaignAoeRadiusMult) });

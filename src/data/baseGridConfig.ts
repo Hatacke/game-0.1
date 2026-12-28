@@ -17,6 +17,9 @@ import {
 } from '../types/game';
 import { computeBuildingMasteryBonuses } from './buildingMasteryBuffs';
 
+/** Размер клетки сетки в пикселях для схемы радиусов Обороны Цитадели */
+export const BD_CELL = 24;
+
 import {
   BUILD_CATALOG_TABS,
   BuildCatalogTabDef,
@@ -69,7 +72,7 @@ export type {
   StorageBuildingId,
 };
 
-export const ALLOY_TO_PLASMA_COST = 35;
+export const ALLOY_TO_PLASMA_COST = 40;
 export const ALLOY_TO_PLASMA_YIELD = 10;
 
 export interface OnboardingTaskDef {
@@ -87,7 +90,7 @@ export const ONBOARDING_TASKS: OnboardingTaskDef[] = [
     id: 'build_reactor',
     step: 1,
     title: 'Построй Энергореактор',
-    hint: 'Даст +6 МВт энергии для защитных башен и лабораторий.',
+    hint: 'Даст +25 МВт энергии для защитных башен и лабораторий.',
     alloyReward: 25,
     structureToPlace: 'energy_reactor',
     isComplete: (items) => items.some((i) => i.defId === 'energy_reactor'),
@@ -162,14 +165,14 @@ export const RESOURCE_HINTS: Array<{
     id: 'plasma',
     name: 'Квантовая плазма',
     source: 'Синтезатор Плазмы, переработка Сплава и экспедиции.',
-    usage: 'Крафт расходников в Цехе, расширение периметра и улучшения зданий высоких уровней.',
-    accent: '#38BDF8',
+    usage: 'Ускорение стройки, расширение периметра, улучшения зданий высоких уровней и Лаборатория Ульт.',
+    accent: '#C084FC',
   },
   {
     id: 'nanites',
     name: 'Наниты',
     source: 'Нано-инкубатор, Оборона Базы и экспедиции дронов.',
-    usage: 'Крафт тактических расходников в Цехе и ремонт укреплений.',
+    usage: 'Нано-протоколы, Нано-броня Гарнизона, Лаборатория Ульт и ремонт укреплений.',
     accent: '#34D399',
   },
   {
@@ -277,7 +280,7 @@ export const GRID_STRUCTURES: GridStructureDef[] = [
     description:
       'Обеспечивает базу энергией (+25 МВт/ур.) для всех турелей и цехов, ускоряет заряд Овердрайва в бою. До 6 шт. на 15 ур. Штаба.',
     bonusPerLevelLabel: '+25 МВт · +3% заряд Овердрайва',
-    accent: '#38BDF8',
+    accent: '#2DD4BF',
     size: 2,
     maxLevel: 15,
     baseAlloyCost: 20,
@@ -316,7 +319,7 @@ export const GRID_STRUCTURES: GridStructureDef[] = [
     description:
       'Пассивно генерирует Квантовую плазму и позволяет вручную перерабатывать излишки Сплава в Плазму. До 4 шт.',
     bonusPerLevelLabel: '+2 Плазмы/ч · запас 4–24ч',
-    accent: '#0EA5E9',
+    accent: '#C084FC',
     size: 2,
     maxLevel: 15,
     baseAlloyCost: 26,
@@ -390,7 +393,7 @@ export const GRID_STRUCTURES: GridStructureDef[] = [
     shortName: 'Алмазы',
     role: 'Добыча Алмазов (офлайн)',
     description:
-      'Глубокая буровая шахта, добывающая Алмазы в реальном времени (включая офлайн). Вместимость хранилища — до 100 дней добычи (от 100 до 2100 💎). Лимит: 1 шт. Открывается после прохождения Акта I.',
+      'Глубокая буровая шахта, добывающая Алмазы в реальном времени (включая офлайн). Вместимость хранилища — до 100 дней добычи (от 100 до 2100 Алмазов). Лимит: 1 шт. Открывается после прохождения Акта 1.',
     bonusPerLevelLabel: 'Ур.1: 1/д (100) · Ур.2: 3/д (300) · Ур.3: 6/д (600) · Ур.4: 11/д (1100) · Ур.5: 21/д (2100)',
     accent: '#38BDF8',
     size: 2,
@@ -465,7 +468,7 @@ export const GRID_STRUCTURES: GridStructureDef[] = [
     description:
       'Крио-цистерны с магнитным полем: значительно расширяют лимит Квантовой плазмы (+500 / +350 за ур.).',
     bonusPerLevelLabel: '+500 склад · +350/ур.',
-    accent: '#38BDF8',
+    accent: '#C084FC',
     size: 2,
     maxLevel: 15,
     baseAlloyCost: 22,
@@ -539,10 +542,10 @@ export const GRID_STRUCTURES: GridStructureDef[] = [
     category: 'infrastructure',
     name: 'Лаборатория Синтеза',
     shortName: 'Лаборатория',
-    role: 'Древо 33 технологий навыков',
+    role: 'Древо 35 технологий навыков',
     description:
-      'Открывает тиры способностей (Тир 1–5) для синтеза за Техноданные и Сплав.',
-    bonusPerLevelLabel: 'Тиры навыков (1–5)',
+      'Открывает тиры способностей (Тир 1–6) для синтеза за Техноданные и Сплав.',
+    bonusPerLevelLabel: 'Тиры навыков (1–6)',
     accent: '#A78BFA',
     size: 2,
     maxLevel: 15,
@@ -616,7 +619,7 @@ export const GRID_STRUCTURES: GridStructureDef[] = [
     category: 'infrastructure',
     name: 'Лаборатория Ульт',
     shortName: 'Лаб. Ульт',
-    role: '10 Ульт Обороны Базы (Ур. 1–10) и Тир «Омега» (Ур. 11–15)',
+    role: '10 Ульт для Обороны базы',
     description:
       'Разрабатывает и калибрует 10 нарастающих по силе Ульт для Героя в режиме «Оборона базы». Каждый уровень 1–10 открывает новую Ульту; уровни 11–15 (Тир «Омега») дают +5% к силе всех Ульт и −3% к требуемому заряду за уровень.',
     bonusPerLevelLabel: 'Ур.1–10: новая Ульта · Ур.11–15: +5% силы, −3% заряда',
@@ -777,7 +780,7 @@ export const GRID_STRUCTURES: GridStructureDef[] = [
     category: 'defense',
     name: 'Осадная Мортира',
     shortName: 'Мортира',
-    role: 'Тяжёлый AoE-обстрел плотных групп',
+    role: 'Тяжёлый обстрел по области по плотным группам',
     description:
       'Выпускает плазменные снаряды по навесной дуге, накрывающие скопления Роя мощной взрывной волной. До 3 шт.',
     bonusPerLevelLabel: 'Дальность 5.8 кл. · взрыв по площади',
@@ -905,7 +908,7 @@ export const GRID_STRUCTURES: GridStructureDef[] = [
   {
     id: 'flame_bunker',
     category: 'defense',
-    name: 'Огнемётный ДОТ',
+    name: 'Огнемётный бункер',
     shortName: 'Огнемёт',
     role: 'Конусное пламя против роев (ближний бой)',
     description:
@@ -940,7 +943,7 @@ export const GRID_STRUCTURES: GridStructureDef[] = [
       {
         id: 'b',
         name: 'Броневой купол',
-        effectSummary: '+50% ОЗ ДОТа и замедление в огне',
+        effectSummary: '+50% ОЗ бункера и замедление в огне',
         coreCost: 2,
       },
     ],
@@ -1034,7 +1037,7 @@ export const GRID_STRUCTURES: GridStructureDef[] = [
   {
     id: 'early_warning_radar',
     category: 'defense',
-    name: 'Радар Раннего Оповещения',
+    name: 'РЛС Оповещения',
     shortName: 'Такт. радар',
     role: '+10% дальности всех башен и ранний прорыв',
     description:
@@ -1116,7 +1119,7 @@ export const GRID_STRUCTURES: GridStructureDef[] = [
     shortName: 'Инферно',
     role: 'Непрерывный луч с ростом урона до 340%',
     description:
-      'Эндгейм-башня с фокусирующей линзой: удерживает тепловой луч на одной цели, каждую секунду многократно усиливая ДПС. Штаб Ур. 9.',
+      'Эндгейм-башня с фокусирующей линзой: удерживает тепловой луч на одной цели, каждую секунду многократно усиливая урон/с. Штаб Ур. 9.',
     bonusPerLevelLabel: 'Дальность 5.2 кл. · разгон луча до ×3.4',
     accent: '#EF4444',
     size: 2,
@@ -1356,7 +1359,7 @@ export const GRID_STRUCTURES: GridStructureDef[] = [
         {
           level: 10,
           name: 'Громовой натиск',
-          description: 'КД «Ударной волны» -20%, атаки замедляют врагов на 25% на 1.5с.',
+          description: 'Перезарядка «Ударной волны» −20%, атаки замедляют врагов на 25% на 1.5с.',
         },
       ],
       hpBase: 560,
@@ -1427,7 +1430,7 @@ export const GRID_STRUCTURES: GridStructureDef[] = [
         {
           level: 10,
           name: 'Приговор снайпера',
-          description: '+25% урона по Боссам и Элите, КД «Прицельного залпа» -20%.',
+          description: '+25% урона по Боссам и Элите, перезарядка «Прицельного залпа» −20%.',
         },
       ],
       hpBase: 340,
@@ -1573,7 +1576,8 @@ export const CONSUMABLES: ConsumableDef[] = [
 ];
 
 export const EXPEDITION_SLOT_UNLOCK_LEVELS = [1, 3, 6, 10] as const;
-export const EXPEDITION_HANGAR_MAX_LEVEL = 10;
+export const EXPEDITION_HANGAR_MAX_LEVEL = 15;
+export const VOID_EXPEDITION_HANGAR_REQ = 10;
 
 export const EXPEDITIONS: ExpeditionDef[] = [
   {
@@ -1623,7 +1627,7 @@ export const EXPEDITIONS: ExpeditionDef[] = [
       'Эндгейм-экспедиция в глубины Разлома: гарантированный Алмаз, крупный запас Кристаллов, Наниты и Техноданные.',
     durationSec: 43200, // 12 часов
     durationLabel: '12 ч',
-    hangarLevelReq: EXPEDITION_HANGAR_MAX_LEVEL,
+    hangarLevelReq: VOID_EXPEDITION_HANGAR_REQ,
     accent: '#A855F7',
     maxConcurrent: 1,
     isDiamondExpedition: true,
@@ -2205,8 +2209,6 @@ export function getBaseCollectorBonusContext(
       plasmaYieldMult += 0.1;
     } else if (item.defId === 'nanite_bunker' && item.specId === 'a') {
       nanitesYieldMult += 0.1;
-    } else if ((item.defId as string) === 'energy_storage') {
-      energyStorageLevel += item.level;
     }
   }
 

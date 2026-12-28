@@ -348,91 +348,234 @@ export function drawMiniBossModel(
     ctx.arc(0, 0, 7, 0, Math.PI * 2);
     ctx.fill();
   } else if (archetype === 'grav_centurion') {
-    // Грави-Центурион: массивный дисковый корпус с двумя орбитальными грави-кольцами
-    ctx.strokeStyle = 'rgba(56, 189, 248, 0.5)';
-    ctx.lineWidth = 2;
+    // Грави-Центурион: бронеплиты, боковые сопла и 2 контр-вращающихся кольца с грави-сегментами
+    const pulse = 0.5 + 0.5 * Math.sin(time * 8);
+    // Side grav-thrusters
+    for (const sx of [-18, 18]) {
+      ctx.fillStyle = '#0F172A';
+      ctx.strokeStyle = '#38BDF8';
+      ctx.lineWidth = 1.3;
+      ctx.fillRect(sx - 3.5, -9, 7, 16);
+      ctx.strokeRect(sx - 3.5, -9, 7, 16);
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.7)';
+      ctx.beginPath();
+      ctx.moveTo(sx - 2.5, -9);
+      ctx.lineTo(sx, -17 - pulse * 4);
+      ctx.lineTo(sx + 2.5, -9);
+      ctx.closePath();
+      ctx.fill();
+    }
+    // 2 counter-rotating segmented gravity rings
+    ctx.save();
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.65)';
+    ctx.lineWidth = 2.2;
+    ctx.setLineDash([8, 5]);
     ctx.beginPath();
-    ctx.ellipse(0, 0, 26, 10, time * 1.4, 0, Math.PI * 2);
+    ctx.ellipse(0, 0, 27, 11, time * 1.5, 0, Math.PI * 2);
     ctx.stroke();
+    ctx.strokeStyle = 'rgba(125, 211, 252, 0.7)';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 23, 9, -time * 1.9, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+    // Layered armored disc hull
     ctx.fillStyle = hitFlash ? '#FFFFFF' : '#082032';
     ctx.strokeStyle = primary;
-    ctx.lineWidth = 2.3;
+    ctx.lineWidth = 2.2;
     ctx.beginPath();
     ctx.arc(0, 0, 17, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
+    ctx.fillStyle = '#123856';
+    ctx.beginPath();
+    ctx.arc(0, 0, 11.5, 0, Math.PI * 2);
+    ctx.fill();
+    // Armor plate seams
+    ctx.strokeStyle = 'rgba(224, 242, 254, 0.45)';
+    ctx.lineWidth = 1.2;
+    for (let k = 0; k < 4; k++) {
+      const a = (k * Math.PI) / 2 + Math.PI / 4;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * 7, Math.sin(a) * 7);
+      ctx.lineTo(Math.cos(a) * 16.5, Math.sin(a) * 16.5);
+      ctx.stroke();
+    }
     ctx.fillStyle = '#38BDF8';
     ctx.beginPath();
-    ctx.arc(0, 0, 7 + Math.sin(time * 8) * 1.5, 0, Math.PI * 2);
+    ctx.arc(0, 0, 6.5 + pulse * 1.6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#E0F2FE';
+    ctx.beginPath();
+    ctx.arc(0, 0, 3.0, 0, Math.PI * 2);
     ctx.fill();
   } else if (archetype === 'cryo_phantom') {
-    // Крио-Фантом: острый ледяной ромб с крио-крыльями
-    ctx.fillStyle = hitFlash ? '#FFFFFF' : '#092433';
+    // Крио-Фантом: отсоединённые ледяные крылья, внутренние трещины и кристальные фаски
+    const hover = Math.sin(time * 6) * 2.2;
+    // Detached crystalline cryo-wings
+    ctx.fillStyle = hitFlash ? '#FFFFFF' : '#0E3A4D';
     ctx.strokeStyle = '#67E8F9';
+    ctx.lineWidth = 1.7;
+    for (const s of [-1, 1] as const) {
+      ctx.beginPath();
+      ctx.moveTo(s * 14, -14 + hover);
+      ctx.lineTo(s * 28, -4 + hover);
+      ctx.lineTo(s * 22, 14 + hover);
+      ctx.lineTo(s * 13, 6 + hover);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+    // Central faceted diamond hull
+    ctx.fillStyle = hitFlash ? '#FFFFFF' : '#092433';
+    ctx.strokeStyle = '#A5F3FC';
     ctx.lineWidth = 2.2;
     ctx.beginPath();
-    ctx.moveTo(0, -24);
-    ctx.lineTo(22, -4);
-    ctx.lineTo(10, 20);
+    ctx.moveTo(0, -25);
+    ctx.lineTo(17, -4);
+    ctx.lineTo(10, 19);
     ctx.lineTo(0, 26);
-    ctx.lineTo(-10, 20);
-    ctx.lineTo(-22, -4);
+    ctx.lineTo(-10, 19);
+    ctx.lineTo(-17, -4);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
+    // Crystal facets & internal frost cracks
+    ctx.strokeStyle = 'rgba(207, 250, 254, 0.55)';
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.moveTo(0, -24);
+    ctx.lineTo(0, 25);
+    ctx.moveTo(-16, -4);
+    ctx.lineTo(16, -4);
+    ctx.moveTo(-9, 10);
+    ctx.lineTo(0, 2);
+    ctx.lineTo(9, 10);
+    ctx.stroke();
     ctx.fillStyle = '#CFFAFE';
     ctx.beginPath();
-    ctx.moveTo(0, -11);
-    ctx.lineTo(7, 2);
+    ctx.moveTo(0, -10);
+    ctx.lineTo(6.5, 2);
     ctx.lineTo(0, 13);
-    ctx.lineTo(-7, 2);
+    ctx.lineTo(-6.5, 2);
     ctx.closePath();
     ctx.fill();
   } else if (archetype === 'plasma_inquisitor') {
-    // Инквизитор Плазмы: двойной плазменный излучатель
+    // Инквизитор Плазмы: наплечные щитки, реакторная решётка и нагрев стволов
+    const heat = 0.5 + 0.5 * Math.sin(time * 10);
+    // Armored shoulder pauldrons
+    ctx.fillStyle = hitFlash ? '#FFFFFF' : '#3B1609';
+    ctx.strokeStyle = '#FB923C';
+    ctx.lineWidth = 1.8;
+    for (const s of [-1, 1] as const) {
+      ctx.beginPath();
+      ctx.moveTo(s * 14, -18);
+      ctx.lineTo(s * 26, -12);
+      ctx.lineTo(s * 24, 6);
+      ctx.lineTo(s * 15, 8);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+    // Main inquisitor chassis
     ctx.fillStyle = hitFlash ? '#FFFFFF' : '#2B1107';
     ctx.strokeStyle = '#F97316';
     ctx.lineWidth = 2.2;
     ctx.beginPath();
-    ctx.moveTo(-20, -16);
-    ctx.lineTo(20, -16);
+    ctx.moveTo(-18, -16);
+    ctx.lineTo(18, -16);
     ctx.lineTo(15, 16);
     ctx.lineTo(0, 24);
     ctx.lineTo(-15, 16);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
-    ctx.fillStyle = '#FDBA74';
-    ctx.fillRect(-14, 10, 5, 14);
-    ctx.fillRect(9, 10, 5, 14);
+    // Glowing heated twin plasma emitters
+    for (const bx of [-13.5, 8.5]) {
+      ctx.fillStyle = '#431407';
+      ctx.fillRect(bx, 9, 5, 15);
+      ctx.fillStyle = heat > 0.5 ? '#FEF08A' : '#FDBA74';
+      ctx.fillRect(bx + 1, 16, 3, 8);
+    }
+    // Reactor grille bars
     ctx.fillStyle = '#FEF08A';
     ctx.beginPath();
-    ctx.arc(0, -2, 6.5, 0, Math.PI * 2);
+    ctx.arc(0, -2, 7.2, 0, Math.PI * 2);
     ctx.fill();
+    ctx.strokeStyle = '#7C2D12';
+    ctx.lineWidth = 1.4;
+    for (let gy = -6; gy <= 2; gy += 4) {
+      ctx.beginPath();
+      ctx.moveTo(-6, gy);
+      ctx.lineTo(6, gy);
+      ctx.stroke();
+    }
   } else if (archetype === 'chrono_weaver') {
-    // Хроно-Ткач: силуэт песочных часов с вращающимся циферблатом
+    // Хроно-Ткач: металлический контур, деления циферблата, 2 стрелки и парящие хроно-призмы
+    // Floating outer chrono-prisms
+    for (let k = 0; k < 4; k++) {
+      const a = time * 1.4 + (k * Math.PI) / 2;
+      const px = Math.cos(a) * 24;
+      const py = Math.sin(a) * 16;
+      ctx.fillStyle = '#E9D5FF';
+      ctx.beginPath();
+      ctx.moveTo(px, py - 3.5);
+      ctx.lineTo(px + 3, py);
+      ctx.lineTo(px, py + 3.5);
+      ctx.lineTo(px - 3, py);
+      ctx.closePath();
+      ctx.fill();
+    }
+    // Metallic hourglass frame
     ctx.fillStyle = hitFlash ? '#FFFFFF' : '#1E0B36';
     ctx.strokeStyle = '#C084FC';
-    ctx.lineWidth = 2.2;
+    ctx.lineWidth = 2.4;
     ctx.beginPath();
-    ctx.moveTo(-18, -20);
-    ctx.lineTo(18, -20);
-    ctx.lineTo(5, 0);
-    ctx.lineTo(18, 20);
-    ctx.lineTo(-18, 20);
-    ctx.lineTo(-5, 0);
+    ctx.moveTo(-18, -21);
+    ctx.lineTo(18, -21);
+    ctx.lineTo(6, 0);
+    ctx.lineTo(18, 21);
+    ctx.lineTo(-18, 21);
+    ctx.lineTo(-6, 0);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
+    // Dial ring + 12 tick marks + 2 hands
     ctx.strokeStyle = '#E9D5FF';
-    ctx.lineWidth = 1.6;
+    ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.arc(0, 0, 10, 0, Math.PI * 2);
+    ctx.arc(0, 0, 11.5, 0, Math.PI * 2);
+    ctx.stroke();
+    for (let t = 0; t < 12; t++) {
+      const a = (t * Math.PI * 2) / 12;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * 9.5, Math.sin(a) * 9.5);
+      ctx.lineTo(Math.cos(a) * 11.5, Math.sin(a) * 11.5);
+      ctx.stroke();
+    }
+    ctx.strokeStyle = '#FFFFFF';
+    ctx.lineWidth = 1.7;
+    ctx.beginPath();
     ctx.moveTo(0, 0);
-    ctx.lineTo(Math.cos(time * 4) * 8, Math.sin(time * 4) * 8);
+    ctx.lineTo(Math.cos(time * 4.5) * 9, Math.sin(time * 4.5) * 9);
+    ctx.moveTo(0, 0);
+    ctx.lineTo(Math.cos(time * 0.9) * 6, Math.sin(time * 0.9) * 6);
     ctx.stroke();
   } else if (archetype === 'brood_incubator') {
-    // Матка-Инкубатор: широкий бронированный щит спереди и светящиеся камеры дронов
+    // Матка-Инкубатор: щупальца-стабилизаторы, открывающиеся капсулы и пульсация камер дронов
+    const pulse = 0.5 + 0.5 * Math.sin(time * 7);
+    // Stabilizer bio-tendrils
+    ctx.strokeStyle = '#22C55E';
+    ctx.lineWidth = 2.0;
+    for (const s of [-1, 1] as const) {
+      const sway = Math.sin(time * 5 + s) * 4;
+      ctx.beginPath();
+      ctx.moveTo(s * 16, -12);
+      ctx.quadraticCurveTo(s * 26, -18 + sway, s * 22, -26 + sway);
+      ctx.stroke();
+    }
+    // Armored oval chassis
     ctx.fillStyle = hitFlash ? '#FFFFFF' : '#0B2618';
     ctx.strokeStyle = '#4ADE80';
     ctx.lineWidth = 2.3;
@@ -440,35 +583,76 @@ export function drawMiniBossModel(
     ctx.ellipse(0, 0, 23, 18, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
+    // Front shield crest
     ctx.strokeStyle = '#86EFAC';
     ctx.lineWidth = 3;
     ctx.beginPath();
     ctx.arc(0, 6, 22, Math.PI * 0.15, Math.PI * 0.85);
     ctx.stroke();
-    ctx.fillStyle = '#A3E635';
-    ctx.beginPath();
-    ctx.arc(-8, -2, 4, 0, Math.PI * 2);
-    ctx.arc(8, -2, 4, 0, Math.PI * 2);
-    ctx.fill();
+    // 3 pulsing drone incubator pods
+    for (const [px, py, r] of [
+      [-9, -3, 4.4],
+      [9, -3, 4.4],
+      [0, 5, 5.0],
+    ] as const) {
+      ctx.fillStyle = '#14532D';
+      ctx.strokeStyle = '#86EFAC';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(px, py, r + 1.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#BEF264';
+      ctx.beginPath();
+      ctx.arc(px, py, r * (0.65 + pulse * 0.35), 0, Math.PI * 2);
+      ctx.fill();
+    }
   } else if (archetype === 'obsidian_reaper') {
-    // Обсидиановый Жнец: тёмные скошенные серпы и алый визор
-    ctx.fillStyle = hitFlash ? '#FFFFFF' : '#140914';
+    // Обсидиановый Жнец: золотая/алая филигрань по кромкам серпов, светящийся шлейф и реактор (читается на тёмном фоне!)
+    const pulse = 0.5 + 0.5 * Math.sin(time * 9);
+    // Subtle crimson aura silhouette so dark armor never vanishes on space backdrop
+    ctx.fillStyle = 'rgba(244, 63, 94, 0.20)';
+    ctx.beginPath();
+    ctx.arc(0, 0, 26, 0, Math.PI * 2);
+    ctx.fill();
+    // Scythe wing-blades with bright gold & crimson filigree edges
+    ctx.fillStyle = hitFlash ? '#FFFFFF' : '#1E0D1E';
     ctx.strokeStyle = '#F43F5E';
-    ctx.lineWidth = 2.2;
+    ctx.lineWidth = 2.4;
     ctx.beginPath();
     ctx.moveTo(0, -25);
-    ctx.lineTo(24, 6);
-    ctx.lineTo(14, 24);
+    ctx.lineTo(25, 6);
+    ctx.lineTo(15, 25);
     ctx.lineTo(6, 12);
-    ctx.lineTo(0, 22);
+    ctx.lineTo(0, 23);
     ctx.lineTo(-6, 12);
-    ctx.lineTo(-14, 24);
-    ctx.lineTo(-24, 6);
+    ctx.lineTo(-15, 25);
+    ctx.lineTo(-25, 6);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
+    // Golden filigree along scythe edges
+    ctx.strokeStyle = '#FDE047';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(0, -23);
+    ctx.lineTo(23, 6);
+    ctx.lineTo(15, 22);
+    ctx.moveTo(0, -23);
+    ctx.lineTo(-23, 6);
+    ctx.lineTo(-15, 22);
+    ctx.stroke();
+    // Glowing chest reactor + crimson visor
     ctx.fillStyle = '#FB7185';
-    ctx.fillRect(-9, -6, 18, 4);
+    ctx.fillRect(-9, -7, 18, 4.2);
+    ctx.fillStyle = '#FEF08A';
+    ctx.beginPath();
+    ctx.arc(0, 5, 4.6 + pulse * 1.4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    ctx.arc(0, 5, 2.1, 0, Math.PI * 2);
+    ctx.fill();
   } else {
     // assault_sniper: Armored exo-unit with long rail barrel & side thrusters
     // Side thruster flames
@@ -515,19 +699,17 @@ export function drawMiniBossModel(
     ctx.fillRect(-8, -5, 16, 4);
   }
 
-  // Stealth outline shimmer ring
+  // Stealth outline shimmer ring (keep faint HP silhouette visible instead of early return!)
   if (stealthActive) {
-    ctx.restore();
     ctx.save();
-    ctx.strokeStyle = 'rgba(192, 132, 252, 0.35)';
-    ctx.lineWidth = 1.2;
+    ctx.strokeStyle = 'rgba(192, 132, 252, 0.48)';
+    ctx.lineWidth = 1.4;
     ctx.setLineDash([4, 6]);
     ctx.beginPath();
-    ctx.arc(0, 0, radius + 2, time * 3, time * 3 + Math.PI * 2);
+    ctx.arc(0, 0, radius + 3, time * 3, time * 3 + Math.PI * 2);
     ctx.stroke();
     ctx.setLineDash([]);
     ctx.restore();
-    return;
   }
 
   // Invulnerability gold-white energy dome
@@ -651,25 +833,39 @@ export function drawMiniBossModel(
   ctx.save();
   // Warning / status tag above bar
   if (reflectTelegraph > 0) {
-    ctx.font = '700 10px "JetBrains Mono", monospace';
+    // Vector warning triangle (no emoji glyph) + 11px readable label
+    ctx.font = '700 11px "JetBrains Mono", monospace';
     ctx.textAlign = 'center';
+    const tw = ctx.measureText('ОТРАЖЕНИЕ!').width;
+    const triX = -tw / 2 - 8;
+    const triY = barY - 15;
     ctx.fillStyle = '#FDE047';
-    ctx.fillText('⚠ ОТРАЖЕНИЕ!', 0, barY - 12);
+    ctx.beginPath();
+    ctx.moveTo(triX, triY - 5);
+    ctx.lineTo(triX + 5.5, triY + 4.5);
+    ctx.lineTo(triX - 5.5, triY + 4.5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#0F172A';
+    ctx.fillRect(triX - 0.8, triY - 2.2, 1.6, 3.6);
+    ctx.fillRect(triX - 0.8, triY + 2.2, 1.6, 1.4);
+    ctx.fillStyle = '#FDE047';
+    ctx.fillText('ОТРАЖЕНИЕ!', 5, barY - 11);
   } else if (reflectActive) {
-    ctx.font = '700 10px "JetBrains Mono", monospace';
+    ctx.font = '700 11px "JetBrains Mono", monospace';
     ctx.textAlign = 'center';
     ctx.fillStyle = '#FB7185';
-    ctx.fillText('ОТРАЖЕНИЕ!', 0, barY - 12);
+    ctx.fillText('ОТРАЖЕНИЕ!', 0, barY - 11);
   } else if (invulnActive) {
-    ctx.font = '700 9.5px "JetBrains Mono", monospace';
+    ctx.font = '700 10.5px "JetBrains Mono", monospace';
     ctx.textAlign = 'center';
     ctx.fillStyle = '#FEF08A';
-    ctx.fillText('ЭНЕРГОСФЕРА', 0, barY - 12);
+    ctx.fillText('ЭНЕРГОСФЕРА', 0, barY - 11);
   } else if (p.castLabel) {
-    ctx.font = '700 9px "JetBrains Mono", monospace';
+    ctx.font = '700 10.5px "JetBrains Mono", monospace';
     ctx.textAlign = 'center';
     ctx.fillStyle = '#E9D5FF';
-    ctx.fillText(p.castLabel, 0, barY - 12);
+    ctx.fillText(p.castLabel, 0, barY - 11);
   }
 
   // Ability cast progress bar (directly above HP bar)

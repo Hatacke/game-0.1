@@ -164,7 +164,34 @@ export function loadStoryOnboardingFromLocal(): StoryOnboardingState | null {
     const raw = window.localStorage.getItem(STORY_ONBOARDING_STORAGE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<StoryOnboardingState>;
-    if (!parsed || typeof parsed.step !== 'string') return null;
+    if (!parsed) return null;
+    if (parsed.completed) {
+      return {
+        step: 'completed',
+        completed: true,
+        unlockedTabs: ['map', 'hero', 'base', 'quests'],
+        unlockedCurrencies: [
+          'crystals',
+          'alloy',
+          'plasma',
+          'nanites',
+          'techData',
+          'swarmCores',
+          'diamonds',
+          'streak',
+        ],
+        seenModeIntros: Array.isArray(parsed.seenModeIntros) ? parsed.seenModeIntros : [],
+        seenBuildingIntros: Array.isArray(parsed.seenBuildingIntros) ? parsed.seenBuildingIntros : [],
+        seenStoryBeats: Array.isArray(parsed.seenStoryBeats) ? parsed.seenStoryBeats : [],
+        lastRevealedMissionIndex:
+          typeof parsed.lastRevealedMissionIndex === 'number' ? parsed.lastRevealedMissionIndex : 3,
+        activePostEvent: null,
+        completedPostEvents: Array.isArray(parsed.completedPostEvents)
+          ? (parsed.completedPostEvents as StoryPostEventId[])
+          : [...ALL_STORY_POST_EVENTS],
+      };
+    }
+    if (typeof parsed.step !== 'string') return null;
     return {
       step: parsed.step as StoryOnboardingStep,
       completed: Boolean(parsed.completed),
@@ -193,8 +220,13 @@ export function loadStoryOnboardingFromLocal(): StoryOnboardingState | null {
  * mark story onboarding as completed so nothing is ever hidden from veteran players.
  */
 export function resolveInitialStoryOnboarding(progress: PlayerProgress): StoryOnboardingState {
-  if (progress.storyOnboarding && typeof progress.storyOnboarding.step === 'string') {
-    return progress.storyOnboarding;
+  if (progress.storyOnboarding) {
+    if (progress.storyOnboarding.completed) {
+      return createCompletedStoryOnboardingState(progress, true);
+    }
+    if (typeof progress.storyOnboarding.step === 'string') {
+      return progress.storyOnboarding;
+    }
   }
 
   const fromLocal = loadStoryOnboardingFromLocal();
@@ -933,7 +965,7 @@ export const STORY_MODE_INTROS: Record<string, StoryUnlockBanner> = {
     speaker: 'iskra',
     accent: 'teal',
     dialogue:
-      'Тренировочный симулятор на чистый рефлекс: здесь твоё оружие и прокачка отключены — всё решает скорость реакции на 6–8 дорожках!',
+      'Тренировочный симулятор на чистый рефлекс: здесь твоё оружие и прокачка отключены — всё решает скорость реакции на 5–7 дорожках!',
   },
   daily_rift: {
     id: 'mode_daily_rift',

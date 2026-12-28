@@ -12,8 +12,8 @@ import {
   Zap,
 } from 'lucide-react';
 import { soundEngine } from '../audio/soundEngine';
-import { HERO_SYNERGIES, getGridStructureById } from '../data/baseGridConfig';
-import { BD_CELL } from '../game/BaseDefenseEngine';
+import { pluralize } from '../utils/pluralize';
+import { BD_CELL, HERO_SYNERGIES, getGridStructureById } from '../data/baseGridConfig';
 import { drawCitadelHeroUnit } from '../render/baseBuildingsRenderer';
 import { BaseGridItem, GridStructureId, PlayerProgress } from '../types/game';
 import { HorizontalScrollStrip } from './HorizontalScrollStrip';
@@ -65,22 +65,22 @@ const HERO_CODEX_SPECS: HeroCodexSpec[] = [
       {
         title: '1. Умный авто-ИИ и движение',
         detail:
-          'Высший приоритет — ручной приказ игрока (скорость 54 пикс/с). Без приказа и фокуса Титан сам выдвигается навстречу тяжёлым угрозам (Джаггернауты, Сапёры, Боссы) в радиусе 7.3 кл. (175 px) и перехватывает их на подходе.',
+          'Высший приоритет — ручной приказ игрока (скорость 2.25 кл./с). Без приказа и фокуса Титан сам выдвигается навстречу тяжёлым угрозам (Джаггернауты, Сапёры, Боссы) в радиусе 7.3 кл. и перехватывает их на подходе.',
       },
       {
         title: '2. Выбор цели для атаки',
         detail:
-          'Сначала бьёт фокус-цель (если она в радиусе 2.3 кл. + радиус врага + 4 px). Иначе выбирает ближайшего врага в зоне атаки и задевает соседей в радиусе 22 px на 45% урона.',
+          'Сначала бьёт фокус-цель в радиусе ближней атаки (2.3 кл.). Иначе выбирает ближайшего врага в зоне удара и задевает соседей в радиусе 0.9 кл. на 45% урона.',
       },
       {
-        title: '3. Перехват агро (Таунт 3.08 кл.)',
+        title: '3. Перехват агро (Таунт 3.1 кл.)',
         detail:
-          'Живой Титан притягивает врагов в радиусе 74 px (3.08 кл.): они сходят с маршрута к Командному Центру и идут к Титану. В ближнем бою враги получают приоритет -50 px в пользу Титана, прикрывая турели и союзников.',
+          'Живой Титан притягивает врагов в радиусе 3.1 кл.: они сходят с маршрута к Командному Центру и идут к Титану. В ближнем бою враги всегда предпочитают атаковать Титана, прикрывая турели и союзников.',
       },
       {
         title: '4. Перки уровней и возвращение в строй',
         detail:
-          'На Ур.3 (+15% ОЗ/щита), Ур.6 (отражение 20% урона) и Ур.10 (-20% КД навыка и замедление на 25%) Титан раскрывает полную стойкость. При 0 ОЗ восстанавливается на Посту за 15.0 с.',
+          'Ключевые усиления открываются на Ур. 3, 6 и 10 поста (см. блок перков выше). При 0 ОЗ Титан восстанавливается на Посту за 15.0 с.',
       },
     ],
   },
@@ -96,22 +96,22 @@ const HERO_CODEX_SPECS: HeroCodexSpec[] = [
       {
         title: '1. Авто-кайт и позиционирование',
         detail:
-          'Самый быстрый герой (62 пикс/с = 2.58 кл/с). Без ручного приказа Валькирия автоматически отступает от подошедшего ближе 2.3 кл. (55 px) врага, сохраняя безопасную дистанцию снайпера.',
+          'Самый быстрый герой (скорость 2.58 кл./с). Без ручного приказа Валькирия автоматически отступает от подошедшего ближе 2.3 кл. врага, сохраняя безопасную дистанцию снайпера.',
       },
       {
-        title: '2. Охота на элиту (формула скоринга)',
+        title: '2. Охота на элиту и приоритет целей',
         detail:
-          'При отсутствии фокус-цели оценивает всех врагов в 7.2 кл. по формуле: Бонус_элиты + ОЗ + Щит − 0.15 × дистанция. Босс получает +5000, Джаггернаут +2400, поэтому Валькирия всегда вырезает опаснейшие цели первыми.',
+          'При отсутствии фокус-цели выбирает самую опасную цель в радиусе 7.2 кл.: высший приоритет у Боссов, затем у Джаггернаутов и целей с наибольшим запасом ОЗ и щита.',
       },
       {
-        title: '3. Прицельный залп и пробитие (Ур.6+)',
+        title: '3. Прицельный залп и пробитие',
         detail:
-          'Мгновенно выпускает 3 бронебойных луча по 1.55× урона (на Ур.6 выстрелы пробивают до 2 целей насквозь, а на Ур.10 добавляется шанс 25% критического крио-взрыва).',
+          'Мгновенно выпускает 3 бронебойных луча по 1.55× урона. Усиления сквозного пробития и крио-взрыва открываются перками поста (Ур. 3, 6 и 10).',
       },
       {
         title: '4. Потеря и возвращение в строй',
         detail:
-          'При 0 ОЗ выбывает на 15.0 с и возвращается к Штабу Снайпера со 100% ОЗ. Держите её за Энергостенами и рядом с Новой/Титаном для синергий.',
+          'При 0 ОЗ выбывает на 15.0 с и возвращается к Штабу Снайпера со 100% ОЗ. Держите её за Энергостенами и рядом с Новой или Титаном для синергий.',
       },
     ],
   },
@@ -128,17 +128,17 @@ const HERO_CODEX_SPECS: HeroCodexSpec[] = [
       {
         title: '1. Авто-сопровождение и поддержка',
         detail:
-          'Передвигается со скоростью 58 пикс/с (2.42 кл/с). В авто-режиме сама перелетает к самой повреждённой турели/зданию или раненому Титану (<85% ОЗ), чтобы держать их в ауре ремонта 3.0 кл. (72 px).',
+          'Передвигается со скоростью 2.42 кл./с. В авто-режиме сама перелетает к самой повреждённой турели, зданию или раненому Титану (<85% ОЗ), чтобы держать их в ауре ремонта радиусом 3.0 кл.',
       },
       {
         title: '2. Стазис-импульсы по площади',
         detail:
-          'Бьёт фокус-цель или ближайшего врага в 4.5 кл. Взрыв радиусом 34 px (1.42 кл.) наносит 100% урона всем задетым врагам и замедляет их скорость на 50% на 2.0 с (2.8 с со спец. A «Крио-матрица»).',
+          'Бьёт фокус-цель или ближайшего врага в радиусе 4.5 кл. Взрыв радиусом 1.4 кл. наносит 100% урона всем задетым врагам и замедляет их на 50% на 2.0 с (2.8 с со спец. A «Крио-матрица»).',
       },
       {
         title: '3. Пассивный ремонт и Поле восстановления',
         detail:
-          'Вне навыка каждые 1.25 с чинит 1 повреждённое здание в 3.0 кл. (на Ур.3 ремонт и аура ускоряются, на Ур.6 в Поле снимается стазис-перегрузка, на Ур.10 аура ускоряет турели на +45%).',
+          'Вне навыка каждые 1.25 с чинит повреждённое здание в радиусе 3.0 кл. Бонусы ремонта, ауры ускорения турелей и восстановления щита героев открываются перками поста на Ур. 3, 6 и 10.',
       },
       {
         title: '4. Потеря и возвращение в строй',
@@ -278,8 +278,8 @@ const HeroRadiusDiagramSvg: React.FC<{
         {/* Hero core at center */}
         <circle cx={center} cy={center} r={4.5} fill={accent} stroke="#080D1A" strokeWidth="1.2" />
       </svg>
-      <div className="mt-1 font-mono-num text-[10px] text-slate-500">
-        Масштаб схемы: 1 кл. = {BD_CELL} px
+      <div className="mt-1 font-mono-num text-[11px] text-slate-500">
+        Сетка схемы в клетках базы
       </div>
     </div>
   );
@@ -356,7 +356,7 @@ export const TacticalCodexView: React.FC<TacticalCodexViewProps> = ({ progress }
       const avgCritMult = 1 + critChance * (spec.critMult - 1);
       const avgDps = Math.round(baseDamage * effectiveRate * avgCritMult);
 
-      // Skill calculations matching BaseDefenseEngine.ts exact formulas
+      // Skill calculations synchronized with active BaseDefenseActionEngine.ts combat roles
       let skillDetails: {
         name: string;
         cooldownSec: number;
@@ -455,7 +455,7 @@ export const TacticalCodexView: React.FC<TacticalCodexViewProps> = ({ progress }
                   ? `3 × ${salvoBossDmg} (+40%)`
                   : `3 × ${salvoShotDmg}`,
             },
-            { label: 'Сброс без целей', value: 'КД → 0с' },
+            { label: 'Сброс без целей', value: 'Откат → 0с' },
           ],
         };
       } else {
@@ -533,14 +533,14 @@ export const TacticalCodexView: React.FC<TacticalCodexViewProps> = ({ progress }
         <div className="flex items-start justify-between gap-2">
           <div>
             <h3 className="font-display text-sm font-semibold text-slate-100">
-              Тактический справочник
+              Справочник отряда
             </h3>
             <p className="mt-0.5 text-xs text-slate-400">
-              Характеристики, радиусы атак и алгоритмы ИИ героев в режиме «Оборона Цитадели»
+              Герои обороны: характеристики, радиусы атак и алгоритмы ИИ в «Обороне Цитадели»
             </p>
           </div>
-          <span className="shrink-0 font-mono-num text-[10.5px] font-semibold text-teal-300">
-            1 кл. = {BD_CELL} px
+          <span className="shrink-0 font-mono-num text-[11px] font-semibold text-teal-300">
+            3 героя
           </span>
         </div>
 
@@ -573,7 +573,7 @@ export const TacticalCodexView: React.FC<TacticalCodexViewProps> = ({ progress }
         {/* Level & Specialization Simulation Controls */}
         <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-slate-800/80 pt-2.5">
           <div className="flex items-center gap-1">
-            <span className="mr-1 text-[10.5px] text-slate-400">Уровень:</span>
+            <span className="mr-1 text-[11px] text-slate-400">Уровень:</span>
             {(
               [
                 { id: 'current', label: 'База' },
@@ -589,7 +589,7 @@ export const TacticalCodexView: React.FC<TacticalCodexViewProps> = ({ progress }
                   soundEngine.uiClick();
                   setLevelMode(opt.id);
                 }}
-                className={`rounded-md border px-2 py-1 font-mono-num text-[10.5px] font-semibold transition-colors whitespace-nowrap ${
+                className={`rounded-md border px-2 py-1 font-mono-num text-[11px] font-semibold transition-colors whitespace-nowrap ${
                   levelMode === opt.id
                     ? 'border-teal-400/60 bg-teal-400/15 text-teal-300'
                     : 'border-slate-800 bg-slate-950/70 text-slate-400 hover:text-slate-200'
@@ -601,7 +601,7 @@ export const TacticalCodexView: React.FC<TacticalCodexViewProps> = ({ progress }
           </div>
 
           <div className="flex items-center gap-1">
-            <span className="mr-0.5 text-[10.5px] text-slate-400">Спец:</span>
+            <span className="mr-0.5 text-[11px] text-slate-400">Спец:</span>
             {(
               [
                 { id: 'auto', label: 'Авто' },
@@ -617,7 +617,7 @@ export const TacticalCodexView: React.FC<TacticalCodexViewProps> = ({ progress }
                   soundEngine.uiClick();
                   setSpecOverride(opt.id);
                 }}
-                className={`rounded-md border px-2 py-1 font-mono-num text-[10.5px] font-semibold transition-colors whitespace-nowrap ${
+                className={`rounded-md border px-2 py-1 font-mono-num text-[11px] font-semibold transition-colors whitespace-nowrap ${
                   specOverride === opt.id
                     ? 'border-amber-400/60 bg-amber-400/15 text-amber-300'
                     : 'border-slate-800 bg-slate-950/70 text-slate-400 hover:text-slate-200'
@@ -633,7 +633,7 @@ export const TacticalCodexView: React.FC<TacticalCodexViewProps> = ({ progress }
                 soundEngine.uiClick();
                 setOverdriveOn((v) => !v);
               }}
-              className={`ml-1 flex items-center gap-1 rounded-md border px-2 py-1 font-mono-num text-[10.5px] font-semibold transition-colors whitespace-nowrap ${
+              className={`ml-1 flex items-center gap-1 rounded-md border px-2 py-1 font-mono-num text-[11px] font-semibold transition-colors whitespace-nowrap ${
                 overdriveOn
                   ? 'border-yellow-400/70 bg-yellow-400/15 text-yellow-300'
                   : 'border-slate-800 bg-slate-950/70 text-slate-400 hover:text-slate-200'
@@ -646,9 +646,9 @@ export const TacticalCodexView: React.FC<TacticalCodexViewProps> = ({ progress }
           </div>
         </div>
 
-        <div className="mt-2 text-[10.5px] leading-snug text-slate-500">
+        <div className="mt-2 text-[11px] leading-snug text-slate-500">
           {levelMode === 'current'
-            ? `Режим «База» учитывает уровни ваших постов и модули Ядра (+${bastionLv * 5}% ОЗ) и Атаки (+${attackLv * 6}% урона).`
+            ? `Режим «База» учитывает уровни ваших постов и вклад модулей в Обороне Цитадели (+${bastionLv * 5}% ОЗ и +${attackLv * 6}% урона; в Кампании модули дают +${bastionLv * 18}% ОЗ и +${attackLv * 14}% урона).`
             : `Чистые базовые характеристики для поста ${levelMode} ур. без мета-модулей.`}
         </div>
       </div>
@@ -663,13 +663,13 @@ export const TacticalCodexView: React.FC<TacticalCodexViewProps> = ({ progress }
           <HorizontalScrollStrip>
             <table className="w-full text-left font-mono-num text-[11px]">
               <thead>
-                <tr className="border-b border-slate-800 text-[10px] text-slate-400">
+                <tr className="border-b border-slate-800 text-[11px] text-slate-400">
                   <th className="pb-1.5 pr-2 font-medium">Герой</th>
                   <th className="pb-1.5 px-1.5 font-medium">ОЗ</th>
                   <th className="pb-1.5 px-1.5 font-medium">ДПС</th>
                   <th className="pb-1.5 px-1.5 font-medium">Дальн.</th>
                   <th className="pb-1.5 px-1.5 font-medium">Ход</th>
-                  <th className="pb-1.5 pl-1.5 text-right font-medium">КД</th>
+                  <th className="pb-1.5 pl-1.5 text-right font-medium">Откат</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60">
@@ -688,7 +688,7 @@ export const TacticalCodexView: React.FC<TacticalCodexViewProps> = ({ progress }
                     <td className="px-1.5 py-2 text-slate-200">{h.maxHp}</td>
                     <td className="px-1.5 py-2 text-slate-200">{h.avgDps}</td>
                     <td className="px-1.5 py-2 text-slate-200">{h.info.attackRange} кл.</td>
-                    <td className="px-1.5 py-2 text-slate-300">{h.spec.moveSpeedPx}</td>
+                    <td className="px-1.5 py-2 text-slate-300">{(h.spec.moveSpeedPx / BD_CELL).toFixed(1)} кл/с</td>
                     <td className="py-2 pl-1.5 text-right text-slate-300">{h.info.skillCooldown}с</td>
                   </tr>
                 ))}
@@ -747,7 +747,7 @@ export const TacticalCodexView: React.FC<TacticalCodexViewProps> = ({ progress }
                 <div className="mt-0.5 text-xs font-medium text-slate-200">
                   {info.roleTitle} · {def.name} ({def.size}×{def.size})
                 </div>
-                <div className="mt-1 font-mono-num text-[10.5px] text-slate-400">
+                <div className="mt-1 font-mono-num text-[11px] text-slate-400">
                   Расчёт для: Ур. {effectiveLevel}
                   {effectiveSpec ? ` · Спец. ${effectiveSpec.toUpperCase()}` : ' · Без спец.'}
                   {overdriveOn ? ' · Форсаж ×1.45' : ''}
@@ -763,46 +763,44 @@ export const TacticalCodexView: React.FC<TacticalCodexViewProps> = ({ progress }
               </div>
               <div className="grid grid-cols-3 gap-2 font-mono-num text-xs">
                 <div className="rounded-lg bg-slate-950/75 p-2">
-                  <div className="font-sans text-[10px] text-slate-400">Прочность</div>
+                  <div className="font-sans text-[11px] text-slate-400">Прочность</div>
                   <div className="mt-0.5 font-bold text-slate-100">{maxHp} ОЗ</div>
-                  <div className="font-sans text-[9.5px] text-slate-500">
+                  <div className="font-sans text-[11px] text-slate-500">
                     +{info.hpPerLevel}/ур. базы
                   </div>
                 </div>
                 <div className="rounded-lg bg-slate-950/75 p-2">
-                  <div className="font-sans text-[10px] text-slate-400">Урон · ДПС</div>
+                  <div className="font-sans text-[11px] text-slate-400">Урон · ДПС</div>
                   <div className="mt-0.5 font-bold text-slate-100">
                     {baseDamage}{' '}
-                    <span className="text-[10.5px] font-medium text-teal-300">({avgDps}/с)</span>
+                    <span className="text-[11px] font-medium text-teal-300">({avgDps}/с)</span>
                   </div>
-                  <div className="font-sans text-[9.5px] text-slate-500">+25%/ур. поста</div>
+                  <div className="font-sans text-[11px] text-slate-500">+25%/ур. поста</div>
                 </div>
                 <div className="rounded-lg bg-slate-950/75 p-2">
-                  <div className="font-sans text-[10px] text-slate-400">Темп атаки</div>
+                  <div className="font-sans text-[11px] text-slate-400">Темп атаки</div>
                   <div className="mt-0.5 font-bold text-slate-100">
                     {effectiveRate.toFixed(2)}/с
                   </div>
-                  <div className="font-sans text-[9.5px] text-slate-500">пауза {shotInterval}с</div>
+                  <div className="font-sans text-[11px] text-slate-500">пауза {shotInterval}с</div>
                 </div>
                 <div className="rounded-lg bg-slate-950/75 p-2">
-                  <div className="font-sans text-[10px] text-slate-400">Крит-удар</div>
+                  <div className="font-sans text-[11px] text-slate-400">Крит-удар</div>
                   <div className="mt-0.5 font-bold text-amber-300">
                     {Math.round(critChance * 100)}% · ×{spec.critMult.toFixed(2)}
                   </div>
-                  <div className="font-sans text-[9.5px] text-slate-500">шанс и множ.</div>
+                  <div className="font-sans text-[11px] text-slate-500">шанс и множ.</div>
                 </div>
                 <div className="rounded-lg bg-slate-950/75 p-2">
-                  <div className="font-sans text-[10px] text-slate-400">Скорость</div>
-                  <div className="mt-0.5 font-bold text-slate-100">{spec.moveSpeedPx} пикс/с</div>
-                  <div className="font-sans text-[9.5px] text-slate-500">{speedCells} кл/с</div>
+                  <div className="font-sans text-[11px] text-slate-400">Скорость</div>
+                  <div className="mt-0.5 font-bold text-slate-100">{speedCells} кл./с</div>
+                  <div className="font-sans text-[11px] text-slate-500">перемещение</div>
                 </div>
                 <div className="rounded-lg bg-slate-950/75 p-2">
-                  <div className="font-sans text-[10px] text-slate-400">Возрождение</div>
+                  <div className="font-sans text-[11px] text-slate-400">Возрождение</div>
                   <div className="mt-0.5 font-bold text-emerald-300">15.0 с</div>
-                  <div className="font-sans text-[9.5px] text-slate-500">
-                    {spec.projectileSpeedPx
-                      ? `снаряд ${spec.projectileSpeedPx} п/с`
-                      : `хитбокс ${spec.hitboxPx} px`}
+                  <div className="font-sans text-[11px] text-slate-500">
+                    {spec.projectileSpeedPx ? 'дальний бой' : 'ближний/средний'}
                   </div>
                 </div>
               </div>
@@ -834,10 +832,10 @@ export const TacticalCodexView: React.FC<TacticalCodexViewProps> = ({ progress }
                           className="shrink-0 font-mono-num font-bold"
                           style={{ color: ring.color }}
                         >
-                          {ring.cells} кл. ({ring.px} px)
+                          {ring.cells} кл.
                         </span>
                       </div>
-                      <p className="mt-0.5 text-[10.5px] text-slate-400">{ring.note}</p>
+                      <p className="mt-0.5 text-[11px] text-slate-400">{ring.note}</p>
                     </div>
                   ))}
                 </div>
@@ -852,13 +850,13 @@ export const TacticalCodexView: React.FC<TacticalCodexViewProps> = ({ progress }
                   <span>Навык: «{skillDetails.name}»</span>
                 </span>
                 <span className="font-mono-num text-[11px] font-semibold text-amber-300">
-                  КД {skillDetails.cooldownSec}с
+                  Откат {skillDetails.cooldownSec}с
                 </span>
               </div>
               <div className="grid grid-cols-3 gap-2 font-mono-num text-[11px]">
                 {skillDetails.metrics.map((m) => (
                   <div key={m.label} className="rounded-lg bg-slate-950/75 p-2">
-                    <div className="font-sans text-[9.5px] text-slate-400">{m.label}</div>
+                    <div className="font-sans text-[11px] text-slate-400">{m.label}</div>
                     <div className="mt-0.5 font-semibold text-slate-100">{m.value}</div>
                   </div>
                 ))}
@@ -881,11 +879,11 @@ export const TacticalCodexView: React.FC<TacticalCodexViewProps> = ({ progress }
                           <span className="font-semibold text-slate-100">
                             Спец. {sp.id.toUpperCase()}: {sp.name}
                           </span>
-                          <span className="font-mono-num text-[10px] text-yellow-300">
-                            {sp.coreCost} ядро
+                          <span className="font-mono-num text-[11px] text-yellow-300">
+                            {sp.coreCost} {pluralize(sp.coreCost, ['ядро', 'ядра', 'ядер'])}
                           </span>
                         </div>
-                        <p className="mt-0.5 text-[10.5px] leading-snug text-slate-400">
+                        <p className="mt-0.5 text-[11px] leading-snug text-slate-400">
                           {sp.effectSummary}
                           {spec.kind === 'nova' && sp.id === 'a'
                             ? ' (длительность замедления -50% возрастает с 2.0с до 2.8с)'
@@ -923,11 +921,11 @@ export const TacticalCodexView: React.FC<TacticalCodexViewProps> = ({ progress }
                           <span className="font-semibold text-slate-100">
                             Ур.{perk.level} · {perk.name}
                           </span>
-                          <span className="font-mono-num text-[10px]">
+                          <span className="font-mono-num text-[11px]">
                             {active ? 'Активен' : `Нужен ур.${perk.level}`}
                           </span>
                         </div>
-                        <p className="mt-0.5 text-[10.5px] text-slate-400">{perk.description}</p>
+                        <p className="mt-0.5 text-[11px] text-slate-400">{perk.description}</p>
                       </div>
                     );
                   })}
@@ -961,7 +959,7 @@ export const TacticalCodexView: React.FC<TacticalCodexViewProps> = ({ progress }
       <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-3.5">
         <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-slate-100">
           <Sparkles className="h-3.5 w-3.5 text-cyan-300" />
-          <span>Синергии героев рядом (до 3.5 кл. = 84 px)</span>
+          <span>Синергии героев рядом (в пределах 3–4 клеток)</span>
         </div>
         <div className="space-y-1.5">
           {HERO_SYNERGIES.map((syn) => (

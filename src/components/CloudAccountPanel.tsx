@@ -66,7 +66,7 @@ export const CloudAccountPanel: React.FC<CloudAccountPanelProps> = ({
               Облачный аккаунт
             </span>
           </div>
-          <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-semibold text-slate-400">
+          <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[11px] font-semibold text-slate-400">
             Облако не настроено
           </span>
         </div>
@@ -181,7 +181,7 @@ export const CloudAccountPanel: React.FC<CloudAccountPanelProps> = ({
             </div>
           </div>
           <span
-            className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-semibold ${
+            className={`shrink-0 rounded px-1.5 py-0.5 text-[11px] font-semibold ${
               isOffline
                 ? 'bg-slate-800 text-slate-400'
                 : syncStatus === 'error'
@@ -265,14 +265,14 @@ export const CloudAccountPanel: React.FC<CloudAccountPanelProps> = ({
               setErrorMsg(null);
               setConfirmDelete(true);
             }}
-            className="mt-1.5 flex w-full items-center justify-center gap-1.5 rounded-lg border border-rose-500/25 bg-rose-950/20 px-2.5 py-1.5 text-[10.5px] font-semibold text-rose-300/90 transition-colors hover:border-rose-400/50 hover:bg-rose-950/40 disabled:opacity-50"
+            className="mt-1.5 flex w-full items-center justify-center gap-1.5 rounded-lg border border-rose-500/25 bg-rose-950/20 px-2.5 py-1.5 text-[11px] font-semibold text-rose-300/90 transition-colors hover:border-rose-400/50 hover:bg-rose-950/40 disabled:opacity-50"
           >
             <Trash2 className="h-3 w-3" />
             <span>Удалить аккаунт и облачные данные</span>
           </button>
         ) : (
           <div className="mt-2 rounded-lg border border-rose-500/50 bg-rose-950/40 p-2.5">
-            <p className="text-[10.5px] leading-snug text-rose-200">
+            <p className="text-[11px] leading-snug text-rose-200">
               Облачное сохранение и учётная запись будут удалены безвозвратно. Локальный прогресс на
               этом устройстве останется. Подтвердить?
             </p>
@@ -284,7 +284,7 @@ export const CloudAccountPanel: React.FC<CloudAccountPanelProps> = ({
                   soundEngine.uiClick();
                   setConfirmDelete(false);
                 }}
-                className="rounded-md border border-slate-700 bg-slate-900 px-2 py-1 text-[10.5px] font-semibold text-slate-300"
+                className="rounded-md border border-slate-700 bg-slate-900 px-2 py-1 text-[11px] font-semibold text-slate-300"
               >
                 Отмена
               </button>
@@ -311,7 +311,7 @@ export const CloudAccountPanel: React.FC<CloudAccountPanelProps> = ({
                     setBusyAction(null);
                   }
                 }}
-                className="flex items-center justify-center gap-1 rounded-md bg-rose-500 px-2 py-1 text-[10.5px] font-bold text-white disabled:opacity-50"
+                className="flex items-center justify-center gap-1 rounded-md bg-rose-500 px-2 py-1 text-[11px] font-bold text-white disabled:opacity-50"
               >
                 {busyAction === 'delete' && <Loader2 className="h-3 w-3 animate-spin" />}
                 <span>Да, удалить</span>
@@ -321,7 +321,7 @@ export const CloudAccountPanel: React.FC<CloudAccountPanelProps> = ({
         )}
 
         {errorMsg && (
-          <div className="mt-2 rounded-lg border border-rose-500/40 bg-rose-950/40 px-2.5 py-1.5 text-[10.5px] text-rose-200">
+          <div className="mt-2 rounded-lg border border-rose-500/40 bg-rose-950/40 px-2.5 py-1.5 text-[11px] text-rose-200">
             {errorMsg}
           </div>
         )}
@@ -331,7 +331,7 @@ export const CloudAccountPanel: React.FC<CloudAccountPanelProps> = ({
             href={PRIVACY_POLICY_URL}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1 text-[10px] text-slate-400 underline decoration-slate-600 underline-offset-2 hover:text-slate-200"
+            className="inline-flex items-center gap-1 text-[11px] text-slate-400 underline decoration-slate-600 underline-offset-2 hover:text-slate-200"
           >
             <span>Политика конфиденциальности</span>
             <ExternalLink className="h-2.5 w-2.5" />
@@ -350,7 +350,7 @@ export const CloudAccountPanel: React.FC<CloudAccountPanelProps> = ({
             Облачный аккаунт
           </span>
         </div>
-        <div className="grid grid-cols-2 rounded-lg bg-slate-950/90 p-0.5 text-[10.5px] font-semibold">
+        <div className="grid grid-cols-2 rounded-lg bg-slate-950/90 p-0.5 text-[11px] font-semibold">
           <button
             type="button"
             onClick={() => {

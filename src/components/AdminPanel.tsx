@@ -228,7 +228,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                   Режим Админа (Песочница)
                 </h2>
               </div>
-              <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[10px]">
+              <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px]">
                 <span
                   className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-mono-num font-bold ${
                     config.cloudPaused
@@ -273,7 +273,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     soundEngine.uiClick();
                     setTab(t.id);
                   }}
-                  className={`flex flex-col items-center justify-center gap-0.5 rounded-lg py-1.5 text-[10px] font-bold transition-colors ${
+                  className={`flex flex-col items-center justify-center gap-0.5 rounded-lg py-1.5 text-[11px] font-bold transition-colors ${
                     active
                       ? 'bg-fuchsia-500/30 text-fuchsia-100 ring-1 ring-fuchsia-400/60'
                       : 'text-slate-400 hover:text-slate-200'
@@ -309,12 +309,12 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     <Unlock className="h-4 w-4 shrink-0 text-emerald-300" />
                     <span>Открыть все уровни и режимы</span>
                   </div>
-                  <p className="mt-0.5 text-[10.5px] text-slate-400">
+                  <p className="mt-0.5 text-[11px] text-slate-400">
                     Акты 1–10 (100 секторов), Полигон, Оборона базы, Рейд, Бездна, Разлом дня
                   </p>
                 </div>
                 <span
-                  className={`shrink-0 rounded-lg px-2 py-1 font-mono-num text-[10.5px] font-extrabold ${
+                  className={`shrink-0 rounded-lg px-2 py-1 font-mono-num text-[11px] font-extrabold ${
                     config.unlockAllContent
                       ? 'bg-emerald-400 text-slate-950'
                       : 'bg-slate-800 text-slate-400'
@@ -331,7 +331,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 </div>
                 <div className="grid grid-cols-2 gap-2">
                   <div>
-                    <label className="mb-1 block text-[10px] text-slate-400">Акт (1–10)</label>
+                    <label className="mb-1 block text-[11px] text-slate-400">Акт (1–10)</label>
                     <select
                       value={selectedActId}
                       onChange={(e) => {
@@ -350,7 +350,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     </select>
                   </div>
                   <div>
-                    <label className="mb-1 block text-[10px] text-slate-400">Сектор</label>
+                    <label className="mb-1 block text-[11px] text-slate-400">Сектор</label>
                     <select
                       value={validSectorId}
                       onChange={(e) => setSelectedSectorId(Number(e.target.value) as SectorId)}
@@ -377,7 +377,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                       key={lv.n}
                       type="button"
                       onClick={() => setSelectedLevelNum(lv.n)}
-                      className={`rounded-lg border py-1.5 text-[10px] font-bold ${
+                      className={`rounded-lg border py-1.5 text-[11px] font-bold ${
                         selectedLevelNum === lv.n
                           ? 'border-teal-400 bg-teal-500/25 text-teal-100'
                           : 'border-slate-700 bg-slate-950 text-slate-400'
@@ -411,7 +411,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 <div className="space-y-2 rounded-xl border border-slate-800 bg-slate-900/75 p-2.5">
                   <div className="text-[11px] font-bold text-rose-300">Оборона базы</div>
                   <div className="flex items-center gap-1.5">
-                    <span className="text-[10px] text-slate-400">Осада №</span>
+                    <span className="text-[11px] text-slate-400">Осада №</span>
                     <input
                       type="number"
                       min={1}
@@ -440,7 +440,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 <div className="space-y-2 rounded-xl border border-slate-800 bg-slate-900/75 p-2.5">
                   <div className="text-[11px] font-bold text-cyan-300">Полигон Реакции</div>
                   <div className="flex items-center gap-1.5">
-                    <span className="text-[10px] text-slate-400">Исп. №</span>
+                    <span className="text-[11px] text-slate-400">Исп. №</span>
                     <input
                       type="number"
                       min={1}
@@ -475,7 +475,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                   <span className="font-display text-xs font-bold text-sky-300">
                     Бездна (Бесконечный рубеж)
                   </span>
-                  <span className="text-[10px] text-slate-400">51+ = 4 линии</span>
+                  <span className="text-[11px] text-slate-400">51+ = 4 линии</span>
                 </div>
                 <div className="grid grid-cols-5 gap-1">
                   {[1, 25, 50, 51, 100].map((w) => (
@@ -483,7 +483,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                       key={w}
                       type="button"
                       onClick={() => setEndlessWaveInput(w)}
-                      className={`rounded-lg border py-1 font-mono-num text-[10.5px] font-bold ${
+                      className={`rounded-lg border py-1 font-mono-num text-[11px] font-bold ${
                         endlessWaveInput === w
                           ? 'border-sky-400 bg-sky-500/25 text-sky-100'
                           : 'border-slate-700 bg-slate-950 text-slate-300'
@@ -526,7 +526,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 </div>
                 <div className="grid grid-cols-2 gap-2">
                   <div>
-                    <label className="mb-1 block text-[10px] text-slate-400">Глубина (1–10)</label>
+                    <label className="mb-1 block text-[11px] text-slate-400">Глубина (1–10)</label>
                     <input
                       type="number"
                       min={1}
@@ -541,7 +541,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     />
                   </div>
                   <div>
-                    <label className="mb-1 block text-[10px] text-slate-400">Комната (1–5)</label>
+                    <label className="mb-1 block text-[11px] text-slate-400">Комната (1–5)</label>
                     <select
                       value={raidRoomInput}
                       onChange={(e) => setRaidRoomInput(Number(e.target.value))}
@@ -584,14 +584,14 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                       soundEngine.uiClick();
                       handlers.onResetDailyRiftStatus();
                     }}
-                    className="rounded-lg border border-amber-400/45 bg-amber-500/15 px-2 py-1 text-[10px] font-bold text-amber-200 active:scale-95"
+                    className="rounded-lg border border-amber-400/45 bg-amber-500/15 px-2 py-1 text-[11px] font-bold text-amber-200 active:scale-95"
                   >
                     Сбросить «Пройдено»
                   </button>
                 </div>
 
                 <div>
-                  <label className="mb-1 block text-[10px] text-slate-400">
+                  <label className="mb-1 block text-[11px] text-slate-400">
                     Основное правило (1-й модификатор)
                   </label>
                   <select
@@ -614,7 +614,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 </div>
 
                 <div>
-                  <label className="mb-1 block text-[10px] text-slate-400">
+                  <label className="mb-1 block text-[11px] text-slate-400">
                     Тактический модификатор (2-й)
                   </label>
                   <select
@@ -675,12 +675,12 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     <Sparkles className="h-4 w-4 shrink-0 text-emerald-300" />
                     <span>Свободная стройка</span>
                   </div>
-                  <p className="mt-0.5 text-[10.5px] text-slate-400">
+                  <p className="mt-0.5 text-[11px] text-slate-400">
                     0 сек, 0 ресурсов, без лимита строителей, игнорирует ограничения Штаба и энергии
                   </p>
                 </div>
                 <span
-                  className={`shrink-0 rounded-lg px-2 py-1 font-mono-num text-[10.5px] font-extrabold ${
+                  className={`shrink-0 rounded-lg px-2 py-1 font-mono-num text-[11px] font-extrabold ${
                     config.freeBuild
                       ? 'bg-emerald-400 text-slate-950'
                       : 'bg-slate-800 text-slate-400'
@@ -692,7 +692,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
               <div className="rounded-xl border border-fuchsia-400/35 bg-fuchsia-950/20 p-2.5 text-[11px] text-fuchsia-200">
                 Подсказка: на карте Базы тапните по любому зданию — в его нижней карточке появится
-                фиолетовая строка <strong>🛠 Админ</strong> для мгновенной смены уровня, завершения
+                фиолетовая строка <strong>Админ</strong> для мгновенной смены уровня, завершения
                 стройки и включения Модулей Мастерства Ур. 10 / Ур. 15.
               </div>
 
@@ -787,7 +787,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                       soundEngine.uiClick();
                       setArsenalSub(sub.id);
                     }}
-                    className={`rounded-lg py-1.5 text-[10.5px] font-bold ${
+                    className={`rounded-lg py-1.5 text-[11px] font-bold ${
                       arsenalSub === sub.id
                         ? 'bg-slate-800 text-fuchsia-200'
                         : 'text-slate-400 hover:text-slate-200'
@@ -845,12 +845,12 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                   {w.name}
                                 </span>
                                 {isDiamond && (
-                                  <span className="shrink-0 rounded bg-sky-500/20 px-1 py-px text-[9px] font-bold text-sky-300">
+                                  <span className="shrink-0 rounded bg-sky-500/20 px-1 py-px text-[11px] font-bold text-sky-300">
                                     <ResourceIcon type="diamonds" size={11} />
                                   </span>
                                 )}
                               </div>
-                              <div className="truncate text-[10px] text-slate-400">
+                              <div className="truncate text-[11px] text-slate-400">
                                 {w.tagline}
                               </div>
                             </div>
@@ -860,19 +860,19 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                 soundEngine.uiClick();
                                 handlers.onEquipWeaponAdmin(w.id);
                               }}
-                              className={`shrink-0 rounded-lg px-2.5 py-1 text-[10.5px] font-bold ${
+                              className={`shrink-0 rounded-lg px-2.5 py-1 text-[11px] font-bold ${
                                 equipped
                                   ? 'bg-emerald-500/25 text-emerald-300'
                                   : 'bg-teal-400 text-slate-950 active:scale-95'
                               }`}
                             >
-                              {equipped ? 'В руках ✓' : 'Экипировать'}
+                              {equipped ? 'В руках' : 'Экипировать'}
                             </button>
                           </div>
 
                           {isDiamond && (
                             <div className="mt-1.5 flex items-center justify-between gap-2 border-t border-slate-800/80 pt-1.5">
-                              <span className="text-[10px] text-sky-300">Уровень алмазной пушки:</span>
+                              <span className="text-[11px] text-sky-300">Уровень алмазной пушки:</span>
                               <div className="flex gap-1">
                                 {([1, 2, 3, 4, 5] as const).map((lv) => (
                                   <button
@@ -882,7 +882,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                       soundEngine.uiClick();
                                       handlers.onSetDiamondWeaponLevel(w.id, lv);
                                     }}
-                                    className={`h-6 w-6 rounded font-mono-num text-[10px] font-bold ${
+                                    className={`h-6 w-6 rounded font-mono-num text-[11px] font-bold ${
                                       dLv === lv
                                         ? 'bg-sky-400 text-slate-950'
                                         : 'border border-slate-700 bg-slate-950 text-slate-300'
@@ -912,7 +912,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-cyan-400 to-violet-400 py-2.5 text-xs font-extrabold text-slate-950 active:scale-[0.98]"
                   >
                     <Unlock className="h-3.5 w-3.5" />
-                    <span>Открыть все навыки (Ур. 5 и аугментации)</span>
+                    <span>Открыть все навыки (Ур. 7)</span>
                   </button>
 
                   <input
@@ -925,7 +925,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
                   <div className="space-y-1.5">
                     {filteredSkills.map((sk) => {
-                      const lv = Math.max(1, Math.min(5, progress.skillLevels?.[sk.id] || 1));
+                      const lv = Math.max(1, Math.min(7, progress.skillLevels?.[sk.id] || 1));
                       const eqIdx = (progress.equippedSkills || []).indexOf(sk.id);
                       return (
                         <div
@@ -940,7 +940,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                             <div className="min-w-0">
                               <div className="flex items-center gap-1.5">
                                 <span
-                                  className="rounded px-1 py-px font-mono-num text-[9.5px] font-bold text-slate-950"
+                                  className="rounded px-1 py-px font-mono-num text-[11px] font-bold text-slate-950"
                                   style={{ backgroundColor: sk.accent }}
                                 >
                                   Т{sk.tier}
@@ -959,7 +959,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                     soundEngine.uiClick();
                                     handlers.onEquipSkillSlotAdmin(sk.id, slot);
                                   }}
-                                  className={`rounded px-1.5 py-0.5 font-mono-num text-[10px] font-bold ${
+                                  className={`rounded px-1.5 py-0.5 font-mono-num text-[11px] font-bold ${
                                     eqIdx === slot
                                       ? 'bg-cyan-400 text-slate-950'
                                       : 'border border-slate-700 bg-slate-950 text-slate-300'
@@ -971,7 +971,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                             </div>
                           </div>
                           <div className="mt-1.5 flex items-center justify-between gap-2">
-                            <span className="truncate text-[10px] text-slate-400">
+                            <span className="truncate text-[11px] text-slate-400">
                               Уровень навыка:
                             </span>
                             <div className="flex gap-1">
@@ -983,7 +983,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                     soundEngine.uiClick();
                                     handlers.onSetSkillLevelAdmin(sk.id, n);
                                   }}
-                                  className={`h-6 w-6 rounded font-mono-num text-[10px] font-bold ${
+                                  className={`h-6 w-6 rounded font-mono-num text-[11px] font-bold ${
                                     lv === n
                                       ? 'bg-teal-400 text-slate-950'
                                       : 'border border-slate-700 bg-slate-950 text-slate-300'
@@ -1054,14 +1054,14 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                           <div className="min-w-0">
                             <div className="flex items-center gap-1.5">
                               <span
-                                className="rounded px-1.5 py-px font-mono-num text-[9.5px] font-bold text-slate-950"
+                                className="rounded px-1.5 py-px font-mono-num text-[11px] font-bold text-slate-950"
                                 style={{ backgroundColor: u.color }}
                               >
                                 Ур.{u.unlockLabLevel}
                               </span>
                               <span className="truncate text-[11.5px] font-bold">{u.name}</span>
                             </div>
-                            <div className="mt-0.5 truncate text-[10px] text-slate-400">
+                            <div className="mt-0.5 truncate text-[11px] text-slate-400">
                               {u.summary}
                             </div>
                           </div>
@@ -1115,7 +1115,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                             soundEngine.uiClick();
                             handlers.onAddResource(row.key, 10000);
                           }}
-                          className="rounded bg-slate-800 py-1 font-mono-num text-[10px] font-bold text-emerald-300 active:scale-95"
+                          className="rounded bg-slate-800 py-1 font-mono-num text-[11px] font-bold text-emerald-300 active:scale-95"
                         >
                           +10 000
                         </button>
@@ -1125,7 +1125,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                             soundEngine.uiClick();
                             handlers.onAddResource(row.key, 100000);
                           }}
-                          className="rounded bg-slate-800 py-1 font-mono-num text-[10px] font-bold text-cyan-300 active:scale-95"
+                          className="rounded bg-slate-800 py-1 font-mono-num text-[11px] font-bold text-cyan-300 active:scale-95"
                         >
                           +100 000
                         </button>
@@ -1135,7 +1135,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                             soundEngine.uiClick();
                             handlers.onSetResource(row.key, 0);
                           }}
-                          className="rounded bg-rose-950/70 py-1 font-mono-num text-[10px] font-bold text-rose-300 active:scale-95"
+                          className="rounded bg-rose-950/70 py-1 font-mono-num text-[11px] font-bold text-rose-300 active:scale-95"
                         >
                           Обнулить
                         </button>
@@ -1188,7 +1188,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         onClick={() =>
                           handlers.onSetLoginStreak(progress.loginStreak?.currentStreak || 0, true)
                         }
-                        className="rounded border border-amber-400/50 bg-amber-500/15 px-1.5 py-0.5 text-[9.5px] font-bold text-amber-200"
+                        className="rounded border border-amber-400/50 bg-amber-500/15 px-1.5 py-0.5 text-[11px] font-bold text-amber-200"
                       >
                         Сброс дня
                       </button>
@@ -1219,7 +1219,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         soundEngine.uiClick();
                         handlers.onApplyMetaPreset(p.id);
                       }}
-                      className="rounded-lg border border-slate-700 bg-slate-950 py-1.5 text-[10px] font-bold text-slate-200 hover:border-teal-400 active:scale-95"
+                      className="rounded-lg border border-slate-700 bg-slate-950 py-1.5 text-[11px] font-bold text-slate-200 hover:border-teal-400 active:scale-95"
                     >
                       {p.label}
                     </button>
@@ -1261,7 +1261,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 </div>
 
                 <div className="border-t border-slate-800 pt-2">
-                  <div className="mb-1.5 text-[10.5px] font-bold text-cyan-300">
+                  <div className="mb-1.5 text-[11px] font-bold text-cyan-300">
                     Гарнизон (Урон, Броня, Темп, Нано-броня · 0–{GARRISON_MAX_LEVEL})
                   </div>
                   <div className="space-y-1.5">
@@ -1310,7 +1310,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 </div>
 
                 <div className="border-t border-slate-800 pt-2">
-                  <div className="mb-1.5 text-[10.5px] font-bold text-violet-300">
+                  <div className="mb-1.5 text-[11px] font-bold text-violet-300">
                     Техно- и Нано-протоколы (Крит, Реген, КД, Комбо)
                   </div>
                   <div className="space-y-1.5">
@@ -1318,7 +1318,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                       const lv = progress.techProtocols?.[tp.id] || 0;
                       return (
                         <div key={tp.id} className="flex items-center justify-between gap-2">
-                          <span className="truncate text-[10.5px] text-slate-300">{tp.title}</span>
+                          <span className="truncate text-[11px] text-slate-300">{tp.title}</span>
                           <div className="flex items-center gap-1.5">
                             <input
                               type="range"
@@ -1341,7 +1341,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                   Math.max(0, Math.min(tp.maxLevel, Number(e.target.value) || 0))
                                 )
                               }
-                              className="w-10 rounded border border-slate-700 bg-slate-950 py-0.5 text-center font-mono-num text-[10.5px] font-bold text-white"
+                              className="w-10 rounded border border-slate-700 bg-slate-950 py-0.5 text-center font-mono-num text-[11px] font-bold text-white"
                             />
                           </div>
                         </div>
@@ -1559,7 +1559,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                             handlers.onPreviewPostEvent?.(evId);
                             onClose();
                           }}
-                          className="rounded-lg border border-slate-700 bg-slate-900/80 px-1.5 py-1.5 text-[10.5px] font-semibold text-slate-200 hover:border-cyan-400/60 active:scale-95"
+                          className="rounded-lg border border-slate-700 bg-slate-900/80 px-1.5 py-1.5 text-[11px] font-semibold text-slate-200 hover:border-cyan-400/60 active:scale-95"
                         >
                           {label}
                         </button>
@@ -1581,7 +1581,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 >
                   Полностью выключить Режим Админа
                 </button>
-                <p className="mt-1.5 text-center text-[10px] text-rose-200/80">
+                <p className="mt-1.5 text-center text-[11px] text-rose-200/80">
                   Повторно включить можно 7 тапами по версии игры в «Настройках» или кодом 7777.
                 </p>
               </div>

@@ -16,20 +16,22 @@ function createOffscreenCanvas(size: number): HTMLCanvasElement | null {
 }
 
 /**
- * Создаёт (1 раз) и возвращает предзапечённый 96×96 спрайт мини-сингулярности
+ * Создаёт (1 раз) и возвращает предзапечённый 192×192 спрайт мини-сингулярности
  * «Квантового Опустошителя» и гравитационной воронки (строго без shadowBlur).
  */
 export function getSingularityVortexSprite(): HTMLCanvasElement | null {
   if (cachedSingularitySprite) return cachedSingularitySprite;
 
-  const size = 96;
+  const size = 192;
   const canvas = createOffscreenCanvas(size);
   if (!canvas) return null;
   const ctx = canvas.getContext('2d');
   if (!ctx) return null;
 
-  const cx = size / 2;
-  const cy = size / 2;
+  ctx.save();
+  ctx.scale(2, 2);
+  const cx = 48;
+  const cy = 48;
 
   // 1. Мягкие концентрические полупрозрачные ореолы (замена radialGradient и shadowBlur)
   const haloLayers: Array<{ r: number; color: string; alpha: number }> = [
@@ -98,6 +100,7 @@ export function getSingularityVortexSprite(): HTMLCanvasElement | null {
   ctx.stroke();
 
   ctx.globalAlpha = 1;
+  ctx.restore();
   cachedSingularitySprite = canvas;
   return cachedSingularitySprite;
 }

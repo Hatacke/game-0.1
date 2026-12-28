@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRightLeft,
   ArrowUpCircle,
+  Check,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
@@ -18,11 +19,13 @@ import {
   Shield,
   Sparkles,
   Trash2,
+  Wrench,
   X,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
 import { soundEngine } from '../audio/soundEngine';
+import { pluralizeRu } from '../utils/pluralize';
 import { ResourceIcon } from './ResourceIcon';
 import {
   ALLOY_TO_PLASMA_COST,
@@ -32,6 +35,7 @@ import {
   EXPANSION_STAGES,
   GRID_SIZE,
   GRID_STRUCTURES,
+  HERO_SYNERGIES,
   ONBOARDING_TASKS,
   computeCollectorStates,
   computeGridResourceYields,
@@ -139,7 +143,7 @@ interface BaseGridViewProps {
   onExpandPerimeter: () => boolean;
   onResetBaseLayout: () => void;
   onClaimOnboarding: (taskId: string) => void;
-  onOpenLabTab: () => void;
+  onOpenLabTab: (section?: 'convert' | 'protocols' | 'garrison' | 'skills') => void;
   onOpenWorkshopTab: () => void;
   onSelectBaseDefenseUlt?: (ultId: BaseDefenseUltId) => void;
   onSelectSupportHero?: (kind: SupportHeroKind | null) => void;
@@ -247,6 +251,28 @@ const StructureThumb: React.FC<{ defId: GridStructureId; size?: number; level?: 
           : undefined,
       wallNeighbors: defId === 'energy_wall' ? { left: true, right: true } : undefined,
     });
+    // Unified preview with Inspector: draw mini Hero figure over Hero Post pad in Catalog too
+    if (
+      defId === 'hero_post_titan' ||
+      defId === 'hero_post_valkyrie' ||
+      defId === 'hero_post_nova'
+    ) {
+      const heroKind =
+        defId === 'hero_post_titan'
+          ? 'titan'
+          : defId === 'hero_post_valkyrie'
+            ? 'valkyrie'
+            : 'nova';
+      drawCitadelHeroUnit(ctx, {
+        kind: heroKind,
+        x: size * 0.5,
+        y: size * 0.52,
+        r: Math.max(7, size * 0.17),
+        angle: -Math.PI / 2,
+        time: 1.2,
+        shieldHp: heroKind === 'titan' ? 1 : 0,
+      });
+    }
   }, [defId, size, level]);
 
   return (
@@ -326,6 +352,7 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
   const [forgeBlueprintsOpen, setForgeBlueprintsOpen] = useState(false);
   const [ultLabModalOpen, setUltLabModalOpen] = useState(false);
   const [masteryAccordionOpen, setMasteryAccordionOpen] = useState(false);
+  const [heroPerksOpen, setHeroPerksOpen] = useState(false);
   const [buildTab, setBuildTab] = useState<BuildCatalogTabId>('resources');
   const [placingDefId, setPlacingDefId] = useState<GridStructureId | null>(null);
   const [ghostPlace, setGhostPlace] = useState<{
@@ -710,11 +737,11 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
     onCollectResource(kind, uid);
 
     if (actualCollected <= 0) {
-      soundEngine.uiClick();
+      soundEngine.uiError();
       return;
     }
 
-    soundEngine.upgradePick();
+    soundEngine.resourceCollect(kind);
 
     const rect = canvasRef.current?.getBoundingClientRect();
     const displayW = rect && rect.width > 0 ? rect.width : 360;
@@ -802,7 +829,7 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
     }
     const built = onPlaceStructure(ghostPlace.defId, ghostPlace.x, ghostPlace.y);
     if (built) {
-      soundEngine.upgradePick();
+      soundEngine.buildStart();
       setGhostPlace(null);
       setPlacingDefId(null);
       setHoverCell(null);
@@ -825,7 +852,7 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
 
       const built = onPlaceStructure('energy_wall', tx, ty);
       if (built) {
-        soundEngine.upgradePick();
+        soundEngine.buildStart();
         const nextCount = (countsByDef.energy_wall || 0) + 1;
         if (nextCount >= getStructureMaxCount('energy_wall', ccLevel, expansionStage)) {
           setMode('inspect');
@@ -932,6 +959,7 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
     diamondYield,
     storageFillRatios,
     masteryBuffs: progress.buildingMasteryBuffs,
+    activeExpeditionsCount: (progress.base?.expeditions || []).length,
   });
 
   renderDataRef.current = {
@@ -953,6 +981,7 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
     diamondYield,
     storageFillRatios,
     masteryBuffs: progress.buildingMasteryBuffs,
+    activeExpeditionsCount: (progress.base?.expeditions || []).length,
   };
 
   useEffect(() => {
@@ -1065,7 +1094,7 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
         );
         const ty = Math.max(
           d.unlockedBounds.min,
-          Math.min(unlockedBounds.max - (size - 1), d.hoverCell.cy)
+          Math.min(d.unlockedBounds.max - (size - 1), d.hoverCell.cy)
         );
         const valid = isAreaFree(
           d.gridItems,
@@ -1247,7 +1276,14 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
           construction: constructionRender,
           completionFlash: compFlash,
           mastery: d.masteryBuffs?.[item.defId],
-          aimAngle: -Math.PI / 2 + Math.sin(tSec * 0.9 + item.x * 0.7) * 0.45,
+          expeditionActive:
+            item.defId === 'expedition_hangar'
+              ? (d.activeExpeditionsCount || 0) > 0
+              : undefined,
+          aimAngle:
+            item.defId === 'cryo_tower'
+              ? 0
+              : -Math.PI / 2 + Math.sin(tSec * 0.9 + item.x * 0.7) * 0.45,
           wallNeighbors: isWall
             ? {
                 up: d.wallSet.has(`${item.x},${item.y - 1}`),
@@ -1313,8 +1349,8 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
             if (pending >= 1) {
               const bob = Math.sin(tSec * 3.8 + item.x * 0.8) * 2.8;
               const bx = px + pw * 0.5;
-              const by = py + ph * 0.1 + bob;
-              const r = 13.5;
+              const by = py - 4 + bob;
+              const r = 14.5;
 
               drawCollectorResourceBubble(ctx, {
                 x: bx,
@@ -1436,6 +1472,15 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
           selected: true,
           fillRatio: 0.5,
           aimAngle: -Math.PI / 2,
+          wallNeighbors:
+            d.ghostPlace.defId === 'energy_wall'
+              ? {
+                  up: d.wallSet.has(`${d.ghostPlace.x},${d.ghostPlace.y - 1}`),
+                  down: d.wallSet.has(`${d.ghostPlace.x},${d.ghostPlace.y + 1}`),
+                  left: d.wallSet.has(`${d.ghostPlace.x - 1},${d.ghostPlace.y}`),
+                  right: d.wallSet.has(`${d.ghostPlace.x + 1},${d.ghostPlace.y}`),
+                }
+              : undefined,
         });
         ctx.restore();
       }
@@ -1501,7 +1546,7 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
   const handleExpandClick = () => {
     const ok = onExpandPerimeter();
     if (ok) {
-      soundEngine.victory();
+      soundEngine.buildComplete();
       scanWaveStartRef.current = performance.now();
     }
   };
@@ -1553,9 +1598,23 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
         subtext: !isMax ? `(${curAuto} → ${nextAuto})` : `(${curAuto})`,
         fullWidth: true,
       });
+    } else if (def.id === 'diamond_mine') {
+      const curDef = getDiamondMineLevelDef(lv);
+      const nextDef = !isMax ? getDiamondMineLevelDef(lv + 1) : null;
+      rows.push({
+        label: 'Добыча',
+        current: `${curDef.dailyRate}/день`,
+        delta: nextDef && nextDef.dailyRate > curDef.dailyRate ? `+${nextDef.dailyRate - curDef.dailyRate}/день` : undefined,
+      });
+      rows.push({
+        label: 'Ёмкость (100 дн.)',
+        current: `${curDef.dailyRate * 100}`,
+        delta: nextDef && nextDef.dailyRate > curDef.dailyRate ? `+${(nextDef.dailyRate - curDef.dailyRate) * 100}` : undefined,
+      });
     } else if (def.id === 'alloy_storage') {
       const curBonus = getStorageBuildingCapacity('alloy_storage', lv, item.specId);
       const nextBonus = getStorageBuildingCapacity('alloy_storage', lv + 1, item.specId);
+      const rate = yields.alloy.perHour;
       rows.push({
         label: 'Склад Сплава',
         current: `+${curBonus.toLocaleString('ru-RU')}`,
@@ -1565,9 +1624,17 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
         label: 'Занято',
         current: `${progress.alloy.toLocaleString('ru-RU')}/${storageCaps.alloy.toLocaleString('ru-RU')}`,
       });
+      if (rate > 0) {
+        rows.push({
+          label: 'Автономность базы',
+          current: formatAutonomyHours(storageCaps.alloy / rate),
+          fullWidth: true,
+        });
+      }
     } else if (def.id === 'plasma_storage') {
       const curBonus = getStorageBuildingCapacity('plasma_storage', lv, item.specId);
       const nextBonus = getStorageBuildingCapacity('plasma_storage', lv + 1, item.specId);
+      const rate = yields.plasma.perHour;
       rows.push({
         label: 'Склад Плазмы',
         current: `+${curBonus.toLocaleString('ru-RU')}`,
@@ -1577,9 +1644,17 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
         label: 'Занято',
         current: `${(progress.plasma || 0).toLocaleString('ru-RU')}/${storageCaps.plasma.toLocaleString('ru-RU')}`,
       });
+      if (rate > 0) {
+        rows.push({
+          label: 'Автономность базы',
+          current: formatAutonomyHours(storageCaps.plasma / rate),
+          fullWidth: true,
+        });
+      }
     } else if (def.id === 'nanite_bunker') {
       const curBonus = getStorageBuildingCapacity('nanite_bunker', lv, item.specId);
       const nextBonus = getStorageBuildingCapacity('nanite_bunker', lv + 1, item.specId);
+      const rate = yields.nanites.perHour;
       rows.push({
         label: 'Склад Нанитов',
         current: `+${curBonus.toLocaleString('ru-RU')}`,
@@ -1589,12 +1664,26 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
         label: 'Занято',
         current: `${(progress.nanites || 0).toLocaleString('ru-RU')}/${storageCaps.nanites.toLocaleString('ru-RU')}`,
       });
+      if (rate > 0) {
+        rows.push({
+          label: 'Автономность базы',
+          current: formatAutonomyHours(storageCaps.nanites / rate),
+          fullWidth: true,
+        });
+      }
     } else if (def.id === 'energy_reactor') {
       const curMw = lv * 25 + (item.specId === 'a' ? 20 : 0);
       rows.push({ label: 'Выработка', current: `+${curMw} МВт`, delta: !isMax ? `+25 МВт` : undefined });
     } else if (def.id === 'early_warning_radar') {
-      rows.push({ label: 'Дальность башен', current: item.specId === 'a' ? '+20%' : '+10%' });
-      rows.push({ label: 'Бонус Данных', current: `+${lv * 8}%`, delta: !isMax ? `+8%` : undefined });
+      rows.push({
+        label: 'Дальность башен',
+        current: item.specId === 'a' ? '+20% (Ветка А)' : '+10%',
+      });
+      rows.push({
+        label: 'Техноданные',
+        current: `+${lv * 8}%${item.specId === 'b' ? ' · +25% (Б)' : ''}`,
+        delta: !isMax ? `+8%` : undefined,
+      });
     } else if (def.id === 'overclock_tower') {
       const baseHaste = item.specId === 'b' ? 28 : 15;
       const curPct = Math.round(baseHaste + (lv - 1) * 1.5);
@@ -1609,12 +1698,53 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
       const curDmg = Math.round(def.attackDamage * (1 + (lv - 1) * 0.28));
       const nextDmg = Math.round(def.attackDamage * (1 + lv * 0.28));
       rows.push({ label: 'Урон', current: `${curDmg}`, delta: !isMax ? `+${nextDmg - curDmg}` : undefined });
+      if (def.attackRate) {
+        const curDps = Math.round(curDmg * def.attackRate);
+        const nextDps = Math.round(nextDmg * def.attackRate);
+        rows.push({
+          label: 'Темп / Урон/с',
+          current: `${def.attackRate}/с · ${curDps}/с`,
+          delta: !isMax ? `+${nextDps - curDps}/с` : undefined,
+        });
+      }
       if (def.attackRange) {
         rows.push({ label: 'Дальность', current: `${def.attackRange} кл.` });
+      }
+      if (def.splashRadius) {
+        rows.push({ label: 'По области', current: `${def.splashRadius} кл.` });
+      }
+      if (def.id === 'tesla_coil') {
+        rows.push({ label: 'Цепь молний', current: item.specId === 'a' ? '5 целей' : '3 цели' });
+      } else if (def.id === 'rail_tower') {
+        rows.push({ label: 'Пробитие', current: item.specId === 'a' ? '4 цели' : '2 цели' });
+      } else if (def.id === 'cryo_tower') {
+        rows.push({ label: 'Замедление', current: item.specId === 'a' ? '55%' : '40%' });
+      } else if (def.id === 'inferno_emitter') {
+        rows.push({ label: 'Разгон луча', current: item.specId === 'a' ? 'до ×4.0' : 'до ×3.4' });
       }
     } else if (def.id === 'dome_generator') {
       const curShield = 240 + lv * 120;
       rows.push({ label: 'Щит', current: `${curShield}`, delta: !isMax ? `+120` : undefined });
+      rows.push({ label: 'Радиус щита', current: item.specId === 'a' ? '3.3 кл.' : '2.6 кл.' });
+    } else if (def.isTrap) {
+      const trapDmg = def.attackDamage ? Math.round(def.attackDamage * (1 + (lv - 1) * 0.28)) : 0;
+      const nextTrapDmg = def.attackDamage ? Math.round(def.attackDamage * (1 + lv * 0.28)) : 0;
+      if (trapDmg > 0) {
+        rows.push({
+          label: 'Урон срабатывания',
+          current: `${trapDmg}`,
+          delta: !isMax ? `+${nextTrapDmg - trapDmg}` : undefined,
+        });
+      }
+      rows.push({
+        label: 'Радиус',
+        current: `${def.splashRadius || 1.8} кл.`,
+      });
+      rows.push({
+        label: 'Эффект',
+        current: def.id === 'emp_mine' ? 'Оглушение 2.4с' : 'Замедление 45% (4с)',
+        fullWidth: true,
+      });
     } else if (def.isHeroPost && def.heroInfo) {
       const hi = def.heroInfo;
       const curHeroHp = hi.hpBase + (lv - 1) * hi.hpPerLevel;
@@ -1623,17 +1753,25 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
       rows.push({ label: 'Герой', current: hi.heroName });
       rows.push({ label: 'ОЗ героя', current: `${curHeroHp}`, delta: !isMax ? `+${hi.hpPerLevel}` : undefined });
       rows.push({ label: 'Урон героя', current: `${curDmg}`, delta: !isMax ? `+${nextDmg - curDmg}` : undefined });
-      rows.push({ label: 'Навык', current: `${hi.skillCooldown}с КД` });
+      rows.push({ label: 'Перезарядка', current: `${hi.skillCooldown}с` });
     } else if (def.id === 'command_center') {
       const curBaseCap = getCommandCenterBaseStorage(lv);
       const nextBaseCap = getCommandCenterBaseStorage(lv + 1);
       rows.push({ label: 'Бонус ОЗ', current: `+${lv * 5}%`, delta: !isMax ? `+5%` : undefined });
       rows.push({ label: 'Выработка', current: `+${lv * 10} МВт`, delta: !isMax ? `+10 МВт` : undefined });
+      if (!isMax && (lv === 4 || lv === 9)) {
+        rows.push({
+          label: 'Дроны-строители',
+          current: `${getMaxBuilderSlots(lv)}`,
+          delta: '+1 строитель',
+          fullWidth: true,
+        });
+      }
       rows.push({
         label: 'Базовый склад',
-        current: `${curBaseCap.alloy.toLocaleString('ru-RU')} Спл · ${curBaseCap.plasma.toLocaleString('ru-RU')} Пл · ${curBaseCap.nanites.toLocaleString('ru-RU')} Нан`,
+        current: `Сплав ${curBaseCap.alloy.toLocaleString('ru-RU')} · Плазма ${curBaseCap.plasma.toLocaleString('ru-RU')} · Наниты ${curBaseCap.nanites.toLocaleString('ru-RU')}`,
         delta: !isMax
-          ? `+${(nextBaseCap.alloy - curBaseCap.alloy).toLocaleString('ru-RU')} Спл`
+          ? `+${(nextBaseCap.alloy - curBaseCap.alloy).toLocaleString('ru-RU')} Спл · +${(nextBaseCap.plasma - curBaseCap.plasma).toLocaleString('ru-RU')} Пл · +${(nextBaseCap.nanites - curBaseCap.nanites).toLocaleString('ru-RU')} Нан`
           : undefined,
         fullWidth: true,
       });
@@ -1778,7 +1916,7 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                       {selectedDef.name}
                     </h3>
                     {underConstruction ? (
-                      <span className="shrink-0 rounded bg-amber-400/20 px-1.5 py-0.5 font-mono-num text-[10px] font-bold text-amber-300 ring-1 ring-amber-400/40 whitespace-nowrap">
+                      <span className="shrink-0 rounded bg-amber-400/20 px-1.5 py-0.5 font-mono-num text-[11px] font-bold text-amber-300 ring-1 ring-amber-400/40 whitespace-nowrap">
                         {selectedItem.level <= 0
                           ? 'Стройка'
                           : `Ур. ${selectedItem.level}→${constructionTargetLv}`}
@@ -1788,9 +1926,12 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                         Ур. {selectedItem.level}/{selectedDef.maxLevel}
                       </span>
                     )}
-                    <span className="shrink-0 rounded border border-white/10 bg-slate-950/75 px-1 py-px font-mono-num text-[9.5px] text-slate-400 whitespace-nowrap">
+                    <span className="shrink-0 rounded border border-white/10 bg-slate-950/75 px-1 py-px font-mono-num text-[11px] text-slate-400 whitespace-nowrap">
                       {selectedDef.size}×{selectedDef.size}
                     </span>
+                  </div>
+                  <div className="mt-0.5 truncate text-[11px] text-slate-400">
+                    {selectedDef.role}
                   </div>
                 </div>
               </div>
@@ -1802,7 +1943,7 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                   setSelectedUid(null);
                 }}
                 aria-label="Закрыть панель здания"
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-slate-950/80 text-slate-400 transition-colors hover:text-slate-100"
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-slate-950/80 text-slate-400 transition-colors hover:text-slate-100"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -1822,8 +1963,9 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
               return (
                 <div className="rounded-xl border border-fuchsia-400/55 bg-gradient-to-r from-fuchsia-950/65 via-purple-950/60 to-indigo-950/60 p-2 shadow-[0_0_16px_rgba(217,70,239,0.2)]">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[10.5px] font-extrabold text-fuchsia-200">
-                      🛠 Админ: Ур. {curLv}/{selectedDef.maxLevel}
+                    <span className="inline-flex items-center gap-1 text-micro font-extrabold text-fuchsia-200">
+                      <Wrench className="h-3.5 w-3.5 shrink-0 text-fuchsia-300" />
+                      <span>Админ: Ур. {curLv}/{selectedDef.maxLevel}</span>
                     </span>
                     <div className="flex items-center gap-1">
                       <button
@@ -1855,7 +1997,7 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                           soundEngine.uiClick();
                           onAdminSetStructureLevel?.(selectedItem.uid, selectedDef.maxLevel);
                         }}
-                        className="rounded-md bg-fuchsia-500 px-2 py-1 text-[10px] font-extrabold text-slate-950 active:scale-95"
+                        className="rounded-md bg-fuchsia-500 px-2 py-1 text-[11px] font-extrabold text-slate-950 active:scale-95"
                       >
                         MAX
                       </button>
@@ -1879,7 +2021,7 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                           soundEngine.upgradePick();
                           onAdminFinishStructure?.(selectedItem.uid);
                         }}
-                        className="rounded-lg border border-amber-400/55 bg-amber-500/20 px-2 py-1 text-[10px] font-bold text-amber-200 active:scale-95"
+                        className="rounded-lg border border-amber-400/55 bg-amber-500/20 px-2 py-1 text-[11px] font-bold text-amber-200 active:scale-95"
                       >
                         Завершить стройку сейчас
                       </button>
@@ -1892,7 +2034,7 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                             soundEngine.uiClick();
                             onAdminToggleMastery?.(selectedDef.id, 'lv10');
                           }}
-                          className={`rounded-lg border px-2 py-1 text-[10px] font-bold active:scale-95 ${
+                          className={`rounded-lg border px-2 py-1 text-[11px] font-bold active:scale-95 ${
                             masteryState.lv10
                               ? 'border-emerald-400/60 bg-emerald-500/20 text-emerald-200'
                               : 'border-fuchsia-400/35 bg-slate-950/80 text-fuchsia-200'
@@ -1906,7 +2048,7 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                             soundEngine.uiClick();
                             onAdminToggleMastery?.(selectedDef.id, 'lv15');
                           }}
-                          className={`rounded-lg border px-2 py-1 text-[10px] font-bold active:scale-95 ${
+                          className={`rounded-lg border px-2 py-1 text-[11px] font-bold active:scale-95 ${
                             masteryState.lv15
                               ? 'border-amber-400/60 bg-amber-500/20 text-amber-200'
                               : 'border-fuchsia-400/35 bg-slate-950/80 text-fuchsia-200'
@@ -1935,7 +2077,7 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                       <span className="ml-1 text-emerald-400">({row.delta})</span>
                     )}
                     {row.subtext && (
-                      <span className="ml-1 text-[10px] font-normal text-slate-400">
+                      <span className="ml-1 text-[11px] font-normal text-slate-400">
                         {row.subtext}
                       </span>
                     )}
@@ -1946,7 +2088,7 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
 
             {/* Active Specialization or Lv. 5 Lock Hint */}
             {activeSpec ? (
-              <div className="flex items-center gap-1.5 rounded-lg border border-rose-400/30 bg-rose-950/25 px-2 py-1 text-[10.5px]">
+              <div className="flex items-center gap-1.5 rounded-lg border border-rose-400/30 bg-rose-950/25 px-2 py-1 text-[11px]">
                 <Flame className="h-3 w-3 shrink-0 text-rose-300" />
                 <span className="truncate text-slate-200">
                   <strong className="text-rose-200">Спец.: {activeSpec.name}</strong> —{' '}
@@ -1954,12 +2096,12 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                 </span>
               </div>
             ) : selectedDef.specializations.length > 0 && selectedItem.level < 5 ? (
-              <div className="flex items-center justify-between gap-2 rounded-lg border border-slate-800/80 bg-slate-900/55 px-2 py-1 text-[10px] text-slate-400">
+              <div className="flex items-center justify-between gap-2 rounded-lg border border-slate-800/80 bg-slate-900/55 px-2 py-1 text-[11px] text-slate-400">
                 <span className="inline-flex items-center gap-1 font-semibold text-slate-300">
                   <Flame className="h-3 w-3 shrink-0 text-rose-400/70" />
                   <span>Специализация</span>
                 </span>
-                <span className="inline-flex shrink-0 items-center gap-1 font-mono-num text-[9.5px] text-slate-400 whitespace-nowrap">
+                <span className="inline-flex shrink-0 items-center gap-1 font-mono-num text-[11px] text-slate-400 whitespace-nowrap">
                   <Lock className="h-2.5 w-2.5 shrink-0" />
                   <span>Откроется на Ур. 5 здания</span>
                 </span>
@@ -2001,7 +2143,7 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
 
                 return (
                   <div
-                    className={`rounded-lg border px-2.5 py-1.5 text-[10.5px] ${
+                    className={`rounded-lg border px-2.5 py-1.5 text-[11px] ${
                       st.isFull
                         ? 'border-amber-400/65 bg-amber-950/40'
                         : resTheme.border
@@ -2029,7 +2171,7 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                         style={{ width: `${pct}%` }}
                       />
                     </div>
-                    <div className="mt-1 flex items-center justify-between gap-2 text-[9.5px] text-slate-400">
+                    <div className="mt-1 flex items-center justify-between gap-2 text-[11px] text-slate-400">
                       <span>
                         {st.isFull
                           ? 'Добыча на паузе'
@@ -2061,7 +2203,7 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
 
             {/* Diamond Mine Yield Bar & Quick Collect */}
             {!underConstruction && isDiamondMine && selectedItem.level >= 1 && (
-              <div className="rounded-lg border border-sky-400/40 bg-sky-950/35 px-2.5 py-1.5 text-[10.5px]">
+              <div className="rounded-lg border border-sky-400/40 bg-sky-950/35 px-2.5 py-1.5 text-[11px]">
                 <div className="flex items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1 text-sky-200">
                     <ResourceIcon type="diamonds" size={12} />
@@ -2102,49 +2244,176 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
               </div>
             )}
 
-            {/* Hero Companion Selector (compact 1-line) */}
-            {selectedDef.isHeroPost && selectedDef.heroInfo && (
-              <div className="flex items-center justify-between gap-2 rounded-lg border border-white/10 bg-slate-950/75 px-2.5 py-1.5">
-                <div className="min-w-0">
-                  <div className="truncate text-[11px] font-bold" style={{ color: selectedDef.accent }}>
-                    {selectedDef.heroInfo.heroName} · Напарник
-                  </div>
-                  <div className="truncate text-[9.5px] text-slate-400">
-                    {selectedDef.heroInfo.campaignSupportSummary}
-                  </div>
-                </div>
-                {onSelectSupportHero && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      soundEngine.uiClick();
-                      onSelectSupportHero(selectedDef.heroInfo!.heroKind);
-                    }}
-                    className={`shrink-0 rounded-lg px-2.5 py-1 text-[10.5px] font-bold whitespace-nowrap transition-all ${
-                      resolveSelectedSupportHero(progress)?.kind === selectedDef.heroInfo.heroKind
-                        ? 'border border-emerald-400/60 bg-emerald-500/20 text-emerald-200'
-                        : 'bg-teal-400 text-slate-950 active:scale-95'
+            {/* Storage Fill Bar & Near-Full Warning */}
+            {!underConstruction &&
+              (selectedDef.id === 'alloy_storage' ||
+                selectedDef.id === 'plasma_storage' ||
+                selectedDef.id === 'nanite_bunker') &&
+              (() => {
+                const kind =
+                  selectedDef.id === 'alloy_storage'
+                    ? 'alloy'
+                    : selectedDef.id === 'plasma_storage'
+                      ? 'plasma'
+                      : 'nanites';
+                const have =
+                  kind === 'alloy'
+                    ? progress.alloy
+                    : kind === 'plasma'
+                      ? progress.plasma || 0
+                      : progress.nanites || 0;
+                const cap = storageCaps[kind];
+                const pct = cap > 0 ? Math.min(100, Math.round((have / cap) * 100)) : 0;
+                const isNearFull = pct >= 92;
+                const barCls = isNearFull
+                  ? 'from-amber-400 to-rose-400'
+                  : kind === 'alloy'
+                    ? 'from-amber-500 to-yellow-300'
+                    : kind === 'plasma'
+                      ? 'from-purple-500 to-fuchsia-400'
+                      : 'from-emerald-500 to-teal-300';
+                return (
+                  <div
+                    className={`rounded-lg border px-2.5 py-1.5 text-[11px] ${
+                      isNearFull
+                        ? 'border-amber-400/50 bg-amber-950/30'
+                        : 'border-white/10 bg-slate-950/75'
                     }`}
                   >
-                    {resolveSelectedSupportHero(progress)?.kind === selectedDef.heroInfo.heroKind
-                      ? 'Выбран'
-                      : 'Напарником'}
-                  </button>
-                )}
-              </div>
-            )}
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-slate-300">Заполненность склада</span>
+                      <span className="font-mono-num font-bold tabular-nums text-slate-100">
+                        {have.toLocaleString('ru-RU')} / {cap.toLocaleString('ru-RU')} ({pct}%)
+                      </span>
+                    </div>
+                    <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-slate-900">
+                      <div
+                        className={`h-full rounded-full bg-gradient-to-r transition-all ${barCls}`}
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
+                    {isNearFull && (
+                      <div className="mt-1 text-[11px] font-semibold text-amber-300">
+                        Склад почти полон — добыча скоро остановится
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
+
+            {/* Hero Companion Selector & Perks/Synergies Accordion */}
+            {selectedDef.isHeroPost && selectedDef.heroInfo && (() => {
+              const hi = selectedDef.heroInfo;
+              const relatedSynergies = HERO_SYNERGIES.filter(
+                (syn) => syn.a === hi.heroKind || syn.b === hi.heroKind
+              );
+              const isSelectedHero = resolveSelectedSupportHero(progress)?.kind === hi.heroKind;
+              return (
+                <div className="space-y-1.5">
+                  <div className="flex items-start justify-between gap-2 rounded-lg border border-white/10 bg-slate-950/75 px-2.5 py-2">
+                    <div className="min-w-0">
+                      <div className="text-[11px] font-bold" style={{ color: selectedDef.accent }}>
+                        {hi.heroName} · Напарник
+                      </div>
+                      <div className="mt-0.5 text-[11px] leading-snug text-slate-300">
+                        {hi.campaignSupportSummary}
+                      </div>
+                    </div>
+                    {onSelectSupportHero && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          soundEngine.uiClick();
+                          onSelectSupportHero(hi.heroKind);
+                        }}
+                        className={`min-h-[40px] shrink-0 rounded-lg px-2.5 py-1 text-[11px] font-bold whitespace-nowrap transition-all ${
+                          isSelectedHero
+                            ? 'border border-emerald-400/60 bg-emerald-500/20 text-emerald-200'
+                            : 'bg-teal-400 text-slate-950 active:scale-95'
+                        }`}
+                      >
+                        {isSelectedHero ? 'Выбран' : 'Напарником'}
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="rounded-lg border border-white/10 bg-slate-950/75">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        soundEngine.uiClick();
+                        setHeroPerksOpen((v) => !v);
+                      }}
+                      className="flex min-h-[40px] w-full items-center justify-between gap-2 px-2.5 py-1.5 text-left text-[11px] font-bold text-slate-200"
+                    >
+                      <span>Перки Ур. 3 / 6 / 10 и Синергии</span>
+                      {heroPerksOpen ? (
+                        <ChevronUp className="h-3.5 w-3.5 text-slate-400" />
+                      ) : (
+                        <ChevronDown className="h-3.5 w-3.5 text-slate-400" />
+                      )}
+                    </button>
+                    {heroPerksOpen && (
+                      <div className="space-y-1.5 border-t border-white/10 px-2.5 py-2 text-[11px]">
+                        {(hi.perks || []).map((perk) => {
+                          const unlocked = selectedItem.level >= perk.level;
+                          return (
+                            <div
+                              key={perk.level}
+                              className={`rounded-md border px-2 py-1 ${
+                                unlocked
+                                  ? 'border-emerald-500/35 bg-emerald-950/20 text-slate-200'
+                                  : 'border-slate-800 bg-slate-900/50 text-slate-400'
+                              }`}
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="font-bold">
+                                  Ур. {perk.level} · {perk.name}
+                                </span>
+                                {unlocked ? (
+                                  <CheckCircle2 className="h-3 w-3 shrink-0 text-emerald-400" />
+                                ) : (
+                                  <Lock className="h-3 w-3 shrink-0 text-slate-500" />
+                                )}
+                              </div>
+                              <div className="mt-0.5 leading-snug text-slate-300">
+                                {perk.description}
+                              </div>
+                            </div>
+                          );
+                        })}
+                        {relatedSynergies.length > 0 && (
+                          <div className="space-y-1 pt-1">
+                            <div className="text-[11px] font-bold text-cyan-300">Синергии отряда:</div>
+                            {relatedSynergies.map((syn) => (
+                              <div
+                                key={syn.id}
+                                className="rounded-md border border-cyan-500/25 bg-cyan-950/20 px-2 py-1 text-slate-200"
+                              >
+                                <div className="font-bold text-cyan-200">{syn.title}</div>
+                                <div className="mt-0.5 leading-snug text-slate-300">{syn.effectText}</div>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            })()}
 
             {/* Contextual Compact Controls */}
             {selectedDef.isTurret && (
               <div className="flex items-center justify-between gap-2 rounded-lg border border-white/10 bg-slate-950/70 px-2.5 py-1">
-                <span className="text-[10.5px] text-slate-400">Приоритет цели</span>
+                <span className="text-[11px] text-slate-400">Приоритет цели</span>
                 <button
                   type="button"
                   onClick={() => {
                     soundEngine.uiClick();
                     onCycleTurretPriority(selectedItem.uid);
                   }}
-                  className="flex items-center gap-1 rounded-md border border-cyan-500/40 bg-cyan-500/12 px-2 py-0.5 text-[10.5px] font-semibold text-cyan-200 active:scale-95"
+                  className="flex items-center gap-1 rounded-md border border-cyan-500/40 bg-cyan-500/12 px-2 py-0.5 text-[11px] font-semibold text-cyan-200 active:scale-95"
                 >
                   <Crosshair className="h-3 w-3" />
                   <span>{PRIORITY_LABELS[priorityMode]}</span>
@@ -2153,11 +2422,24 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
             )}
 
             {selectedDef.id === 'plasma_synthesizer' && (
-              <div className="flex items-center justify-between gap-2 rounded-lg border border-purple-500/30 bg-purple-500/10 px-2.5 py-1">
-                <div className="text-[10.5px] text-purple-200">
-                  <span className="font-mono-num font-bold">{ALLOY_TO_PLASMA_COST} Спл.</span> →{' '}
-                  <span className="font-mono-num font-bold">
-                    +{selectedItem.specId === 'b' ? Math.round(ALLOY_TO_PLASMA_YIELD * 1.5) : ALLOY_TO_PLASMA_YIELD} Пл.
+              <div className="flex items-center justify-between gap-2 rounded-lg border border-purple-500/30 bg-purple-500/10 px-2.5 py-1.5">
+                <div className="flex items-center gap-1.5 text-micro text-purple-200">
+                  <span
+                    className="inline-flex items-center gap-1 font-mono-num font-bold whitespace-nowrap text-amber-300"
+                    title={`Сплав: ${ALLOY_TO_PLASMA_COST}`}
+                  >
+                    <ResourceIcon type="alloy" size={12} />
+                    {ALLOY_TO_PLASMA_COST}
+                  </span>
+                  <span className="text-slate-400">→</span>
+                  <span
+                    className="inline-flex items-center gap-1 font-mono-num font-bold whitespace-nowrap text-purple-200"
+                    title={`Плазма: +${selectedItem.specId === 'b' ? Math.round(ALLOY_TO_PLASMA_YIELD * 1.5) : ALLOY_TO_PLASMA_YIELD}`}
+                  >
+                    <ResourceIcon type="plasma" size={12} />+
+                    {selectedItem.specId === 'b'
+                      ? Math.round(ALLOY_TO_PLASMA_YIELD * 1.5)
+                      : ALLOY_TO_PLASMA_YIELD}
                   </span>
                 </div>
                 <button
@@ -2167,16 +2449,30 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                     soundEngine.upgradePick();
                     onConvertAlloyToPlasma();
                   }}
-                  className={`flex shrink-0 items-center gap-1 rounded-md px-2 py-0.5 text-[10.5px] font-bold whitespace-nowrap ${
+                  className={`flex min-h-[40px] shrink-0 items-center gap-1 rounded-lg px-3 py-1 text-micro font-bold whitespace-nowrap ${
                     progress.alloy >= ALLOY_TO_PLASMA_COST
                       ? 'bg-purple-400 text-slate-950 active:scale-95'
                       : 'bg-slate-800 text-slate-500 cursor-not-allowed'
                   }`}
                 >
-                  <ArrowRightLeft className="h-3 w-3" />
+                  <ArrowRightLeft className="h-3.5 w-3.5" />
                   <span>Создать</span>
                 </button>
               </div>
+            )}
+
+            {selectedDef.id === 'command_center' && (
+              <button
+                type="button"
+                onClick={() => {
+                  soundEngine.uiClick();
+                  setResetModalOpen(true);
+                }}
+                className="flex min-h-[42px] w-full items-center justify-center gap-1.5 rounded-lg border border-rose-500/35 bg-rose-950/25 px-3 py-1.5 text-label font-semibold text-rose-200 transition-colors hover:bg-rose-500/20 active:scale-[0.98]"
+              >
+                <RotateCcw className="h-3.5 w-3.5 shrink-0 text-rose-300" />
+                <span>Сбросить планировку базы</span>
+              </button>
             )}
 
             {(selectedDef.id === 'synthesis_lab' ||
@@ -2185,10 +2481,10 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                 type="button"
                 onClick={() => {
                   soundEngine.uiClick();
-                  if (selectedDef.id === 'synthesis_lab') onOpenLabTab();
+                  if (selectedDef.id === 'synthesis_lab') onOpenLabTab('skills');
                   else onOpenWorkshopTab();
                 }}
-                className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-cyan-500/35 bg-cyan-500/12 py-1.5 text-[11px] font-semibold text-cyan-200 hover:bg-cyan-500/20"
+                className="flex min-h-[42px] w-full items-center justify-center gap-1.5 rounded-lg border border-cyan-500/35 bg-cyan-500/12 py-1.5 text-label font-semibold text-cyan-200 hover:bg-cyan-500/20"
               >
                 <Sparkles className="h-3.5 w-3.5" />
                 <span>
@@ -2218,7 +2514,7 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                     <span className="truncate">Выбор Ульты ({unlockedCount}/10)</span>
                   </span>
                   <span
-                    className="shrink-0 rounded-md bg-slate-950/70 px-2 py-0.5 text-[10px] font-mono-num"
+                    className="shrink-0 rounded-md bg-slate-950/70 px-2 py-0.5 text-[11px] font-mono-num"
                     style={{ color: activeUlt.color }}
                   >
                     {activeUlt.shortName}
@@ -2249,8 +2545,14 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                   )}
                 </button>
 
+                {selectedItem.level >= 10 && (
+                  <div className="mt-1 rounded-lg border border-amber-400/35 bg-amber-500/10 px-2.5 py-1.5 text-[11px] text-amber-200">
+                    Ур. 11–15: все чертежи открыты, усиливается крит-калибровка (+2%/ур.)
+                  </div>
+                )}
+
                 {forgeBlueprintsOpen && (
-                  <div className="mt-1 max-h-[140px] space-y-1 overflow-y-auto custom-scroll rounded-lg border border-orange-500/25 bg-slate-950/85 p-1.5">
+                  <div className="mt-1 space-y-1 rounded-lg border border-orange-500/25 bg-slate-950/85 p-1.5">
                     {getForgeWeapons().map((w) => {
                       const reqLv = w.forgeUnlockLevel || 1;
                       const isUnlocked =
@@ -2269,7 +2571,7 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                           }`}
                         >
                           <span
-                            className={`w-8 shrink-0 rounded px-1 py-0.5 text-center font-mono-num text-[9px] font-bold ${
+                            className={`w-8 shrink-0 rounded px-1 py-0.5 text-center font-mono-num text-[11px] font-bold ${
                               isUnlocked
                                 ? 'bg-emerald-500/20 text-emerald-300'
                                 : isNextGoal
@@ -2288,10 +2590,10 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                             />
                           </div>
                           <div className="min-w-0 flex-1">
-                            <div className="truncate text-[10.5px] font-semibold text-slate-100">
+                            <div className="truncate text-[11px] font-semibold text-slate-100">
                               {w.name}
                             </div>
-                            <div className="font-mono-num text-[9px] text-teal-300">
+                            <div className="font-mono-num text-[11px] text-teal-300">
                               Мощь {pStats.powerPct}%
                             </div>
                           </div>
@@ -2313,7 +2615,7 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
               (hqPreview.unlockedExpansion ||
                 hqPreview.newlyUnlocked.length > 0 ||
                 hqPreview.limitIncreases.length > 0) && (
-                <div className="rounded-lg border border-teal-500/30 bg-slate-950/80 px-2.5 py-1.5 text-[10px]">
+                <div className="rounded-lg border border-teal-500/30 bg-slate-950/80 px-2.5 py-1.5 text-[11px]">
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-bold text-teal-300">На Ур. {hqPreview.nextHqLevel}:</span>
                     {hqPreview.unlockedExpansion && (
@@ -2358,7 +2660,7 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                   <Sparkles className="h-3.5 w-3.5 text-amber-300" />
                   <span>Бонусы базы и кампании</span>
                 </span>
-                <span className="font-mono-num text-[10.5px] font-bold text-amber-300">
+                <span className="font-mono-num text-[11px] font-bold text-amber-300">
                   {masterySummaryCount}/{BUILDING_MASTERY_CATALOG.length * 2}
                 </span>
               </button>
@@ -2398,13 +2700,13 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                     }}
                     className="flex w-full items-center justify-between gap-2 px-2.5 py-1.5 text-left"
                   >
-                    <span className="flex min-w-0 items-center gap-1.5 text-[11px] font-bold text-violet-200">
-                      <span className="text-violet-300" aria-hidden="true">✦</span>
+                    <span className="flex min-w-0 items-center gap-1.5 text-micro font-bold text-violet-200">
+                      <Sparkles className="h-3.5 w-3.5 shrink-0 text-violet-300" />
                       <span className="truncate">Модули Мастерства: {unlockedCount}/2</span>
                     </span>
                     <span className="flex shrink-0 items-center gap-1.5">
                       {hasBuyableNow && (
-                        <span className="rounded bg-amber-400 px-1.5 py-px text-[9.5px] font-extrabold text-slate-950 whitespace-nowrap">
+                        <span className="rounded bg-amber-400 px-1.5 py-px text-[11px] font-extrabold text-slate-950 whitespace-nowrap">
                           Доступно!
                         </span>
                       )}
@@ -2438,7 +2740,7 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                           >
                             {/* Line 1: Level + Title + Inline Status / Buy CTA */}
                             <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-                              <div className="min-w-0 truncate text-[10.5px]">
+                              <div className="min-w-0 truncate text-[11px]">
                                 <span
                                   className={`font-mono-num font-bold ${
                                     isOmega ? 'text-amber-300' : 'text-violet-300'
@@ -2453,7 +2755,7 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                               {t.unlocked ? (
                                 levelMet ? (
                                   <span
-                                    className={`inline-flex shrink-0 items-center gap-0.5 text-[9.5px] font-bold whitespace-nowrap ${
+                                    className={`inline-flex shrink-0 items-center gap-0.5 text-[11px] font-bold whitespace-nowrap ${
                                       isOmega ? 'text-amber-300' : 'text-cyan-300'
                                     }`}
                                   >
@@ -2461,13 +2763,13 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                                     <span>Активно</span>
                                   </span>
                                 ) : (
-                                  <span className="inline-flex shrink-0 items-center gap-0.5 text-[9px] font-semibold text-slate-400 whitespace-nowrap">
+                                  <span className="inline-flex shrink-0 items-center gap-0.5 text-[11px] font-semibold text-slate-400 whitespace-nowrap">
                                     <CheckCircle2 className="h-2.5 w-2.5 text-slate-400" />
                                     <span>Активно (общий бонус типа)</span>
                                   </span>
                                 )
                               ) : !levelMet ? (
-                                <span className="inline-flex shrink-0 items-center gap-1 rounded border border-slate-700/70 bg-slate-950/75 px-1.5 py-0.5 font-mono-num text-[9px] font-semibold text-slate-400 whitespace-nowrap">
+                                <span className="inline-flex shrink-0 items-center gap-1 rounded border border-slate-700/70 bg-slate-950/75 px-1.5 py-0.5 font-mono-num text-[11px] font-semibold text-slate-400 whitespace-nowrap">
                                   <Lock className="h-2.5 w-2.5 shrink-0" />
                                   <span>Откроется на Ур. {t.reqLv} здания</span>
                                 </span>
@@ -2478,7 +2780,7 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                                   onClick={() =>
                                     onUnlockBuildingMastery(selectedDef.id, t.key, selectedItem.uid)
                                   }
-                                  className={`inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-0.5 font-mono-num text-[10px] font-extrabold whitespace-nowrap transition-all ${
+                                  className={`inline-flex min-h-[38px] shrink-0 items-center gap-1 rounded-md px-2.5 py-1 font-mono-num text-[11px] font-extrabold whitespace-nowrap transition-all ${
                                     canAfford
                                       ? isOmega
                                         ? 'bg-amber-400 text-slate-950 active:scale-95'
@@ -2486,18 +2788,14 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                                       : 'border border-rose-500/35 bg-slate-950 text-rose-400 cursor-not-allowed'
                                   }`}
                                 >
-                                  <ResourceIcon
-                                    type="swarmCores"
-                                    size={11}
-                                    className={canAfford ? 'text-rose-700' : ''}
-                                  />
+                                  <ResourceIcon type="swarmCores" size={12} />
                                   <span>{t.def.cost} Ядер</span>
                                 </button>
                               ) : null}
                             </div>
 
                             {/* Line 2: Compact Base + Campaign effect */}
-                            <div className="mt-1 text-[10px] leading-snug text-slate-300">
+                            <div className="mt-1 text-[11px] leading-snug text-slate-300">
                               <span className="text-cyan-300">База:</span> {t.def.baseSummary}
                               <span className="mx-1 text-slate-600">·</span>
                               <span className="text-amber-300">Бой:</span> {t.def.campaignSummary}
@@ -2541,12 +2839,12 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                   />
                 </div>
 
-                <div className="flex items-center gap-1.5">
+                <div className="flex flex-wrap items-center gap-1.5">
                   <button
                     type="button"
                     disabled={!canAffordSpeedup}
                     onClick={() => onSpeedupStructure(selectedItem.uid)}
-                    className={`flex min-h-[38px] flex-1 items-center justify-center gap-1.5 rounded-xl px-2.5 text-xs font-extrabold transition-all ${
+                    className={`flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl px-2.5 text-xs font-extrabold transition-all ${
                       isFreeSpeedup
                         ? 'bg-emerald-400 text-slate-950 active:scale-95'
                         : canAffordSpeedup
@@ -2572,7 +2870,8 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                     !isFreeSpeedup &&
                     (() => {
                       const usedBoosts = selectedItem.plasmaBoostsUsed || 0;
-                      const boostLimitReached = usedBoosts >= PLASMA_DRONE_BOOST_MAX_USES;
+                      const remBoosts = Math.max(0, PLASMA_DRONE_BOOST_MAX_USES - usedBoosts);
+                      const boostLimitReached = remBoosts <= 0;
                       const canAffordBoost =
                         !boostLimitReached && (progress.plasma || 0) >= PLASMA_DRONE_BOOST_COST;
                       return (
@@ -2584,14 +2883,16 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                             soundEngine.skillCoreOvercharge();
                             onPlasmaBoostStructure(selectedItem.uid);
                           }}
-                          className={`flex min-h-[38px] shrink-0 items-center gap-1 rounded-xl border px-2 font-mono-num text-[10.5px] font-bold transition-all ${
+                          className={`flex min-h-[44px] shrink-0 items-center gap-1 rounded-xl border px-2.5 font-mono-num text-[11px] font-bold whitespace-nowrap transition-all ${
                             canAffordBoost
                               ? 'border-fuchsia-400/50 bg-fuchsia-950/40 text-fuchsia-200 active:scale-95'
                               : 'border-slate-800 bg-slate-900/70 text-slate-500 cursor-not-allowed'
                           }`}
                         >
-                          <ResourceIcon type="plasma" size={14} />
-                          <span>-15м</span>
+                          <ResourceIcon type="plasma" size={13} />
+                          <span>
+                            {PLASMA_DRONE_BOOST_COST} · −15м ({remBoosts}/{PLASMA_DRONE_BOOST_MAX_USES})
+                          </span>
                         </button>
                       );
                     })()}
@@ -2604,11 +2905,11 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                       if (isNew) setSelectedUid(null);
                     }}
                     title={cancelRefund ? 'Отменить (возврат 80%)' : 'Отменить'}
-                    className="flex min-h-[38px] shrink-0 flex-col items-center justify-center rounded-xl border border-rose-500/40 bg-rose-950/35 px-2.5 text-rose-200 transition-all hover:bg-rose-950/55 active:scale-95"
+                    className="flex min-h-[44px] shrink-0 flex-col items-center justify-center rounded-xl border border-rose-500/40 bg-rose-950/35 px-2.5 text-rose-200 transition-all hover:bg-rose-950/55 active:scale-95"
                   >
-                    <span className="text-[10.5px] font-bold leading-tight">Отмена</span>
+                    <span className="text-[11px] font-bold leading-tight">Отмена</span>
                     {cancelRefund && (
-                      <span className="font-mono-num text-[8.5px] text-rose-300/90 leading-tight">
+                      <span className="font-mono-num text-[11px] text-rose-300/90 leading-tight">
                         80%
                       </span>
                     )}
@@ -2619,7 +2920,7 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
               <div className="space-y-1.5">
                 {/* Compact 1-row Upgrade Cost Chips */}
                 {!isMax && (
-                  <div className="flex flex-wrap items-center gap-1 font-mono-num text-[10px] font-semibold">
+                  <div className="flex flex-wrap items-center gap-1 font-mono-num text-[11px] font-semibold">
                     {isDiamondMine && diamondUpgradeCost !== null ? (() => {
                       const nextDef = getDiamondMineLevelDef(Math.max(1, selectedItem.level) + 1);
                       return (
@@ -2647,7 +2948,11 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                             }`}
                           >
                             <ResourceIcon type="alloy" size={11} />
-                            <span>{upCost.alloy.toLocaleString('ru-RU')}</span>
+                            <span>
+                              {progress.alloy >= upCost.alloy
+                                ? upCost.alloy.toLocaleString('ru-RU')
+                                : `${progress.alloy.toLocaleString('ru-RU')}/${upCost.alloy.toLocaleString('ru-RU')}`}
+                            </span>
                           </span>
                         )}
                         {upCost.crystals > 0 && (
@@ -2659,7 +2964,11 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                             }`}
                           >
                             <ResourceIcon type="crystals" size={11} />
-                            <span>{upCost.crystals.toLocaleString('ru-RU')}</span>
+                            <span>
+                              {progress.crystals >= upCost.crystals
+                                ? upCost.crystals.toLocaleString('ru-RU')
+                                : `${progress.crystals.toLocaleString('ru-RU')}/${upCost.crystals.toLocaleString('ru-RU')}`}
+                            </span>
                           </span>
                         )}
                         {upCost.plasma > 0 && (
@@ -2671,7 +2980,11 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                             }`}
                           >
                             <ResourceIcon type="plasma" size={11} />
-                            <span>{upCost.plasma.toLocaleString('ru-RU')}</span>
+                            <span>
+                              {(progress.plasma || 0) >= upCost.plasma
+                                ? upCost.plasma.toLocaleString('ru-RU')
+                                : `${(progress.plasma || 0).toLocaleString('ru-RU')}/${upCost.plasma.toLocaleString('ru-RU')}`}
+                            </span>
                           </span>
                         )}
                         {upCost.nanites > 0 && (
@@ -2683,7 +2996,11 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                             }`}
                           >
                             <ResourceIcon type="nanites" size={11} />
-                            <span>{upCost.nanites.toLocaleString('ru-RU')}</span>
+                            <span>
+                              {(progress.nanites || 0) >= upCost.nanites
+                                ? upCost.nanites.toLocaleString('ru-RU')
+                                : `${(progress.nanites || 0).toLocaleString('ru-RU')}/${upCost.nanites.toLocaleString('ru-RU')}`}
+                            </span>
                           </span>
                         )}
                         {upCost.techData > 0 && (
@@ -2695,7 +3012,11 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                             }`}
                           >
                             <ResourceIcon type="techData" size={11} />
-                            <span>{upCost.techData.toLocaleString('ru-RU')}</span>
+                            <span>
+                              {progress.techData >= upCost.techData
+                                ? upCost.techData.toLocaleString('ru-RU')
+                                : `${progress.techData.toLocaleString('ru-RU')}/${upCost.techData.toLocaleString('ru-RU')}`}
+                            </span>
                           </span>
                         )}
                         {upCost.swarmCores > 0 && (
@@ -2707,25 +3028,29 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                             }`}
                           >
                             <ResourceIcon type="swarmCores" size={11} />
-                            <span>{upCost.swarmCores.toLocaleString('ru-RU')}</span>
+                            <span>
+                              {(progress.swarmCores || 0) >= upCost.swarmCores
+                                ? upCost.swarmCores.toLocaleString('ru-RU')
+                                : `${(progress.swarmCores || 0).toLocaleString('ru-RU')}/${upCost.swarmCores.toLocaleString('ru-RU')}`}
+                            </span>
                           </span>
                         )}
                       </>
                     )}
                     {(needsCc || needsEnergy || needsBuilder) && (
-                      <span className="ml-auto text-[10px] font-semibold text-rose-400 whitespace-nowrap">
+                      <span className="ml-auto text-[11px] font-semibold text-rose-400 whitespace-nowrap">
                         {needsCc
-                          ? `Штаб Ур.${selectedItem.level + 1}`
+                          ? `Нужен Штаб Ур.${selectedItem.level + 1}`
                           : needsEnergy
-                            ? `+${selectedDef.energyPerLevel} МВт`
+                            ? `Нужно +${selectedDef.energyPerLevel} МВт`
                             : `0/${maxBuilders} строит.`}
                       </span>
                     )}
                   </div>
                 )}
 
-                {/* Compact Single-Row Actions: Upgrade + Move + optional Spec + Trash icon */}
-                <div className="flex items-center gap-1.5">
+                {/* Primary Full-Width Upgrade + Secondary Action Row (zero truncation on 360px) */}
+                <div className="space-y-1.5">
                   <button
                     type="button"
                     disabled={!canUpgrade}
@@ -2733,7 +3058,7 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                       soundEngine.upgradePick();
                       onUpgradeStructure(selectedItem.uid);
                     }}
-                    className={`flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-xl px-2.5 text-xs font-bold whitespace-nowrap transition-all ${
+                    className={`flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-bold whitespace-nowrap transition-all ${
                       isMax
                         ? 'bg-slate-800/70 text-slate-500 cursor-default'
                         : canUpgrade
@@ -2742,60 +3067,65 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                     }`}
                   >
                     <ArrowUpCircle className="h-4 w-4 shrink-0" />
-                    <span className="truncate">
+                    <span>
                       {isMax
-                        ? 'Макс. ур.'
+                        ? 'Максимальный уровень'
                         : needsBuilder
-                          ? 'Нет строителей'
+                          ? 'Нет свободных строителей'
                           : upgradeTimeSec > 0
                             ? `Улучшить (${formatDuration(upgradeTimeSec)})`
                             : 'Улучшить'}
                     </span>
                   </button>
 
-                  <button
-                    type="button"
-                    onClick={() => {
-                      soundEngine.uiClick();
-                      setMode('move');
-                    }}
-                    className="flex min-h-[40px] shrink-0 items-center justify-center gap-1 rounded-xl border border-white/12 bg-slate-900 px-2.5 text-[11px] font-semibold text-slate-200 whitespace-nowrap hover:border-sky-400/50 active:scale-95"
-                  >
-                    <Move className="h-3.5 w-3.5 text-sky-300" />
-                    <span>Переместить</span>
-                  </button>
-
-                  {selectedDef.specializations.length > 0 &&
-                    selectedItem.level >= 5 &&
-                    !selectedItem.specId && (
+                  <div className="flex items-center gap-1.5">
                     <button
                       type="button"
                       onClick={() => {
                         soundEngine.uiClick();
-                        setSpecModalUid(selectedItem.uid);
+                        setMode('move');
                       }}
-                      className="flex min-h-[40px] shrink-0 items-center justify-center gap-1 rounded-xl border border-rose-500/60 bg-rose-500/15 px-2 text-[11px] font-semibold text-rose-200 whitespace-nowrap active:scale-95"
+                      className="flex min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-white/12 bg-slate-900 px-2.5 text-[11px] font-semibold text-slate-200 whitespace-nowrap hover:border-sky-400/50 active:scale-95"
                     >
-                      <Flame className="h-3.5 w-3.5" />
-                      <span>Спец.</span>
+                      <Move className="h-3.5 w-3.5 text-sky-300" />
+                      <span>Переместить</span>
                     </button>
-                  )}
 
-                  {canDemolish && (
-                    <button
-                      type="button"
-                      aria-label="Снести здание"
-                      title="Снести здание"
-                      onClick={() => {
-                        soundEngine.uiClick();
-                        onRemoveStructure(selectedItem.uid);
-                        setSelectedUid(null);
-                      }}
-                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-rose-500/35 bg-rose-950/35 text-rose-400 transition-colors hover:border-rose-400/60 hover:text-rose-300 active:scale-95"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
-                  )}
+                    {selectedDef.specializations.length > 0 &&
+                      selectedItem.level >= 5 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          soundEngine.uiClick();
+                          setSpecModalUid(selectedItem.uid);
+                        }}
+                        className={`flex min-h-[42px] flex-1 items-center justify-center gap-1 rounded-xl border px-2.5 text-[11px] font-semibold whitespace-nowrap active:scale-95 ${
+                          selectedItem.specId
+                            ? 'border-emerald-500/45 bg-emerald-950/30 text-emerald-200'
+                            : 'border-rose-500/60 bg-rose-500/15 text-rose-200'
+                        }`}
+                      >
+                        <Flame className="h-3.5 w-3.5" />
+                        <span>{selectedItem.specId ? `Ветка ${selectedItem.specId.toUpperCase()}` : 'Спец. Ур.5'}</span>
+                      </button>
+                    )}
+
+                    {canDemolish && (
+                      <button
+                        type="button"
+                        aria-label="Снести здание"
+                        title="Снести здание"
+                        onClick={() => {
+                          soundEngine.uiClick();
+                          onRemoveStructure(selectedItem.uid);
+                          setSelectedUid(null);
+                        }}
+                        className="flex h-[42px] w-[42px] shrink-0 items-center justify-center rounded-xl border border-rose-500/35 bg-rose-950/35 text-rose-400 transition-colors hover:border-rose-400/60 hover:text-rose-300 active:scale-95"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    )}
+                  </div>
                 </div>
 
                 {/* Mass instant upgrade for walls of same level */}
@@ -2804,14 +3134,20 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                     (i) => i.defId === selectedItem.defId && i.level === selectedItem.level
                   );
                   if (sameLevelWalls.length <= 1) return null;
-                  const totalAlloy = upCost.alloy * sameLevelWalls.length;
-                  const totalCrystals = upCost.crystals * sameLevelWalls.length;
-                  const totalPlasma = upCost.plasma * sameLevelWalls.length;
-                  const canAffordAll =
-                    !needsCc &&
-                    progress.alloy >= totalAlloy &&
-                    progress.crystals >= totalCrystals &&
-                    (progress.plasma || 0) >= totalPlasma;
+                  const totalAlloy = adminFreeBuild ? 0 : upCost.alloy * sameLevelWalls.length;
+                  const totalCrystals = adminFreeBuild ? 0 : upCost.crystals * sameLevelWalls.length;
+                  const totalPlasma = adminFreeBuild ? 0 : upCost.plasma * sameLevelWalls.length;
+                  const totalEnergyNeed =
+                    selectedDef.energyPerLevel > 0
+                      ? selectedDef.energyPerLevel * sameLevelWalls.length
+                      : 0;
+                  const wallNeedsEnergy = !adminFreeBuild && totalEnergyNeed > energyStats.free;
+                  const hasResources =
+                    adminFreeBuild ||
+                    (progress.alloy >= totalAlloy &&
+                      progress.crystals >= totalCrystals &&
+                      (progress.plasma || 0) >= totalPlasma);
+                  const canAffordAll = !needsCc && !wallNeedsEnergy && hasResources;
                   return (
                     <button
                       type="button"
@@ -2820,7 +3156,7 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                         soundEngine.victory();
                         onUpgradeAllWallsOfLevel(selectedItem.level);
                       }}
-                      className={`flex w-full items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-[10.5px] font-bold transition-all ${
+                      className={`flex min-h-[42px] w-full items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition-all ${
                         canAffordAll
                           ? 'border-cyan-400/50 bg-cyan-950/35 text-cyan-200 hover:border-cyan-300 active:scale-[0.99]'
                           : 'border-slate-800 bg-slate-900/70 text-slate-500 cursor-not-allowed'
@@ -2829,24 +3165,34 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                       <span className="truncate">
                         Все стены Ур.{selectedItem.level} ({sameLevelWalls.length} шт.)
                       </span>
-                      <span className="inline-flex shrink-0 items-center gap-1.5 font-mono-num text-[10px] tabular-nums">
-                        {totalAlloy > 0 && (
-                          <span className="inline-flex items-center gap-0.5 text-amber-300">
-                            <ResourceIcon type="alloy" size={10} />
-                            {totalAlloy}
-                          </span>
-                        )}
-                        {totalPlasma > 0 && (
-                          <span className="inline-flex items-center gap-0.5 text-purple-300">
-                            <ResourceIcon type="plasma" size={10} />
-                            {totalPlasma}
-                          </span>
-                        )}
-                        {totalCrystals > 0 && (
-                          <span className="inline-flex items-center gap-0.5 text-cyan-300">
-                            <ResourceIcon type="crystals" size={10} />
-                            {totalCrystals}
-                          </span>
+                      <span className="inline-flex shrink-0 items-center gap-1.5 font-mono-num text-[11px] tabular-nums">
+                        {needsCc ? (
+                          <span className="text-rose-400">Штаб Ур.{selectedItem.level + 1}</span>
+                        ) : wallNeedsEnergy ? (
+                          <span className="text-rose-400">Мало МВт</span>
+                        ) : adminFreeBuild ? (
+                          <span className="text-emerald-300">Бесплатно</span>
+                        ) : (
+                          <>
+                            {totalAlloy > 0 && (
+                              <span className={`inline-flex items-center gap-0.5 ${progress.alloy >= totalAlloy ? 'text-amber-300' : 'text-rose-400'}`}>
+                                <ResourceIcon type="alloy" size={10} />
+                                {totalAlloy}
+                              </span>
+                            )}
+                            {totalPlasma > 0 && (
+                              <span className={`inline-flex items-center gap-0.5 ${(progress.plasma || 0) >= totalPlasma ? 'text-purple-300' : 'text-rose-400'}`}>
+                                <ResourceIcon type="plasma" size={10} />
+                                {totalPlasma}
+                              </span>
+                            )}
+                            {totalCrystals > 0 && (
+                              <span className={`inline-flex items-center gap-0.5 ${progress.crystals >= totalCrystals ? 'text-cyan-300' : 'text-rose-400'}`}>
+                                <ResourceIcon type="crystals" size={10} />
+                                {totalCrystals}
+                              </span>
+                            )}
+                          </>
                         )}
                       </span>
                     </button>
@@ -3119,7 +3465,7 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                   Линия стен ({countsByDef.energy_wall || 0}/
                   {getStructureMaxCount('energy_wall', ccLevel, expansionStage)})
                 </div>
-                <div className="text-[10.5px] text-slate-400">
+                <div className="text-[11px] text-slate-400">
                   Тапайте или проведите по свободным клеткам
                 </div>
               </div>
@@ -3142,7 +3488,7 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                 <div className="truncate text-xs font-bold text-emerald-300">
                   {getGridStructureById(ghostPlace.defId).name}
                 </div>
-                <div className="text-[10.5px] text-slate-400">
+                <div className="text-[11px] text-slate-400">
                   Перетащите призрак и подтвердите установку
                 </div>
               </div>
@@ -3155,7 +3501,7 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                 <div className="text-xs font-bold text-sky-300">
                   Перемещение: {selectedDef.name}
                 </div>
-                <div className="text-[10.5px] text-slate-400">
+                <div className="text-[11px] text-slate-400">
                   Тапните по свободной клетке сектора {currentStageDef.label}
                 </div>
               </div>
@@ -3180,16 +3526,18 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
           )}
 
           {mode === 'inspect' && !draggingUid && !bottomSheetVisible && activeOnboarding && !storyBuildTarget && (
-            <div className="pointer-events-auto flex items-center justify-between gap-2 rounded-xl border border-teal-400/40 bg-slate-900/85 px-2.5 py-2 shadow-lg backdrop-blur-md">
-              <div className="min-w-0">
-                <div className="flex items-center gap-1.5 text-[10.5px] font-bold text-teal-300">
-                  <span>
+            <div className="pointer-events-auto flex items-center justify-between gap-2 rounded-xl border border-teal-400/40 bg-slate-950/90 px-2.5 py-2 shadow-lg backdrop-blur-md">
+              <div className="min-w-0 flex-1">
+                <div className="text-micro font-bold leading-snug text-teal-300">
+                  <span className="font-mono-num tabular-nums whitespace-nowrap">
                     Задача {activeOnboarding.task.step}/4 ({claimedOnboardingCount}/4)
                   </span>
-                  <span>·</span>
-                  <span className="truncate text-slate-100">{activeOnboarding.task.title}</span>
+                  <span className="mx-1 text-slate-500">·</span>
+                  <span className="text-slate-100">{activeOnboarding.task.title}</span>
                 </div>
-                <p className="truncate text-[10px] text-slate-400">{activeOnboarding.task.hint}</p>
+                <p className="mt-0.5 line-clamp-2 text-micro leading-snug text-slate-300">
+                  {activeOnboarding.task.hint}
+                </p>
               </div>
               {activeOnboarding.completed ? (
                 <button
@@ -3198,7 +3546,7 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                     soundEngine.victory();
                     onClaimOnboarding(activeOnboarding.task.id);
                   }}
-                  className="flex shrink-0 items-center gap-1 rounded-lg bg-emerald-400 px-2.5 py-1.5 font-mono-num text-[11px] font-bold text-slate-950 whitespace-nowrap active:scale-95"
+                  className="flex min-h-[40px] shrink-0 items-center gap-1 rounded-lg bg-emerald-400 px-3 py-1.5 font-mono-num text-micro font-bold text-slate-950 whitespace-nowrap active:scale-95"
                 >
                   <CheckCircle2 className="h-3.5 w-3.5" />
                   <span>+{activeOnboarding.task.alloyReward}</span>
@@ -3225,7 +3573,7 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                     }
                     setBuildModalOpen(true);
                   }}
-                  className="shrink-0 rounded-lg border border-teal-400/50 bg-teal-400/15 px-2.5 py-1 text-[11px] font-semibold text-teal-200 whitespace-nowrap"
+                  className="flex min-h-[40px] shrink-0 items-center justify-center rounded-lg border border-teal-400/50 bg-teal-400/15 px-3 py-1.5 text-micro font-semibold text-teal-200 whitespace-nowrap active:scale-95"
                 >
                   К цели
                 </button>
@@ -3237,7 +3585,7 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
         {/* FLOATING RIGHT-EDGE COMPACT VERTICAL CAMERA & UTILITY CAPSULE */}
         {!bottomSheetVisible && (
           <div className="absolute right-2 top-1/2 z-10 -translate-y-1/2">
-            <div className="flex flex-col items-center gap-0.5 rounded-2xl border border-white/10 bg-slate-900/75 p-1 shadow-[0_8px_24px_rgba(2,6,23,0.7)] backdrop-blur-md">
+            <div className="flex flex-col items-center gap-1.5 rounded-2xl border border-white/15 bg-slate-950/85 p-1.5 shadow-[0_8px_24px_rgba(2,6,23,0.75)] backdrop-blur-md">
               <button
                 type="button"
                 onClick={() => {
@@ -3246,9 +3594,9 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                 }}
                 aria-label="Приблизить камеру"
                 title="Приблизить"
-                className="flex h-7 w-7 items-center justify-center rounded-xl text-slate-200 transition-all hover:bg-white/10 active:scale-[0.95]"
+                className="flex h-10 w-10 items-center justify-center rounded-xl text-slate-200 transition-all hover:bg-white/10 active:scale-[0.95]"
               >
-                <ZoomIn className="h-3.5 w-3.5" />
+                <ZoomIn className="h-4 w-4" />
               </button>
               <button
                 type="button"
@@ -3258,55 +3606,44 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                 }}
                 aria-label="Отдалить камеру"
                 title="Отдалить"
-                className="flex h-7 w-7 items-center justify-center rounded-xl text-slate-200 transition-all hover:bg-white/10 active:scale-[0.95]"
+                className="flex h-10 w-10 items-center justify-center rounded-xl text-slate-200 transition-all hover:bg-white/10 active:scale-[0.95]"
               >
-                <ZoomOut className="h-3.5 w-3.5" />
+                <ZoomOut className="h-4 w-4" />
               </button>
               <button
                 type="button"
                 onClick={resetCamera}
                 aria-label="Центрировать камеру"
                 title="Центр"
-                className="flex h-7 w-7 items-center justify-center rounded-xl text-cyan-300 transition-all hover:bg-white/10 active:scale-[0.95]"
+                className="flex h-10 w-10 items-center justify-center rounded-xl text-cyan-300 transition-all hover:bg-white/10 active:scale-[0.95]"
               >
-                <Compass className="h-3.5 w-3.5" />
+                <Compass className="h-4 w-4" />
               </button>
-
-              <div className="my-0.5 h-px w-5 bg-white/10" />
 
               {nextStageDef && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    soundEngine.uiClick();
-                    setExpandModalOpen(true);
-                  }}
-                  aria-label="Расширить сектор"
-                  title={`Расширить до ${nextStageDef.label}`}
-                  className={`relative flex h-7 w-7 items-center justify-center rounded-xl transition-all active:scale-[0.95] ${
-                    canAffordExpand
-                      ? 'bg-emerald-400/20 text-emerald-300 hover:bg-emerald-400/30'
-                      : 'text-slate-400 hover:bg-white/10 hover:text-slate-200'
-                  }`}
-                >
-                  <Expand className="h-3.5 w-3.5" />
-                  {canAffordExpand && (
-                    <span className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-emerald-400 ring-2 ring-slate-900" />
-                  )}
-                </button>
+                <>
+                  <div className="my-0.5 h-px w-6 bg-white/10" />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      soundEngine.uiClick();
+                      setExpandModalOpen(true);
+                    }}
+                    aria-label="Расширить сектор"
+                    title={`Расширить до ${nextStageDef.label}`}
+                    className={`relative flex h-10 w-10 items-center justify-center rounded-xl transition-all active:scale-[0.95] ${
+                      canAffordExpand
+                        ? 'bg-emerald-400/20 text-emerald-300 hover:bg-emerald-400/30'
+                        : 'text-slate-300 hover:bg-white/10 hover:text-slate-100'
+                    }`}
+                  >
+                    <Expand className="h-4 w-4" />
+                    {canAffordExpand && (
+                      <span className="absolute right-1 top-1 h-2 w-2 rounded-full bg-emerald-400 ring-2 ring-slate-900" />
+                    )}
+                  </button>
+                </>
               )}
-              <button
-                type="button"
-                onClick={() => {
-                  soundEngine.uiClick();
-                  setResetModalOpen(true);
-                }}
-                aria-label="Сброс базы"
-                title="Сброс планировки"
-                className="flex h-7 w-7 items-center justify-center rounded-xl text-rose-300/85 transition-all hover:bg-rose-500/15 hover:text-rose-300 active:scale-[0.95]"
-              >
-                <RotateCcw className="h-3.5 w-3.5" />
-              </button>
             </div>
           </div>
         )}
@@ -3337,11 +3674,12 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
             const syBot =
               ((ghostPlace.y + gDef.size) * CELL_PX - WORLD_PX / 2) * (baseScale * zoom) +
               displayH / 2;
-            const leftPx = Math.max(96, Math.min(displayW - 96, sx));
+            const halfBar = Math.min(132, Math.floor((displayW - 16) / 2));
+            const leftPx = Math.max(halfBar + 8, Math.min(displayW - halfBar - 8, sx));
             const placeBelow = syTop < 92;
             const topPx = placeBelow
               ? Math.min(displayH - 96, syBot + 10)
-              : Math.max(66, syTop - 44);
+              : Math.max(66, syTop - 48);
 
             return (
               <div
@@ -3350,22 +3688,25 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                   top: `${topPx}px`,
                   transform: 'translateX(-50%)',
                 }}
-                className="pointer-events-auto absolute z-20 flex items-center gap-1.5 rounded-xl border border-white/15 bg-slate-900/95 p-1 shadow-[0_10px_28px_rgba(2,6,23,0.92)] backdrop-blur-md"
+                className="pointer-events-auto absolute z-20 flex max-w-[calc(100%-16px)] items-center gap-1.5 rounded-xl border border-white/15 bg-slate-900/95 p-1 shadow-[0_10px_28px_rgba(2,6,23,0.92)] backdrop-blur-md"
               >
                 <button
                   type="button"
                   disabled={!gValid}
                   onClick={() => confirmGhostPlacement()}
-                  className={`rounded-lg px-3 py-1.5 text-xs font-bold whitespace-nowrap ${
+                  className={`flex min-h-[40px] items-center gap-1 rounded-lg px-3 py-1.5 text-label font-bold whitespace-nowrap ${
                     gValid
                       ? 'bg-emerald-400 text-slate-950 active:scale-95'
                       : 'bg-slate-800 text-slate-500 cursor-not-allowed'
                   }`}
                 >
-                  {(() => {
-                    const sec = adminFreeBuild ? 0 : getBuildTimeSeconds(gDef.id, 1);
-                    return sec > 0 ? `✓ Построить · ${formatDuration(sec)}` : '✓ Построить';
-                  })()}
+                  <Check className="h-3.5 w-3.5 shrink-0" />
+                  <span>
+                    {(() => {
+                      const sec = adminFreeBuild ? 0 : getBuildTimeSeconds(gDef.id, 1);
+                      return sec > 0 ? `Построить · ${formatDuration(sec)}` : 'Построить';
+                    })()}
+                  </span>
                 </button>
                 <button
                   type="button"
@@ -3373,9 +3714,10 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                     soundEngine.uiClick();
                     cancelPlacementMode();
                   }}
-                  className="rounded-lg border border-white/15 bg-slate-950 px-2.5 py-1.5 text-xs font-semibold text-slate-200 whitespace-nowrap"
+                  className="flex min-h-[40px] items-center gap-1 rounded-lg border border-white/15 bg-slate-950 px-2.5 py-1.5 text-label font-semibold text-slate-200 whitespace-nowrap"
                 >
-                  ✕ Отмена
+                  <X className="h-3.5 w-3.5 shrink-0" />
+                  <span>Отмена</span>
                 </button>
               </div>
             );
@@ -3392,7 +3734,7 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                   soundEngine.upgradePick();
                   onCollectAllResources();
                 }}
-                className={`pointer-events-auto flex items-center gap-1.5 rounded-full px-4 py-1.5 font-mono-num text-xs font-bold text-slate-950 transition-transform active:scale-95 ${
+                className={`pointer-events-auto flex min-h-[40px] items-center gap-1.5 rounded-full px-4 py-1.5 font-mono-num text-label font-bold text-slate-950 transition-transform active:scale-95 ${
                   hasAnyFullCollector
                     ? 'border-2 border-yellow-200 bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-500 shadow-[0_0_24px_rgba(250,204,21,0.72)] ring-2 ring-amber-400/50'
                     : 'border border-amber-300/60 bg-amber-400 shadow-[0_6px_22px_rgba(245,158,11,0.45)]'
@@ -3401,8 +3743,8 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                 <Sparkles className="h-3.5 w-3.5" />
                 <span>Собрать всё (+{totalPending.toLocaleString('ru-RU')})</span>
                 {hasAnyFullCollector && (
-                  <span className="rounded bg-red-600 px-1.5 py-0.5 text-[9px] font-extrabold tracking-wide text-amber-50">
-                    MAX
+                  <span className="rounded bg-red-600 px-1.5 py-0.5 text-micro font-extrabold tracking-wide text-amber-50">
+                    МАКС.
                   </span>
                 )}
               </button>
@@ -3423,7 +3765,7 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                 <Plus className="h-4 w-4 shrink-0" />
                 <span>Строить</span>
                 {totalUnlockBadges > 0 && (
-                  <span className="inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-emerald-950 px-1.5 font-mono-num text-[10px] font-extrabold tabular-nums text-emerald-300 ring-1 ring-emerald-400/60">
+                  <span className="inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-emerald-950 px-1.5 font-mono-num text-[11px] font-extrabold tabular-nums text-emerald-300 ring-1 ring-emerald-400/60">
                     +{totalUnlockBadges}
                   </span>
                 )}
@@ -3477,7 +3819,8 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
               <button
                 type="button"
                 onClick={() => setExpandModalOpen(false)}
-                className="flex h-7 w-7 items-center justify-center rounded-lg border border-white/10 bg-slate-950 text-slate-400"
+                aria-label="Закрыть окно расширения"
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-slate-950 text-slate-400 hover:text-slate-100"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -3485,22 +3828,44 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
             <p className="mt-2 text-xs leading-relaxed text-slate-300">
               Открывает дополнительную территорию вокруг аванпоста и увеличивает лимит защитных стен.
             </p>
+            {(() => {
+              const curSpan = currentStageDef.max - currentStageDef.min + 1;
+              const nextSpan = nextStageDef.max - nextStageDef.min + 1;
+              const addedCells = Math.max(0, nextSpan * nextSpan - curSpan * curSpan);
+              const curWallsMax = getStructureMaxCount('energy_wall', ccLevel, expansionStage);
+              const nextWallsMax = getStructureMaxCount('energy_wall', ccLevel, expansionStage + 1);
+              const wallDelta = Math.max(0, nextWallsMax - curWallsMax);
+              return (
+                <div className="mt-2 flex flex-wrap items-center gap-2 font-mono-num text-[11px] font-semibold">
+                  <span className="rounded-md border border-teal-500/35 bg-teal-500/12 px-2 py-0.5 text-teal-200">
+                    +{addedCells} {pluralizeRu(addedCells, ['клетка', 'клетки', 'клеток'])}
+                  </span>
+                  {wallDelta > 0 && (
+                    <span className="rounded-md border border-cyan-500/35 bg-cyan-500/12 px-2 py-0.5 text-cyan-200">
+                      +{wallDelta} к лимиту стен
+                    </span>
+                  )}
+                </div>
+              );
+            })()}
             <div className="mt-3 flex flex-wrap gap-3 rounded-xl border border-white/10 bg-slate-950/80 px-3 py-2 font-mono-num text-xs font-semibold">
-              <span className={ccLevel >= nextStageDef.ccLevelReq ? 'text-teal-300' : 'text-rose-400'}>
-                Штаб Ур.{nextStageDef.ccLevelReq}
+              <span className={`whitespace-nowrap ${ccLevel >= nextStageDef.ccLevelReq ? 'text-teal-300' : 'text-rose-400'}`}>
+                Штаб Ур. {nextStageDef.ccLevelReq}
               </span>
-              <span className={progress.alloy >= nextStageDef.alloyCost ? 'text-amber-300' : 'text-rose-400'}>
-                Сплав {nextStageDef.alloyCost}
+              <span className={`inline-flex items-center gap-1 whitespace-nowrap ${progress.alloy >= nextStageDef.alloyCost ? 'text-amber-300' : 'text-rose-400'}`} title={`Сплав: ${nextStageDef.alloyCost}`}>
+                <ResourceIcon type="alloy" size={12} />
+                {nextStageDef.alloyCost}
               </span>
-              <span className={(progress.plasma || 0) >= nextStageDef.plasmaCost ? 'text-purple-300' : 'text-rose-400'}>
-                Плазма {nextStageDef.plasmaCost}
+              <span className={`inline-flex items-center gap-1 whitespace-nowrap ${(progress.plasma || 0) >= nextStageDef.plasmaCost ? 'text-purple-300' : 'text-rose-400'}`} title={`Плазма: ${nextStageDef.plasmaCost}`}>
+                <ResourceIcon type="plasma" size={12} />
+                {nextStageDef.plasmaCost}
               </span>
             </div>
             <div className="mt-3.5 grid grid-cols-2 gap-2">
               <button
                 type="button"
                 onClick={() => setExpandModalOpen(false)}
-                className="rounded-xl border border-white/15 bg-slate-950 py-2 text-xs font-semibold text-slate-200"
+                className="min-h-[44px] rounded-xl border border-white/15 bg-slate-950 py-2 text-xs font-semibold text-slate-200"
               >
                 Отмена
               </button>
@@ -3511,7 +3876,7 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                   handleExpandClick();
                   setExpandModalOpen(false);
                 }}
-                className={`rounded-xl py-2 text-xs font-bold ${
+                className={`min-h-[44px] rounded-xl py-2 text-xs font-bold ${
                   canAffordExpand
                     ? 'bg-emerald-400 text-slate-950 active:scale-95'
                     : 'bg-slate-800 text-slate-500 cursor-not-allowed'
@@ -3534,7 +3899,7 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
           }}
         >
           <div
-            className="flex max-h-[84dvh] w-full max-w-[430px] flex-col rounded-t-2xl border-t border-white/15 bg-slate-900/95 px-3.5 pb-3.5 pt-2 shadow-2xl backdrop-blur-md"
+            className="flex max-h-[84dvh] w-full max-w-[430px] flex-col rounded-t-2xl border-t border-white/15 bg-slate-900/95 px-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] pt-2 shadow-2xl backdrop-blur-md"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Drag handle */}
@@ -3546,7 +3911,7 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                 <h3 className="font-display text-sm font-bold text-slate-100">
                   Строительство базы
                 </h3>
-                <p className="text-[11px] text-slate-400">
+                <p className="text-micro text-slate-400">
                   Сектор {currentStageDef.label} · выберите объект для размещения
                 </p>
               </div>
@@ -3557,7 +3922,7 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                   setBuildModalOpen(false);
                 }}
                 aria-label="Закрыть каталог"
-                className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 bg-slate-950 text-slate-400 hover:text-slate-100"
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-slate-950 text-slate-400 hover:text-slate-100"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -3578,7 +3943,7 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                       markTabSeen(tab.id, ccLevel);
                       setBuildTab(tab.id);
                     }}
-                    className={`flex items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-[11px] font-semibold whitespace-nowrap transition-colors ${
+                    className={`flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-micro font-semibold whitespace-nowrap transition-colors ${
                       active
                         ? 'bg-teal-400/20 text-teal-200 ring-1 ring-teal-400/40'
                         : 'text-slate-400 hover:text-slate-200'
@@ -3586,7 +3951,7 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                   >
                     <span className="truncate">{tab.label}</span>
                     {badge > 0 && (
-                      <span className="inline-flex h-4 min-w-[16px] shrink-0 items-center justify-center rounded-full bg-emerald-400 px-1 font-mono-num text-[9.5px] font-extrabold text-slate-950">
+                      <span className="inline-flex h-4 min-w-[16px] shrink-0 items-center justify-center rounded-full bg-emerald-400 px-1 font-mono-num text-[11px] font-extrabold text-slate-950">
                         +{badge}
                       </span>
                     )}
@@ -3656,12 +4021,12 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                         }`}
                       >
                         {isStoryHighlighted && (
-                          <div className="pointer-events-none absolute -top-2.5 left-1/2 z-10 -translate-x-1/2 animate-bounce rounded-full border border-amber-100 bg-amber-400 px-2 py-0.5 font-mono-num text-[9px] font-extrabold tracking-wider text-slate-950 uppercase shadow-lg whitespace-nowrap">
+                          <div className="pointer-events-none absolute -top-2.5 left-1/2 z-10 -translate-x-1/2 animate-bounce rounded-full border border-amber-100 bg-amber-400 px-2 py-0.5 font-mono-num text-[11px] font-extrabold tracking-wider text-slate-950 uppercase shadow-lg whitespace-nowrap">
                             ПОСТРОЙ ▼
                           </div>
                         )}
                         {/* Top Meta Row: Size + Build Time + Built Counter */}
-                        <div className="flex items-center justify-between gap-1 font-mono-num text-[10px]">
+                        <div className="flex items-center justify-between gap-1 font-mono-num text-[11px]">
                           <span className="rounded bg-slate-800/90 px-1.5 py-0.5 text-slate-300">
                             {def.size}×{def.size}
                           </span>
@@ -3678,10 +4043,13 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                           </span>
                         </div>
 
-                        {/* Live 2.5D Preview */}
+                        {/* Live 2.5D Preview with clear 1×1 / 2×2 scale badge */}
                         <div className="my-2 flex justify-center">
                           <div className="relative">
                             <StructureThumb defId={def.id} size={56} />
+                            <span className="pointer-events-none absolute -bottom-1 -right-1 rounded border border-slate-700 bg-slate-950/95 px-1 py-0.5 font-mono-num text-[11px] font-bold leading-none text-slate-200">
+                              {def.size}×{def.size}
+                            </span>
                             {isLocked && (
                               <div className="absolute inset-0 flex items-center justify-center rounded-xl bg-slate-950/70">
                                 <Lock className="h-5 w-5 text-slate-300" />
@@ -3690,18 +4058,18 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                           </div>
                         </div>
 
-                        {/* Title + 1-line role */}
-                        <div className="text-center">
-                          <div className="truncate text-xs font-bold text-slate-100">
+                        {/* Title + 2-line role (no ellipsis truncation on 360px) */}
+                        <div className="min-w-0 text-center">
+                          <div className="break-words text-xs font-bold leading-tight text-slate-100">
                             {def.name}
                           </div>
-                          <div className="mt-0.5 truncate text-[10px] text-slate-400">
+                          <div className="mt-0.5 line-clamp-2 break-words text-[11px] leading-snug text-slate-400">
                             {def.role}
                           </div>
                         </div>
 
                         {/* Cost Strip */}
-                        <div className="mt-2 flex flex-wrap items-center justify-center gap-2 font-mono-num text-[10px] font-semibold tabular-nums">
+                        <div className="mt-2 flex flex-wrap items-center justify-center gap-2 font-mono-num text-[11px] font-semibold tabular-nums">
                           {isDiamondMineDef ? (
                             <span
                               className={`inline-flex items-center gap-1 ${
@@ -3775,7 +4143,7 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                             markTabSeen(buildTab, ccLevel);
                             startPlacementMode(def.id);
                           }}
-                          className={`mt-2 flex min-h-[34px] w-full items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-[11px] font-bold whitespace-nowrap transition-transform ${
+                          className={`mt-2 flex min-h-[42px] w-full items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-micro font-bold whitespace-nowrap transition-transform ${
                             canPlace
                               ? 'bg-teal-400 text-slate-950 active:scale-95'
                               : 'bg-slate-800/90 text-slate-500 cursor-not-allowed'
@@ -3784,14 +4152,28 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                           {isLocked ? (
                             <>
                               <Lock className="h-3 w-3 shrink-0" />
-                              <span>{isDiamondMineDef ? 'Пройдите Акт I' : `Штаб Ур.${unlockReq}`}</span>
+                              <span>{isDiamondMineDef ? 'Пройдите Акт 1' : `Штаб Ур. ${unlockReq}`}</span>
                             </>
                           ) : atLimit ? (
                             <span>Лимит ({maxCount})</span>
                           ) : needsBuilder ? (
-                            <span>Строители 0/{maxBuilders}</span>
+                            <span>Нужен строитель</span>
                           ) : needsEnergy ? (
-                            <span>Мало МВт</span>
+                            <span>Нужна энергия</span>
+                          ) : !canAfford ? (
+                            <span>
+                              {isDiamondMineDef
+                                ? 'Мало Алмазов'
+                                : progress.alloy < buildCost.alloy
+                                  ? 'Мало Сплава'
+                                  : progress.crystals < buildCost.crystals
+                                    ? 'Мало Кристаллов'
+                                    : (progress.plasma || 0) < buildCost.plasma
+                                      ? 'Мало Плазмы'
+                                      : progress.techData < buildCost.techData
+                                        ? 'Мало Данных'
+                                        : 'Мало ресурсов'}
+                            </span>
                           ) : def.id === 'energy_wall' ? (
                             <span>Линия стен</span>
                           ) : (
@@ -3815,7 +4197,7 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
           onClick={() => setResetModalOpen(false)}
         >
           <div
-            className="w-full max-w-[350px] rounded-2xl border border-rose-500/40 bg-[#0B1120] p-4 shadow-2xl"
+            className="w-full max-w-[350px] rounded-2xl border border-rose-500/40 bg-slate-900/95 p-4 shadow-2xl backdrop-blur-md"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between">
@@ -3825,42 +4207,62 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
               <button
                 type="button"
                 onClick={() => setResetModalOpen(false)}
-                className="flex h-7 w-7 items-center justify-center rounded-lg border border-slate-800 bg-slate-900 text-slate-400"
+                aria-label="Закрыть окно сброса планировки"
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-slate-950 text-slate-400 hover:text-slate-100"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
             <p className="mt-2 text-xs leading-relaxed text-slate-300">
-              Все турели, стены, ловушки и вспомогательные здания будут разобраны, а Командный Центр
-              (3×3) и Завод Сплавов (2×2) останутся в центре. Вложенные ресурсы вернутся полностью:
+              Командный Центр (3×3) останется нетронутым на текущем уровне. Все турели, стены,
+              ловушки и прочие здания будут разобраны, а стартовый Завод Сплавов сбросится до Ур. 1
+              с полным возвратом стоимости улучшений:
             </p>
-            <div className="mt-2.5 flex flex-wrap gap-2.5 rounded-lg border border-slate-800 bg-slate-900/80 px-3 py-2 font-mono-num text-xs">
-              <span className="text-amber-300">
-                +{refundPreview.refundAlloy.toLocaleString('ru-RU')} Сплав
+            <div className="mt-2.5 flex flex-wrap gap-2.5 rounded-lg border border-white/10 bg-slate-950/80 px-3 py-2 font-mono-num text-xs tabular-nums">
+              <span
+                title={`Сплав: +${refundPreview.refundAlloy.toLocaleString('ru-RU')}`}
+                className="inline-flex items-center gap-1 whitespace-nowrap text-amber-300"
+              >
+                <ResourceIcon type="alloy" size={12} />+{refundPreview.refundAlloy.toLocaleString('ru-RU')}
               </span>
               {refundPreview.refundCrystals > 0 && (
-                <span className="text-cyan-300">
-                  +{refundPreview.refundCrystals.toLocaleString('ru-RU')} крист.
+                <span
+                  title={`Кристаллы: +${refundPreview.refundCrystals.toLocaleString('ru-RU')}`}
+                  className="inline-flex items-center gap-1 whitespace-nowrap text-cyan-300"
+                >
+                  <ResourceIcon type="crystals" size={12} />+{refundPreview.refundCrystals.toLocaleString('ru-RU')}
                 </span>
               )}
               {refundPreview.refundPlasma > 0 && (
-                <span className="text-sky-300">
-                  +{refundPreview.refundPlasma.toLocaleString('ru-RU')} Плазмы
+                <span
+                  title={`Плазма: +${refundPreview.refundPlasma.toLocaleString('ru-RU')}`}
+                  className="inline-flex items-center gap-1 whitespace-nowrap text-purple-300"
+                >
+                  <ResourceIcon type="plasma" size={12} />+{refundPreview.refundPlasma.toLocaleString('ru-RU')}
                 </span>
               )}
               {refundPreview.refundNanites > 0 && (
-                <span className="text-emerald-300">
-                  +{refundPreview.refundNanites.toLocaleString('ru-RU')} Нанитов
+                <span
+                  title={`Наниты: +${refundPreview.refundNanites.toLocaleString('ru-RU')}`}
+                  className="inline-flex items-center gap-1 whitespace-nowrap text-emerald-300"
+                >
+                  <ResourceIcon type="nanites" size={12} />+{refundPreview.refundNanites.toLocaleString('ru-RU')}
                 </span>
               )}
               {refundPreview.refundTechData > 0 && (
-                <span className="text-violet-300">
-                  +{refundPreview.refundTechData.toLocaleString('ru-RU')} Технод.
+                <span
+                  title={`Техноданные: +${refundPreview.refundTechData.toLocaleString('ru-RU')}`}
+                  className="inline-flex items-center gap-1 whitespace-nowrap text-violet-300"
+                >
+                  <ResourceIcon type="techData" size={12} />+{refundPreview.refundTechData.toLocaleString('ru-RU')}
                 </span>
               )}
               {refundPreview.refundCores > 0 && (
-                <span className="text-rose-300">
-                  +{refundPreview.refundCores.toLocaleString('ru-RU')} Ядер
+                <span
+                  title={`Ядра Роя: +${refundPreview.refundCores.toLocaleString('ru-RU')}`}
+                  className="inline-flex items-center gap-1 whitespace-nowrap text-rose-300"
+                >
+                  <ResourceIcon type="swarmCores" size={12} />+{refundPreview.refundCores.toLocaleString('ru-RU')}
                 </span>
               )}
             </div>
@@ -3868,7 +4270,7 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
               <button
                 type="button"
                 onClick={() => setResetModalOpen(false)}
-                className="rounded-lg border border-slate-700 bg-slate-900 py-2 text-xs font-semibold text-slate-200"
+                className="min-h-[44px] rounded-xl border border-white/15 bg-slate-950 py-2 text-xs font-semibold text-slate-200"
               >
                 Отмена
               </button>
@@ -3882,7 +4284,7 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                   setPlacingDefId(null);
                   setResetModalOpen(false);
                 }}
-                className="rounded-lg bg-rose-500 py-2 text-xs font-bold text-white active:scale-95"
+                className="min-h-[44px] rounded-xl bg-rose-500 py-2 text-xs font-bold text-white active:scale-95"
               >
                 Сбросить
               </button>
@@ -3898,7 +4300,7 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
           onClick={() => setSpecModalUid(null)}
         >
           <div
-            className="w-full max-w-[350px] rounded-2xl border border-rose-500/40 bg-[#0B1120] p-4 shadow-2xl"
+            className="w-full max-w-[350px] rounded-2xl border border-rose-500/40 bg-slate-900/95 p-4 shadow-2xl backdrop-blur-md"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between">
@@ -3911,7 +4313,8 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
               <button
                 type="button"
                 onClick={() => setSpecModalUid(null)}
-                className="flex h-7 w-7 items-center justify-center rounded-lg border border-slate-800 bg-slate-900 text-slate-400"
+                aria-label="Закрыть окно специализации"
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-slate-950 text-slate-400 hover:text-slate-100"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -3927,21 +4330,36 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
             <div className="mt-3 space-y-2.5">
               {specDef.specializations.map((opt) => {
                 const levelMet = specItem.level >= 5;
-                const canAfford = levelMet && (progress.swarmCores || 0) >= opt.coreCost;
+                const isSelectedSpec = specItem.specId === opt.id;
+                const canAfford = levelMet && !isSelectedSpec && (progress.swarmCores || 0) >= opt.coreCost;
                 return (
                   <div
                     key={opt.id}
-                    className="rounded-xl border border-slate-800 bg-slate-900/70 p-3"
+                    className={`rounded-xl border p-3 ${
+                      isSelectedSpec
+                        ? 'border-emerald-400/60 bg-emerald-950/25'
+                        : 'border-white/10 bg-slate-950/75'
+                    }`}
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div>
-                        <div className="text-sm font-semibold text-slate-100">{opt.name}</div>
-                        <div className="mt-0.5 text-xs text-slate-400">{opt.effectSummary}</div>
+                        <div className="flex items-center gap-1.5">
+                          <span className="rounded bg-slate-800 px-1.5 py-0.5 font-mono-num text-[11px] font-bold text-cyan-300">
+                            Ветка {opt.id === 'a' ? 'А' : 'Б'}
+                          </span>
+                          <span className="text-sm font-semibold text-slate-100">{opt.name}</span>
+                        </div>
+                        <div className="mt-1 text-xs text-slate-300">{opt.effectSummary}</div>
                       </div>
-                      {!levelMet ? (
-                        <span className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-700/70 bg-slate-950/75 px-2 py-1 font-mono-num text-[10px] font-semibold text-slate-400 whitespace-nowrap">
+                      {isSelectedSpec ? (
+                        <span className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-emerald-400/50 bg-emerald-500/20 px-2.5 py-1.5 text-[11px] font-bold text-emerald-200 whitespace-nowrap">
+                          <Check className="h-3.5 w-3.5" />
+                          <span>Активна</span>
+                        </span>
+                      ) : !levelMet ? (
+                        <span className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-700/70 bg-slate-950/75 px-2 py-1 font-mono-num text-[11px] font-semibold text-slate-400 whitespace-nowrap">
                           <Lock className="h-3 w-3 shrink-0" />
-                          <span>Откроется на Ур. 5 здания</span>
+                          <span>Ур. 5 здания</span>
                         </span>
                       ) : (
                         <button
@@ -3952,14 +4370,16 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                             onSpecializeStructure(specItem.uid, opt.id);
                             setSpecModalUid(null);
                           }}
-                          className={`inline-flex shrink-0 items-center gap-1 rounded-lg px-3 py-1.5 font-mono-num text-xs font-bold whitespace-nowrap ${
+                          className={`inline-flex min-h-[42px] shrink-0 items-center gap-1 rounded-lg px-3 py-1.5 font-mono-num text-xs font-bold whitespace-nowrap ${
                             canAfford
                               ? 'bg-rose-500 text-white active:scale-95'
                               : 'bg-slate-800 text-slate-500 cursor-not-allowed'
                           }`}
                         >
                           <ResourceIcon type="swarmCores" size={12} />
-                          <span>{opt.coreCost} Ядро</span>
+                          <span>
+                            {opt.coreCost} {pluralizeRu(opt.coreCost, ['Ядро', 'Ядра', 'Ядер'])}
+                          </span>
                         </button>
                       )}
                     </div>
@@ -3974,7 +4394,7 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
       {/* Ult Lab Modal (10 Hero-coupled Base Defense Ults) */}
       {ultLabModalOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/80 p-2.5 backdrop-blur-sm sm:items-center sm:p-3"
+          className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/80 p-2.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] backdrop-blur-sm sm:items-center sm:p-3"
           onClick={() => setUltLabModalOpen(false)}
         >
           <div
@@ -3995,7 +4415,7 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                   setUltLabModalOpen(false);
                 }}
                 aria-label="Закрыть Лабораторию Ульт"
-                className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 bg-slate-900 text-slate-400 hover:text-slate-100"
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-slate-900 text-slate-400 hover:text-slate-100"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -4003,7 +4423,7 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
             <div className="flex-1 overflow-y-auto p-3.5">
               <UltLabSelector
                 labLevel={
-                  gridItems.find((i) => i.defId === 'consumables_workshop')?.level || 1
+                  gridItems.find((i) => i.defId === 'consumables_workshop')?.level ?? 0
                 }
                 selectedUltId={progress.base.selectedBaseDefenseUlt}
                 onSelectUlt={(ultId) => {

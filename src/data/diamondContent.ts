@@ -75,7 +75,7 @@ export function computePendingDiamondMineYield(
   nextDiamondInMs: number;
 } {
   const mine = (base.gridItems || []).find((i) => i.defId === 'diamond_mine');
-  if (!mine || mine.level <= 0 || (mine.buildEndsAt && mine.buildEndsAt > now)) {
+  if (!mine || mine.level <= 0 || (mine.constructionEndTime && mine.constructionEndTime > now)) {
     return {
       built: Boolean(mine),
       level: mine?.level || 0,
@@ -164,13 +164,13 @@ export const DIAMOND_WEAPONS: WeaponDef[] = [
     name: 'Звёздный Аннигилятор',
     tagline: 'Алмазная элита · Поджигающий фотонный сгусток',
     description:
-      'Тяжёлая фотонная пушка: выпускает взрывной энергосгусток (AoE 78) и поджигает линию плазменным следом. Высокий урон по группам без акцента на бронебой.',
+      'Тяжёлая фотонная пушка: выпускает взрывной энергосгусток по области и поджигает линию плазменным следом. Высокий урон по группам без акцента на бронебой.',
     isExotic: true,
     unlockSource: 'diamond_shop',
     diamondPrice: 80,
     unlockBossId: null,
-    unlockLabel: 'Алмазный магазин · 80 💎',
-    damageMult: 1.88,
+    unlockLabel: 'Алмазный магазин · 80 Алмазов',
+    damageMult: 1.98,
     fireRateMult: 0.68,
     armorPierce: 0.15,
     pierceCount: 1,
@@ -194,7 +194,7 @@ export const DIAMOND_WEAPONS: WeaponDef[] = [
     unlockSource: 'diamond_shop',
     diamondPrice: 140,
     unlockBossId: null,
-    unlockLabel: 'Алмазный магазин · 140 💎',
+    unlockLabel: 'Алмазный магазин · 140 Алмазов',
     damageMult: 1.08,
     fireRateMult: 1.56,
     armorPierce: 0.25,
@@ -220,7 +220,7 @@ export const DIAMOND_WEAPONS: WeaponDef[] = [
     unlockSource: 'diamond_shop',
     diamondPrice: 220,
     unlockBossId: null,
-    unlockLabel: 'Алмазный магазин · 220 💎',
+    unlockLabel: 'Алмазный магазин · 220 Алмазов',
     damageMult: 0.94,
     fireRateMult: 1.64,
     armorPierce: 0.45,
@@ -246,7 +246,7 @@ export const DIAMOND_WEAPONS: WeaponDef[] = [
     unlockSource: 'diamond_shop',
     diamondPrice: 320,
     unlockBossId: null,
-    unlockLabel: 'Алмазный магазин · 320 💎',
+    unlockLabel: 'Алмазный магазин · 320 Алмазов',
     damageMult: 0.77,
     fireRateMult: 1.72,
     armorPierce: 0.35,
@@ -275,8 +275,8 @@ export const DIAMOND_WEAPONS: WeaponDef[] = [
     unlockSource: 'diamond_shop',
     diamondPrice: 450,
     unlockBossId: null,
-    unlockLabel: 'Алмазный магазин · 450 💎',
-    damageMult: 1.53,
+    unlockLabel: 'Алмазный магазин · 450 Алмазов',
+    damageMult: 1.62,
     fireRateMult: 0.56,
     armorPierce: 0.65,
     pierceCount: 2,
@@ -304,7 +304,7 @@ export const DIAMOND_SKINS: HeroSkinDef[] = [
     tagline: 'Стелс-броня · Цифровой шлейф',
     description:
       'Матово-чёрная стелс-броня с неоново-бирюзовым визором, скошенными наплечниками и цифровым шлейфом при свайпах.',
-    unlockLabel: 'Алмазный магазин · 50 💎',
+    unlockLabel: 'Алмазный магазин · 50 Алмазов',
     diamondPrice: 50,
     primaryColor: '#2DD4BF',
     secondaryColor: '#5EEAD4',
@@ -319,7 +319,7 @@ export const DIAMOND_SKINS: HeroSkinDef[] = [
     tagline: 'Штурмовая броня · Огненный след',
     description:
       'Тяжёлый красно-золотой экзокостюм с командным гребнем на шлеме, массивными наплечниками и огненным реактивным следом.',
-    unlockLabel: 'Алмазный магазин · 70 💎',
+    unlockLabel: 'Алмазный магазин · 70 Алмазов',
     diamondPrice: 70,
     primaryColor: '#EF4444',
     secondaryColor: '#FBBF24',
@@ -334,7 +334,7 @@ export const DIAMOND_SKINS: HeroSkinDef[] = [
     tagline: 'Зимний экзокостюм · Морозный шлейф',
     description:
       'Бело-стальная полярная броня с хищным ледяным визором, крио-стабилизаторами и морозным голубым шлейфом.',
-    unlockLabel: 'Алмазный магазин · 90 💎',
+    unlockLabel: 'Алмазный магазин · 90 Алмазов',
     diamondPrice: 90,
     primaryColor: '#38BDF8',
     secondaryColor: '#E0F2FE',
@@ -349,7 +349,7 @@ export const DIAMOND_SKINS: HeroSkinDef[] = [
     tagline: 'Имперская гвардия · Золотое сияние',
     description:
       'Элитная бело-золотая броня с королевскими наплечниками, рифлёным шлемом гвардии и золотым сиянием.',
-    unlockLabel: 'Алмазный магазин · 110 💎',
+    unlockLabel: 'Алмазный магазин · 110 Алмазов',
     diamondPrice: 110,
     primaryColor: '#FACC15',
     secondaryColor: '#FEF3C7',
@@ -364,7 +364,7 @@ export const DIAMOND_SKINS: HeroSkinDef[] = [
     tagline: 'Хим-защита · Кислотный след',
     description:
       'Тёмно-графитовый костюм с кислотно-зелёными энерготрубками на ранце, маской-респиратором и ядовитым следом.',
-    unlockLabel: 'Алмазный магазин · 130 💎',
+    unlockLabel: 'Алмазный магазин · 130 Алмазов',
     diamondPrice: 130,
     primaryColor: '#84CC16',
     secondaryColor: '#BEF264',
@@ -379,7 +379,7 @@ export const DIAMOND_SKINS: HeroSkinDef[] = [
     tagline: 'Обсидиан · Кристаллические крылья',
     description:
       'Обсидианово-фиолетовый костюм с раскрытыми кристаллическими крыльями-стабилизаторами и пурпурной аурой.',
-    unlockLabel: 'Алмазный магазин · 160 💎',
+    unlockLabel: 'Алмазный магазин · 160 Алмазов',
     diamondPrice: 160,
     primaryColor: '#A855F7',
     secondaryColor: '#E879F9',
@@ -394,7 +394,7 @@ export const DIAMOND_SKINS: HeroSkinDef[] = [
     tagline: 'Осадный экзоскелет · Плазменный ранец',
     description:
       'Оранжево-титановая штурмовая броня с двойным плазменным ранцем, тяжёлыми щитками и снопом искр.',
-    unlockLabel: 'Алмазный магазин · 190 💎',
+    unlockLabel: 'Алмазный магазин · 190 Алмазов',
     diamondPrice: 190,
     primaryColor: '#F97316',
     secondaryColor: '#FDE047',
@@ -409,7 +409,7 @@ export const DIAMOND_SKINS: HeroSkinDef[] = [
     tagline: 'Киберпанк · Голографический шарф',
     description:
       'Стильный тёмно-синий киберпанк-костюм с малиновыми лезвиями-наплечниками и развевающимся голографическим шарфом-шлейфом.',
-    unlockLabel: 'Алмазный магазин · 220 💎',
+    unlockLabel: 'Алмазный магазин · 220 Алмазов',
     diamondPrice: 220,
     primaryColor: '#EC4899',
     secondaryColor: '#38BDF8',
@@ -424,7 +424,7 @@ export const DIAMOND_SKINS: HeroSkinDef[] = [
     tagline: 'Грави-броня · Тёмное ядро и кольца',
     description:
       'Футуристический звёздный экзокостюм с парящим тёмным ядром на спине и вращающимися гравитационными кольцами.',
-    unlockLabel: 'Алмазный магазин · 260 💎',
+    unlockLabel: 'Алмазный магазин · 260 Алмазов',
     diamondPrice: 260,
     primaryColor: '#818CF8',
     secondaryColor: '#C084FC',
@@ -439,7 +439,7 @@ export const DIAMOND_SKINS: HeroSkinDef[] = [
     tagline: 'Легендарный · Энергокольцо времени',
     description:
       'Самый редкий платиново-бирюзовый экзокостюм с парящим хроно-кольцом за спиной и темпоральным следом при каждом свайпе.',
-    unlockLabel: 'Алмазный магазин · 300 💎',
+    unlockLabel: 'Алмазный магазин · 300 Алмазов',
     diamondPrice: 300,
     primaryColor: '#22D3EE',
     secondaryColor: '#FDE047',

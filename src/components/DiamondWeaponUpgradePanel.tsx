@@ -26,27 +26,27 @@ export const DiamondWeaponLevelBadge: React.FC<DiamondWeaponLevelBadgeProps> = (
   if (compact) {
     return (
       <span
-        className={`inline-flex items-center gap-0.5 rounded px-1 py-0.5 font-mono-num text-[7.5px] font-bold leading-none ${
+        className={`inline-flex items-center gap-0.5 rounded px-1 py-0.5 font-mono-num text-[11px] font-bold leading-none ${
           isMax
             ? 'border border-amber-400/70 bg-amber-500/25 text-amber-200 shadow-[0_0_8px_rgba(251,191,36,0.45)]'
             : 'border border-sky-400/45 bg-sky-500/20 text-sky-200'
         }`}
       >
-        {isMax ? 'MAX' : `Ур.${level}`}
+        {isMax ? 'МАКС.' : `Ур.${level}`}
       </span>
     );
   }
 
   return (
     <span
-      className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 font-mono-num text-[10px] font-bold leading-none whitespace-nowrap ${
+      className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 font-mono-num text-[11px] font-bold leading-none whitespace-nowrap ${
         isMax
           ? 'border-amber-400/75 bg-gradient-to-r from-amber-500/25 via-yellow-400/20 to-amber-500/25 text-amber-200 shadow-[0_0_12px_rgba(251,191,36,0.38)]'
           : 'border-sky-400/45 bg-sky-500/15 text-sky-200'
       }`}
     >
       {isMax && <Crown className="h-2.5 w-2.5 animate-pulse text-amber-300" />}
-      <span>{isMax ? 'Ур. 5/5 MAX' : `Ур. ${level}/${DIAMOND_WEAPON_MAX_LEVEL}`}</span>
+      <span>{isMax ? 'Ур. 5/5 МАКС.' : `Ур. ${level}/${DIAMOND_WEAPON_MAX_LEVEL}`}</span>
     </span>
   );
 };
@@ -73,9 +73,9 @@ export const DiamondWeaponUpgradePanel: React.FC<DiamondWeaponUpgradePanelProps>
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 text-[11px] font-bold text-amber-200">
             <Crown className="h-3.5 w-3.5 shrink-0 animate-pulse text-amber-300" />
-            <span>Мастерство орудия · Ур. 5/5 MAX</span>
+            <span>Мастерство орудия · Ур. 5/5 МАКС.</span>
           </div>
-          <span className="font-mono-num text-[9.5px] font-semibold text-amber-300/90">
+          <span className="font-mono-num text-[11px] font-semibold text-amber-300/90">
             Перк активен
           </span>
         </div>
@@ -83,7 +83,7 @@ export const DiamondWeaponUpgradePanel: React.FC<DiamondWeaponUpgradePanelProps>
           <span className="font-semibold text-amber-300">«{perk.title}»:</span>{' '}
           <span className="text-slate-200">{perk.shortDesc}</span>
         </div>
-        <div className="mt-1.5 font-mono-num text-[10px] text-amber-200/80">
+        <div className="mt-1.5 font-mono-num text-[11px] text-amber-200/80">
           Бонус уровня: Урон +28% · Темп +12% · Крит +8% · Бронебой +10%
         </div>
       </div>
@@ -130,17 +130,17 @@ export const DiamondWeaponUpgradePanel: React.FC<DiamondWeaponUpgradePanelProps>
             ))}
           </div>
         </div>
-        <span className="text-[10px] font-medium text-emerald-300/90">Мгновенно</span>
+        <span className="text-[11px] font-medium text-emerald-300/90">Мгновенно</span>
       </div>
 
       {/* Stat gain preview */}
-      <div className="mt-1.5 font-mono-num text-[10.5px] font-semibold text-emerald-300">
+      <div className="mt-1.5 font-mono-num text-[11px] font-semibold text-emerald-300">
         След. уровень: {nextDelta}
       </div>
 
       {/* Lv. 5 unique perk preview */}
       {isNextLv5 ? (
-        <div className="mt-1.5 flex items-start gap-1.5 rounded-md border border-amber-400/35 bg-amber-500/10 px-2 py-1.5 text-[10.5px] leading-snug text-amber-100">
+        <div className="mt-1.5 flex items-start gap-1.5 rounded-md border border-amber-400/35 bg-amber-500/10 px-2 py-1.5 text-[11px] leading-snug text-amber-100">
           <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-300" />
           <div>
             <span className="font-bold text-amber-300">Перк Ур. 5 «{perk.title}»:</span>{' '}
@@ -148,7 +148,7 @@ export const DiamondWeaponUpgradePanel: React.FC<DiamondWeaponUpgradePanelProps>
           </div>
         </div>
       ) : (
-        <div className="mt-1 text-[10px] leading-snug text-slate-400">
+        <div className="mt-1 text-[11px] leading-snug text-slate-400">
           <span className="font-semibold text-amber-300/90">На Ур. 5:</span> «{perk.title}» —{' '}
           {perk.shortDesc}
         </div>
@@ -185,7 +185,7 @@ export const DiamondWeaponUpgradePanel: React.FC<DiamondWeaponUpgradePanelProps>
             soundEngine.uiClick();
             onUpgrade(weaponId);
           }}
-          className={`inline-flex min-h-[34px] shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-[11.5px] font-bold whitespace-nowrap transition-all ${
+          className={`inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-bold whitespace-nowrap transition-all ${
             canAfford
               ? isNextLv5
                 ? 'bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-400 text-slate-950 shadow-[0_0_16px_-4px_rgba(251,191,36,0.75)] hover:brightness-105 active:scale-95'

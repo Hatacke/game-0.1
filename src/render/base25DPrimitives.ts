@@ -1,16 +1,6 @@
 import { GridStructureId } from '../types/game';
 
-export type RenderableStructureId =
-  | GridStructureId
-  | 'energy_gate'
-  | 'plasma_mine'
-  | 'grav_mine'
-  | 'energy_storage'
-  | 'trade_terminal'
-  | 'orbital_lift'
-  | 'repair_dock'
-  | 'seismic_generator'
-  | 'interceptor_station';
+export type RenderableStructureId = GridStructureId;
 
 export interface BaseConstructionRenderState {
   progress: number; // 0..1
@@ -46,6 +36,7 @@ export interface BaseStructureRenderOptions {
   fillRatio?: number;
   construction?: BaseConstructionRenderState | null;
   completionFlash?: number;
+  expeditionActive?: boolean;
   mastery?: { lv10?: boolean; lv15?: boolean };
 }
 
@@ -70,9 +61,6 @@ export function getVisualRole(defId: RenderableStructureId): VisualRole {
     case 'nanite_bunker':
     case 'expedition_hangar':
     case 'consumables_workshop':
-    case 'repair_dock':
-    case 'orbital_lift':
-    case 'trade_terminal':
       return 'economy';
     case 'command_center':
     case 'turret_perimeter':
@@ -86,8 +74,6 @@ export function getVisualRole(defId: RenderableStructureId): VisualRole {
     case 'inferno_emitter':
     case 'overclock_tower':
     case 'early_warning_radar':
-    case 'seismic_generator':
-    case 'interceptor_station':
     case 'hero_post_titan':
     case 'hero_post_valkyrie':
     case 'hero_post_nova':
@@ -633,9 +619,9 @@ export function drawTinyLevelBadge(
   const hasLv10 = Boolean(mastery?.lv10);
   const hasLv15 = Boolean(mastery?.lv15);
   const label = `Ур.${level}`;
-  const fontSize = Math.max(7, Math.min(9.5, Math.round(u * 0.21)));
-  const tagH = Math.max(10.5, fontSize + 3.5);
-  const tagW = Math.max(tagH * 1.9, label.length * fontSize * 0.62 + 6);
+  const fontSize = Math.max(9.5, Math.min(10.5, Math.round(u * 0.25)));
+  const tagH = Math.max(13, fontSize + 3.5);
+  const tagW = Math.max(tagH * 1.8, label.length * fontSize * 0.6 + 7);
   const tx = x + w - tagW - 1.5;
   const ty = y + h - tagH - 1.5;
 
@@ -907,7 +893,9 @@ export function drawCommandCenter25D(
   u: number,
   tier: 1 | 2 | 3,
   time: number,
-  flash: boolean
+  flash: boolean,
+  specId?: 'a' | 'b',
+  level = 1
 ) {
   const { fx, fy, fw, fh } = draw25DFoundation(ctx, x, y, w, h, u, '#FBBF24', flash);
   const wallH = u * 0.16;
@@ -971,8 +959,15 @@ export function drawCommandCenter25D(
       flash,
       { radius: 2.5, ribs: 1, castShadow: true }
     );
-    ctx.fillStyle = 'rgba(251, 191, 36, 0.78)';
+    ctx.fillStyle = tier >= 3 ? '#FDE047' : tier >= 2 ? 'rgba(251, 191, 36, 0.92)' : 'rgba(251, 191, 36, 0.72)';
     ctx.fillRect(bBox.rx + bBox.rw * 0.22, bBox.ry + bBox.rh * 0.36, bBox.rw * 0.56, Math.max(1.8, u * 0.035));
+    // Tier 2 (Lv.5+): armored bastion turret nub; Tier 3 (Lv.10+): glowing energy beacon
+    if (tier >= 2) {
+      ctx.fillStyle = tier >= 3 ? '#FEF08A' : '#38BDF8';
+      ctx.beginPath();
+      ctx.arc(bBox.rx + bBox.rw * 0.5, bBox.ry + bBox.rh * 0.52, Math.max(1.8, u * 0.038), 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
 
   // Crisp golden tactical Helipad "H" on West deck
@@ -1054,7 +1049,23 @@ export function drawCommandCenter25D(
   ctx.lineTo(cx, domeTopY + domeR * 0.46);
   ctx.stroke();
 
-  // Rotating Titanium-Gold Radar Dish on East upper deck
+  // Tier 2 (Lv.5+): golden orbital containment ring around command dome; Lv.15 Omega: rotating twin arc
+  if (tier >= 2) {
+    ctx.save();
+    ctx.translate(cx, domeTopY);
+    ctx.rotate(time * (level >= 15 ? 1.1 : 0.5));
+    ctx.strokeStyle = level >= 15 ? '#FDE047' : tier >= 3 ? '#FBBF24' : 'rgba(56, 189, 248, 0.75)';
+    ctx.lineWidth = Math.max(1.2, u * 0.028);
+    ctx.beginPath();
+    ctx.arc(0, 0, domeR * 0.92, 0, Math.PI * 0.75);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(0, 0, domeR * 0.92, Math.PI, Math.PI * 1.75);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Rotating Titanium-Gold Radar Dish on East upper deck (+ twin antenna on Tier 3)
   const radX = main.rx + main.rw * 0.82;
   const radY = main.ry + main.rh * 0.28;
   ctx.save();
@@ -1069,6 +1080,45 @@ export function drawCommandCenter25D(
   ctx.fill();
   ctx.stroke();
   ctx.restore();
+
+  if (tier >= 3) {
+    // Secondary South-East telemetry spire
+    const spX = main.rx + main.rw * 0.82;
+    const spY = main.ry + main.rh * 0.74;
+    ctx.strokeStyle = '#FDE047';
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    ctx.moveTo(spX, spY + u * 0.05);
+    ctx.lineTo(spX, spY - u * 0.11);
+    ctx.stroke();
+    ctx.fillStyle = '#38BDF8';
+    ctx.beginPath();
+    ctx.arc(spX, spY - u * 0.12, Math.max(1.8, u * 0.032), 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Spec A: Built-in roof pulse turret on Command Center!
+  if (specId === 'a') {
+    const tx = main.rx + main.rw * 0.54;
+    const ty = main.ry + main.rh * 0.82;
+    ctx.save();
+    ctx.translate(tx, ty);
+    ctx.rotate(Math.sin(time * 1.4) * 0.55 - Math.PI / 2);
+    ctx.fillStyle = '#1E293B';
+    ctx.strokeStyle = '#38BDF8';
+    ctx.lineWidth = 1.15;
+    ctx.beginPath();
+    ctx.arc(0, 0, u * 0.095, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#CBD5E1';
+    ctx.fillRect(0, -u * 0.045, u * 0.16, u * 0.03);
+    ctx.fillRect(0, u * 0.015, u * 0.16, u * 0.03);
+    ctx.fillStyle = '#38BDF8';
+    ctx.fillRect(u * 0.13, -u * 0.048, u * 0.04, u * 0.036);
+    ctx.fillRect(u * 0.13, u * 0.012, u * 0.04, u * 0.036);
+    ctx.restore();
+  }
 }
 
 export function drawAlloyFactory25D(
@@ -1079,7 +1129,8 @@ export function drawAlloyFactory25D(
   h: number,
   u: number,
   time: number,
-  flash: boolean
+  flash: boolean,
+  tier: 1 | 2 | 3 = 1
 ) {
   const { fx, fy, fw, fh } = draw25DFoundation(ctx, x, y, w, h, u, '#F97316', flash);
 
@@ -1173,30 +1224,36 @@ export function drawAlloyFactory25D(
     furnacePulse
   );
 
-  // 2 Heavy Steel Smokestacks with amber hazard collars & soft smoke
-  const stackR = u * 0.088;
-  const s1x = hall.rx + hall.rw * 0.26;
-  const s1y = hall.ry + hall.rh * 0.28;
-  const s2x = hall.rx + hall.rw * 0.26;
-  const s2y = hall.ry + hall.rh * 0.68;
+  // 2 (or 3 on Tier 2+) Heavy Steel Smokestacks with amber/gold hazard collars & soft smoke
+  const stackR = u * 0.082;
+  const stackPositions =
+    tier >= 2
+      ? [
+          [hall.rx + hall.rw * 0.24, hall.ry + hall.rh * 0.2],
+          [hall.rx + hall.rw * 0.24, hall.ry + hall.rh * 0.5],
+          [hall.rx + hall.rw * 0.24, hall.ry + hall.rh * 0.8],
+        ]
+      : [
+          [hall.rx + hall.rw * 0.26, hall.ry + hall.rh * 0.28],
+          [hall.rx + hall.rw * 0.26, hall.ry + hall.rh * 0.68],
+        ];
 
-  for (let i = 0; i < 2; i++) {
-    const sx = i === 0 ? s1x : s2x;
-    const sy = i === 0 ? s1y : s2y;
+  for (let i = 0; i < stackPositions.length; i++) {
+    const [sx, sy] = stackPositions[i];
     const c = draw25DCylinder(
       ctx,
       sx,
       sy,
       stackR,
       stackR * 0.75,
-      u * 0.18,
+      u * (tier >= 3 ? 0.21 : 0.18),
       {
         wallLeft: '#3A3434',
         wallMid: '#8C7A6B',
         wallRight: '#1F1B1D',
         topLight: '#6B5D54',
         topDark: '#1C1917',
-        rim: '#F59E0B',
+        rim: tier >= 2 ? '#FDE047' : '#F59E0B',
       },
       flash
     );
@@ -1204,7 +1261,17 @@ export function drawAlloyFactory25D(
     ctx.beginPath();
     ctx.ellipse(sx, c.topY, stackR * 0.58, stackR * 0.42, 0, 0, Math.PI * 2);
     ctx.fill();
-    drawSmokePuffs(ctx, sx, c.topY - 1, u, time, i * 0.5);
+    drawSmokePuffs(ctx, sx, c.topY - 1, u, time, i * 0.37);
+  }
+
+  // Tier 3 (Lv.10+): Second molten ingot conveyor line & golden trim on roof
+  if (tier >= 3) {
+    ctx.strokeStyle = '#FDE047';
+    ctx.lineWidth = 1.25;
+    ctx.strokeRect(hall.rx + 1.5, hall.ry + 1.5, hall.rw - 3, hall.rh - 3);
+    const ingotShift = ((time * 14) % (fh * 0.54));
+    ctx.fillStyle = '#FDE047';
+    ctx.fillRect(fx + fw * 0.74, fy + fh * 0.18 + ingotShift, fw * 0.14, Math.max(2.5, fh * 0.09));
   }
 }
 
@@ -1216,7 +1283,8 @@ export function drawPlasmaSynthesizer25D(
   h: number,
   u: number,
   time: number,
-  flash: boolean
+  flash: boolean,
+  tier: 1 | 2 | 3 = 1
 ) {
   const { fx, fy, fw, fh } = draw25DFoundation(ctx, x, y, w, h, u, '#C084FC', flash);
 
@@ -1245,7 +1313,7 @@ export function drawPlasmaSynthesizer25D(
     }
   );
 
-  // Luminous violet-magenta energy conduit pipes connecting twin flasks to central silo
+  // Luminous violet-magenta energy conduit pipes + animated flow particles
   ctx.strokeStyle = '#E879F9';
   ctx.lineWidth = Math.max(2.0, u * 0.06);
   ctx.beginPath();
@@ -1254,6 +1322,27 @@ export function drawPlasmaSynthesizer25D(
   ctx.moveTo(base.rx + base.rw * 0.2, base.ry + base.rh * 0.66);
   ctx.lineTo(base.rx + base.rw * 0.8, base.ry + base.rh * 0.66);
   ctx.stroke();
+
+  // Flowing plasma pulses along conduits
+  ctx.fillStyle = '#FDF4FF';
+  for (let p = 0; p < 3; p++) {
+    const frac = (time * 0.8 + p / 3) % 1;
+    const px1 = base.rx + base.rw * (0.2 + frac * 0.6);
+    const px2 = base.rx + base.rw * (0.8 - frac * 0.6);
+    ctx.beginPath();
+    ctx.arc(px1, base.ry + base.rh * 0.34, Math.max(1.3, u * 0.032), 0, Math.PI * 2);
+    ctx.arc(px2, base.ry + base.rh * 0.66, Math.max(1.3, u * 0.032), 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Tier 2/3 visual upgrade: reinforced containment ring & golden accents
+  if (tier >= 2) {
+    ctx.strokeStyle = tier >= 3 ? '#FDE047' : '#F0ABFC';
+    ctx.lineWidth = Math.max(1.2, u * 0.03);
+    ctx.beginPath();
+    ctx.arc(base.rx + base.rw * 0.5, base.ry + base.rh * 0.5, u * (tier >= 3 ? 0.25 : 0.22), 0, Math.PI * 2);
+    ctx.stroke();
+  }
 
   const pulse = 0.74 + Math.sin(time * 3.2) * 0.18;
 
@@ -1323,7 +1412,8 @@ export function drawNanoIncubator25D(
   h: number,
   u: number,
   time: number,
-  flash: boolean
+  flash: boolean,
+  tier: 1 | 2 | 3 = 1
 ) {
   const { fx, fy, fw, fh } = draw25DFoundation(ctx, x, y, w, h, u, '#34D399', flash);
 
@@ -1389,10 +1479,35 @@ export function drawNanoIncubator25D(
     );
 
     // Protective titanium reinforcement bands across bio-dome
-    ctx.fillStyle = '#1E3A34';
+    ctx.fillStyle = tier >= 3 ? '#FBBF24' : '#1E3A34';
     ctx.fillRect(cx0 + 1, cy + chamberH * 0.32, chamberW - 2, 2.2);
     ctx.fillRect(cx0 + 1, cy + chamberH * 0.66, chamberW - 2, 2.2);
+
+    // Animated floating nanite particles inside chamber
+    ctx.fillStyle = '#ECFDF5';
+    for (let k = 0; k < 3; k++) {
+      const nx = cx0 + chamberW * (0.25 + k * 0.25) + Math.sin(time * 2.5 + k * 2 + fracX * 5) * 1.6;
+      const ny = cy + chamberH * (0.2 + ((time * 0.4 + k * 0.33 + fracX) % 0.65));
+      ctx.beginPath();
+      ctx.arc(nx, ny, Math.max(1.1, u * 0.025), 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
+
+  // Crisp emerald repair cross emblem between bio-domes (instant repair/nanite readability)
+  const midX = base.rx + base.rw * 0.5;
+  const midY = base.ry + base.rh * 0.5;
+  const crossR = Math.max(3.2, u * 0.075);
+  ctx.fillStyle = '#062019';
+  ctx.strokeStyle = tier >= 2 ? '#FDE047' : '#6EE7B7';
+  ctx.lineWidth = 1.1;
+  ctx.beginPath();
+  ctx.arc(midX, midY, crossR * 1.2, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = '#6EE7B7';
+  ctx.fillRect(midX - crossR * 0.68, midY - crossR * 0.22, crossR * 1.36, crossR * 0.44);
+  ctx.fillRect(midX - crossR * 0.22, midY - crossR * 0.68, crossR * 0.44, crossR * 1.36);
 }
 
 export function drawEnergyReactor25D(
@@ -1403,7 +1518,8 @@ export function drawEnergyReactor25D(
   h: number,
   u: number,
   time: number,
-  flash: boolean
+  flash: boolean,
+  tier: 1 | 2 | 3 = 1
 ) {
   const { fx, fy, fw, fh } = draw25DFoundation(ctx, x, y, w, h, u, '#2DD4BF', flash);
 
@@ -1477,20 +1593,34 @@ export function drawEnergyReactor25D(
   ctx.arc(cx, cy, rOut * 0.7, 0, Math.PI * 2);
   ctx.fill();
 
-  // Protective steel turbine cross-bars over glowing turquoise core
+  // Rotating steel turbine blades + Tier 2/3 energy ring over glowing turquoise core
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(time * (1.8 + tier * 0.6));
   ctx.strokeStyle = '#1E3A4A';
-  ctx.lineWidth = Math.max(1.5, u * 0.04);
-  ctx.beginPath();
-  ctx.moveTo(cx - rOut * 0.85, cy);
-  ctx.lineTo(cx + rOut * 0.85, cy);
-  ctx.moveTo(cx, cy - rOut * 0.85);
-  ctx.lineTo(cx, cy + rOut * 0.85);
-  ctx.stroke();
+  ctx.lineWidth = Math.max(1.5, u * 0.042);
+  const bladeCount = tier >= 3 ? 6 : 4;
+  for (let b = 0; b < bladeCount; b++) {
+    ctx.rotate((Math.PI * 2) / bladeCount);
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(rOut * 0.85, 0);
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  if (tier >= 2) {
+    ctx.strokeStyle = tier >= 3 ? '#FDE047' : '#5EEAD4';
+    ctx.lineWidth = 1.25;
+    ctx.beginPath();
+    ctx.arc(cx, cy, rOut * 1.12, 0, Math.PI * 2);
+    ctx.stroke();
+  }
 }
 
 export function drawStorage25D(
   ctx: CanvasRenderingContext2D,
-  defId: 'alloy_storage' | 'plasma_storage' | 'nanite_bunker' | 'energy_storage',
+  defId: 'alloy_storage' | 'plasma_storage' | 'nanite_bunker',
   x: number,
   y: number,
   w: number,
@@ -1498,7 +1628,8 @@ export function drawStorage25D(
   u: number,
   time: number,
   fillRatio: number,
-  flash: boolean
+  flash: boolean,
+  tier: 1 | 2 | 3 = 1
 ) {
   const ratio = Math.max(0.08, Math.min(1, fillRatio));
   const accent =
@@ -1506,9 +1637,7 @@ export function drawStorage25D(
       ? '#F59E0B'
       : defId === 'plasma_storage'
         ? '#C084FC'
-        : defId === 'nanite_bunker'
-          ? '#34D399'
-          : '#2DD4BF';
+        : '#34D399';
   const { fx, fy, fw, fh } = draw25DFoundation(ctx, x, y, w, h, u, accent, flash);
 
   if (defId === 'alloy_storage') {
@@ -1540,23 +1669,23 @@ export function drawStorage25D(
     ctx.fillStyle = '#0F1524';
     ctx.fillRect(innerX, innerY, innerW, innerH);
 
-    const visibleCrates = Math.max(1, Math.round(ratio * 6));
-    const cw = (innerW - 6) / 3;
-    const ch = (innerH - 5) / 2;
+    const visibleCrates = Math.max(1, Math.round(ratio * 12));
+    const cw = (innerW - 7) / 4;
+    const ch = (innerH - 6) / 3;
     for (let i = 0; i < visibleCrates; i++) {
-      const col = i % 3;
-      const row = Math.floor(i / 3);
+      const col = i % 4;
+      const row = Math.floor(i / 4);
       const cx0 = innerX + 2 + col * (cw + 1);
       const cy0 = innerY + 2 + row * (ch + 1);
       draw25DVolumeBox(
         ctx,
         cx0,
         cy0,
-        cw - 1,
-        ch - 1,
-        Math.max(2.5, ch * 0.28),
+        cw - 0.8,
+        ch - 0.8,
+        Math.max(2.2, ch * (tier >= 2 ? 0.36 : 0.28)),
         {
-          roofTop: '#F59E0B',
+          roofTop: tier >= 3 ? '#FDE047' : '#F59E0B',
           roofMid: '#D97706',
           roofBot: '#92400E',
           wallTop: '#78350F',
@@ -1612,24 +1741,52 @@ export function drawStorage25D(
   );
 
   const count = defId === 'nanite_bunker' ? 3 : 2;
-  const tankW = (rack.rw * 0.78) / count - 2;
-  const tankH = rack.rh * 0.72;
-  const liquidColor =
-    defId === 'plasma_storage'
-      ? 'rgba(232, 121, 249, 0.88)'
-      : defId === 'nanite_bunker'
-        ? 'rgba(52, 211, 153, 0.88)'
-        : 'rgba(45, 212, 191, 0.88)';
-  const tankBorder =
-    defId === 'plasma_storage'
-      ? '#C084FC'
-      : defId === 'nanite_bunker'
-        ? '#34D399'
-        : '#2DD4BF';
-  void time;
+  // Unique silhouette for Nanite Bunker: hexagonal hermetically sealed stasis pods with pulsing emerald core
+  if (defId === 'nanite_bunker') {
+    const podCount = tier >= 3 ? 3 : 2;
+    const podR = Math.min(rack.rw, rack.rh) * (podCount === 3 ? 0.24 : 0.29);
+    const pulse = 0.72 + Math.sin(time * 3.4) * 0.22;
+    const coords =
+      podCount === 3
+        ? [
+            [rack.rx + rack.rw * 0.27, rack.ry + rack.rh * 0.36],
+            [rack.rx + rack.rw * 0.73, rack.ry + rack.rh * 0.36],
+            [rack.rx + rack.rw * 0.5, rack.ry + rack.rh * 0.72],
+          ]
+        : [
+            [rack.rx + rack.rw * 0.31, rack.ry + rack.rh * 0.5],
+            [rack.rx + rack.rw * 0.69, rack.ry + rack.rh * 0.5],
+          ];
+    for (const [px, py] of coords) {
+      ctx.fillStyle = '#09201A';
+      ctx.strokeStyle = tier >= 2 ? '#6EE7B7' : '#34D399';
+      ctx.lineWidth = tier >= 3 ? 1.5 : 1.15;
+      drawPolygon(ctx, px, py, podR, 6, Math.PI / 6);
+      ctx.fill();
+      ctx.stroke();
 
-  for (let i = 0; i < count; i++) {
-    const tx = rack.rx + rack.rw * 0.11 + i * (tankW + 3);
+      drawRadialBloom(ctx, px, py, podR * 1.1, 'rgba(52, 211, 153, 0.55)', 'rgba(16, 185, 129, 0.05)', pulse * ratio);
+      ctx.fillStyle = '#34D399';
+      ctx.beginPath();
+      ctx.arc(px, py, podR * (0.26 + ratio * 0.34), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ECFDF5';
+      ctx.beginPath();
+      ctx.arc(px, py, podR * 0.16, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    return;
+  }
+
+  // Plasma Storage: 2 (or 3 on Tier 3) animated pressurized violet-magenta cryo-tanks
+  const plasmaCount = tier >= 3 ? 3 : 2;
+  const tankW = (rack.rw * 0.8) / plasmaCount - 2;
+  const tankH = rack.rh * 0.72;
+  const liquidColor = 'rgba(232, 121, 249, 0.88)';
+  const tankBorder = tier >= 3 ? '#FDE047' : '#C084FC';
+
+  for (let i = 0; i < plasmaCount; i++) {
+    const tx = rack.rx + rack.rw * 0.1 + i * (tankW + 2.5);
     const ty = rack.ry + rack.rh * 0.14;
 
     // Pressurized steel tank body
@@ -1637,22 +1794,27 @@ export function drawStorage25D(
     roundRectPath(ctx, tx, ty, tankW, tankH, 4);
     ctx.fill();
     ctx.strokeStyle = tankBorder;
-    ctx.lineWidth = 1.05;
+    ctx.lineWidth = tier >= 2 ? 1.35 : 1.05;
     ctx.stroke();
 
-    // Glowing vertical sight-glass fill gauge
-    const gaugeW = Math.max(3.0, tankW * 0.34);
+    // Glowing vertical sight-glass fill gauge with animated plasma bubbles
+    const gaugeW = Math.max(3.0, tankW * 0.36);
     const gaugeX = tx + (tankW - gaugeW) / 2;
     ctx.fillStyle = '#070D19';
     ctx.fillRect(gaugeX, ty + 3, gaugeW, tankH - 6);
-    const fillH = Math.max(2, (tankH - 8) * ratio);
+    const wave = Math.sin(time * 3.5 + i * 1.7) * 1.2;
+    const fillH = Math.max(2, (tankH - 8) * ratio + wave);
     ctx.fillStyle = liquidColor;
     ctx.fillRect(gaugeX + 0.5, ty + tankH - 3 - fillH, gaugeW - 1, fillH);
+    // Rising bubble glint
+    const bubY = ty + tankH - 4 - ((time * 12 + i * 7) % Math.max(4, fillH));
+    ctx.fillStyle = '#FDF4FF';
+    ctx.fillRect(gaugeX + gaugeW * 0.35, bubY, 1.5, 1.5);
 
-    // Steel strapping bands
-    ctx.fillStyle = '#475569';
-    ctx.fillRect(tx, ty + tankH * 0.3, tankW, 1.5);
-    ctx.fillRect(tx, ty + tankH * 0.68, tankW, 1.5);
+    // Steel strapping bands (extra armor band on Tier 2+)
+    ctx.fillStyle = tier >= 2 ? '#CBD5E1' : '#475569';
+    ctx.fillRect(tx, ty + tankH * 0.3, tankW, 1.6);
+    ctx.fillRect(tx, ty + tankH * 0.68, tankW, 1.6);
   }
 }
 
@@ -1664,7 +1826,9 @@ export function drawWeaponForge25D(
   h: number,
   u: number,
   time: number,
-  flash: boolean
+  flash: boolean,
+  tier: 1 | 2 | 3 = 1,
+  specId?: 'a' | 'b'
 ) {
   const { fx, fy, fw, fh } = draw25DFoundation(ctx, x, y, w, h, u, '#F97316', flash);
 
@@ -1715,21 +1879,33 @@ export function drawWeaponForge25D(
   ctx.fillStyle = '#FDBA74';
   ctx.fillRect(hall.rx + hall.rw * 0.08, hall.ry + 2, hall.rw * 0.84, 1.2);
 
-  // Overhead titanium gantry crane beam
-  ctx.fillStyle = '#94A3B8';
-  ctx.fillRect(pitX - 2, cy - u * 0.04, pitW + 4, Math.max(2.5, u * 0.07));
+  // Crisp high-contrast weapon barrel silhouette on assembly jig inside pit
+  ctx.fillStyle = '#E2E8F0';
+  ctx.strokeStyle = '#0F172A';
+  ctx.lineWidth = 1;
+  ctx.fillRect(pitX + pitW * 0.12, cy - u * 0.035, pitW * 0.72, Math.max(2.6, u * 0.075));
+  ctx.strokeRect(pitX + pitW * 0.12, cy - u * 0.035, pitW * 0.72, Math.max(2.6, u * 0.075));
+  ctx.fillStyle = specId === 'b' ? '#38BDF8' : '#FACC15';
+  ctx.fillRect(pitX + pitW * 0.62, cy - u * 0.02, pitW * 0.2, Math.max(1.6, u * 0.04));
+
+  // Overhead titanium gantry crane beam (+ second beam on Tier 3)
+  ctx.fillStyle = tier >= 3 ? '#FDE047' : '#94A3B8';
+  ctx.fillRect(pitX - 2, cy - u * 0.1, pitW + 4, Math.max(2.2, u * 0.055));
+  if (tier >= 3) {
+    ctx.fillRect(pitX - 2, cy + u * 0.06, pitW + 4, Math.max(2.0, u * 0.05));
+  }
 
   // Articulated welding crane trolley moving along beam
   const swing = Math.sin(time * 2.2) * pitW * 0.24;
   ctx.fillStyle = '#CBD5E1';
-  ctx.fillRect(cx + swing - 3, cy - u * 0.06, 6, Math.max(4, u * 0.11));
+  ctx.fillRect(cx + swing - 3, cy - u * 0.12, 6, Math.max(4, u * 0.11));
 
   // Bright molten welding spark
   if (Math.sin(time * 10) > 0.3) {
-    drawRadialBloom(ctx, cx + swing, cy + u * 0.03, Math.max(5, u * 0.14), 'rgba(254, 240, 138, 0.9)', 'rgba(249, 115, 22, 0.15)', 0.9);
+    drawRadialBloom(ctx, cx + swing, cy + u * 0.01, Math.max(5, u * 0.14), 'rgba(254, 240, 138, 0.9)', 'rgba(249, 115, 22, 0.15)', 0.9);
     ctx.fillStyle = '#FEF08A';
     ctx.beginPath();
-    ctx.arc(cx + swing, cy + u * 0.03, Math.max(1.6, u * 0.04), 0, Math.PI * 2);
+    ctx.arc(cx + swing, cy + u * 0.01, Math.max(1.6, u * 0.04), 0, Math.PI * 2);
     ctx.fill();
   }
 }
@@ -1742,11 +1918,12 @@ export function drawSynthesisLab25D(
   h: number,
   u: number,
   time: number,
-  flash: boolean
+  flash: boolean,
+  tier: 1 | 2 | 3 = 1
 ) {
-  const { fx, fy, fw, fh } = draw25DFoundation(ctx, x, y, w, h, u, '#38BDF8', flash);
+  const { fx, fy, fw, fh } = draw25DFoundation(ctx, x, y, w, h, u, '#A78BFA', flash);
 
-  // Bright Titanium-Cyan Science Complex with illuminated lab window strip
+  // Violet-Lavender Science Complex matching config accent #A78BFA
   const lab = draw25DVolumeBox(
     ctx,
     fx + fw * 0.07,
@@ -1755,44 +1932,58 @@ export function drawSynthesisLab25D(
     fh * 0.82,
     u * 0.19,
     {
-      roofTop: '#6483A8',
-      roofMid: '#486487',
-      roofBot: '#2E4360',
-      wallTop: '#2B3F5E',
-      wallBot: '#131E33',
-      rim: '#38BDF8',
+      roofTop: '#6B5C99',
+      roofMid: '#4E4178',
+      roofBot: '#322952',
+      wallTop: '#2E264C',
+      wallBot: '#141026',
+      rim: tier >= 3 ? '#FDE047' : '#A78BFA',
     },
     flash,
     {
       radius: 4,
       ribs: 2,
-      windows: { count: 4, color: 'rgba(125, 211, 252, 0.85)' },
+      windows: { count: 4, color: 'rgba(196, 181, 253, 0.88)' },
       castShadow: true,
     }
   );
 
-  // Luminous Teal-Cyan Geodesic Observatory Dome on roof
+  // Luminous Lavender-Violet Geodesic Observatory Dome on roof
   const cx = lab.rx + lab.rw * 0.46;
   const cy = lab.ry + lab.rh * 0.5;
   const domeR = Math.min(lab.rw, lab.rh) * 0.37;
   const labPulse = 0.74 + Math.sin(time * 2.6) * 0.14;
 
-  drawRadialBloom(ctx, cx, cy, domeR * 1.65, 'rgba(56, 189, 248, 0.38)', 'rgba(45, 212, 191, 0.06)', labPulse);
+  drawRadialBloom(ctx, cx, cy, domeR * 1.65, 'rgba(167, 139, 250, 0.44)', 'rgba(139, 92, 246, 0.08)', labPulse);
 
   const domeGrad = ctx.createRadialGradient(cx - domeR * 0.25, cy - domeR * 0.25, domeR * 0.08, cx, cy, domeR);
-  domeGrad.addColorStop(0, '#5EEAD4');
-  domeGrad.addColorStop(0.55, '#0EA5E9');
-  domeGrad.addColorStop(1, '#1E3A5F');
+  domeGrad.addColorStop(0, '#EDE9FE');
+  domeGrad.addColorStop(0.5, '#8B5CF6');
+  domeGrad.addColorStop(1, '#3B0764');
   ctx.fillStyle = domeGrad;
-  ctx.strokeStyle = '#BAE6FD';
+  ctx.strokeStyle = '#DDD6FE';
   ctx.lineWidth = 1.2;
   ctx.beginPath();
   ctx.arc(cx, cy, domeR, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
 
+  // Rotating observatory ring around dome (faster on Tier 2/3)
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(time * (0.9 + tier * 0.45));
+  ctx.strokeStyle = tier >= 3 ? '#FDE047' : '#C4B5FD';
+  ctx.lineWidth = 1.15;
+  ctx.beginPath();
+  ctx.arc(0, 0, domeR * 1.16, 0, Math.PI * 0.65);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(0, 0, domeR * 1.16, Math.PI, Math.PI * 1.65);
+  ctx.stroke();
+  ctx.restore();
+
   // Geodesic dome ribs & observatory slit
-  ctx.strokeStyle = 'rgba(224, 242, 254, 0.42)';
+  ctx.strokeStyle = 'rgba(237, 233, 254, 0.45)';
   ctx.lineWidth = 0.9;
   ctx.beginPath();
   ctx.ellipse(cx, cy, domeR * 0.48, domeR, 0, 0, Math.PI * 2);
@@ -1800,19 +1991,25 @@ export function drawSynthesisLab25D(
   ctx.lineTo(cx + domeR, cy);
   ctx.stroke();
 
-  ctx.fillStyle = 'rgba(224, 242, 254, 0.8)';
+  ctx.fillStyle = 'rgba(237, 233, 254, 0.85)';
   ctx.fillRect(cx - domeR * 0.1, cy - domeR * 0.72, domeR * 0.2, domeR * 0.52);
 
-  // Twin roof comm antennas on East wing
+  // Twin blinking comm antennas on East wing (+3rd on Tier 2+)
   const ax = lab.rx + lab.rw * 0.84;
-  ctx.strokeStyle = '#BAE6FD';
-  ctx.lineWidth = 1.2;
-  ctx.beginPath();
-  ctx.moveTo(ax, lab.ry + lab.rh * 0.3);
-  ctx.lineTo(ax, lab.ry + lab.rh * 0.12);
-  ctx.moveTo(ax, lab.ry + lab.rh * 0.7);
-  ctx.lineTo(ax, lab.ry + lab.rh * 0.52);
-  ctx.stroke();
+  const antYs = tier >= 2 ? [0.24, 0.5, 0.76] : [0.3, 0.7];
+  for (let i = 0; i < antYs.length; i++) {
+    const ay = lab.ry + lab.rh * antYs[i];
+    ctx.strokeStyle = '#DDD6FE';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(ax, ay);
+    ctx.lineTo(ax, ay - lab.rh * 0.16);
+    ctx.stroke();
+    ctx.fillStyle = Math.sin(time * 5 + i * 2) > 0 ? '#E879F9' : '#A78BFA';
+    ctx.beginPath();
+    ctx.arc(ax, ay - lab.rh * 0.17, 1.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
 }
 
 export function drawExpeditionHangar25D(
@@ -1823,16 +2020,18 @@ export function drawExpeditionHangar25D(
   h: number,
   u: number,
   time: number,
-  flash: boolean
+  flash: boolean,
+  tier: 1 | 2 | 3 = 1,
+  expeditionActive = false
 ) {
-  const { fx, fy, fw, fh } = draw25DFoundation(ctx, x, y, w, h, u, '#38BDF8', flash);
+  const { fx, fy, fw, fh } = draw25DFoundation(ctx, x, y, w, h, u, '#34D399', flash);
 
   // Flight Apron Tarmac with crisp amber hazard striping
   const deckX = fx + fw * 0.08;
   const deckY = fy + fh * 0.44;
   const deckW = fw * 0.84;
   const deckH = fh * 0.46;
-  ctx.fillStyle = '#131D30';
+  ctx.fillStyle = '#0F2024';
   roundRectPath(ctx, deckX, deckY, deckW, deckH, 2.5);
   ctx.fill();
 
@@ -1846,7 +2045,7 @@ export function drawExpeditionHangar25D(
     ctx.fillRect(deckX + i * segW, sy, segW, stripeH);
   }
 
-  // North Curved-Vault Steel-Blue Hangar Building with illuminated bay doors
+  // North Curved-Vault Emerald-Steel Hangar Building matching config accent #34D399
   const hang = draw25DVolumeBox(
     ctx,
     fx + fw * 0.08,
@@ -1855,18 +2054,18 @@ export function drawExpeditionHangar25D(
     fh * 0.46,
     u * 0.16,
     {
-      roofTop: '#5B7699',
-      roofMid: '#405878',
-      roofBot: '#293C57',
-      wallTop: '#24354F',
-      wallBot: '#0F1829',
-      rim: '#38BDF8',
+      roofTop: '#3E7369',
+      roofMid: '#2B544E',
+      roofBot: '#1B3835',
+      wallTop: '#1A3634',
+      wallBot: '#0B1A1B',
+      rim: tier >= 3 ? '#FDE047' : '#34D399',
     },
     flash,
     {
       radius: 3,
       ribs: 3,
-      gate: { widthRatio: 0.58, color: '#070E1C', glow: 'rgba(56, 189, 248, 0.65)' },
+      gate: { widthRatio: 0.58, color: '#071413', glow: 'rgba(52, 211, 153, 0.72)' },
       castShadow: true,
     }
   );
@@ -1882,32 +2081,53 @@ export function drawExpeditionHangar25D(
     ctx.stroke();
   }
 
-  // Parked Sleek Titanium Recon Drone on Apron
   const cx = fx + fw * 0.5;
   const dy = deckY + deckH * 0.44 + Math.sin(time * 2.2) * 0.5;
-  ctx.fillStyle = 'rgba(2, 6, 23, 0.6)';
-  ctx.beginPath();
-  ctx.ellipse(cx + 1.5, dy + u * 0.07, u * 0.16, u * 0.08, 0, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.fillStyle = flash ? '#FFFFFF' : '#CBD5E1';
-  ctx.strokeStyle = '#334155';
-  ctx.lineWidth = 0.9;
-  ctx.beginPath();
-  ctx.moveTo(cx, dy - u * 0.16);
-  ctx.lineTo(cx + u * 0.19, dy + u * 0.07);
-  ctx.lineTo(cx + u * 0.05, dy + u * 0.04);
-  ctx.lineTo(cx, dy + u * 0.12);
-  ctx.lineTo(cx - u * 0.05, dy + u * 0.04);
-  ctx.lineTo(cx - u * 0.19, dy + u * 0.07);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
-
-  // Luminous sky-cyan cockpit visor
-  ctx.fillStyle = '#38BDF8';
-  ctx.beginPath();
-  ctx.ellipse(cx, dy - u * 0.04, u * 0.032, u * 0.052, 0, 0, Math.PI * 2);
+  if (expeditionActive) {
+    // Drone away on expedition: pulsing emerald runway beacon & dashed landing circle
+    const bp = 0.45 + Math.sin(time * 6) * 0.4;
+    ctx.save();
+    ctx.strokeStyle = `rgba(52, 211, 153, ${bp.toFixed(2)})`;
+    ctx.lineWidth = 1.2;
+    ctx.setLineDash([3, 2]);
+    ctx.beginPath();
+    ctx.arc(cx, deckY + deckH * 0.44, u * 0.16, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = '#6EE7B7';
+    ctx.beginPath();
+    ctx.arc(cx, deckY + deckH * 0.44, u * 0.04, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  } else {
+    // Parked Sleek Titanium Recon Drone on Apron (+ mini flanker drone on Tier 2/3)
+    const drawMiniDrone = (dx: number, dyy: number, sc: number) => {
+      ctx.fillStyle = 'rgba(2, 6, 23, 0.6)';
+      ctx.beginPath();
+      ctx.ellipse(dx + 1.5, dyy + u * 0.07 * sc, u * 0.16 * sc, u * 0.08 * sc, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = flash ? '#FFFFFF' : '#CBD5E1';
+      ctx.strokeStyle = '#334155';
+      ctx.lineWidth = 0.9;
+      ctx.beginPath();
+      ctx.moveTo(dx, dyy - u * 0.16 * sc);
+      ctx.lineTo(dx + u * 0.19 * sc, dyy + u * 0.07 * sc);
+      ctx.lineTo(dx + u * 0.05 * sc, dyy + u * 0.04 * sc);
+      ctx.lineTo(dx, dyy + u * 0.12 * sc);
+      ctx.lineTo(dx - u * 0.05 * sc, dyy + u * 0.04 * sc);
+      ctx.lineTo(dx - u * 0.19 * sc, dyy + u * 0.07 * sc);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#34D399';
+      ctx.beginPath();
+      ctx.ellipse(dx, dyy - u * 0.04 * sc, u * 0.032 * sc, u * 0.052 * sc, 0, 0, Math.PI * 2);
+      ctx.fill();
+    };
+    drawMiniDrone(cx, dy, 1);
+    if (tier >= 2) drawMiniDrone(cx - fw * 0.24, dy + 1, 0.56);
+    if (tier >= 3) drawMiniDrone(cx + fw * 0.24, dy + 1, 0.56);
+  }
   ctx.fill();
 }
 
@@ -1967,7 +2187,7 @@ export function drawWorkshopOrDock25D(
 
 export function drawEnergyWall25D(
   ctx: CanvasRenderingContext2D,
-  defId: 'energy_wall' | 'energy_gate',
+  _defId: 'energy_wall',
   x: number,
   y: number,
   w: number,
@@ -1977,13 +2197,12 @@ export function drawEnergyWall25D(
   neighbors: BaseStructureRenderOptions['wallNeighbors'],
   flash: boolean
 ) {
-  const isGate = defId === 'energy_gate';
-  const tierColor = isGate ? '#C084FC' : level >= 10 ? '#FBBF24' : level >= 5 ? '#38BDF8' : '#2DD4BF';
+  const tierColor = level >= 10 ? '#FBBF24' : level >= 5 ? '#38BDF8' : '#2DD4BF';
   const pulse = 0.66 + Math.sin(time * 2.4) * 0.14;
 
   const cx = x + w / 2;
   const cy = y + h / 2;
-  const wallThick = Math.max(6, Math.min(w, h) * 0.46);
+  const wallThick = Math.max(6, Math.min(w, h) * (level >= 10 ? 0.54 : 0.46));
   const wallH = Math.max(3.5, Math.min(w, h) * 0.24);
   const topY = cy - wallThick * 0.55;
 
@@ -2068,18 +2287,33 @@ export function drawEnergyWall25D(
     { radius: 2, ribs: 0 }
   );
 
-  // Illuminated indicator cap on top of post
+  // Illuminated indicator cap on top of post (+ energy spikes on Lv.10+)
   ctx.fillStyle = tierColor;
-  ctx.globalAlpha = 0.88;
+  ctx.globalAlpha = 0.9;
   ctx.beginPath();
-  ctx.arc(cx, cy - postH * 0.28, Math.max(1.4, postW * 0.15), 0, Math.PI * 2);
+  ctx.arc(cx, cy - postH * 0.28, Math.max(1.5, postW * 0.16), 0, Math.PI * 2);
   ctx.fill();
+  if (level >= 10) {
+    ctx.strokeStyle = '#FDE047';
+    ctx.lineWidth = 1.1;
+    for (const [sx, sy] of [
+      [-1, -1],
+      [1, -1],
+      [-1, 1],
+      [1, 1],
+    ]) {
+      ctx.beginPath();
+      ctx.moveTo(cx + sx * postW * 0.36, cy - postH * 0.22 + sy * postH * 0.28);
+      ctx.lineTo(cx + sx * postW * 0.58, cy - postH * 0.22 + sy * postH * 0.48);
+      ctx.stroke();
+    }
+  }
   ctx.globalAlpha = 1;
 }
 
 export function drawTrap25D(
   ctx: CanvasRenderingContext2D,
-  defId: 'emp_mine' | 'cryo_trap' | 'plasma_mine' | 'grav_mine',
+  defId: 'emp_mine' | 'cryo_trap',
   x: number,
   y: number,
   w: number,
@@ -2087,25 +2321,20 @@ export function drawTrap25D(
   u: number,
   time: number,
   triggered: boolean,
-  flash: boolean
+  flash: boolean,
+  tier: 1 | 2 | 3 = 1
 ) {
   const cx = x + w / 2;
   const cy = y + h / 2;
-  const r = Math.min(w, h) * 0.38;
-  const accent =
-    defId === 'cryo_trap'
-      ? '#38BDF8'
-      : defId === 'plasma_mine'
-        ? '#F97316'
-        : defId === 'grav_mine'
-          ? '#A855F7'
-          : '#FACC15';
+  const r = Math.min(w, h) * 0.4;
+  const isCryo = defId === 'cryo_trap';
+  const accent = isCryo ? '#38BDF8' : '#FACC15';
 
-  // Recessed floor plate
-  ctx.fillStyle = '#090F1D';
-  ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
-  ctx.lineWidth = 1;
-  drawPolygon(ctx, cx, cy, r * 1.08, 8, Math.PI / 8);
+  // Distinct base plate: octagonal hazard ring for EMP mine vs 6-point frost crystal plate for Cryo trap
+  ctx.fillStyle = isCryo ? '#08182B' : '#181409';
+  ctx.strokeStyle = tier >= 3 ? '#FDE047' : accent;
+  ctx.lineWidth = tier >= 2 ? 1.4 : 1.05;
+  drawPolygon(ctx, cx, cy, r * 1.04, isCryo ? 6 : 8, isCryo ? 0 : Math.PI / 8);
   ctx.fill();
   ctx.stroke();
 
@@ -2117,31 +2346,50 @@ export function drawTrap25D(
     return;
   }
 
-  // Slight raised emitter cap
-  draw25DCylinder(
-    ctx,
-    cx,
-    cy,
-    r * 0.72,
-    r * 0.6,
-    Math.max(2, u * 0.08),
-    {
-      wallLeft: '#1E293B',
-      wallMid: '#475569',
-      wallRight: '#0F172A',
-      topLight: '#475569',
-      topDark: '#1E293B',
-      rim: accent,
-    },
-    flash
-  );
+  const blink = 0.6 + Math.sin(time * (isCryo ? 4.2 : 7)) * 0.35;
+  drawRadialBloom(ctx, cx, cy, r * 1.05, accent, 'rgba(0,0,0,0)', blink * 0.55);
 
-  const blink = 0.55 + Math.sin(time * 6) * 0.45;
-  drawRadialBloom(ctx, cx, cy - u * 0.04, r * 0.9, accent, 'rgba(0,0,0,0)', blink * 0.6);
-  ctx.fillStyle = accent;
-  ctx.beginPath();
-  ctx.arc(cx, cy - u * 0.04, r * 0.25, 0, Math.PI * 2);
-  ctx.fill();
+  if (isCryo) {
+    // 6-prong pulsing frost crystal / snowflake emblem
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(time * (0.4 + tier * 0.2));
+    ctx.strokeStyle = '#BAE6FD';
+    ctx.lineWidth = Math.max(1.3, u * 0.055);
+    for (let k = 0; k < 3; k++) {
+      ctx.rotate(Math.PI / 3);
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.62, 0);
+      ctx.lineTo(r * 0.62, 0);
+      ctx.stroke();
+    }
+    ctx.fillStyle = '#E0F2FE';
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.24, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  } else {
+    // EMP Mine: dashed hazard ring + crisp lightning bolt emblem
+    ctx.save();
+    ctx.strokeStyle = 'rgba(250, 204, 21, 0.72)';
+    ctx.lineWidth = 1.1;
+    ctx.setLineDash([2.5, 2]);
+    ctx.beginPath();
+    ctx.arc(cx, cy, r * 0.72, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = flash ? '#FFFFFF' : '#FDE047';
+    ctx.beginPath();
+    ctx.moveTo(cx + r * 0.08, cy - r * 0.52);
+    ctx.lineTo(cx - r * 0.32, cy + r * 0.05);
+    ctx.lineTo(cx - r * 0.02, cy + r * 0.05);
+    ctx.lineTo(cx - r * 0.14, cy + r * 0.52);
+    ctx.lineTo(cx + r * 0.34, cy - r * 0.08);
+    ctx.lineTo(cx + r * 0.02, cy - r * 0.08);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
 }
 
 export function drawHeroPost25D(
@@ -2153,7 +2401,8 @@ export function drawHeroPost25D(
   h: number,
   u: number,
   time: number,
-  flash: boolean
+  flash: boolean,
+  tier: 1 | 2 | 3 = 1
 ) {
   const accent =
     defId === 'hero_post_titan'
@@ -2189,13 +2438,34 @@ export function drawHeroPost25D(
 
   drawRadialBloom(ctx, cx, cy, u * 0.34, accent, 'rgba(0,0,0,0)', heroPulse * 0.32);
 
-  // Recessed armored drop-bay ring
+  // Recessed armored drop-bay ring (+ Tier 2/3 corner beacons & outer holo-ring)
   ctx.fillStyle = '#0D1526';
-  ctx.strokeStyle = accent;
-  ctx.lineWidth = 1.45;
+  ctx.strokeStyle = tier >= 3 ? '#FDE047' : accent;
+  ctx.lineWidth = tier >= 2 ? 1.7 : 1.45;
   drawPolygon(ctx, cx, cy, u * 0.23, 6, Math.PI / 6);
   ctx.fill();
   ctx.stroke();
+
+  if (tier >= 2) {
+    for (const [bx, by] of [
+      [pad.rx + 4, pad.ry + 4],
+      [pad.rx + pad.rw - 4, pad.ry + 4],
+      [pad.rx + 4, pad.ry + pad.rh - 4],
+      [pad.rx + pad.rw - 4, pad.ry + pad.rh - 4],
+    ]) {
+      ctx.fillStyle = tier >= 3 ? '#FDE047' : accent;
+      ctx.beginPath();
+      ctx.arc(bx, by, Math.max(1.5, u * 0.032), 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  if (tier >= 3) {
+    ctx.strokeStyle = `${accent}99`;
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.arc(cx, cy, u * 0.3, 0, Math.PI * 2);
+    ctx.stroke();
+  }
 
   // Crisp class insignia
   ctx.strokeStyle = '#F8FAFC';

@@ -39,9 +39,9 @@ export const SURPLUS_RECIPES: readonly SurplusRecipeDef[] = [
     costTechData: 0,
     costNanites: 0,
     rewardKind: 'plasma',
-    rewardAmount: 250,
-    rewardLabel: '250 Квантовой плазмы',
-    accent: '#38BDF8',
+    rewardAmount: 300,
+    rewardLabel: '300 Квантовой плазмы',
+    accent: '#C084FC',
   },
   {
     id: 'plasma_to_nanites',
@@ -97,10 +97,10 @@ export const SURPLUS_RECIPES: readonly SurplusRecipeDef[] = [
     costAlloy: 0,
     costPlasma: 0,
     costTechData: 0,
-    costNanites: 400,
+    costNanites: 300,
     rewardKind: 'plasma',
-    rewardAmount: 250,
-    rewardLabel: '250 Квантовой плазмы',
+    rewardAmount: 450,
+    rewardLabel: '450 Квантовой плазмы',
     accent: '#10B981',
   },
   {
@@ -190,14 +190,14 @@ export const TECH_PROTOCOLS: readonly TechProtocolDef[] = [
     id: 'skill_sync',
     title: 'Синхронизация навыков',
     description:
-      'Ускоряет перезарядку навыков в Кампании на -1.5% (до -15%) и заряд Ульты в 2D-Обороне базы на +2% за уровень (до +20%).',
+      'Ускоряет перезарядку навыков в Кампании на -1.5% (до -15%) и заряд Ульты в Обороне базы на +2% за уровень (до +20%).',
     maxLevel: 10,
     currency: 'techData',
     baseCost: 250,
     baseTechDataCost: 250,
     costGrowth: 1.35,
     accent: '#A78BFA',
-    formatEffect: (lv) => `-${Number((lv * 1.5).toFixed(1))}% КД · +${lv * 2}% Ульта`,
+    formatEffect: (lv) => `-${Number((lv * 1.5).toFixed(1))}% откат · +${lv * 2}% Ульта`,
   },
   {
     id: 'crit_calibration',
@@ -243,33 +243,33 @@ export const TECH_PROTOCOLS: readonly TechProtocolDef[] = [
     id: 'bastion_nano_regen',
     title: 'Нано-регенерация Бастиона',
     description:
-      'Восстанавливает +0.5% от макс. HP Бастиона каждые 5 сек. в Кампании, Глубоком Рейде и Бездне (до +5% за 5 сек.).',
+      'Восстанавливает +0.5% от макс. ОЗ Бастиона каждые 5 сек. в Кампании, Глубоком Рейде и Бездне (до +5% за 5 сек.).',
     maxLevel: 10,
     currency: 'nanites',
     baseCost: 200,
     baseTechDataCost: 0,
     costGrowth: 1.35,
     accent: '#10B981',
-    formatEffect: (lv) => `+${Number((lv * 0.5).toFixed(1))}% макс. HP / 5 сек.`,
+    formatEffect: (lv) => `+${Number((lv * 0.5).toFixed(1))}% макс. ОЗ / 5 сек.`,
   },
   {
     id: 'perimeter_self_repair',
     title: 'Самовосстановление периметра',
     description:
-      'Усиливает пассивный ремонт всех стен и турелей в «Обороне Цитадели» на +0.8% HP каждые 5 сек. за уровень (до +8%).',
+      'Усиливает пассивный ремонт всех стен и турелей в «Обороне Цитадели» на +0.8% ОЗ каждые 5 сек. за уровень (до +8%).',
     maxLevel: 10,
     currency: 'nanites',
     baseCost: 200,
     baseTechDataCost: 0,
     costGrowth: 1.35,
     accent: '#34D399',
-    formatEffect: (lv) => `+${Number((lv * 0.8).toFixed(1))}% HP стен и турелей / 5 сек.`,
+    formatEffect: (lv) => `+${Number((lv * 0.8).toFixed(1))}% ОЗ стен и турелей / 5 сек.`,
   },
   {
     id: 'hero_nano_revive',
     title: 'Нано-щит и реанимация Героя',
     description:
-      'Даёт +3% к прочности Щита Героя (до +30%) и сокращает время возрождения в 2D-Обороне базы на -3% за уровень (до -30%).',
+      'Даёт +3% к прочности Щита Героя (до +30%) и сокращает время возрождения в Обороне базы на -3% за уровень (до -30%).',
     maxLevel: 10,
     currency: 'nanites',
     baseCost: 200,
@@ -282,20 +282,20 @@ export const TECH_PROTOCOLS: readonly TechProtocolDef[] = [
     id: 'consumable_trap_amp',
     title: 'Тактический модуль Осады',
     description:
-      'Сокращает откат Рывка, Щита и Ловушки в 2D-Обороне базы на -2% (до -20%) и усиливает HP и ЭМИ-урон Ловушки на +5% за уровень (до +50%).',
+      'Сокращает откат Рывка, Щита и Ловушки в Обороне базы на -2% (до -20%) и усиливает ОЗ и ЭМИ-урон Ловушки на +5% за уровень (до +50%).',
     maxLevel: 10,
     currency: 'nanites',
     baseCost: 200,
     baseTechDataCost: 0,
     costGrowth: 1.35,
     accent: '#059669',
-    formatEffect: (lv) => `-${lv * 2}% КД навыков · +${lv * 5}% Ловушка`,
+    formatEffect: (lv) => `-${lv * 2}% откат навыков · +${lv * 5}% Ловушка`,
   },
   {
     id: 'quantum_collector',
     title: 'Квантовый коллектор',
     description:
-      'Ускоряет накопление заряда Овердрайва в Кампании и Ульты в 2D-Обороне базы на +3% за уровень (до +30%).',
+      'Ускоряет накопление заряда Овердрайва в Кампании и Ульты в Обороне базы на +3% за уровень (до +30%).',
     maxLevel: 10,
     currency: 'nanites',
     baseCost: 240,
@@ -445,7 +445,7 @@ export function getGarrisonBonuses(garrison?: GarrisonUpgradesState): {
   fortificationHpMult: number; // +1.5%/ур. к прочности зданий, стен и Бастиона
   defenseAttackSpeedMult: number; // +1%/ур. к скорости атаки турелей и Героев в Обороне
   campaignFireRateMult: number; // +0.5%/ур. к скорострельности в Кампании
-  defenseHeroHpMult: number; // +1.5%/ур. к макс. HP Героев в Обороне
+  defenseHeroHpMult: number; // +1.5%/ур. к макс. ОЗ Героев в Обороне
   damageReduction: number; // -0.5%/ур. входящего урона Бастиону и Штабу (кап 35%)
   defenseDamagePct: number;
   campaignDamagePct: number;
@@ -523,7 +523,7 @@ export function getGarrisonBranchMeta(branch: GarrisonBranch): {
   if (branch === 'nano_armor') {
     return {
       title: 'Нано-броня и живучесть',
-      perLevelLabel: '+1.5% HP Героев в Обороне · -0.5% входящего урона Бастиону и Штабу (кап 35%)',
+      perLevelLabel: '+1.5% ОЗ Героев в Обороне · -0.5% входящего урона Бастиону и Штабу (лимит 35%)',
       accent: '#10B981',
     };
   }

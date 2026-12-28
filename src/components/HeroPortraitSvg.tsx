@@ -296,7 +296,7 @@ export const SupportHeroSelector: React.FC<{
     <div className="rounded-xl border border-slate-800 bg-slate-900/65 p-2.5">
       <div className="mb-1.5 flex items-center justify-between text-[11px]">
         <span className="font-semibold text-slate-200">Поддержка напарника</span>
-        <span className="font-mono-num text-[10px] text-amber-300">7с · 1/бой</span>
+        <span className="font-mono-num text-[11px] text-amber-300">7с · 1/бой</span>
       </div>
       <div className="grid grid-cols-3 gap-1.5">
         {builtPosts.map((post) => {
@@ -317,12 +317,12 @@ export const SupportHeroSelector: React.FC<{
               <DefenseHeroPortraitSvg kind={post.kind} size={24} />
               <div className="min-w-0 flex-1 leading-tight">
                 <div
-                  className="truncate text-[10.5px] font-bold"
+                  className="truncate text-[11px] font-bold"
                   style={{ color: isSelected ? post.def.accent : undefined }}
                 >
                   {post.heroInfo.heroName}
                 </div>
-                <div className="font-mono-num text-[9.5px] text-slate-400">
+                <div className="font-mono-num text-[11px] text-slate-400">
                   Ур. {post.item.level}
                 </div>
               </div>

@@ -42,11 +42,13 @@ interface SplashStar {
  * - Строго 0 вызовов `ctx.shadowBlur`, лимит <= 32 частиц, стабильные 60 FPS на Android.
  */
 export const CorewardSplashScreen: React.FC<CorewardSplashScreenProps> = ({ onDone }) => {
-  const [progress, setProgress] = useState(8);
+  const [progress, setProgress] = useState(20);
   const [fading, setFading] = useState(false);
   const [artLoaded, setArtLoaded] = useState(false);
+  const [fontsLoaded, setFontsLoaded] = useState(false);
   const bgCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const vfxCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const artDimsRef = useRef<{ nw: number; nh: number }>({ nw: 900, nh: 1600 });
 
   const tacticalTip = useMemo(
     () => TACTICAL_TIPS[Math.floor(Math.random() * TACTICAL_TIPS.length)],
@@ -54,26 +56,49 @@ export const CorewardSplashScreen: React.FC<CorewardSplashScreenProps> = ({ onDo
   );
 
   const statusText =
-    progress < 40
+    progress < 45
       ? 'Инициализация ядра Бастиона...'
-      : progress < 85
+      : progress < 90
         ? 'Синхронизация систем Разлома...'
         : 'Рубеж готов к бою';
 
   useEffect(() => {
-    const t1 = window.setTimeout(() => setProgress(38), 180);
-    const t2 = window.setTimeout(() => setProgress(76), 680);
-    const t3 = window.setTimeout(() => setProgress(100), 1250);
-    const t4 = window.setTimeout(() => setFading(true), 1650);
-    const t5 = window.setTimeout(() => onDone(), 2050);
+    let active = true;
+    if (typeof document !== 'undefined' && document.fonts?.ready) {
+      document.fonts.ready
+        .then(() => {
+          if (active) setFontsLoaded(true);
+        })
+        .catch(() => {
+          if (active) setFontsLoaded(true);
+        });
+    } else {
+      setFontsLoaded(true);
+    }
+    const fallbackTimer = window.setTimeout(() => {
+      if (active) {
+        setFontsLoaded(true);
+        setArtLoaded(true);
+      }
+    }, 1500);
     return () => {
-      window.clearTimeout(t1);
-      window.clearTimeout(t2);
-      window.clearTimeout(t3);
-      window.clearTimeout(t4);
-      window.clearTimeout(t5);
+      active = false;
+      window.clearTimeout(fallbackTimer);
     };
-  }, [onDone]);
+  }, []);
+
+  useEffect(() => {
+    const nextPct = 20 + (fontsLoaded ? 35 : 0) + (artLoaded ? 45 : 0);
+    setProgress((prev) => Math.max(prev, Math.min(100, nextPct)));
+    if (fontsLoaded && artLoaded) {
+      const tFade = window.setTimeout(() => setFading(true), 420);
+      const tDone = window.setTimeout(() => onDone(), 780);
+      return () => {
+        window.clearTimeout(tFade);
+        window.clearTimeout(tDone);
+      };
+    }
+  }, [fontsLoaded, artLoaded, onDone]);
 
   // Lightweight 60 FPS background (stars, nebula, spatial rift, horizon silhouettes, Bastion deck)
   // + foreground VFX (beam energy wave, pulsing impact flare, <= 32 particles) — ZERO shadowBlur!
@@ -383,11 +408,30 @@ export const CorewardSplashScreen: React.FC<CorewardSplashScreenProps> = ({ onDo
         bgCtx.fill();
         bgCtx.restore();
       };
+      // Compute actual object-contain * scale(0.90) bounding box of splash-screen.jpg
+      // so boot shadows and beam align identically across 360x800, 390x844, 430x932
+      const { nw, nh } = artDimsRef.current;
+      const imgAspect = nw / Math.max(1, nh);
+      const viewAspect = w / Math.max(1, h);
+      let drawW = w;
+      let drawH = h;
+      if (viewAspect > imgAspect) {
+        drawH = h * 0.9;
+        drawW = drawH * imgAspect;
+      } else {
+        drawW = w * 0.9;
+        drawH = drawW / imgAspect;
+      }
+      const boxX = (w - drawW) / 2;
+      const boxY = (h - drawH) / 2;
+      const ax = (u: number) => boxX + drawW * u;
+      const ay = (v: number) => boxY + drawH * v;
+
       // Left boot (lower-left) & Right boot (mid-left) — both solidly planted on the deck
-      drawBootShadow(w * 0.125, h * 0.730, 30, 8);
-      drawBootShadow(w * 0.422, h * 0.710, 32, 8);
+      drawBootShadow(ax(0.11), ay(0.755), drawW * 0.085, 8);
+      drawBootShadow(ax(0.415), ay(0.735), drawW * 0.09, 8);
       // Soft ambient ground shadow spanning under the Hero's stance
-      drawBootShadow(w * 0.27, h * 0.722, 72, 14);
+      drawBootShadow(ax(0.26), ay(0.748), drawW * 0.2, 14);
       bgCtx.restore();
 
       // ==================== LAYER 2: LIVE VFX OVERLAY (Beam Pulse, Impact Flare, <= 30 Particles) ====================
@@ -395,10 +439,10 @@ export const CorewardSplashScreen: React.FC<CorewardSplashScreenProps> = ({ onDo
       vfxCtx.clearRect(0, 0, w, h);
 
       // 2A. Running energy wave along the beam from scaled Hero muzzle -> Boss hit
-      const mx = w * 0.430;
-      const my = h * 0.495;
-      const hx = w * 0.684;
-      const hy = h * 0.421;
+      const mx = ax(0.425);
+      const my = ay(0.495);
+      const hx = ax(0.705);
+      const hy = ay(0.412);
       const waveT = (elapsed * 1.85) % 1;
       const wx = mx + (hx - mx) * waveT;
       const wy = my + (hy - my) * waveT;
@@ -500,7 +544,7 @@ export const CorewardSplashScreen: React.FC<CorewardSplashScreenProps> = ({ onDo
     <div
       onClick={handleSkip}
       role="status"
-      aria-label="Загрузка Coreward — Рубеж: Хроники Разлома"
+      aria-label="Загрузка «Рубеж: Хроники Разлома»"
       className={`fixed inset-0 z-[120] mx-auto flex w-full max-w-[430px] flex-col items-center justify-between overflow-hidden bg-[#050811] transition-opacity duration-350 ${
         fading ? 'pointer-events-none opacity-0' : 'opacity-100'
       }`}
@@ -521,9 +565,15 @@ export const CorewardSplashScreen: React.FC<CorewardSplashScreenProps> = ({ onDo
           {/* Layer 2: Preserved Key Art (Hero + Cyan Beam + Boss) — object-contain & slightly scaled so all body parts fit cleanly */}
           <img
             src={`${import.meta.env.BASE_URL}splash-screen.jpg`}
-            alt="Coreward"
+            alt="Рубеж: Хроники Разлома"
             decoding="sync"
-            onLoad={() => setArtLoaded(true)}
+            onLoad={(e) => {
+              const img = e.currentTarget;
+              if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+                artDimsRef.current = { nw: img.naturalWidth, nh: img.naturalHeight };
+              }
+              setArtLoaded(true);
+            }}
             className={`absolute inset-0 h-full w-full scale-[0.90] object-contain object-center select-none mix-blend-lighten transition-opacity duration-300 ${
               artLoaded ? 'opacity-100' : 'opacity-0'
             }`}
@@ -542,14 +592,17 @@ export const CorewardSplashScreen: React.FC<CorewardSplashScreenProps> = ({ onDo
       {/* Bottom 24% Vignette for Progress Bar & Tactical Tip */}
       <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[25%] bg-gradient-to-t from-[#050811] via-[#050811]/85 to-transparent" />
 
-      {/* Top: Brand Title (COREWARD flanked by cyan left & crimson right accent lines) */}
-      <div className="relative z-10 flex flex-col items-center px-4 pt-[max(44px,calc(env(safe-area-inset-top)+28px))] text-center">
-        <div className="flex items-center gap-3">
-          <span className="h-[2px] w-9 rounded-full bg-gradient-to-r from-transparent via-cyan-400/80 to-cyan-300" />
-          <h1 className="font-display text-[26px] font-bold tracking-[0.2em] text-slate-50 drop-shadow-[0_4px_20px_rgba(34,211,238,0.3)]">
-            COREWARD
+      {/* Top: Brand Title (РУБЕЖ flanked by cyan left & crimson right accent lines) */}
+      <div className="relative z-10 flex w-full max-w-full flex-col items-center overflow-x-hidden px-4 pt-[max(44px,calc(env(safe-area-inset-top)+28px))] text-center">
+        <div className="flex max-w-full items-center justify-center gap-2.5">
+          <span className="h-[2px] w-7 shrink-0 rounded-full bg-gradient-to-r from-transparent via-cyan-400/80 to-cyan-300" />
+          <h1 className="font-display text-[24px] font-bold tracking-[0.16em] text-slate-50 drop-shadow-[0_4px_20px_rgba(34,211,238,0.3)]">
+            РУБЕЖ
           </h1>
-          <span className="h-[2px] w-9 rounded-full bg-gradient-to-l from-transparent via-rose-500/80 to-rose-400" />
+          <span className="h-[2px] w-7 shrink-0 rounded-full bg-gradient-to-l from-transparent via-rose-500/80 to-rose-400" />
+        </div>
+        <div className="mt-1 text-micro font-semibold tracking-[0.14em] text-cyan-200/80 uppercase">
+          Хроники Разлома
         </div>
       </div>
 
@@ -570,7 +623,7 @@ export const CorewardSplashScreen: React.FC<CorewardSplashScreenProps> = ({ onDo
         <p className="mt-2.5 text-center text-[11px] leading-snug text-slate-300/90">
           {tacticalTip}
         </p>
-        <div className="mt-1.5 text-center font-mono-num text-[9.5px] tracking-widest text-slate-500 uppercase">
+        <div className="mt-1.5 text-center font-mono-num text-[11px] tracking-wider text-slate-400 uppercase">
           v{APP_VERSION} · Нажмите, чтобы пропустить
         </div>
       </div>

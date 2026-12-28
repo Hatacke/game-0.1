@@ -17,7 +17,7 @@ export const EXOTIC_WEAPONS: WeaponDef[] = [
     name: 'Пушка Сингулярности',
     tagline: 'Экзотика · Грави-схлопывание',
     description:
-      'Выпускает микро-сингулярности, стягивающие врагов на линии к точке взрыва и наносящие мощный AoE-урон (42%) с пробитием брони.',
+      'Выпускает микро-сингулярности, стягивающие врагов на линии к точке взрыва и наносящие мощный урон по области (42%) с пробитием брони.',
     isExotic: true,
     unlockSource: 'boss',
     unlockBossId: 'boss_triple_singularity',
@@ -93,9 +93,9 @@ export const EXOTIC_WEAPONS: WeaponDef[] = [
   {
     id: 'chrono_reaver',
     name: 'Жнец Времени',
-    tagline: 'Экзотика · Казнь и ускорение КД',
+    tagline: 'Экзотика · Казнь и ускорение отката',
     description:
-      'Замораживает врагов при попадании (+25% по замедленным), казнит обычных врагов ниже 18% ОЗ и сокращает КД навыков на 0.35 сек за убийство.',
+      'Замораживает врагов при попадании (+25% по замедленным), казнит обычных врагов ниже 18% ОЗ и сокращает откат навыков на 0.35 сек за убийство.',
     isExotic: true,
     unlockSource: 'boss',
     unlockBossId: 'boss_quantum_hydra',
@@ -123,15 +123,15 @@ export const EXOTIC_WEAPONS: WeaponDef[] = [
     name: 'Катализатор Предела',
     tagline: 'Экзотика · Квантовая нова',
     description:
-      'Орудие Акта V: каждый 5-й выстрел создаёт квантовую нову по всем линиям, пробивает 2 цели, даёт +12% крита и расщепляет врагов.',
+      'Орудие Акта 5: каждый 5-й выстрел создаёт квантовую нову по всем линиям, пробивает 2 цели, даёт +12% крита и расщепляет врагов.',
     isExotic: true,
     unlockSource: 'boss',
     unlockBossId: 'boss_eclipse_monarch',
     unlockBossName: 'Монарх Затмения · Омега',
     unlockSectorId: 45,
     unlockMissionId: '45-5',
-    unlockLabel: 'Босс: Монарх Затмения · Омега (Акт V, Сектор XLV)',
-    damageMult: 1.10,
+    unlockLabel: 'Босс: Монарх Затмения · Омега (Акт 5 · Сектор 45)',
+    damageMult: 1.16,
     fireRateMult: 1.15,
     armorPierce: 0.6,
     pierceCount: 2,
@@ -149,7 +149,8 @@ export const EXOTIC_WEAPONS: WeaponDef[] = [
 ];
 
 /**
- * 6 обликов Героя «Страж Бастиона» (влияют на внешний вид в бою и на карточке профиля).
+ * 9 сюжетных и рейтинговых обликов + 10 алмазных обликов Героя «Страж Бастиона»
+ * (влияют на внешний вид в бою и на карточке профиля).
  */
 export const HERO_SKINS: HeroSkinDef[] = [
   {
@@ -283,16 +284,16 @@ export function evaluateUnlockedSkins(
   if (cleared.has(3) || (progress.stats?.totalEnemiesDefeated || 0) >= 250) {
     unlocked.add('crimson_valkyrie');
   }
-  if (cleared.has(7) || cleared.has(8) || totalStars >= 45) {
+  if (cleared.has(8) || totalStars >= 45) {
     unlocked.add('cryo_seraph');
   }
-  if (cleared.has(10) || cleared.has(18) || totalStars >= 100) {
+  if (cleared.has(10) || totalStars >= 100) {
     unlocked.add('solar_archon');
   }
-  if (cleared.has(30) || cleared.has(38) || bestRaidDepth >= 3) {
+  if (cleared.has(30) || bestRaidDepth >= 3) {
     unlocked.add('void_phantom');
   }
-  if (cleared.has(50) || cleared.has(48) || bestRaidDepth >= 7) {
+  if (cleared.has(50) || bestRaidDepth >= 7) {
     unlocked.add('beyond_ascendant');
   }
   if (endlessBestWave >= 35) {
@@ -343,7 +344,7 @@ export const COMMANDER_TITLES_CATALOG: CommanderTitleDef[] = [
   },
   {
     id: 'reflex_lightning',
-    name: 'Молния Полигона',
+    name: 'Повелитель Реакции',
     sourceLabel: 'Полигон',
     requirementLabel: 'Пройти Испытание 25+ на Полигоне Реакции',
     accentColor: '#A3E635',

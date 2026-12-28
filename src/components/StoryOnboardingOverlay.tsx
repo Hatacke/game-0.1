@@ -45,7 +45,9 @@ export const StoryOnboardingOverlay: React.FC<StoryOnboardingOverlayProps> = ({
   onDismissSpotlightLater,
 }) => {
   const overlayRef = useRef<HTMLDivElement | null>(null);
+  const cardRef = useRef<HTMLDivElement | null>(null);
   const [rect, setRect] = useState<RectBox | null>(null);
+  const [cardHeight, setCardHeight] = useState<number>(176);
   const lastScrolledRef = useRef<string | null>(null);
   const [introBeat, setIntroBeat] = useState<0 | 1 | 2 | 3>(0);
   const [raidBeat, setRaidBeat] = useState<0 | 1 | 2 | 3>(0);
@@ -191,7 +193,7 @@ export const StoryOnboardingOverlay: React.FC<StoryOnboardingOverlayProps> = ({
               soundEngine.uiClick();
               onFinishDeepRaidUnlockAnim();
             }}
-            className="absolute right-3.5 top-3.5 z-20 rounded-lg border border-fuchsia-400/35 bg-slate-950/75 px-2.5 py-1 text-[10.5px] font-bold text-fuchsia-200 transition-colors hover:bg-fuchsia-950/60"
+            className="absolute right-3.5 top-3.5 z-20 rounded-lg border border-fuchsia-400/35 bg-slate-950/75 px-2.5 py-1 text-[11px] font-bold text-fuchsia-200 transition-colors hover:bg-fuchsia-950/60"
           >
             Пропустить ▸
           </button>
@@ -227,7 +229,7 @@ export const StoryOnboardingOverlay: React.FC<StoryOnboardingOverlayProps> = ({
               raidBeat >= 1 ? 'translate-y-0 opacity-100' : 'translate-y-3 opacity-0'
             }`}
           >
-            <div className="font-mono-num text-[10px] font-extrabold tracking-[0.24em] text-rose-400 uppercase">
+            <div className="font-mono-num text-[11px] font-extrabold tracking-[0.24em] text-rose-400 uppercase">
               РАЗЛОМ ПРОРВАН · НОВЫЙ РЕЖИМ
             </div>
             <h2 className="font-display mt-1 bg-gradient-to-r from-fuchsia-200 via-white to-rose-200 bg-clip-text text-xl font-black tracking-tight text-transparent">
@@ -247,7 +249,7 @@ export const StoryOnboardingOverlay: React.FC<StoryOnboardingOverlayProps> = ({
                   <Radio className="h-4 w-4 text-rose-400 animate-pulse" />
                 </div>
                 <div className="min-w-0 flex-1">
-                  <div className="font-mono-num text-[9.5px] font-bold tracking-wider text-rose-400 uppercase">
+                  <div className="font-mono-num text-[11px] font-bold tracking-wider text-rose-400 uppercase">
                     ПЕРЕХВАТ РОЯ · ГЛУБИННЫЙ КОНТУР
                   </div>
                   <p className="mt-0.5 text-[11.5px] leading-snug text-rose-100">
@@ -261,11 +263,11 @@ export const StoryOnboardingOverlay: React.FC<StoryOnboardingOverlayProps> = ({
               <div className="flex items-start gap-2">
                 <IskraAvatar size={34} accentColor="#E879F9" mood="alert" className="shrink-0" />
                 <div className="min-w-0 flex-1">
-                  <div className="font-mono-num text-[9.5px] font-bold tracking-wider text-fuchsia-300 uppercase">
+                  <div className="font-mono-num text-[11px] font-bold tracking-wider text-fuchsia-300 uppercase">
                     ИИ-Навигатор «Искра»
                   </div>
                   <p className="mt-0.5 text-[11.5px] leading-snug text-slate-100">
-                    Командир, мы пробились в «Глубокий Рейд»! Пройдём короткую тренировочную вылазку на 3 волны с Боссом, чтобы освоить мутаторы риска.
+                    Командир, мы пробились в «Глубокий Рейд»! Пройдём короткую тренировочную вылазку на 3 волны (в полных рейдах — 7 комнат с Боссом), чтобы освоить мутаторы риска.
                   </p>
                 </div>
               </div>
@@ -273,17 +275,17 @@ export const StoryOnboardingOverlay: React.FC<StoryOnboardingOverlayProps> = ({
               <div className="mt-2 grid grid-cols-3 gap-1.5 border-t border-slate-800/80 pt-2 text-center">
                 <div className="rounded-lg bg-slate-900/90 px-1.5 py-1">
                   <Flame className="mx-auto h-3.5 w-3.5 text-fuchsia-300" />
-                  <div className="mt-0.5 text-[9.5px] font-bold text-slate-200">Ротации 1ч</div>
+                  <div className="mt-0.5 text-[11px] font-bold text-slate-200">Ротации 1ч</div>
                 </div>
                 <div className="rounded-lg bg-slate-900/90 px-1.5 py-1">
                   <Zap className="mx-auto h-3.5 w-3.5 text-amber-300" />
-                  <div className="mt-0.5 text-[9.5px] font-bold text-slate-200">Мутаторы</div>
+                  <div className="mt-0.5 text-[11px] font-bold text-slate-200">Мутаторы</div>
                 </div>
                 <div className="rounded-lg bg-slate-900/90 px-1.5 py-1">
                   <div className="flex justify-center">
                     <ResourceIcon type="swarmCores" size={14} />
                   </div>
-                  <div className="mt-0.5 text-[9.5px] font-bold text-slate-200">Ядра Роя</div>
+                  <div className="mt-0.5 text-[11px] font-bold text-slate-200">Ядра Роя</div>
                 </div>
               </div>
             </div>
@@ -324,6 +326,9 @@ export const StoryOnboardingOverlay: React.FC<StoryOnboardingOverlayProps> = ({
       <div
         role="dialog"
         aria-label="Аварийное пробуждение"
+        onClick={() => {
+          if (introBeat < 3) setIntroBeat(3);
+        }}
         className="absolute inset-0 z-[70] flex flex-col items-center justify-center overflow-hidden bg-[#04070F] px-5 text-center"
       >
         {/* Subtle horizontal turquoise scanline — stays in upper ambiance, never slices button hint */}
@@ -334,7 +339,7 @@ export const StoryOnboardingOverlay: React.FC<StoryOnboardingOverlayProps> = ({
         />
 
         <div className="relative z-10 w-full max-w-[330px] space-y-3.5">
-          <div className="font-mono-num text-[10px] font-bold tracking-[0.26em] text-teal-400/90 uppercase">
+          <div className="font-mono-num text-[11px] font-bold tracking-[0.26em] text-teal-400/90 uppercase">
             COREWARD · АВАРИЙНЫЙ ПРОТОКОЛ
           </div>
 
@@ -347,7 +352,7 @@ export const StoryOnboardingOverlay: React.FC<StoryOnboardingOverlayProps> = ({
             <div className="flex items-start gap-2.5">
               <IskraAvatar size={40} mood="alert" />
               <div className="min-w-0 flex-1">
-                <div className="font-mono-num text-[10px] font-bold tracking-wider text-teal-300 uppercase">
+                <div className="font-mono-num text-[11px] font-bold tracking-wider text-teal-300 uppercase">
                   ИИ-Навигатор «Искра»
                 </div>
                 <p className="mt-1 text-xs leading-relaxed text-slate-100">
@@ -368,7 +373,7 @@ export const StoryOnboardingOverlay: React.FC<StoryOnboardingOverlayProps> = ({
                 <Radio className="h-5 w-5 text-rose-400 animate-pulse" />
               </div>
               <div className="min-w-0 flex-1">
-                <div className="font-mono-num text-[10px] font-bold tracking-wider text-rose-400 uppercase">
+                <div className="font-mono-num text-[11px] font-bold tracking-wider text-rose-400 uppercase">
                   ПЕРЕХВАТ СИГНАЛА · РОЙ
                 </div>
                 <p className="mt-1 text-xs font-medium leading-relaxed text-rose-100">
@@ -400,7 +405,7 @@ export const StoryOnboardingOverlay: React.FC<StoryOnboardingOverlayProps> = ({
                 <span>Вступить в бой</span>
               </button>
             </div>
-            <div className="mt-2 flex items-center justify-center gap-1 font-mono-num text-[10px] font-semibold text-teal-300/90 animate-pulse">
+            <div className="mt-2 flex items-center justify-center gap-1 font-mono-num text-[11px] font-semibold text-teal-300/90 animate-pulse">
               <ChevronUp className="h-3.5 w-3.5" />
               <span>Нажмите, чтобы начать первый бой</span>
             </div>
@@ -446,7 +451,7 @@ export const StoryOnboardingOverlay: React.FC<StoryOnboardingOverlayProps> = ({
           />
 
           <div className="flex items-center justify-between gap-2">
-            <span className={`font-mono-num text-[10px] font-extrabold tracking-[0.2em] uppercase ${tagColor}`}>
+            <span className={`font-mono-num text-[11px] font-extrabold tracking-[0.2em] uppercase ${tagColor}`}>
               {unlockBanner.tag}
             </span>
             {unlockBanner.resourceIcon ? (
@@ -470,7 +475,7 @@ export const StoryOnboardingOverlay: React.FC<StoryOnboardingOverlayProps> = ({
               <IskraAvatar size={36} mood="calm" />
             )}
             <div className="min-w-0 flex-1">
-              <div className={`font-mono-num text-[9.5px] font-bold uppercase ${isSwarm ? 'text-rose-400' : 'text-teal-300'}`}>
+              <div className={`font-mono-num text-[11px] font-bold uppercase ${isSwarm ? 'text-rose-400' : 'text-teal-300'}`}>
                 {isSwarm ? 'ПЕРЕХВАТ РОЯ' : 'Искра'}
               </div>
               <p className="mt-0.5 text-xs leading-relaxed text-slate-100">
@@ -517,11 +522,25 @@ export const StoryOnboardingOverlay: React.FC<StoryOnboardingOverlayProps> = ({
   const placeAbove = hasHole ? holeCenterY > containerH * 0.52 : false;
   const arrowLeft = Math.max(26, Math.min(containerW - 26, holeCenterX));
 
+  useLayoutEffect(() => {
+    if (cardRef.current) {
+      const h = cardRef.current.offsetHeight;
+      if (h > 40 && Math.abs(h - cardHeight) > 4) {
+        setCardHeight(h);
+      }
+    }
+  });
+
   const cardStyle: React.CSSProperties = hasHole
     ? placeAbove
-      ? { bottom: Math.max(14, containerH - holeTop + 44) }
-      : { top: Math.min(containerH - 175, holeBottom + 44) }
+      ? { bottom: Math.max(14, Math.min(containerH - cardHeight - 16, containerH - holeTop + 44)) }
+      : { top: Math.max(12, Math.min(containerH - cardHeight - 16, holeBottom + 44)) }
     : { bottom: 82 };
+
+  const displayMessage =
+    spotlight.id === 'story_claim_first_quest' && !hasHole
+      ? 'Все доступные награды уже собраны — переходи к штурму Главного Босса Сектора 1!'
+      : spotlight.message;
 
   const accentHex =
     spotlight.accent === 'crimson'
@@ -621,7 +640,7 @@ export const StoryOnboardingOverlay: React.FC<StoryOnboardingOverlayProps> = ({
           {/* Animated moving "НАЖМИ" directional pointer pointing straight at the highlighted area */}
           <div
             aria-hidden="true"
-            className={`pointer-events-none absolute z-10 flex flex-col items-center ${
+            className={`pointer-events-none absolute z-10 flex -translate-x-1/2 flex-col items-center ${
               placeAbove ? 'story-pointer-down' : 'story-pointer-up'
             }`}
             style={{
@@ -635,7 +654,7 @@ export const StoryOnboardingOverlay: React.FC<StoryOnboardingOverlayProps> = ({
               <ChevronUp className="h-5 w-5 -mb-1 drop-shadow" style={{ color: accentHex }} />
             )}
             <span
-              className={`rounded-full border px-2.5 py-0.5 font-mono-num text-[9.5px] font-extrabold tracking-wider uppercase shadow-lg ${badgeBg}`}
+              className={`rounded-full border px-2.5 py-0.5 font-mono-num text-[11px] font-extrabold tracking-wider uppercase shadow-lg ${badgeBg}`}
             >
               НАЖМИ
             </span>
@@ -648,6 +667,7 @@ export const StoryOnboardingOverlay: React.FC<StoryOnboardingOverlayProps> = ({
 
       {/* Iskra / Swarm compact dialogue card (auto-positioned, zero overlap with target) */}
       <div
+        ref={cardRef}
         key={spotlight.id}
         className="story-holo-pop pointer-events-auto absolute inset-x-3 transition-all duration-200"
         style={cardStyle}
@@ -668,13 +688,13 @@ export const StoryOnboardingOverlay: React.FC<StoryOnboardingOverlayProps> = ({
             )}
             <div className="min-w-0 flex-1">
               {spotlight.phaseLabel && (
-                <div className="font-mono-num text-[9px] font-bold tracking-[0.18em] text-teal-400 uppercase">
+                <div className="font-mono-num text-[11px] font-bold tracking-[0.18em] text-teal-400 uppercase">
                   {spotlight.phaseLabel}
                 </div>
               )}
               <div className="mt-0.5 text-xs font-bold text-white">{spotlight.title}</div>
               <p className="mt-0.5 text-[11.5px] leading-snug text-slate-200">
-                {spotlight.message}
+                {displayMessage}
               </p>
 
               {(spotlight.actionButtonLabel || spotlight.allowDismissLater) && (
@@ -698,7 +718,7 @@ export const StoryOnboardingOverlay: React.FC<StoryOnboardingOverlayProps> = ({
                         soundEngine.uiClick();
                         onDismissSpotlightLater(spotlight);
                       }}
-                      className="rounded-lg border border-slate-700 bg-slate-900/90 px-2.5 py-1.5 text-[10.5px] font-semibold text-slate-300 transition-colors hover:text-white active:scale-95"
+                      className="rounded-lg border border-slate-700 bg-slate-900/90 px-2.5 py-1.5 text-[11px] font-semibold text-slate-300 transition-colors hover:text-white active:scale-95"
                     >
                       Позже
                     </button>

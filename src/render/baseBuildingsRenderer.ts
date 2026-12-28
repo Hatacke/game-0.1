@@ -4,6 +4,8 @@ import {
   BaseOutpostTerrainOptions,
   BaseStructureRenderOptions,
   RenderableStructureId,
+  draw25DFoundation,
+  draw25DVolumeBox,
   drawAlloyFactory25D,
   drawBaseOutpostTerrain,
   drawCommandCenter25D,
@@ -35,7 +37,6 @@ import {
   drawPulseTurret25D,
   drawRadar25D,
   drawRailTower25D,
-  drawSeismicOrInterceptor25D,
   drawTeslaCoil25D,
 } from './base25DTurrets';
 
@@ -316,7 +317,7 @@ export function drawConstructionTimerPlate(
   ctx.stroke();
 
   // Remaining time text
-  ctx.font = '800 9.5px ui-monospace, SFMono-Regular, Menlo, monospace';
+  ctx.font = '800 10.5px ui-monospace, SFMono-Regular, Menlo, monospace';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = isFree ? '#6EE7B7' : '#F8FAFC';
@@ -373,6 +374,7 @@ export function drawBaseStructureCanvas(
     fillRatio = 0.65,
     construction = null,
     completionFlash = 0,
+    expeditionActive = false,
     mastery,
   } = opts;
 
@@ -464,11 +466,16 @@ export function drawBaseStructureCanvas(
         glowAlpha = 0.18;
         break;
       case 'dome_generator':
-      case 'synthesis_lab':
         glowInner = 'rgba(56, 189, 248, 0.9)';
         glowOuter = 'rgba(45, 212, 191, 0.2)';
         glowRadiusMult = 0.72;
         glowAlpha = 0.14;
+        break;
+      case 'synthesis_lab':
+        glowInner = 'rgba(167, 139, 250, 0.9)';
+        glowOuter = 'rgba(139, 92, 246, 0.22)';
+        glowRadiusMult = 0.72;
+        glowAlpha = 0.16;
         break;
       default:
         break;
@@ -496,104 +503,90 @@ export function drawBaseStructureCanvas(
   const drawMainStructure = () => {
     switch (defId) {
       case 'command_center':
-        drawCommandCenter25D(ctx, x, y, w, h, u, tier, time, flash);
+        drawCommandCenter25D(ctx, x, y, w, h, u, tier, time, flash, specId, effectiveLevel);
         break;
       case 'alloy_factory':
-        drawAlloyFactory25D(ctx, x, y, w, h, u, time, flash);
+        drawAlloyFactory25D(ctx, x, y, w, h, u, time, flash, tier);
         break;
       case 'plasma_synthesizer':
-        drawPlasmaSynthesizer25D(ctx, x, y, w, h, u, time, flash);
+        drawPlasmaSynthesizer25D(ctx, x, y, w, h, u, time, flash, tier);
         break;
       case 'nano_incubator':
-        drawNanoIncubator25D(ctx, x, y, w, h, u, time, flash);
+        drawNanoIncubator25D(ctx, x, y, w, h, u, time, flash, tier);
         break;
       case 'diamond_mine':
-        drawDiamondMine25D(ctx, x, y, w, h, u, tier, time, flash);
+        drawDiamondMine25D(ctx, x, y, w, h, u, effectiveLevel, time, flash);
         break;
       case 'energy_reactor':
-        drawEnergyReactor25D(ctx, x, y, w, h, u, time, flash);
+        drawEnergyReactor25D(ctx, x, y, w, h, u, time, flash, tier);
         break;
       case 'alloy_storage':
       case 'plasma_storage':
       case 'nanite_bunker':
-      case 'energy_storage':
-        drawStorage25D(ctx, defId, x, y, w, h, u, time, fillRatio, flash);
+        drawStorage25D(ctx, defId, x, y, w, h, u, time, fillRatio, flash, tier);
         break;
       case 'weapon_forge':
-        drawWeaponForge25D(ctx, x, y, w, h, u, time, flash);
+        drawWeaponForge25D(ctx, x, y, w, h, u, time, flash, tier, specId);
         break;
       case 'synthesis_lab':
-        drawSynthesisLab25D(ctx, x, y, w, h, u, time, flash);
+        drawSynthesisLab25D(ctx, x, y, w, h, u, time, flash, tier);
         break;
       case 'expedition_hangar':
-        drawExpeditionHangar25D(ctx, x, y, w, h, u, time, flash);
+        drawExpeditionHangar25D(ctx, x, y, w, h, u, time, flash, tier, expeditionActive);
         break;
       case 'consumables_workshop':
-        drawUltLab25D(ctx, x, y, w, h, u, time, flash);
-        break;
-      case 'repair_dock':
-        drawWorkshopOrDock25D(ctx, x, y, w, h, u, time, flash);
-        break;
-      case 'orbital_lift':
-      case 'trade_terminal':
-        drawOrbitalOrTrade25D(ctx, x, y, w, h, u, time, flash);
+        drawUltLab25D(ctx, x, y, w, h, u, time, flash, tier, effectiveLevel);
         break;
       case 'energy_wall':
-      case 'energy_gate':
         drawEnergyWall25D(ctx, defId, x, y, w, h, effectiveLevel, time, wallNeighbors, flash);
         break;
       case 'emp_mine':
       case 'cryo_trap':
-      case 'plasma_mine':
-      case 'grav_mine':
-        drawTrap25D(ctx, defId, x, y, w, h, u, time, trapTriggered, flash);
+        drawTrap25D(ctx, defId, x, y, w, h, u, time, trapTriggered, flash, tier);
         break;
       case 'hero_post_titan':
       case 'hero_post_valkyrie':
       case 'hero_post_nova':
-        drawHeroPost25D(ctx, defId, x, y, w, h, u, time, flash);
+        drawHeroPost25D(ctx, defId, x, y, w, h, u, time, flash, tier);
         break;
       case 'turret_perimeter':
-        drawPulseTurret25D(ctx, x, y, w, h, u, tier, aimAngle, flash, muzzleFlash);
+        drawPulseTurret25D(ctx, x, y, w, h, u, tier, aimAngle, flash, muzzleFlash, specId);
         break;
       case 'mortar_battery':
-        drawPlasmaMortar25D(ctx, x, y, w, h, u, aimAngle, time, flash, muzzleFlash);
+        drawPlasmaMortar25D(ctx, x, y, w, h, u, aimAngle, time, flash, muzzleFlash, tier);
         break;
       case 'laser_tower':
-        drawLaserTower25D(ctx, x, y, w, h, u, aimAngle, time, flash, muzzleFlash);
+        drawLaserTower25D(ctx, x, y, w, h, u, aimAngle, time, flash, muzzleFlash, tier, specId);
         break;
       case 'cryo_tower':
-        drawCryoTower25D(ctx, x, y, w, h, u, time, flash, muzzleFlash);
+        drawCryoTower25D(ctx, x, y, w, h, u, time, flash, muzzleFlash, tier);
         break;
       case 'tesla_coil':
-        drawTeslaCoil25D(ctx, x, y, w, h, u, time, flash, muzzleFlash);
+        drawTeslaCoil25D(ctx, x, y, w, h, u, time, flash, muzzleFlash, tier);
         break;
       case 'rail_tower':
-        drawRailTower25D(ctx, x, y, w, h, u, aimAngle, time, flash, muzzleFlash);
+        drawRailTower25D(ctx, x, y, w, h, u, aimAngle, time, flash, muzzleFlash, tier);
         break;
       case 'flame_bunker':
-        drawFlameBunker25D(ctx, x, y, w, h, u, aimAngle, time, flash, muzzleFlash);
+        drawFlameBunker25D(ctx, x, y, w, h, u, aimAngle, time, flash, muzzleFlash, tier);
         break;
       case 'inferno_emitter':
-        drawInfernoEmitter25D(ctx, x, y, w, h, u, aimAngle, time, flash, muzzleFlash);
+        drawInfernoEmitter25D(ctx, x, y, w, h, u, aimAngle, time, flash, muzzleFlash, tier);
         break;
       case 'overclock_tower':
-        drawOverclockTower25D(ctx, x, y, w, h, u, time, flash);
+        drawOverclockTower25D(ctx, x, y, w, h, u, time, flash, tier);
         break;
       case 'dome_generator':
         drawDomeGenerator25D(ctx, x, y, w, h, u, tier, time, specId, flash);
         break;
       case 'radar_array':
-        drawRadar25D(ctx, x, y, w, h, u, false, time, flash);
+        drawRadar25D(ctx, x, y, w, h, u, false, time, flash, tier);
         break;
       case 'early_warning_radar':
-        drawRadar25D(ctx, x, y, w, h, u, true, time, flash);
-        break;
-      case 'seismic_generator':
-      case 'interceptor_station':
-        drawSeismicOrInterceptor25D(ctx, defId, x, y, w, h, u, aimAngle, time, flash, muzzleFlash);
+        drawRadar25D(ctx, x, y, w, h, u, true, time, flash, tier);
         break;
       default:
+        // Safe fallback for any legacy/unknown building IDs in old saves
         drawOrbitalOrTrade25D(ctx, x, y, w, h, u, time, flash);
         break;
     }
@@ -656,11 +649,8 @@ export function drawBaseStructureCanvas(
   // Clean map level badge ("Ур.X") at foundation corner — hidden on compact previews, walls, and mines unless selected
   const isWallOrTrap =
     defId === 'energy_wall' ||
-    defId === 'energy_gate' ||
     defId === 'emp_mine' ||
-    defId === 'cryo_trap' ||
-    defId === 'plasma_mine' ||
-    defId === 'grav_mine';
+    defId === 'cryo_trap';
   if (!compact && !defenseMode && (!isWallOrTrap || selected) && level > 0 && u >= 18) {
     drawTinyLevelBadge(ctx, x, y, w, h, u, level, role, tier, mastery);
   }
@@ -1126,33 +1116,31 @@ function drawDiamondMine25D(
   const rh = bh - pad * 2;
   const lipH = Math.max(3, u * 0.08);
 
-  // Soft cast drop shadow
+  // Soft cast drop shadow (roundRectPath for full Android WebView compatibility)
   ctx.fillStyle = 'rgba(2, 6, 23, 0.72)';
-  ctx.beginPath();
-  ctx.roundRect(rx + u * 0.06, ry + u * 0.09, rw, rh, u * 0.14);
+  roundRectPath(ctx, rx + u * 0.06, ry + u * 0.09, rw, rh, u * 0.14);
   ctx.fill();
 
   // Extruded deep sapphire south wall thickness
   ctx.fillStyle = '#0D1E3D';
-  ctx.beginPath();
-  ctx.roundRect(rx, ry + lipH, rw, rh, u * 0.14);
+  roundRectPath(ctx, rx, ry + lipH, rw, rh, u * 0.14);
   ctx.fill();
 
-  // Sapphire-titanium armored outer deck (bright lit top bevel)
+  // Sapphire-titanium armored outer deck (5 distinct visual stages for Lv. 1..5)
+  const lv = Math.max(1, Math.min(5, tier));
   const outerGrad = ctx.createLinearGradient(rx, ry, rx + rw * 0.4, ry + rh);
-  outerGrad.addColorStop(0, flash ? '#FFFFFF' : '#2C5894');
+  outerGrad.addColorStop(0, flash ? '#FFFFFF' : lv >= 5 ? '#3B66A8' : '#2C5894');
   outerGrad.addColorStop(0.5, flash ? '#FFFFFF' : '#1B3B6B');
   outerGrad.addColorStop(1, flash ? '#FFFFFF' : '#112547');
   ctx.fillStyle = outerGrad;
-  ctx.strokeStyle = '#38BDF8';
-  ctx.lineWidth = Math.max(1.3, u * 0.036);
-  ctx.beginPath();
-  ctx.roundRect(rx, ry, rw, rh, u * 0.14);
+  ctx.strokeStyle = lv >= 5 ? '#FDE047' : lv >= 3 ? '#7DD3FC' : '#38BDF8';
+  ctx.lineWidth = Math.max(1.3, u * (lv >= 4 ? 0.045 : 0.036));
+  roundRectPath(ctx, rx, ry, rw, rh, u * 0.14);
   ctx.fill();
   ctx.stroke();
 
   // Top edge bright specular highlight
-  ctx.strokeStyle = 'rgba(224, 242, 254, 0.55)';
+  ctx.strokeStyle = lv >= 5 ? 'rgba(253, 224, 71, 0.75)' : 'rgba(224, 242, 254, 0.55)';
   ctx.lineWidth = 1.1;
   ctx.beginPath();
   ctx.moveTo(rx + u * 0.14, ry + 1);
@@ -1164,8 +1152,7 @@ function drawDiamondMine25D(
   deckGrad.addColorStop(0, '#1C355E');
   deckGrad.addColorStop(1, '#0B1830');
   ctx.fillStyle = deckGrad;
-  ctx.beginPath();
-  ctx.roundRect(rx + u * 0.09, ry + u * 0.09, rw - u * 0.18, rh - u * 0.18, u * 0.1);
+  roundRectPath(ctx, rx + u * 0.09, ry + u * 0.09, rw - u * 0.18, rh - u * 0.18, u * 0.1);
   ctx.fill();
 
   // Glowing crystal-blue sapphire veins at the 4 corners
@@ -1237,10 +1224,9 @@ function drawDiamondMine25D(
     const bxSide = cx + side * (u * 0.66) - boxW / 2;
     const bySide = cy - boxH / 2;
     ctx.fillStyle = '#335785';
-    ctx.strokeStyle = '#7DD3FC';
+    ctx.strokeStyle = lv >= 4 ? '#FDE047' : '#7DD3FC';
     ctx.lineWidth = 1.05;
-    ctx.beginPath();
-    ctx.roundRect(bxSide, bySide, boxW, boxH, 2.5);
+    roundRectPath(ctx, bxSide, bySide, boxW, boxH, 2.5);
     ctx.fill();
     ctx.stroke();
     ctx.fillStyle = '#38BDF8';
@@ -1283,20 +1269,21 @@ function drawDiamondMine25D(
   }
   ctx.restore();
 
-  // Faceted glowing diamond pinnacle + star sparkle glint
-  const topY = cy - u * 0.22;
-  const diaGrad = ctx.createLinearGradient(cx - u * 0.12, topY - u * 0.16, cx + u * 0.12, topY + u * 0.12);
+  // Faceted glowing diamond pinnacle (grows & gains golden crown at Lv. 4-5)
+  const topY = cy - u * (0.2 + lv * 0.012);
+  const diaScale = 0.85 + lv * 0.08;
+  const diaGrad = ctx.createLinearGradient(cx - u * 0.12 * diaScale, topY - u * 0.16 * diaScale, cx + u * 0.12 * diaScale, topY + u * 0.12 * diaScale);
   diaGrad.addColorStop(0, '#FFFFFF');
-  diaGrad.addColorStop(0.5, '#7DD3FC');
-  diaGrad.addColorStop(1, '#2563EB');
+  diaGrad.addColorStop(0.5, lv >= 5 ? '#BAE6FD' : '#7DD3FC');
+  diaGrad.addColorStop(1, lv >= 5 ? '#38BDF8' : '#2563EB');
   ctx.fillStyle = diaGrad;
-  ctx.strokeStyle = '#E0F2FE';
-  ctx.lineWidth = 1.1;
+  ctx.strokeStyle = lv >= 5 ? '#FDE047' : '#E0F2FE';
+  ctx.lineWidth = lv >= 5 ? 1.45 : 1.1;
   ctx.beginPath();
-  ctx.moveTo(cx, topY - u * 0.17);
-  ctx.lineTo(cx + u * 0.12, topY);
-  ctx.lineTo(cx, topY + u * 0.13);
-  ctx.lineTo(cx - u * 0.12, topY);
+  ctx.moveTo(cx, topY - u * 0.17 * diaScale);
+  ctx.lineTo(cx + u * 0.12 * diaScale, topY);
+  ctx.lineTo(cx, topY + u * 0.13 * diaScale);
+  ctx.lineTo(cx - u * 0.12 * diaScale, topY);
   ctx.closePath();
   ctx.fill();
   ctx.stroke();
@@ -1503,7 +1490,7 @@ export function drawCollectorResourceBubble(
     ctx.fillText(glyph, x, y - 2.6);
   }
 
-  // Compact pending amount label
+  // Legible pending amount label (9.5–10.5px)
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   const amountText =
@@ -1513,16 +1500,16 @@ export function drawCollectorResourceBubble(
   ctx.fillStyle = isFull ? '#FFFBEB' : '#F8FAFC';
   ctx.font =
     amountText.length >= 5
-      ? '700 6.8px "JetBrains Mono", monospace'
-      : '700 7.5px "JetBrains Mono", monospace';
-  ctx.fillText(amountText, x, y + 7.2);
+      ? '700 9.5px "JetBrains Mono", monospace'
+      : '700 10.5px "JetBrains Mono", monospace';
+  ctx.fillText(amountText, x, y + 7.6);
 
-  // Compact red-gold MAX pill badge when collector bunker is 100% full
+  // Compact red-gold МАКС pill badge when collector bunker is 100% full (using roundRectPath)
   if (isFull) {
-    const pillW = 24;
-    const pillH = 9.5;
+    const pillW = 30;
+    const pillH = 11.5;
     const px = x - pillW / 2;
-    const py = y - r - pillH * 0.65;
+    const py = y - r - pillH * 0.72;
     const grad = ctx.createLinearGradient(px, py, px + pillW, py + pillH);
     grad.addColorStop(0, '#DC2626');
     grad.addColorStop(0.55, '#EA580C');
@@ -1531,16 +1518,15 @@ export function drawCollectorResourceBubble(
     ctx.fillStyle = grad;
     ctx.strokeStyle = '#FEF08A';
     ctx.lineWidth = 0.9;
-    ctx.beginPath();
-    ctx.roundRect(px, py, pillW, pillH, 4.5);
+    roundRectPath(ctx, px, py, pillW, pillH, 5);
     ctx.fill();
     ctx.stroke();
 
     ctx.fillStyle = '#FFFBEB';
-    ctx.font = '800 6.5px "JetBrains Mono", monospace';
+    ctx.font = '800 8.5px "JetBrains Mono", monospace';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('MAX', x, py + pillH * 0.54);
+    ctx.fillText('МАКС', x, py + pillH * 0.54);
   }
 
   ctx.restore();
@@ -1558,45 +1544,49 @@ function drawUltLab25D(
   h: number,
   u: number,
   time: number,
-  flash: boolean
+  flash: boolean,
+  tier: 1 | 2 | 3 = 1,
+  level = 1
 ) {
-  const cx = x + w / 2;
-  const cy = y + h / 2;
+  const isOmega = level >= 11;
+  const accent = isOmega ? '#FDE047' : '#A855F7';
+  const { fx, fy, fw, fh } = draw25DFoundation(ctx, x, y, w, h, u, accent, flash);
+  const cx = fx + fw / 2;
+  const cy = fy + fh / 2;
   const pulse = 0.5 + 0.5 * Math.sin(time * 3.8);
-  const pad = u * 0.08;
-  const rx = x + pad;
-  const ry = y + pad;
-  const rw = w - pad * 2;
-  const rh = h - pad * 2;
-  const depth = Math.max(4, u * 0.14);
+  const rw = fw * 0.88;
+  const rh = fh * 0.84;
 
-  // Soft purple ambient floor bloom (layered radial gradient, zero shadowBlur)
+  // Soft ambient bloom (purple -> golden on Omega Lv.11+)
   drawRadialBloom(
     ctx,
     cx,
     cy,
     Math.max(w, h) * 0.52,
-    'rgba(192, 132, 252, 0.36)',
-    'rgba(168, 85, 247, 0.06)',
+    isOmega ? 'rgba(253, 224, 71, 0.42)' : 'rgba(192, 132, 252, 0.36)',
+    isOmega ? 'rgba(245, 158, 11, 0.08)' : 'rgba(168, 85, 247, 0.06)',
     0.85
   );
 
-  // Extruded dark-titanium 2.5D base plinth
-  ctx.fillStyle = '#0F172A';
-  roundRectPath(ctx, rx, ry + depth * 0.45, rw, rh, u * 0.14);
-  ctx.fill();
-
-  const deckGrad = ctx.createLinearGradient(rx, ry, rx + rw, ry + rh);
-  deckGrad.addColorStop(0, flash ? '#4C1D95' : '#1E1B4B');
-  deckGrad.addColorStop(0.5, '#171C2E');
-  deckGrad.addColorStop(1, '#0B1120');
-  ctx.fillStyle = deckGrad;
-  roundRectPath(ctx, rx, ry, rw, rh - depth * 0.35, u * 0.14);
-  ctx.fill();
-
-  ctx.strokeStyle = flash ? '#F5D0FE' : '#7C3AED';
-  ctx.lineWidth = Math.max(1.2, u * 0.045);
-  ctx.stroke();
+  // Unified 2.5D deck box
+  draw25DVolumeBox(
+    ctx,
+    fx + fw * 0.06,
+    fy + fh * 0.08,
+    rw,
+    rh,
+    u * 0.14,
+    {
+      roofTop: isOmega ? '#4C3B1E' : '#2C2258',
+      roofMid: '#171C2E',
+      roofBot: '#0B1120',
+      wallTop: '#1A1736',
+      wallBot: '#090B1A',
+      rim: accent,
+    },
+    flash,
+    { radius: 4, ribs: 2, castShadow: true }
+  );
 
   // Four diagonal energy containment pylons
   const pyOffX = rw * 0.34;
@@ -1610,7 +1600,7 @@ function drawUltLab25D(
   for (const [px, py] of pylons) {
     ctx.save();
     ctx.globalAlpha = 0.3 + pulse * 0.35;
-    ctx.strokeStyle = '#38BDF8';
+    ctx.strokeStyle = isOmega ? '#FDE047' : '#38BDF8';
     ctx.lineWidth = Math.max(1.2, u * 0.04);
     ctx.beginPath();
     ctx.moveTo(px, py);
@@ -1622,16 +1612,16 @@ function drawUltLab25D(
     ctx.beginPath();
     ctx.arc(px, py, u * 0.11, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = '#A855F7';
+    ctx.strokeStyle = accent;
     ctx.lineWidth = Math.max(1, u * 0.03);
     ctx.stroke();
-    ctx.fillStyle = '#E9D5FF';
+    ctx.fillStyle = isOmega ? '#FEF08A' : '#E9D5FF';
     ctx.beginPath();
     ctx.arc(px, py, u * 0.045, 0, Math.PI * 2);
     ctx.fill();
   }
 
-  // Central pulsing reactor containment ring
+  // Central pulsing reactor containment ring (+ extra outer ring on Tier 2/3)
   const coreY = cy - u * 0.03;
   const ringR = Math.min(rw, rh) * 0.27;
   ctx.fillStyle = '#090D1A';
@@ -1639,37 +1629,29 @@ function drawUltLab25D(
   ctx.arc(cx, coreY, ringR * 1.15, 0, Math.PI * 2);
   ctx.fill();
 
-  ctx.save();
-  ctx.globalAlpha = 0.22 + pulse * 0.22;
-  ctx.fillStyle = '#A855F7';
-  ctx.beginPath();
-  ctx.arc(cx, coreY, ringR * (1.05 + pulse * 0.14), 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
-
-  ctx.strokeStyle = '#C084FC';
+  ctx.strokeStyle = isOmega ? '#FDE047' : '#C084FC';
   ctx.lineWidth = Math.max(1.6, u * 0.055);
   ctx.beginPath();
   ctx.arc(cx, coreY, ringR, 0, Math.PI * 2);
   ctx.stroke();
 
-  // Rotating dashed cyan inner ring
+  // Rotating dashed inner ring(s)
   ctx.save();
   ctx.translate(cx, coreY);
-  ctx.rotate(time * 1.6);
-  ctx.strokeStyle = '#38BDF8';
+  ctx.rotate(time * (1.6 + tier * 0.4));
+  ctx.strokeStyle = isOmega ? '#F59E0B' : '#38BDF8';
   ctx.lineWidth = Math.max(1.2, u * 0.04);
-  for (let k = 0; k < 3; k++) {
-    const a = (k * Math.PI * 2) / 3;
+  for (let k = 0; k < (tier >= 2 ? 4 : 3); k++) {
+    const a = (k * Math.PI * 2) / (tier >= 2 ? 4 : 3);
     ctx.beginPath();
-    ctx.arc(0, 0, ringR * 0.72, a, a + 1.1);
+    ctx.arc(0, 0, ringR * 0.72, a, a + 0.95);
     ctx.stroke();
   }
 
   // Floating rotating Ultimate Core Hologram Prism
   ctx.rotate(-time * 2.8);
   const prismR = ringR * (0.46 + pulse * 0.08);
-  ctx.fillStyle = 'rgba(232, 121, 249, 0.85)';
+  ctx.fillStyle = isOmega ? 'rgba(253, 224, 71, 0.9)' : 'rgba(232, 121, 249, 0.85)';
   ctx.beginPath();
   ctx.moveTo(0, -prismR);
   ctx.lineTo(prismR * 0.78, 0);

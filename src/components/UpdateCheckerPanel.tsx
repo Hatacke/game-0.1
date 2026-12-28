@@ -40,7 +40,7 @@ export const UpdateCheckerPanel: React.FC<UpdateCheckerPanelProps> = ({
               v{APP_VERSION} · Обновления через RuStore
             </div>
           </div>
-          <span className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-emerald-500/35 bg-emerald-500/10 px-2 py-1 text-[10.5px] font-semibold text-emerald-300">
+          <span className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-emerald-500/35 bg-emerald-500/10 px-2 py-1 text-[11px] font-semibold text-emerald-300">
             <CheckCircle2 className="h-3.5 w-3.5" />
             <span>RuStore</span>
           </span>
@@ -98,7 +98,7 @@ export const UpdateCheckerPanel: React.FC<UpdateCheckerPanelProps> = ({
             <span className="font-display text-xs font-bold text-teal-200">
               Доступна версия v{result.latestVersion}
             </span>
-            <span className="rounded bg-teal-400/20 px-1.5 py-0.5 text-[9.5px] font-bold uppercase tracking-wide text-teal-200">
+            <span className="rounded bg-teal-400/20 px-1.5 py-0.5 text-[11px] font-bold uppercase tracking-wide text-teal-200">
               Новое
             </span>
           </div>
@@ -121,7 +121,7 @@ export const UpdateCheckerPanel: React.FC<UpdateCheckerPanelProps> = ({
                 )}
               </button>
               {notesExpanded && (
-                <div className="mt-1.5 max-h-32 overflow-y-auto custom-scroll whitespace-pre-wrap rounded-md border border-slate-800/80 bg-slate-950/80 p-2 text-[10.5px] leading-relaxed text-slate-300">
+                <div className="mt-1.5 max-h-32 overflow-y-auto custom-scroll whitespace-pre-wrap rounded-md border border-slate-800/80 bg-slate-950/80 p-2 text-[11px] leading-relaxed text-slate-300">
                   {result.releaseNotes}
                 </div>
               )}
@@ -139,7 +139,7 @@ export const UpdateCheckerPanel: React.FC<UpdateCheckerPanelProps> = ({
             >
               <Download className="h-3.5 w-3.5" />
               <span>
-                {result.isApkDirect ? 'Скачать обновление (APK)' : 'Открыть страницу релиза'}
+                {result.isApkDirect ? 'Скачать файл обновления' : 'Открыть страницу релиза'}
               </span>
             </button>
           )}

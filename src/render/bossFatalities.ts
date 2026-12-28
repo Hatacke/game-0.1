@@ -1483,6 +1483,12 @@ export function renderBossFatalityCanvas(
       ctx.scale(Math.max(0.16, 1 - p * 0.62), Math.max(0.16, 1 - p * 0.62));
       ctx.globalAlpha = Math.max(0.12, 1 - p * 0.78);
       drawBossSnapshotSilhouette(ctx, state, false);
+      // Translucent green corrosive dissolution mask directly over hull
+      ctx.globalAlpha = 0.28 + p * 0.48;
+      ctx.fillStyle = '#4ADE80';
+      ctx.beginPath();
+      ctx.arc(0, 0, state.radius * 0.96, 0, Math.PI * 2);
+      ctx.fill();
       ctx.restore();
 
       // Spreading emerald corrosion cracks across silhouette
@@ -1853,13 +1859,27 @@ export function renderBossFatalityCanvas(
 
     if (t < consumeEnd) {
       const p = Math.min(1, t / consumeEnd);
-      // Boss silhouette progressively eaten from edges toward center using a shrinking circular clip
+      // Boss silhouette progressively eaten from edges using a jagged glitch-polygon clip
       const eatRadius = Math.max(4, state.radius * 1.32 * (1 - Math.pow(p, 1.18)));
       if (p < 0.96) {
+        const buildJaggedPath = () => {
+          const verts = 18;
+          ctx.beginPath();
+          for (let v = 0; v < verts; v++) {
+            const a = (v * Math.PI * 2) / verts;
+            const jag = 0.84 + 0.28 * Math.abs(Math.sin(v * 3.7 + t * 14));
+            const rr = eatRadius * jag;
+            const vx = state.x + Math.cos(a) * rr;
+            const vy = state.y + Math.sin(a) * rr;
+            if (v === 0) ctx.moveTo(vx, vy);
+            else ctx.lineTo(vx, vy);
+          }
+          ctx.closePath();
+        };
+
         ctx.save();
         try {
-          ctx.beginPath();
-          ctx.arc(state.x, state.y, eatRadius, 0, Math.PI * 2);
+          buildJaggedPath();
           ctx.clip();
           ctx.translate(state.x + (Math.random() - 0.5) * 2.5, state.y + (Math.random() - 0.5) * 2.5);
           drawBossSnapshotSilhouette(ctx, state, inHitStop || p > 0.85);
@@ -1867,20 +1887,18 @@ export function renderBossFatalityCanvas(
           ctx.restore();
         }
 
-        // Glowing emerald erosion rim along the shrinking perimeter
+        // Glowing emerald jagged erosion rim
         ctx.save();
         ctx.strokeStyle = '#10B981';
         ctx.globalAlpha = 0.42;
-        ctx.lineWidth = 7;
-        ctx.beginPath();
-        ctx.arc(state.x, state.y, eatRadius, 0, Math.PI * 2);
+        ctx.lineWidth = 6.5;
+        buildJaggedPath();
         ctx.stroke();
 
         ctx.strokeStyle = '#A7F3D0';
         ctx.globalAlpha = 0.92;
         ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.arc(state.x, state.y, eatRadius, 0, Math.PI * 2);
+        buildJaggedPath();
         ctx.stroke();
         ctx.restore();
       }
@@ -1972,13 +1990,29 @@ export function renderBossFatalityCanvas(
       drawBossSnapshotSilhouette(ctx, state, inHitStop || p > 0.65);
       ctx.restore();
 
-      // Blinding blue-white overcharging hyperdrive reactor core
+      // Red critical instability cracks + hull rupture BEFORE jump so boss clearly explodes
+      if (p > 0.35) {
+        ctx.save();
+        ctx.strokeStyle = '#FB7185';
+        ctx.globalAlpha = Math.min(1, (p - 0.35) * 1.6);
+        ctx.lineWidth = 2.6;
+        for (let c = 0; c < 5; c++) {
+          const a = c * 1.25 + 0.3;
+          ctx.beginPath();
+          ctx.moveTo(state.x, state.y);
+          ctx.lineTo(state.x + Math.cos(a) * state.radius * 1.1 * p, state.y + Math.sin(a) * state.radius * 1.4 * p);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      // Blinding red-blue overcharging hyperdrive reactor core
       const coreR = state.radius * (0.45 + p * 0.85);
       ctx.save();
       const grad = ctx.createRadialGradient(state.x, state.y, 2, state.x, state.y, coreR);
       grad.addColorStop(0, '#FFFFFF');
-      grad.addColorStop(0.35, `rgba(186, 230, 253, ${(0.55 + p * 0.45).toFixed(2)})`);
-      grad.addColorStop(0.7, `rgba(56, 189, 248, ${(0.25 + p * 0.45).toFixed(2)})`);
+      grad.addColorStop(0.35, `rgba(254, 202, 202, ${(0.55 + p * 0.45).toFixed(2)})`);
+      grad.addColorStop(0.7, `rgba(244, 63, 94, ${(0.35 + p * 0.45).toFixed(2)})`);
       grad.addColorStop(1, 'rgba(56, 189, 248, 0)');
       ctx.fillStyle = grad;
       ctx.beginPath();
@@ -2048,13 +2082,14 @@ export function renderBossFatalityCanvas(
       drawBossSnapshotSilhouette(ctx, state, inHitStop);
       ctx.restore();
     } else if (t < cascadeStart + 0.72) {
-      // 1.0–1.6s pause + 1.6–2.32s cascading fragment destruction: 4 slightly shifted quadrant fragments
+      // 1.0–1.6s pause + 1.6–2.32s cascading fragment destruction: 4 diamond-clipped fragments aligned with diagonal lasers!
       const pauseP = Math.min(1, (t - sliceEnd) / (cascadeStart - sliceEnd));
-      const shift = pauseP * 7;
+      const shift = pauseP * 8;
+      const laserAngle = Math.atan2(1.6, 3.0); // matches diagonal laser slope
       const quads: Array<{ qx: number; qy: number; ox: number; oy: number; blastT: number }> = [
-        { qx: -r * 1.6, qy: -r * 1.6, ox: -shift, oy: -shift * 0.8, blastT: 1.66 },
-        { qx: 0, qy: -r * 1.6, ox: shift, oy: -shift * 0.7, blastT: 1.82 },
-        { qx: -r * 1.6, qy: 0, ox: -shift * 0.9, oy: shift, blastT: 1.98 },
+        { qx: -r * 1.7, qy: -r * 1.7, ox: -shift, oy: -shift * 0.8, blastT: 1.66 },
+        { qx: 0, qy: -r * 1.7, ox: shift, oy: -shift * 0.7, blastT: 1.82 },
+        { qx: -r * 1.7, qy: 0, ox: -shift * 0.9, oy: shift, blastT: 1.98 },
         { qx: 0, qy: 0, ox: shift * 0.9, oy: shift * 0.9, blastT: 2.14 },
       ];
       for (const q of quads) {
@@ -2062,9 +2097,11 @@ export function renderBossFatalityCanvas(
         ctx.save();
         try {
           ctx.translate(state.x + q.ox, state.y + q.oy);
+          ctx.rotate(laserAngle);
           ctx.beginPath();
-          ctx.rect(q.qx, q.qy, Math.max(10, r * 1.6), Math.max(10, r * 1.6));
+          ctx.rect(q.qx, q.qy, Math.max(10, r * 1.7), Math.max(10, r * 1.7));
           ctx.clip();
+          ctx.rotate(-laserAngle);
           drawBossSnapshotSilhouette(ctx, state, t >= q.blastT - 0.06);
         } finally {
           ctx.restore();

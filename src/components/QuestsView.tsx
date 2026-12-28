@@ -21,6 +21,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { soundEngine } from '../audio/soundEngine';
+import { pluralize } from '../utils/pluralize';
 import { ResourceIcon, StreakIcon } from './ResourceIcon';
 import {
   ACHIEVEMENT_CATEGORIES,
@@ -166,7 +167,8 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
               Миссии, Задания и Архив
             </h2>
             <p className="mt-0.5 text-xs text-slate-400">
-              {missionStatuses.length} миссий всех режимов, достижения, контракты дня
+              {missionStatuses.length}{' '}
+              {pluralize(missionStatuses.length, ['миссия', 'миссии', 'миссий'])} всех режимов, достижения, контракты дня
             </p>
           </div>
           <div className="font-mono-num text-xs font-semibold text-teal-300">
@@ -207,7 +209,7 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
                   {formatDaysRussian(streakStatus.effectiveDisplayStreak)}
                 </span>
               </div>
-              <div className="flex items-center gap-1 truncate text-[10.5px] text-slate-400">
+              <div className="flex items-center gap-1 truncate text-[11px] text-slate-400">
                 {streakStatus.readyMilestones.length > 0 ? (
                   <span className="inline-flex items-center gap-1 truncate tabular-nums">
                     <span>Готова веха: +{streakStatus.readyMilestones[0].diamonds}</span>
@@ -241,17 +243,17 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
               soundEngine.uiClick();
               setMainTab('missions');
             }}
-            className={`flex min-w-0 items-center justify-center gap-0.5 overflow-hidden rounded-lg px-1 py-2 text-[10px] font-semibold whitespace-nowrap transition-colors ${
+            className={`flex min-w-0 items-center justify-center gap-0.5 rounded-lg px-1 py-2 text-[11px] font-semibold whitespace-nowrap transition-colors ${
               mainTab === 'missions'
                 ? 'bg-slate-800 text-emerald-300'
                 : 'text-slate-400 hover:text-slate-200'
             }`}
           >
-            <ListChecks className="h-3 w-3 shrink-0" />
+            <ListChecks className="h-3 w-3 shrink-0 hidden min-[375px]:block" />
             <span>Миссии</span>
             {unclaimedMissionsCount > 0 && (
-              <span className="font-mono-num text-[10px] text-amber-300">
-                ({unclaimedMissionsCount})
+              <span className="font-mono-num text-[11px] text-amber-300">
+                {unclaimedMissionsCount}
               </span>
             )}
           </button>
@@ -262,16 +264,16 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
               soundEngine.uiClick();
               setMainTab('achievements');
             }}
-            className={`flex items-center justify-center gap-1 rounded-lg px-1 py-2 text-[11px] font-semibold whitespace-nowrap transition-colors ${
+            className={`flex min-w-0 items-center justify-center gap-0.5 rounded-lg px-1 py-2 text-[11px] font-semibold whitespace-nowrap transition-colors ${
               mainTab === 'achievements'
                 ? 'bg-slate-800 text-teal-300'
                 : 'text-slate-400 hover:text-slate-200'
             }`}
           >
-            <Trophy className="h-3.5 w-3.5 shrink-0" />
+            <Trophy className="h-3 w-3 shrink-0 hidden min-[375px]:block" />
             <span>Цели</span>
             {unclaimedCount > 0 && (
-              <span className="font-mono-num text-[10px] text-amber-300">({unclaimedCount})</span>
+              <span className="font-mono-num text-[11px] text-amber-300">{unclaimedCount}</span>
             )}
           </button>
 
@@ -281,17 +283,17 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
               soundEngine.uiClick();
               setMainTab('daily');
             }}
-            className={`flex items-center justify-center gap-1 rounded-lg px-1 py-2 text-[11px] font-semibold whitespace-nowrap transition-colors ${
+            className={`flex min-w-0 items-center justify-center gap-0.5 rounded-lg px-1 py-2 text-[11px] font-semibold whitespace-nowrap transition-colors ${
               mainTab === 'daily'
                 ? 'bg-slate-800 text-amber-300'
                 : 'text-slate-400 hover:text-slate-200'
             }`}
           >
-            <CalendarCheck className="h-3.5 w-3.5 shrink-0" />
+            <CalendarCheck className="h-3 w-3 shrink-0 hidden min-[375px]:block" />
             <span>День</span>
             {dailySummary.unclaimedCount > 0 && (
-              <span className="font-mono-num text-[10px] text-amber-300">
-                ({dailySummary.unclaimedCount})
+              <span className="font-mono-num text-[11px] text-amber-300">
+                {dailySummary.unclaimedCount}
               </span>
             )}
           </button>
@@ -302,13 +304,13 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
               soundEngine.uiClick();
               setMainTab('archive');
             }}
-            className={`flex items-center justify-center gap-1 rounded-lg px-1 py-2 text-[11px] font-semibold whitespace-nowrap transition-colors ${
+            className={`flex min-w-0 items-center justify-center gap-0.5 rounded-lg px-1 py-2 text-[11px] font-semibold whitespace-nowrap transition-colors ${
               mainTab === 'archive'
                 ? 'bg-slate-800 text-cyan-300'
                 : 'text-slate-400 hover:text-slate-200'
             }`}
           >
-            <BookOpen className="h-3.5 w-3.5 shrink-0" />
+            <BookOpen className="h-3 w-3 shrink-0 hidden min-[375px]:block" />
             <span>Архив</span>
           </button>
         </div>
@@ -323,19 +325,21 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
                 <div className="font-semibold text-slate-100">
                   Выполнено:{' '}
                   <span className="font-mono-num text-emerald-300">
-                    {completedMissionsCount} / 100
+                    {completedMissionsCount} / {missionStatuses.length}
                   </span>
                 </div>
                 <div className="mt-0.5 text-[11px] text-slate-400">
                   Забрано наград:{' '}
-                  <span className="font-mono-num text-slate-200">{claimedMissionsCount} / 100</span>
+                  <span className="font-mono-num text-slate-200">
+                    {claimedMissionsCount} / {missionStatuses.length}
+                  </span>
                 </div>
               </div>
               {unclaimedMissionsCount > 0 && (
                 <button
                   type="button"
                   onClick={() => {
-                    soundEngine.victory();
+                    soundEngine.rewardClaim();
                     onClaimAllMissions100();
                   }}
                   className="shrink-0 rounded-lg bg-amber-400 px-3 py-1.5 text-xs font-bold text-slate-950 shadow-sm shadow-amber-500/20 whitespace-nowrap transition-transform active:scale-95"
@@ -347,7 +351,9 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
             <div className="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-slate-950/90">
               <div
                 className="h-full rounded-full bg-gradient-to-r from-emerald-400 via-teal-400 to-cyan-400 transition-all duration-300"
-                style={{ width: `${completedMissionsCount}%` }}
+                style={{
+                  width: `${Math.min(100, (completedMissionsCount / Math.max(1, missionStatuses.length)) * 100)}%`,
+                }}
               />
             </div>
           </div>
@@ -378,7 +384,7 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
                 >
                   {cat.label}
                   {catUnclaimed > 0 && (
-                    <span className="ml-1 font-mono-num text-[10px] text-amber-300">
+                    <span className="ml-1 font-mono-num text-[11px] text-amber-300">
                       +{catUnclaimed}
                     </span>
                   )}
@@ -435,7 +441,7 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
                             Забрать
                           </button>
                         ) : claimed ? (
-                          <span className="shrink-0 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-300">
+                          <span className="shrink-0 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-semibold text-emerald-300">
                             Получено
                           </span>
                         ) : (
@@ -462,7 +468,12 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
                       )}
 
                       {/* Rewards row */}
-                      <div className="mt-2 flex flex-wrap items-center gap-2 font-mono-num text-[10.5px] tabular-nums">
+                      <div className="mt-2 flex flex-wrap items-center gap-2 font-mono-num text-[11px] tabular-nums">
+                        {(r.diamonds || 0) > 0 && (
+                          <span className="inline-flex items-center gap-1 font-bold text-sky-300">
+                            <ResourceIcon type="diamonds" size={12} />+{r.diamonds}
+                          </span>
+                        )}
                         {(r.crystals || 0) > 0 && (
                           <span className="inline-flex items-center gap-1 text-cyan-300">
                             <ResourceIcon type="crystals" size={12} />+{r.crystals}
@@ -516,7 +527,7 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
                 <button
                   type="button"
                   onClick={() => {
-                    soundEngine.victory();
+                    soundEngine.rewardClaim();
                     onClaimAllAchievements();
                   }}
                   className="shrink-0 rounded-lg bg-amber-400 px-3 py-1.5 text-xs font-bold text-slate-950 whitespace-nowrap transition-transform active:scale-95"
@@ -563,7 +574,7 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
                 >
                   {cat.label}
                   {catUnclaimed > 0 && (
-                    <span className="ml-1 font-mono-num text-[10px] text-amber-300">
+                    <span className="ml-1 font-mono-num text-[11px] text-amber-300">
                       +{catUnclaimed}
                     </span>
                   )}
@@ -680,7 +691,7 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
                   Ежедневные контракты (обновление в 00:00)
                 </div>
                 <div className="mt-0.5 text-[11px] text-slate-400">
-                  Выполнено {dailySummary.completedCount}/3 · Сундук +{DAILY_ALL_CLEAR_BONUS} крист. и +150 Сплава
+                  Выполнено {dailySummary.completedCount}/3 · Сундук +{DAILY_ALL_CLEAR_BONUS} Кр. · +150 Сплава · +{DAILY_ALL_CLEAR_DIAMONDS} Алм.
                 </div>
               </div>
               {progress.dailyQuests.bonusClaimed ? (
@@ -693,13 +704,15 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
                   type="button"
                   disabled={!dailySummary.bonusReady}
                   onClick={onClaimDailyBonus}
-                  className={`rounded-lg px-3 py-1.5 font-mono-num text-xs font-bold whitespace-nowrap ${
+                  className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-2 font-mono-num text-[11px] font-bold whitespace-nowrap ${
                     dailySummary.bonusReady
                       ? 'bg-gradient-to-r from-amber-400 to-cyan-300 text-slate-950 active:scale-95'
                       : 'bg-slate-800 text-slate-500 cursor-not-allowed'
                   }`}
                 >
-                  +{DAILY_ALL_CLEAR_BONUS} Кр. · +150
+                  <ResourceIcon type="crystals" size={11} />+{DAILY_ALL_CLEAR_BONUS}
+                  <ResourceIcon type="alloy" size={11} />+150
+                  <ResourceIcon type="diamonds" size={11} />+{DAILY_ALL_CLEAR_DIAMONDS}
                 </button>
               )}
             </div>

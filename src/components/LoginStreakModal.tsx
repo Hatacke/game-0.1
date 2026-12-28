@@ -7,6 +7,7 @@ import {
   X,
 } from 'lucide-react';
 import { soundEngine } from '../audio/soundEngine';
+import { pluralize } from '../utils/pluralize';
 import { ResourceIcon, StreakIcon } from './ResourceIcon';
 import {
   LOGIN_STREAK_MILESTONES,
@@ -118,8 +119,8 @@ const renderGiftRewards = (gift: LoginStreakDailyGift, compact: boolean) => {
           </span>
         </div>
       ))}
-      <span className="max-w-full truncate text-[9.5px] text-slate-400">
-        {rows.length === 1 ? rows[0].label : 'Сплав · Плазма'}
+      <span className="max-w-full whitespace-normal break-words text-center text-[11px] leading-tight text-slate-400">
+        {rows.length === 1 ? rows[0].label : rows.map((r) => r.label).join(' · ')}
       </span>
     </div>
   );
@@ -157,15 +158,17 @@ export const LoginStreakModal: React.FC<LoginStreakModalProps> = ({
   const handleClaimDaily = () => {
     const gift = onClaimDailyGift();
     if (!gift) return;
-    soundEngine.victory();
+    soundEngine.rewardClaim();
     setClaimBanner(`Подарок дня получен: ${formatDailyGiftSummary(gift)}`);
   };
 
   const handleClaimMilestoneClick = (days: number) => {
     const gained = onClaimMilestone(days);
     if (gained <= 0) return;
-    soundEngine.victory();
-    setClaimBanner(`Юбилейная награда за ${days} дн.: +${gained} Алмазов!`);
+    soundEngine.rewardClaim();
+    setClaimBanner(
+      `Юбилейная награда за ${days} дн.: +${gained} ${pluralize(gained, ['Алмаз', 'Алмаза', 'Алмазов'])}!`
+    );
   };
 
   const firstReadyMilestone = status.readyMilestones[0] || null;
@@ -295,13 +298,13 @@ export const LoginStreakModal: React.FC<LoginStreakModalProps> = ({
                               День 7 · Финал цикла
                             </span>
                             {isCompletedInCycle && (
-                              <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-emerald-300">
+                              <span className="inline-flex items-center gap-0.5 text-[11px] font-bold text-emerald-300">
                                 <Check className="h-3 w-3" />
                                 Забрано
                               </span>
                             )}
                             {isTodayReady && (
-                              <span className="text-[10px] font-bold text-amber-200">
+                              <span className="text-[11px] font-bold text-amber-200">
                                 · Сегодня
                               </span>
                             )}
@@ -311,7 +314,7 @@ export const LoginStreakModal: React.FC<LoginStreakModalProps> = ({
                       </div>
                     ) : (
                       <>
-                        <div className="flex items-center justify-between text-[10px]">
+                        <div className="flex items-center justify-between text-[11px]">
                           <span
                             className={`font-mono-num font-semibold ${
                               isTodayReady
@@ -326,7 +329,7 @@ export const LoginStreakModal: React.FC<LoginStreakModalProps> = ({
                           {isCompletedInCycle ? (
                             <Check className="h-3.5 w-3.5 text-emerald-400" />
                           ) : isTodayReady ? (
-                            <span className="text-[9.5px] font-bold text-amber-300">Сегодня</span>
+                            <span className="text-[11px] font-bold text-amber-300">Сегодня</span>
                           ) : null}
                         </div>
                         {renderGiftRewards(gift, true)}
@@ -397,7 +400,7 @@ export const LoginStreakModal: React.FC<LoginStreakModalProps> = ({
             {/* Progress bar to nearest unclaimed milestone */}
             {status.nextMilestone && (
               <div className="mb-2.5">
-                <div className="mb-1 flex items-center justify-between text-[10.5px] text-slate-400">
+                <div className="mb-1 flex items-center justify-between text-[11px] text-slate-400">
                   <span>Ближайшая цель: {status.nextMilestone.days} дн.</span>
                   <span className="font-mono-num tabular-nums text-slate-200">
                     {status.effectiveDisplayStreak} / {status.nextMilestone.days} дн.
@@ -452,13 +455,13 @@ export const LoginStreakModal: React.FC<LoginStreakModalProps> = ({
                       onClick={() => handleClaimMilestoneClick(m.days)}
                       className="flex w-[90px] shrink-0 flex-col items-center justify-between rounded-xl border border-sky-300 bg-gradient-to-b from-sky-500/25 to-violet-500/20 px-2 py-2 text-center shadow-[0_0_16px_rgba(56,189,248,0.28)] transition-transform active:scale-95"
                     >
-                      <span className="font-mono-num text-[10px] font-bold text-sky-200">
+                      <span className="font-mono-num text-[11px] font-bold text-sky-200">
                         {m.days} дн.
                       </span>
                       <span className="my-1 inline-flex items-center gap-1 font-mono-num text-sm font-bold tabular-nums text-white">
                         <ResourceIcon type="diamonds" size={13} />+{m.diamonds}
                       </span>
-                      <span className="text-[10px] font-bold text-amber-300">Забрать</span>
+                      <span className="text-[11px] font-bold text-amber-300">Забрать</span>
                     </button>
                   );
                 }
@@ -473,7 +476,7 @@ export const LoginStreakModal: React.FC<LoginStreakModalProps> = ({
                     }`}
                   >
                     <span
-                      className={`font-mono-num text-[10px] font-semibold ${
+                      className={`font-mono-num text-[11px] font-semibold ${
                         isClaimed ? 'text-emerald-300' : 'text-slate-400'
                       }`}
                     >
@@ -487,12 +490,12 @@ export const LoginStreakModal: React.FC<LoginStreakModalProps> = ({
                       <ResourceIcon type="diamonds" size={13} />+{m.diamonds}
                     </span>
                     {isClaimed ? (
-                      <span className="inline-flex items-center gap-0.5 text-[9.5px] font-semibold text-emerald-300">
+                      <span className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-emerald-300">
                         <Check className="h-3 w-3" />
                         Получено
                       </span>
                     ) : (
-                      <span className="font-mono-num text-[9.5px] tabular-nums text-slate-400">
+                      <span className="font-mono-num text-[11px] tabular-nums text-slate-400">
                         Ещё {remainingDays} дн.
                       </span>
                     )}
@@ -501,7 +504,7 @@ export const LoginStreakModal: React.FC<LoginStreakModalProps> = ({
               })}
             </HorizontalScrollStrip>
 
-            <p className="mt-2 text-[10.5px] leading-snug text-slate-500">
+            <p className="mt-2 text-[11px] leading-snug text-slate-500">
               Юбилейные награды Алмазами за вехи серии выдаются один раз на аккаунт.
             </p>
           </section>

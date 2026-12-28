@@ -94,7 +94,7 @@ export function getSkillTierBadgeMeta(tier: number): SkillTierBadgeMeta {
 
 /**
  * Combat & Power model specification for a single active skill.
- * Both `combatEngine.ts` / `BaseDefenseEngine.ts` and `computeSkillPowerRating()`
+ * Both `combatEngine.ts` and `computeSkillPowerRating()`
  * read from this single source of truth so numbers, tier bonuses, and Power % stay 100% aligned.
  */
 export interface SkillCombatProfile {
@@ -154,11 +154,10 @@ export interface SkillCombatProfile {
 }
 
 /**
- * Uniform, moderate level progression multiplier for active skill effects:
- * Lv 1 = 1.000, Lv 2 = 1.055, Lv 3 = 1.110, Lv 4 = 1.165, Lv 5 = 1.220
- * Combined with ~2.8–3.0% CD reduction per level (Lv 5 CD ≈ 0.88x), total Power Index (effect / CD)
- * scales evenly by +9.0%–9.8% per level (×1.37–1.40 at Lv 5 relative to Lv 1).
- * Levels 6–7 (legacy save compatibility) add a gentle +4% effect and 0.5x CD step.
+ * Uniform, moderate level progression multiplier for active skill effects (Lv 1–7):
+ * Lv 1 = 1.000, Lv 2 = 1.055, Lv 3 = 1.110, Lv 4 = 1.165, Lv 5 = 1.220, Lv 6 = 1.260, Lv 7 = 1.300.
+ * Combined with ~2.8–3.0% cooldown reduction per level, total Power Index (effect / cooldown)
+ * scales smoothly up to maxLevel 7.
  */
 export function getSkillEffectLevelMult(level: number): number {
   const lv = Math.max(1, Math.min(7, Math.floor(level || 1)));
@@ -1711,6 +1710,23 @@ export function getSkillInspectorNumbers(
     rows.push({
       label: 'Пробитие брони',
       current: `${Math.round(profile.armorPierce * 100)}%`,
+    });
+  }
+
+  if (profile.cdRefundSec > 0) {
+    const refNow = Number((profile.cdRefundSec * effNow).toFixed(1));
+    const refNext = Number((profile.cdRefundSec * effNext).toFixed(1));
+    rows.push({
+      label: 'Ускорение отката',
+      current: `−${refNow}с`,
+      next: !isMax && refNext !== refNow ? `−${refNext}с` : undefined,
+    });
+  }
+
+  if (profile.eliteShieldBonusMult >= 0.15) {
+    rows.push({
+      label: 'По элите и щитам',
+      current: `+${Math.round(profile.eliteShieldBonusMult * 100)}%`,
     });
   }
 

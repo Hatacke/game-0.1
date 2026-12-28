@@ -1,30 +1,41 @@
 import React, { useRef } from 'react';
 import { Gauge, Music, Smartphone, Volume2, VolumeX, Zap } from 'lucide-react';
 import { soundEngine } from '../audio/soundEngine';
+import { MusicThemeId } from '../types/game';
 
 interface AudioSettingsPanelProps {
   muted: boolean;
   musicVolume: number; // 0..1
   sfxVolume: number; // 0..1
+  musicTheme?: MusicThemeId;
   hapticsEnabled?: boolean;
   performanceMode?: 'auto' | 'balanced' | 'high_fps';
   onToggleMute: () => void;
   onChangeMusicVolume: (volume: number) => void;
   onChangeSfxVolume: (volume: number) => void;
+  onChangeMusicTheme?: (theme: MusicThemeId) => void;
   onToggleHaptics?: () => void;
   onTogglePerformanceMode?: () => void;
   compact?: boolean;
 }
 
+const MUSIC_THEME_OPTIONS: Array<{ id: MusicThemeId; label: string }> = [
+  { id: 'adaptive', label: 'Адаптив' },
+  { id: 'synthwave', label: 'Синтвейв' },
+  { id: 'ambient', label: 'Эмбиент' },
+];
+
 export const AudioSettingsPanel: React.FC<AudioSettingsPanelProps> = ({
   muted,
   musicVolume,
   sfxVolume,
+  musicTheme = 'adaptive',
   hapticsEnabled = true,
   performanceMode = 'auto',
   onToggleMute,
   onChangeMusicVolume,
   onChangeSfxVolume,
+  onChangeMusicTheme,
   onToggleHaptics,
   onTogglePerformanceMode,
   compact = false,
@@ -53,7 +64,6 @@ export const AudioSettingsPanel: React.FC<AudioSettingsPanelProps> = ({
     } else {
       const next = lastSfxRef.current || 0.85;
       onChangeSfxVolume(next);
-      soundEngine.setSfxVolume(next);
       if (!muted) soundEngine.uiClick();
     }
   };
@@ -166,43 +176,57 @@ export const AudioSettingsPanel: React.FC<AudioSettingsPanelProps> = ({
         />
       </div>
 
-      {/* Haptics & Performance Mode Toggles (Update 5.0) */}
-      {(onToggleHaptics || onTogglePerformanceMode) && (
-        <div className="grid grid-cols-2 gap-1.5 border-t border-slate-800/80 pt-2.5">
-          {onToggleHaptics && (
-            <button
-              type="button"
-              onClick={() => {
-                soundEngine.uiClick();
-                onToggleHaptics();
-              }}
-              className={`flex items-center justify-center gap-1.5 rounded-lg border px-2 py-1.5 text-[11px] font-semibold transition-colors whitespace-nowrap ${
-                hapticsEnabled
-                  ? 'border-teal-400/50 bg-teal-400/12 text-teal-200'
-                  : 'border-slate-800 bg-slate-950/75 text-slate-400'
-              }`}
-            >
-              <Smartphone className="h-3.5 w-3.5 shrink-0" />
-              <span>Вибро: {hapticsEnabled ? 'Вкл' : 'Выкл'}</span>
-            </button>
-          )}
-          {onTogglePerformanceMode && (
-            <button
-              type="button"
-              onClick={() => {
-                soundEngine.uiClick();
-                onTogglePerformanceMode();
-              }}
-              className={`flex items-center justify-center gap-1.5 rounded-lg border px-2 py-1.5 text-[11px] font-semibold transition-colors whitespace-nowrap ${
-                performanceMode === 'high_fps'
-                  ? 'border-amber-400/55 bg-amber-400/12 text-amber-200'
-                  : 'border-slate-800 bg-slate-950/75 text-slate-300'
-              }`}
-            >
-              <Gauge className="h-3.5 w-3.5 shrink-0" />
-              <span>{performanceMode === 'high_fps' ? '60 FPS+' : 'Баланс'}</span>
-            </button>
-          )}
+      {/* Music theme selector */}
+      {onChangeMusicTheme && (
+        <div className={muted ? 'opacity-50 transition-opacity' : 'transition-opacity'}>
+          <div className="mb-1.5 text-[11px] font-medium text-slate-300">Стиль музыки</div>
+          <div className="grid grid-cols-3 gap-1.5" role="radiogroup" aria-label="Стиль музыки">
+            {MUSIC_THEME_OPTIONS.map((opt) => {
+              const active = musicTheme === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  onClick={() => {
+                    onChangeMusicTheme(opt.id);
+                    if (!muted) soundEngine.uiTab();
+                  }}
+                  className={`min-h-[38px] rounded-lg border px-1.5 py-1.5 text-[11px] font-semibold transition-colors whitespace-nowrap ${
+                    active
+                      ? 'border-teal-400/60 bg-teal-400/15 text-teal-200'
+                      : 'border-slate-800 bg-slate-950/75 text-slate-400 hover:border-slate-700 hover:text-slate-200'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* Performance Mode Toggle (dead Haptics toggle removed per audit 10) */}
+      {onTogglePerformanceMode && (
+        <div className="border-t border-slate-800/80 pt-2.5">
+          <button
+            type="button"
+            onClick={() => {
+              soundEngine.uiClick();
+              onTogglePerformanceMode();
+            }}
+            className={`flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-lg border px-2.5 py-2 text-[11px] font-semibold transition-colors whitespace-nowrap ${
+              performanceMode === 'high_fps'
+                ? 'border-amber-400/55 bg-amber-400/12 text-amber-200'
+                : 'border-slate-800 bg-slate-950/75 text-slate-300'
+            }`}
+          >
+            <Gauge className="h-3.5 w-3.5 shrink-0" />
+            <span>
+              Режим графики: {performanceMode === 'high_fps' ? '60 кадр/с+' : 'Баланс'}
+            </span>
+          </button>
         </div>
       )}
     </div>

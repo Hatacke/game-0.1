@@ -72,9 +72,9 @@ export const EXPANSION_WEAPONS: WeaponDef[] = [
   {
     id: 'acid_launcher',
     name: 'Кислотный гранатомёт',
-    tagline: 'Плавление брони и DoT',
+    tagline: 'Плавление брони и горение',
     description:
-      'Оставляет на линии едкую кислотную лужу на 2.5 сек, плавящую броню Щитоносцев и обжигающую врагов.',
+      'Оставляет на линии едкую кислотную лужу на 2.5 сек (~35% урона/с), плавящую броню Щитоносцев и обжигающую врагов.',
     unlockSource: 'forge',
     forgeUnlockLevel: 6,
     unlockBossId: null,
@@ -140,7 +140,7 @@ export const EXPANSION_WEAPONS: WeaponDef[] = [
     name: 'Грави-мортира',
     tagline: 'Тяжёлый взрыв и отброс',
     description:
-      'Медленный разрушительный снаряд с мощным AoE-взрывом (42%) и отбрасыванием врагов на линии назад.',
+      'Медленный разрушительный снаряд с мощным взрывом по области (42%) и отбрасыванием врагов на линии назад.',
     unlockSource: 'forge',
     forgeUnlockLevel: 9,
     unlockBossId: null,

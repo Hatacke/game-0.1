@@ -299,9 +299,10 @@ export const WeaponArtwork: React.FC<WeaponArtworkProps> = ({
             <rect x="45" y="36" width="76" height="16" rx="2" fill={`url(#gunBody_${uid})`} stroke="#94A3B8" strokeWidth="1" />
             <path d="M66 36 L70 28 L88 28 L91 36 Z" fill="#1E293B" stroke="#94A3B8" strokeWidth="0.9" />
             <circle cx="79" cy="32" r="1.5" fill="#34D399" />
-            {/* Выступающий на треть бирюзовый энерго-диск из щели */}
-            <ellipse cx="195" cy="44" rx="14" ry="8" fill="#065F46" stroke="#34D399" strokeWidth="1.6" />
-            <ellipse cx="195" cy="44" rx="8" ry="4" fill="#A7F3D0" />
+            {/* Выступающий контрастный бирюзовый энерго-диск из щели */}
+            <ellipse cx="195" cy="44" rx="17" ry="10.5" fill="#065F46" stroke="#6EE7B7" strokeWidth="2" />
+            <ellipse cx="195" cy="44" rx="10.5" ry="5.5" fill="#A7F3D0" stroke="#FFFFFF" strokeWidth="0.8" />
+            <circle cx="195" cy="44" r="2.6" fill="#FFFFFF" />
             {/* Плоский горизонтальный ствол-щель */}
             <rect x="120" y="37" width="74" height="5" rx="1" fill="#334155" stroke="#CBD5E1" strokeWidth="0.9" />
             <rect x="120" y="46" width="74" height="5" rx="1" fill="#1E293B" stroke="#94A3B8" strokeWidth="0.9" />
@@ -461,13 +462,19 @@ export const WeaponArtwork: React.FC<WeaponArtworkProps> = ({
             <rect x="45" y="35" width="84" height="17" rx="2" fill={`url(#gunBody_${uid})`} stroke="#FBBF24" strokeWidth="1" />
             <path d="M66 35 L70 26 L94 26 L97 35 Z" fill="#1E293B" stroke="#FDE047" strokeWidth="0.9" />
             <circle cx="82" cy="30.5" r="1.6" fill="#FEF08A" />
-            {/* Радиаторные рёбра охлаждения вдоль ствола */}
-            <rect x="129" y="37" width="46" height="12" rx="1" fill="#1E293B" stroke="#94A3B8" strokeWidth="0.9" />
+            {/* Двойной радиатор охлаждения вдоль ствола и коронарное дуло (финал Кузницы Ур. 10) */}
+            <rect x="129" y="34" width="50" height="18" rx="1.5" fill="#1E293B" stroke="#FBBF24" strokeWidth="1" />
             {[134, 141, 148, 155, 162, 169].map((rx) => (
-              <rect key={rx} x={rx} y="35" width="3" height="16" fill="#FBBF24" opacity="0.85" />
+              <g key={rx}>
+                <rect x={rx} y="32" width="3.2" height="8" rx="0.5" fill="#FDE047" opacity="0.95" />
+                <rect x={rx} y="46" width="3.2" height="8" rx="0.5" fill="#F59E0B" opacity="0.9" />
+              </g>
             ))}
-            <rect x="175" y="40" width="16" height="6" fill="#475569" />
-            <path d="M191 37.5 L206 37.5 L208 43 L206 48.5 L191 48.5 Z" fill="#1E293B" stroke="#FDE047" strokeWidth="1" />
+            <rect x="131" y="41.5" width="46" height="3" fill="#FEF08A" />
+            <rect x="179" y="39" width="12" height="8" fill="#475569" stroke="#FDE047" strokeWidth="0.8" />
+            <path d="M191 35 L208 36.5 L212 43 L208 49.5 L191 51 Z" fill="#1E293B" stroke="#FDE047" strokeWidth="1.2" />
+            <circle cx="211" cy="43" r="3.2" fill="#FEF08A" opacity="0.9" />
+            <ellipse cx="211" cy="43" rx="6" ry="9" fill="none" stroke="#FDE047" strokeOpacity="0.55" strokeWidth="1" />
           </g>
         );
 
@@ -482,10 +489,16 @@ export const WeaponArtwork: React.FC<WeaponArtworkProps> = ({
             <rect x="44" y="36" width="78" height="16" rx="2" fill={`url(#gunBody_${uid})`} stroke="#2DD4BF" strokeWidth="1" />
             <path d="M64 36 L68 27 L88 27 L91 36 Z" fill="#1E293B" stroke="#94A3B8" strokeWidth="0.9" />
             <circle cx="78" cy="31.5" r="1.5" fill="#2DD4BF" />
-            {/* Квантовое ядро в открытом окне и раздвоенная вилка ствола */}
-            <circle cx="136" cy="44" r="5" fill="#2DD4BF" stroke="#CCFBF1" strokeWidth="1.2" />
-            <path d="M122 36 L196 32 L203 37 L148 40 L122 40 Z" fill="#334155" stroke="#2DD4BF" strokeWidth="1" />
-            <path d="M122 48 L148 48 L203 51 L196 56 L122 52 Z" fill="#1E293B" stroke="#E879F9" strokeWidth="1" />
+            {/* Квантовое ядро со стабилизаторами, кабелями и раздвоенной вилкой ствола */}
+            <path d="M108 36 C120 27, 134 27, 144 35" fill="none" stroke="#2DD4BF" strokeWidth="1.2" strokeDasharray="3 1.5" />
+            <path d="M108 52 C120 61, 134 61, 144 53" fill="none" stroke="#E879F9" strokeWidth="1.2" strokeDasharray="3 1.5" />
+            <circle cx="136" cy="44" r="8.5" fill="#2DD4BF" opacity="0.16" />
+            <circle cx="136" cy="44" r="5.4" fill="#2DD4BF" stroke="#CCFBF1" strokeWidth="1.3" />
+            <circle cx="136" cy="44" r="2.2" fill="#FFFFFF" />
+            <path d="M122 36 L196 32 L205 37 L148 40 L122 40 Z" fill="#334155" stroke="#2DD4BF" strokeWidth="1" />
+            <path d="M122 48 L148 48 L205 51 L196 56 L122 52 Z" fill="#1E293B" stroke="#E879F9" strokeWidth="1" />
+            <rect x="164" y="34" width="4" height="5" fill="#5EEAD4" />
+            <rect x="164" y="49" width="4" height="5" fill="#F0ABFC" />
           </g>
         );
 
@@ -544,6 +557,12 @@ export const WeaponArtwork: React.FC<WeaponArtworkProps> = ({
             <path d="M58 51 L74 51 L72 60 L56 60" fill="none" stroke="#94A3B8" strokeWidth="1.4" />
             <rect x="78" y="51" width="22" height="14" rx="2" fill="#083344" stroke="#22D3EE" strokeWidth="1" />
             <rect x="44" y="36" width="66" height="14" rx="2" fill={`url(#gunBody_${uid})`} stroke="#38BDF8" strokeWidth="1" />
+            {/* Заклёпки, рёбра жёсткости и энергомагистрали к кольцам */}
+            <line x1="52" y1="40" x2="102" y2="40" stroke="#7DD3FC" strokeOpacity="0.45" strokeWidth="1" />
+            <circle cx="50" cy="43" r="1.2" fill="#94A3B8" />
+            <circle cx="104" cy="43" r="1.2" fill="#94A3B8" />
+            <path d="M104 37 L132 34 L184 34" fill="none" stroke="#38BDF8" strokeOpacity="0.6" strokeWidth="1" />
+            <path d="M104 49 L132 52 L184 52" fill="none" stroke="#22D3EE" strokeOpacity="0.6" strokeWidth="1" />
             <path d="M54 24 L98 24 L103 29 L52 29 Z" fill="#0F172A" stroke="#38BDF8" strokeWidth="0.9" />
             <rect x="64" y="29" width="22" height="7" fill="#334155" />
             {/* Тонкий острый сверхсветовой ствол */}
@@ -692,10 +711,12 @@ export const WeaponArtwork: React.FC<WeaponArtworkProps> = ({
             <path d="M51 51 L61 51 L56 73 L46 71 Z" fill="#1E293B" stroke="#475569" strokeWidth="0.9" />
             <path d="M61 52 L76 52 L74 61 L59 61" fill="none" stroke="#94A3B8" strokeWidth="1.4" />
             <path d="M84 52 L98 52 L104 72 L88 73 Z" fill="#4C0519" stroke="#FB7185" strokeWidth="1" />
-            {/* Багровая коробка + оптика */}
+            {/* Багровая коробка + тактическая оптика с линзой */}
             <rect x="46" y="36" width="78" height="15" rx="2" fill={`url(#gunBody_${uid})`} stroke="#FB7185" strokeWidth="1" />
             <rect x="65" y="40" width="34" height="5" rx="1" fill="#F43F5E" />
-            <path d="M64 36 L70 26 L94 26 L97 36 Z" fill="#0F172A" stroke="#FB7185" strokeWidth="0.9" />
+            <path d="M60 36 L66 24 L98 24 L102 36 Z" fill="#0F172A" stroke="#FB7185" strokeWidth="1" />
+            <rect x="68" y="27" width="24" height="4.5" rx="1" fill="#9F1239" stroke="#FDA4AF" strokeWidth="0.7" />
+            <circle cx="96" cy="29.2" r="2.2" fill="#FDA4AF" />
             {/* Верхний рельсовый ствол + нижний багровый штык-клинок */}
             <rect x="124" y="36" width="74" height="7" fill="#334155" stroke="#FDA4AF" strokeWidth="0.8" />
             <path d="M124 46 L208 46 L192 58 L124 53 Z" fill="#9F1239" stroke="#FDA4AF" strokeWidth="1" />
@@ -703,7 +724,7 @@ export const WeaponArtwork: React.FC<WeaponArtworkProps> = ({
           </g>
         );
 
-      // 25. Владыка Вечности (легендарная королевская пушка Акта IV: тройной стабилизатор, золотой ствол, ядро вечности)
+      // 25. Владыка Вечности (уникальная корона-нимб Акта 6, космический ствол и парящие кольца)
       case 'eternity_sovereign':
         return (
           <g>
@@ -711,19 +732,19 @@ export const WeaponArtwork: React.FC<WeaponArtworkProps> = ({
             <path d="M52 52 L62 52 L57 74 L46 72 Z" fill="#1E293B" stroke="#FDE047" strokeWidth="0.9" />
             <path d="M62 53 L78 53 L76 62 L60 62" fill="none" stroke="#FDE047" strokeWidth="1.4" />
             <path d="M84 53 L103 53 L107 74 L88 74 Z" fill="#17153B" stroke="#38BDF8" strokeWidth="1" />
-            {/* Королевская коробка с центральным ядром Вечности */}
+            {/* Королевская коробка с парящим золотым нимбом */}
             <rect x="46" y="33" width="88" height="20" rx="2.5" fill={`url(#gunBody_${uid})`} stroke="#FDE047" strokeWidth="1.2" />
-            <polygon points="90,36 98,43 90,50 82,43" fill="#38BDF8" stroke="#FFFFFF" strokeWidth="0.9" />
-            <circle cx="72" cy="43" r="3" fill="#FDE047" />
-            <circle cx="108" cy="43" r="3" fill="#FDE047" />
-            {/* Корона-оптика */}
-            <path d="M64 33 L70 22 L102 22 L106 33 Z" fill="#17153B" stroke="#FDE047" strokeWidth="1" />
-            <rect x="76" y="25" width="20" height="4" rx="1" fill="#38BDF8" />
-            {/* Двойные крылья-ускорители и золотой сердечник */}
-            <path d="M134 34 L182 28 L198 36 L134 39 Z" fill="#1E293B" stroke="#FDE047" strokeWidth="1" />
-            <path d="M134 47 L198 50 L182 58 L134 52 Z" fill="#0F172A" stroke="#38BDF8" strokeWidth="1" />
-            <rect x="134" y="40" width="72" height="6" fill="#FDE047" />
-            <polygon points="206,39 215,43 206,47" fill="#FFFFFF" />
+            <ellipse cx="90" cy="43" rx="18" ry="8.5" fill="none" stroke="#FDE047" strokeWidth="1.1" strokeDasharray="6 3" />
+            <polygon points="90,35 98,43 90,51 82,43" fill="#38BDF8" stroke="#FFFFFF" strokeWidth="1" />
+            {/* Трехзубая корона-оптика */}
+            <path d="M62 33 L68 18 L78 26 L86 15 L94 26 L104 18 L108 33 Z" fill="#17153B" stroke="#FDE047" strokeWidth="1.1" />
+            <circle cx="86" cy="24" r="2.6" fill="#38BDF8" stroke="#FFFFFF" strokeWidth="0.7" />
+            {/* Разнесённые космические рельсы с парящими кристаллами */}
+            <path d="M134 32 L188 24 L204 34 L134 38 Z" fill="#1E293B" stroke="#FDE047" strokeWidth="1.1" />
+            <path d="M134 48 L204 52 L188 62 L134 54 Z" fill="#0F172A" stroke="#38BDF8" strokeWidth="1.1" />
+            <rect x="134" y="40.5" width="72" height="5" fill="#FDE047" />
+            <line x1="138" y1="43" x2="210" y2="43" stroke="#FFFFFF" strokeWidth="1.6" />
+            <polygon points="205,37 217,43 205,49 208,43" fill="#FFFFFF" stroke="#FDE047" strokeWidth="0.8" />
           </g>
         );
 
@@ -774,12 +795,16 @@ export const WeaponArtwork: React.FC<WeaponArtworkProps> = ({
           </g>
         );
 
-      // 3. Призма Затмения (сфокусированный лазерный излучатель)
+      // 3. Призма Затмения (сфокусированный лазерный излучатель со скобой и энергоячейкой)
       case 'eclipse_prism':
         return (
           <g>
             <path d="M13 38 L45 35 L47 52 L21 59 L13 54 Z" fill="#1B0E2E" stroke="#E879F9" strokeWidth="1" />
             <path d="M51 51 L62 51 L57 74 L46 72 Z" fill="#1E293B" stroke="#E879F9" strokeWidth="0.9" />
+            {/* Спусковая скоба и призматическая энергоячейка */}
+            <path d="M62 52 L77 52 L75 61 L60 61" fill="none" stroke="#E879F9" strokeWidth="1.4" />
+            <path d="M84 52 L104 52 L107 71 L87 71 Z" fill="#2E1065" stroke="#E879F9" strokeWidth="1" />
+            <rect x="89" y="56" width="12" height="10" rx="1.5" fill="#F0ABFC" opacity="0.85" />
             {/* Удлинённый призматический корпус */}
             <path d="M45 34 L132 34 L138 43 L132 52 L45 52 Z" fill={`url(#gunBody_${uid})`} stroke="#E879F9" strokeWidth="1.1" />
             {/* Кристаллическая призма в центре */}
@@ -839,126 +864,240 @@ export const WeaponArtwork: React.FC<WeaponArtworkProps> = ({
           </g>
         );
 
-      // ==================== 10 НОВЫХ ТРОФЕЙНЫХ ПУШЕК АКТОВ 7–10 ====================
+      // ==================== 10 ТРОФЕЙНЫХ ПУШЕК АКТОВ 7–10 (ПОЛНАЯ SCI-FI АНАТОМИЯ) ====================
       case 'grav_impulsor':
         return (
           <g>
-            <path d="M12 38 L46 35 L48 54 L20 60 L12 54 Z" fill="#0B1D33" stroke="#38BDF8" strokeWidth="1.1" />
-            <rect x="46" y="33" width="88" height="22" rx="3" fill={`url(#gunBody_${uid})`} stroke="#38BDF8" strokeWidth="1.2" />
+            {/* Приклад, рукоять, спусковая скоба и грави-ячейка */}
+            <path d="M11 38 L45 35 L47 54 L19 61 L11 55 Z" fill="#0B1D33" stroke="#38BDF8" strokeWidth="1.1" />
+            <path d="M51 54 L62 54 L56 75 L45 73 Z" fill="#1E293B" stroke="#38BDF8" strokeWidth="0.9" />
+            <path d="M62 55 L78 55 L76 64 L60 64" fill="none" stroke="#7DD3FC" strokeWidth="1.4" />
+            <rect x="84" y="55" width="24" height="16" rx="2.5" fill="#082F49" stroke="#38BDF8" strokeWidth="1.1" />
+            <rect x="89" y="59" width="14" height="8" rx="1.5" fill="#38BDF8" opacity="0.85" />
+            {/* Корпус + оптика */}
+            <rect x="45" y="33" width="88" height="22" rx="3" fill={`url(#gunBody_${uid})`} stroke="#38BDF8" strokeWidth="1.2" />
+            <path d="M62 33 L67 22 L98 22 L102 33 Z" fill="#082F49" stroke="#7DD3FC" strokeWidth="1" />
+            <rect x="72" y="25.5" width="20" height="3.5" rx="1" fill="#38BDF8" />
             <circle cx="92" cy="44" r="7.5" fill="#082F49" stroke="#7DD3FC" strokeWidth="1.3" />
             <circle cx="92" cy="44" r="3.5" fill="#38BDF8" />
-            <path d="M134 34 L194 31 L202 39 L202 49 L194 57 L134 54 Z" fill="#0F172A" stroke="#38BDF8" strokeWidth="1.1" />
-            <ellipse cx="170" cy="44" rx="18" ry="6" fill="none" stroke="#7DD3FC" strokeWidth="1.3" />
-            <circle cx="206" cy="44" r="4" fill="#E0F2FE" />
+            {/* Открытый грави-излучатель с двойными кольцами */}
+            <path d="M133 34 L190 30 L198 37 L146 40 L133 40 Z" fill="#1E293B" stroke="#38BDF8" strokeWidth="1.1" />
+            <path d="M133 48 L146 48 L198 51 L190 58 L133 54 Z" fill="#0F172A" stroke="#7DD3FC" strokeWidth="1.1" />
+            <ellipse cx="166" cy="44" rx="5" ry="11" fill="none" stroke="#38BDF8" strokeWidth="1.6" />
+            <ellipse cx="186" cy="44" rx="4" ry="9" fill="none" stroke="#BAE6FD" strokeWidth="1.4" />
+            <circle cx="206" cy="44" r="4.5" fill="#38BDF8" stroke="#FFFFFF" strokeWidth="1.1" />
           </g>
         );
 
       case 'resonance_carbine':
         return (
           <g>
-            <path d="M14 40 L45 37 L47 52 L22 57 L14 53 Z" fill="#082430" stroke="#22D3EE" strokeWidth="1.1" />
-            <rect x="45" y="35" width="86" height="17" rx="2.5" fill={`url(#gunBody_${uid})`} stroke="#22D3EE" strokeWidth="1.1" />
-            <rect x="66" y="25" width="34" height="9" rx="1.5" fill="#0F172A" stroke="#67E8F9" strokeWidth="1" />
-            <rect x="131" y="39" width="74" height="8" rx="2" fill="#164E63" stroke="#22D3EE" strokeWidth="1.1" />
-            {[146, 164, 182].map((rx) => (
-              <path key={rx} d={`M${rx} 33 Q${rx + 6} 43 ${rx} 53`} fill="none" stroke="#67E8F9" strokeWidth="1.5" />
+            {/* Приклад, рукоять, скоба, звуковой магазин */}
+            <path d="M13 40 L45 37 L47 52 L22 58 L13 54 Z" fill="#082430" stroke="#22D3EE" strokeWidth="1.1" />
+            <path d="M51 51 L62 51 L56 74 L46 72 Z" fill="#1E293B" stroke="#22D3EE" strokeWidth="0.9" />
+            <path d="M62 52 L77 52 L75 61 L60 61" fill="none" stroke="#67E8F9" strokeWidth="1.4" />
+            <path d="M84 52 L100 52 L105 73 L88 74 Z" fill="#083344" stroke="#22D3EE" strokeWidth="1" />
+            <rect x="90" y="56" width="8" height="12" rx="1" fill="#22D3EE" />
+            {/* Ствольная коробка и коллиматор */}
+            <rect x="45" y="35" width="84" height="17" rx="2.5" fill={`url(#gunBody_${uid})`} stroke="#22D3EE" strokeWidth="1.1" />
+            <path d="M64 35 L68 24 L98 24 L102 35 Z" fill="#0F172A" stroke="#67E8F9" strokeWidth="1" />
+            <line x1="72" y1="29.5" x2="94" y2="29.5" stroke="#22D3EE" strokeWidth="2.2" />
+            {/* Резонансный акустический ствол с 3 излучающими дугами */}
+            <rect x="129" y="39" width="68" height="8.5" rx="2" fill="#164E63" stroke="#22D3EE" strokeWidth="1.1" />
+            <line x1="132" y1="43.2" x2="195" y2="43.2" stroke="#CFFAFE" strokeWidth="1.4" />
+            {[146, 165, 184].map((rx) => (
+              <path key={rx} d={`M${rx} 31 Q${rx + 8} 43 ${rx} 55`} fill="none" stroke="#67E8F9" strokeWidth="1.8" />
             ))}
+            <path d="M199 35 Q211 43 199 51" fill="none" stroke="#FFFFFF" strokeWidth="2" />
           </g>
         );
 
       case 'acid_sprayer':
         return (
           <g>
-            <path d="M12 39 L44 36 L46 54 L20 60 L12 54 Z" fill="#0B2416" stroke="#4ADE80" strokeWidth="1.1" />
+            {/* Приклад, рукоять, скоба */}
+            <path d="M11 39 L44 36 L46 54 L20 60 L11 54 Z" fill="#0B2416" stroke="#4ADE80" strokeWidth="1.1" />
+            <path d="M50 54 L61 54 L56 75 L45 73 Z" fill="#1E293B" stroke="#4ADE80" strokeWidth="0.9" />
+            <path d="M61 55 L76 55 L74 63 L59 63" fill="none" stroke="#86EFAC" strokeWidth="1.4" />
+            {/* Промышленный корпус, верхний баллон и шланг-подвод */}
             <rect x="44" y="33" width="84" height="22" rx="3" fill={`url(#gunBody_${uid})`} stroke="#4ADE80" strokeWidth="1.2" />
-            <rect x="68" y="55" width="34" height="15" rx="4" fill="#14532D" stroke="#4ADE80" strokeWidth="1.2" />
-            <rect x="74" y="59" width="22" height="7" rx="2" fill="#86EFAC" />
-            <path d="M128 36 L192 34 L206 40 L206 48 L192 54 L128 52 Z" fill="#0F172A" stroke="#4ADE80" strokeWidth="1.1" />
-            <rect x="134" y="42" width="64" height="4" fill="#4ADE80" />
+            <rect x="62" y="20" width="48" height="11" rx="5" fill="#14532D" stroke="#86EFAC" strokeWidth="1.1" />
+            <rect x="68" y="23" width="34" height="5" rx="2.5" fill="#4ADE80" />
+            <path d="M110 25 C122 25, 126 32, 134 38" fill="none" stroke="#86EFAC" strokeWidth="2.2" />
+            {/* Нижний реагентный бак */}
+            <rect x="82" y="55" width="42" height="16" rx="5" fill="#14532D" stroke="#4ADE80" strokeWidth="1.2" />
+            <rect x="88" y="59" width="30" height="8" rx="3" fill="#86EFAC" />
+            {/* Широкий раструб-распылитель */}
+            <path d="M128 36 L186 34 L206 29 L206 58 L186 53 L128 51 Z" fill="#0F172A" stroke="#4ADE80" strokeWidth="1.2" />
+            <rect x="134" y="41.5" width="54" height="4.5" fill="#4ADE80" />
+            <ellipse cx="204" cy="43.5" rx="3.5" ry="12" fill="#86EFAC" opacity="0.75" />
           </g>
         );
 
       case 'plasma_trident':
         return (
           <g>
-            <path d="M12 38 L44 35 L46 53 L19 60 L12 54 Z" fill="#2A1208" stroke="#F97316" strokeWidth="1.1" />
-            <rect x="44" y="33" width="86" height="21" rx="2.5" fill={`url(#gunBody_${uid})`} stroke="#F97316" strokeWidth="1.2" />
-            <path d="M130 31 L204 28 L198 34 L130 36 Z" fill="#F97316" />
-            <path d="M130 41 L214 43.5 L130 46 Z" fill="#FEF08A" />
-            <path d="M130 51 L198 53 L204 59 L130 56 Z" fill="#F97316" />
+            {/* Приклад, рукоять, скоба, плазма-ячейка */}
+            <path d="M11 38 L44 35 L46 53 L19 60 L11 54 Z" fill="#2A1208" stroke="#F97316" strokeWidth="1.1" />
+            <path d="M50 53 L61 53 L56 75 L45 73 Z" fill="#1E293B" stroke="#F97316" strokeWidth="0.9" />
+            <path d="M61 54 L76 54 L74 63 L59 63" fill="none" stroke="#FDBA74" strokeWidth="1.4" />
+            <path d="M84 54 L104 54 L108 73 L88 73 Z" fill="#431407" stroke="#F97316" strokeWidth="1.1" />
+            <circle cx="96" cy="63" r="4" fill="#FDE047" />
+            {/* Корпус и оптика */}
+            <rect x="44" y="33" width="84" height="21" rx="2.5" fill={`url(#gunBody_${uid})`} stroke="#F97316" strokeWidth="1.2" />
+            <path d="M62 33 L67 23 L96 23 L100 33 Z" fill="#2A1208" stroke="#FDE047" strokeWidth="1" />
+            <rect x="72" y="26.5" width="18" height="3.5" rx="1" fill="#F97316" />
+            {/* Настоящий трезубый плазменный излучатель */}
+            <path d="M128 33 L166 26 L204 29 L196 35 L164 33 L128 38 Z" fill="#1E293B" stroke="#F97316" strokeWidth="1.1" />
+            <rect x="128" y="40.5" width="76" height="6" rx="1" fill="#F97316" stroke="#FEF08A" strokeWidth="0.8" />
+            <polygon points="204,39 216,43.5 204,48" fill="#FEF08A" />
+            <path d="M128 54 L166 61 L204 58 L196 52 L164 54 L128 49 Z" fill="#1E293B" stroke="#F97316" strokeWidth="1.1" />
+            <circle cx="202" cy="31" r="2.2" fill="#FEF08A" />
+            <circle cx="202" cy="56" r="2.2" fill="#FEF08A" />
           </g>
         );
 
       case 'inferno_rail':
         return (
           <g>
+            {/* Приклад, рукоять, скоба, термоблок */}
             <path d="M10 38 L44 35 L46 54 L18 61 L10 55 Z" fill="#290C14" stroke="#FB7185" strokeWidth="1.1" />
-            <rect x="44" y="33" width="86" height="22" rx="2.5" fill={`url(#gunBody_${uid})`} stroke="#FB7185" strokeWidth="1.2" />
-            <rect x="130" y="33" width="80" height="5" fill="#1E293B" stroke="#FB7185" strokeWidth="1" />
-            <rect x="130" y="49" width="80" height="5" fill="#1E293B" stroke="#FB7185" strokeWidth="1" />
-            <rect x="130" y="40" width="82" height="7" fill="#F97316" />
-            <line x1="132" y1="43.5" x2="212" y2="43.5" stroke="#FEF08A" strokeWidth="2" />
+            <path d="M50 54 L61 54 L56 75 L45 73 Z" fill="#1E293B" stroke="#FB7185" strokeWidth="0.9" />
+            <path d="M61 55 L77 55 L75 64 L59 64" fill="none" stroke="#FDA4AF" strokeWidth="1.4" />
+            <rect x="84" y="55" width="28" height="17" rx="2.5" fill="#4C0519" stroke="#F97316" strokeWidth="1.1" />
+            <rect x="90" y="59" width="16" height="8" rx="1.5" fill="#F97316" />
+            {/* Корпус и тяжёлая оптика */}
+            <rect x="44" y="33" width="84" height="22" rx="2.5" fill={`url(#gunBody_${uid})`} stroke="#FB7185" strokeWidth="1.2" />
+            <path d="M58 33 L64 21 L100 21 L106 33 Z" fill="#290C14" stroke="#FB7185" strokeWidth="1" />
+            <rect x="70" y="25" width="24" height="4" rx="1" fill="#F97316" />
+            {/* Огненный рельсотрон с 4 катушками-радиаторами */}
+            <rect x="128" y="32" width="82" height="5.5" rx="1" fill="#1E293B" stroke="#FB7185" strokeWidth="1" />
+            <rect x="128" y="49.5" width="82" height="5.5" rx="1" fill="#1E293B" stroke="#FB7185" strokeWidth="1" />
+            {[140, 158, 176, 194].map((cx) => (
+              <rect key={cx} x={cx} y="30" width="5" height="27" rx="1.2" fill="#4C0519" stroke="#F97316" strokeWidth="1" />
+            ))}
+            <rect x="128" y="40.5" width="84" height="6" fill="#F97316" />
+            <line x1="130" y1="43.5" x2="213" y2="43.5" stroke="#FEF08A" strokeWidth="2.2" />
           </g>
         );
 
       case 'chrono_rifle':
         return (
           <g>
-            <path d="M12 40 L44 37 L46 52 L22 57 L12 53 Z" fill="#1E0B36" stroke="#C084FC" strokeWidth="1.1" />
-            <rect x="44" y="35" width="88" height="17" rx="2.5" fill={`url(#gunBody_${uid})`} stroke="#C084FC" strokeWidth="1.1" />
-            <circle cx="88" cy="43.5" r="6" fill="#0F172A" stroke="#E9D5FF" strokeWidth="1.2" />
-            <line x1="88" y1="43.5" x2="88" y2="39" stroke="#E9D5FF" strokeWidth="1.2" />
-            <line x1="88" y1="43.5" x2="92" y2="45" stroke="#C084FC" strokeWidth="1.2" />
-            <rect x="132" y="39" width="76" height="7" rx="1.5" fill="#1E1B4B" stroke="#C084FC" strokeWidth="1.1" />
-            <line x1="136" y1="42.5" x2="208" y2="42.5" stroke="#E9D5FF" strokeWidth="1.4" />
+            {/* Изящный приклад, рукоять, скоба, энергомагазин */}
+            <path d="M11 40 L44 37 L46 52 L20 58 L11 54 Z" fill="#1E0B36" stroke="#C084FC" strokeWidth="1.1" />
+            <path d="M50 51 L60 51 L55 74 L45 72 Z" fill="#1E293B" stroke="#C084FC" strokeWidth="0.9" />
+            <path d="M60 52 L75 52 L73 61 L58 61" fill="none" stroke="#E9D5FF" strokeWidth="1.4" />
+            <path d="M82 52 L96 52 L100 72 L85 72 Z" fill="#2E1065" stroke="#C084FC" strokeWidth="1" />
+            {/* Снайперская коробка с открытым хроно-маятником и оптикой */}
+            <rect x="44" y="35" width="86" height="17" rx="2.5" fill={`url(#gunBody_${uid})`} stroke="#C084FC" strokeWidth="1.1" />
+            <path d="M58 24 L104 24 L108 30 L56 30 Z" fill="#1E0B36" stroke="#E9D5FF" strokeWidth="1" />
+            <rect x="70" y="30" width="22" height="5" fill="#334155" />
+            <circle cx="88" cy="43.5" r="7.2" fill="#0F172A" stroke="#E9D5FF" strokeWidth="1.3" />
+            <line x1="88" y1="43.5" x2="88" y2="38" stroke="#FFFFFF" strokeWidth="1.3" />
+            <line x1="88" y1="43.5" x2="93" y2="45.5" stroke="#C084FC" strokeWidth="1.3" />
+            {/* Тонкий снайперский хроно-ствол с парящими кольцами */}
+            <rect x="130" y="39.5" width="78" height="7" rx="1.5" fill="#1E1B4B" stroke="#C084FC" strokeWidth="1.1" />
+            <line x1="134" y1="43" x2="210" y2="43" stroke="#E9D5FF" strokeWidth="1.5" />
+            {[150, 174, 196].map((rx) => (
+              <ellipse key={rx} cx={rx} cy="43" rx="2.6" ry="8.5" fill="none" stroke="#E9D5FF" strokeWidth="1.3" />
+            ))}
           </g>
         );
 
       case 'phase_shotgun':
         return (
           <g>
-            <path d="M12 40 L46 36 L48 55 L20 62 L12 56 Z" fill="#260A2E" stroke="#E879F9" strokeWidth="1.1" />
-            <rect x="46" y="34" width="86" height="22" rx="3" fill={`url(#gunBody_${uid})`} stroke="#E879F9" strokeWidth="1.2" />
-            <rect x="132" y="34" width="66" height="9" rx="2" fill="#1E293B" stroke="#E879F9" strokeWidth="1.1" />
-            <rect x="132" y="45" width="60" height="9" rx="2" fill="#1E293B" stroke="#F0ABFC" strokeWidth="1.1" />
-            <polygon points="198,35 212,38.5 198,42" fill="#F5D0FE" />
+            {/* Приклад, рукоять, скоба, нижняя фазовая ячейка и цевьё-помпа */}
+            <path d="M11 40 L45 36 L47 55 L19 62 L11 56 Z" fill="#260A2E" stroke="#E879F9" strokeWidth="1.1" />
+            <path d="M51 54 L62 54 L56 75 L45 73 Z" fill="#1E293B" stroke="#E879F9" strokeWidth="0.9" />
+            <path d="M62 55 L77 55 L75 64 L60 64" fill="none" stroke="#F0ABFC" strokeWidth="1.4" />
+            <rect x="84" y="55" width="28" height="15" rx="2.5" fill="#3B0764" stroke="#E879F9" strokeWidth="1.1" />
+            <rect x="90" y="59" width="16" height="7" rx="1.5" fill="#E879F9" />
+            {/* Широкая коробка + голографический прицел */}
+            <rect x="45" y="34" width="84" height="21" rx="3" fill={`url(#gunBody_${uid})`} stroke="#E879F9" strokeWidth="1.2" />
+            <path d="M64 34 L69 24 L94 24 L98 34 Z" fill="#260A2E" stroke="#F0ABFC" strokeWidth="1" />
+            <circle cx="81" cy="29" r="2.2" fill="#F5D0FE" />
+            {/* Двойной фазовый кожух + рифлёная помпа снизу */}
+            <rect x="129" y="34" width="72" height="8.5" rx="2" fill="#1E293B" stroke="#E879F9" strokeWidth="1.1" />
+            <rect x="129" y="45" width="66" height="9" rx="2" fill="#1E293B" stroke="#F0ABFC" strokeWidth="1.1" />
+            <rect x="142" y="54" width="34" height="7.5" rx="2" fill="#3B0764" stroke="#F5D0FE" strokeWidth="1" />
+            {[148, 156, 164, 172].map((px) => (
+              <line key={px} x1={px} y1="55" x2={px} y2="60.5" stroke="#F0ABFC" strokeWidth="1.2" />
+            ))}
+            <polygon points="201,35 214,38.5 201,42" fill="#F5D0FE" />
+            <polygon points="195,46 208,49.5 195,53" fill="#E879F9" />
           </g>
         );
 
       case 'void_annihilator':
         return (
           <g>
+            {/* Массивный осадный приклад, рукоять, скоба, энергоблок */}
             <path d="M10 38 L44 34 L46 54 L18 62 L10 56 Z" fill="#140726" stroke="#A855F7" strokeWidth="1.2" />
-            <rect x="44" y="32" width="90" height="23" rx="3" fill={`url(#gunBody_${uid})`} stroke="#A855F7" strokeWidth="1.2" />
+            <path d="M50 54 L61 54 L56 76 L45 74 Z" fill="#1E293B" stroke="#A855F7" strokeWidth="1" />
+            <path d="M61 55 L78 55 L76 64 L59 64" fill="none" stroke="#C084FC" strokeWidth="1.5" />
+            <rect x="84" y="55" width="30" height="17" rx="3" fill="#1E1B4B" stroke="#A855F7" strokeWidth="1.1" />
+            <rect x="90" y="59" width="18" height="8" rx="1.5" fill="#A855F7" />
+            {/* Осадный корпус + прицел */}
+            <rect x="44" y="32" width="88" height="23" rx="3" fill={`url(#gunBody_${uid})`} stroke="#A855F7" strokeWidth="1.2" />
+            <path d="M60 32 L66 20 L102 20 L108 32 Z" fill="#140726" stroke="#C084FC" strokeWidth="1" />
+            <rect x="72" y="24" width="24" height="4" rx="1" fill="#E879F9" />
             <circle cx="92" cy="43.5" r="7.5" fill="#090414" stroke="#A855F7" strokeWidth="1.4" />
             <circle cx="92" cy="43.5" r="3.5" fill="#E879F9" />
-            <path d="M134 32 L198 30 L206 38 L206 49 L198 57 L134 55 Z" fill="#1E1B4B" stroke="#A855F7" strokeWidth="1.2" />
-            <circle cx="206" cy="43.5" r="5" fill="#A855F7" stroke="#FFFFFF" strokeWidth="1" />
+            {/* Разнесённые клещи Бездны и парящая сфера тёмной материи */}
+            <path d="M132 32 L182 26 L202 35 L178 36 L132 38 Z" fill="#1E1B4B" stroke="#A855F7" strokeWidth="1.2" />
+            <path d="M132 55 L182 61 L202 52 L178 51 L132 49 Z" fill="#1E1B4B" stroke="#A855F7" strokeWidth="1.2" />
+            <ellipse cx="198" cy="43.5" rx="14" ry="5.5" transform="rotate(-16 198 43.5)" fill="none" stroke="#E879F9" strokeWidth="1.4" />
+            <circle cx="198" cy="43.5" r="6.5" fill="#090414" stroke="#C084FC" strokeWidth="1.4" />
+            <circle cx="198" cy="43.5" r="2.6" fill="#FFFFFF" />
           </g>
         );
 
       case 'omega_star_gatling':
         return (
           <g>
+            {/* Приклад, рукоять, скоба, верхняя ручка переноски и барабан с патронной лентой */}
             <path d="M10 39 L44 36 L46 55 L18 62 L10 56 Z" fill="#241908" stroke="#FBBF24" strokeWidth="1.2" />
+            <path d="M50 55 L61 55 L56 76 L45 74 Z" fill="#1E293B" stroke="#FBBF24" strokeWidth="1" />
+            <path d="M61 56 L76 56 L74 64 L59 64" fill="none" stroke="#FDE047" strokeWidth="1.4" />
+            <path d="M58 32 L65 20 L108 20 L114 32" fill="none" stroke="#FBBF24" strokeWidth="2.4" />
             <rect x="44" y="32" width="84" height="24" rx="3" fill={`url(#gunBody_${uid})`} stroke="#FBBF24" strokeWidth="1.2" />
-            <rect x="76" y="56" width="38" height="16" rx="3" fill="#1E293B" stroke="#FBBF24" strokeWidth="1.1" />
-            {[34, 40, 46, 52].map((ry) => (
-              <rect key={ry} x="128" y={ry} width="78" height="3.2" rx="1" fill="#FDE047" stroke="#78350F" strokeWidth="0.6" />
+            {/* Золотой барабан и лента подачи */}
+            <rect x="78" y="56" width="40" height="18" rx="4" fill="#1E293B" stroke="#FBBF24" strokeWidth="1.2" />
+            <circle cx="98" cy="65" r="6" fill="#78350F" stroke="#FDE047" strokeWidth="1.1" />
+            <path d="M116 62 L126 50" stroke="#FDE047" strokeWidth="3.5" strokeDasharray="3 2" />
+            {/* Настоящие 6 золотых вращающихся стволов */}
+            {[31.5, 36, 40.5, 45, 49.5, 54].map((ry) => (
+              <rect key={ry} x="128" y={ry} width="80" height="2.4" rx="0.8" fill="#FDE047" stroke="#78350F" strokeWidth="0.5" />
             ))}
-            <rect x="164" y="32" width="6" height="24" rx="1" fill="#0F172A" stroke="#FBBF24" strokeWidth="1" />
-            <rect x="192" y="32" width="6" height="24" rx="1" fill="#0F172A" stroke="#FBBF24" strokeWidth="1" />
+            <rect x="156" y="30" width="6" height="27.5" rx="1.2" fill="#0F172A" stroke="#FBBF24" strokeWidth="1.1" />
+            <rect x="190" y="30" width="6" height="27.5" rx="1.2" fill="#0F172A" stroke="#FBBF24" strokeWidth="1.1" />
           </g>
         );
 
       case 'eternity_blade':
         return (
           <g>
-            <path d="M10 37 L46 33 L48 53 L18 61 L10 55 Z" fill="#1B1606" stroke="#FDE047" strokeWidth="1.3" />
-            <rect x="46" y="32" width="86" height="22" rx="3" fill={`url(#gunBody_${uid})`} stroke="#FDE047" strokeWidth="1.3" />
-            <polygon points="88,36 96,43 88,50 80,43" fill="#FDE047" stroke="#FFFFFF" strokeWidth="1" />
-            <path d="M132 32 L202 26 L216 43 L202 60 L132 54 Z" fill="#1E293B" stroke="#FDE047" strokeWidth="1.3" />
-            <path d="M136 39 L208 43 L136 47 Z" fill="#FFFFFF" />
+            {/* «Божественный» артефакт 100-го Сектора: золотой световой меч-орудие с парящими фрагментами */}
+            <path d="M10 38 L44 34 L46 53 L18 61 L10 55 Z" fill="#1B1606" stroke="#FDE047" strokeWidth="1.2" />
+            <path d="M50 53 L61 53 L56 76 L45 74 Z" fill="#1E293B" stroke="#FDE047" strokeWidth="1" />
+            <path d="M61 54 L77 54 L75 63 L59 63" fill="none" stroke="#FEF08A" strokeWidth="1.5" />
+            <path d="M84 54 L102 54 L106 73 L88 73 Z" fill="#422006" stroke="#FDE047" strokeWidth="1.1" />
+            <rect x="91" y="58" width="8" height="11" rx="1" fill="#FEF08A" />
+            {/* Королевский корпус-эфес и парящий прицел-нимб */}
+            <rect x="44" y="32" width="84" height="22" rx="3" fill={`url(#gunBody_${uid})`} stroke="#FDE047" strokeWidth="1.3" />
+            <path d="M62 32 L70 19 L98 19 L106 32 Z" fill="#1B1606" stroke="#FDE047" strokeWidth="1.1" />
+            <polygon points="84,22 89,26 84,30 79,26" fill="#FFFFFF" />
+            <polygon points="88,36 97,43 88,50 79,43" fill="#FDE047" stroke="#FFFFFF" strokeWidth="1.1" />
+            {/* Парящие золотые фрагменты-гарды */}
+            <path d="M128 31 L162 20 L176 26 L142 35 Z" fill="#422006" stroke="#FDE047" strokeWidth="1.1" />
+            <path d="M128 55 L162 66 L176 60 L142 51 Z" fill="#422006" stroke="#FDE047" strokeWidth="1.1" />
+            <polygon points="184,24 198,29 186,33" fill="#FDE047" opacity="0.85" />
+            <polygon points="184,62 198,57 186,53" fill="#FDE047" opacity="0.85" />
+            {/* Световой клинок Апекса */}
+            <path d="M128 38 L200 35 L218 43 L200 51 L128 48 Z" fill="#FDE047" stroke="#FFFFFF" strokeWidth="1.1" />
+            <path d="M132 41 L212 43 L132 45 Z" fill="#FFFFFF" />
           </g>
         );
     }

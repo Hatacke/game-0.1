@@ -38,7 +38,7 @@ export const CloudConflictModal: React.FC<CloudConflictModalProps> = ({
         <div className="mt-3.5 grid grid-cols-2 gap-2">
           {/* Cloud Card */}
           <div className="rounded-xl border border-sky-500/35 bg-sky-950/25 p-2.5">
-            <div className="text-[10.5px] font-bold uppercase tracking-wide text-sky-300">
+            <div className="text-[11px] font-bold uppercase tracking-wide text-sky-300">
               В облаке
             </div>
             <div className="mt-1.5 space-y-1 font-mono-num text-[11px] text-slate-200">
@@ -49,14 +49,14 @@ export const CloudConflictModal: React.FC<CloudConflictModalProps> = ({
                 <span>{cloudSummary.diamonds} Алмазов</span>
               </div>
             </div>
-            <div className="mt-2 text-[10px] text-slate-400">
+            <div className="mt-2 text-[11px] text-slate-400">
               {formatCloudDateTime(cloudSummary.updatedAt)}
             </div>
           </div>
 
           {/* Local Card */}
           <div className="rounded-xl border border-amber-500/35 bg-amber-950/20 p-2.5">
-            <div className="text-[10.5px] font-bold uppercase tracking-wide text-amber-300">
+            <div className="text-[11px] font-bold uppercase tracking-wide text-amber-300">
               На устройстве
             </div>
             <div className="mt-1.5 space-y-1 font-mono-num text-[11px] text-slate-200">
@@ -67,7 +67,7 @@ export const CloudConflictModal: React.FC<CloudConflictModalProps> = ({
                 <span>{localSummary.diamonds} Алмазов</span>
               </div>
             </div>
-            <div className="mt-2 text-[10px] text-slate-400">
+            <div className="mt-2 text-[11px] text-slate-400">
               {formatCloudDateTime(localSummary.updatedAt)}
             </div>
           </div>

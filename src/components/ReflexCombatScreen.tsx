@@ -4,20 +4,28 @@ import {
   CheckCircle2,
   Clock,
   Crosshair,
+  Flame,
   Heart,
   Pause,
   Play,
   RotateCcw,
+  Shield,
+  Star,
   Trophy,
   Volume2,
   VolumeX,
   Zap,
 } from 'lucide-react';
 import { soundEngine } from '../audio/soundEngine';
+import { AudioSettingsPanel } from './AudioSettingsPanel';
 import { ResourceIcon } from './ResourceIcon';
+import { pluralize } from '../utils/pluralize';
 import {
+  computeDailySprintRank,
+  computeReflexStars,
   getReflexLevelConfig,
   MAX_REFLEX_LEVEL,
+  ReflexLevelConfig,
   ReflexLevelReward,
 } from '../config/reflexMode';
 import {
@@ -25,6 +33,7 @@ import {
   ReflexHudSnapshot,
   ReflexRunOutcome,
 } from '../engine/reflexEngine';
+import { MusicThemeId, ReflexLevelRecord } from '../types/game';
 import { OnboardingTipModal } from './OnboardingTipModal';
 import {
   OnboardingGuideId,
@@ -36,15 +45,33 @@ import {
   AdminCombatRuntimeState,
 } from '../state/adminSandbox';
 
+export interface ReflexVictoryResult {
+  isFirstClear: boolean;
+  grantedReward: ReflexLevelReward;
+  diamondsGranted: number;
+  starsEarned?: number;
+  isNewRecord?: boolean;
+  dailyRank?: 'S' | 'A' | 'B' | 'C';
+}
+
 interface ReflexCombatScreenProps {
   level: number;
+  configOverride?: ReflexLevelConfig | null;
+  skinId?: string;
+  prevRecord?: ReflexLevelRecord;
   muted: boolean;
+  musicVolume?: number;
+  sfxVolume?: number;
+  musicTheme?: MusicThemeId;
   onToggleMute: () => void;
-  onVictory: (level: number, outcome: ReflexRunOutcome) => {
-    isFirstClear: boolean;
-    grantedReward: ReflexLevelReward;
-    diamondsGranted: number;
-  };
+  onChangeMusicVolume?: (volume: number) => void;
+  onChangeSfxVolume?: (volume: number) => void;
+  onChangeMusicTheme?: (theme: MusicThemeId) => void;
+  onVictory: (
+    level: number,
+    outcome: ReflexRunOutcome,
+    config: ReflexLevelConfig
+  ) => ReflexVictoryResult;
   onLaunchLevel: (nextLevel: number) => void;
   onExitToMap: () => void;
   adminMode?: boolean;
@@ -53,20 +80,33 @@ interface ReflexCombatScreenProps {
 
 export const ReflexCombatScreen: React.FC<ReflexCombatScreenProps> = ({
   level,
+  configOverride = null,
+  skinId = 'default',
+  prevRecord,
   muted,
+  musicVolume = 0.75,
+  sfxVolume = 0.85,
+  musicTheme = 'adaptive',
   onToggleMute,
+  onChangeMusicVolume,
+  onChangeSfxVolume,
+  onChangeMusicTheme,
   onVictory,
   onLaunchLevel,
   onExitToMap,
   adminMode = false,
   adminBattleBuild,
 }) => {
-  const config = useMemo(() => getReflexLevelConfig(level), [level]);
+  const config = useMemo(
+    () => configOverride ?? getReflexLevelConfig(level),
+    [configOverride, level]
+  );
   const arenaRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const engineRef = useRef<ReflexEngine | null>(null);
   const onVictoryRef = useRef(onVictory);
   onVictoryRef.current = onVictory;
+  const swipeStartRef = useRef<{ x: number; y: number; rolled: boolean } | null>(null);
 
   const [runNonce, setRunNonce] = useState(0);
   const [activeGuideId, setActiveGuideId] = useState<OnboardingGuideId | null>(null);
@@ -83,9 +123,17 @@ export const ReflexCombatScreen: React.FC<ReflexCombatScreenProps> = ({
   const [hud, setHud] = useState<ReflexHudSnapshot>(() => ({
     level: config.level,
     laneCount: config.laneCount,
+    trialFormatLabel: config.trialFormatLabel,
     currentWave: 1,
     totalWaves: config.totalWaves,
-    waveBannerText: config.isBossLevel && config.bossConfig ? `БОСС: ${config.bossConfig.name.toUpperCase()}` : 'ВОЛНА 1',
+    waveBannerText:
+      config.isBossLevel && config.bossConfig
+        ? `БОСС: ${config.bossConfig.name.toUpperCase()}`
+        : config.trialFormat === 'daily_sprint'
+          ? 'РЕАКЦИЯ ДНЯ · 60С'
+          : config.trialFormat === 'expert_8l'
+            ? 'ПЕРЕГРУЗКА 8Л'
+            : 'ВОЛНА 1',
     kills: 0,
     targetKills: config.targetKills,
     totalEnemiesInLevel: config.targetKills,
@@ -93,31 +141,34 @@ export const ReflexCombatScreen: React.FC<ReflexCombatScreenProps> = ({
     maxLives: config.maxLives,
     combo: 1,
     maxCombo: 1,
+    flowMultiplier: 1,
+    flowStreak: 0,
     score: 0,
     accuracy: 100,
-    overheatRatio: 0,
     chronoRemaining: 0,
     overloadRemaining: 0,
     overloadCharge: 0,
-    boss: config.isBossLevel && config.bossConfig
-      ? {
-          name: config.bossConfig.name,
-          hp: config.bossConfig.maxHp,
-          maxHp: config.bossConfig.maxHp,
-          phase: 1,
-          accentColor: config.bossConfig.accentColor,
-          attackLabel: '',
-        }
-      : null,
+    rollCooldown: 0,
+    rollMaxCooldown: 7,
+    timeRemaining: config.timeLimitSec ?? null,
+    boss:
+      config.isBossLevel && config.bossConfig
+        ? {
+            name: config.bossConfig.name,
+            subtitle: config.bossConfig.subtitle,
+            hp: config.bossConfig.maxHp,
+            maxHp: config.bossConfig.maxHp,
+            phase: 1,
+            accentColor: config.bossConfig.accentColor,
+            coreColor: config.bossConfig.coreColor,
+            attackLabel: '',
+          }
+        : null,
     elapsedTime: 0,
     status: 'playing',
   }));
   const [outcome, setOutcome] = useState<ReflexRunOutcome | null>(null);
-  const [victoryReward, setVictoryReward] = useState<{
-    isFirstClear: boolean;
-    grantedReward: ReflexLevelReward;
-    diamondsGranted: number;
-  } | null>(null);
+  const [victoryReward, setVictoryReward] = useState<ReflexVictoryResult | null>(null);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -127,16 +178,21 @@ export const ReflexCombatScreen: React.FC<ReflexCombatScreenProps> = ({
     setOutcome(null);
     setVictoryReward(null);
 
-    const engine = new ReflexEngine(canvas, config, {
-      onHudUpdate: (snapshot) => setHud(snapshot),
-      onFinish: (result) => {
-        setOutcome(result);
-        if (result.victory) {
-          const rewardRes = onVictoryRef.current(config.level, result);
-          setVictoryReward(rewardRes);
-        }
+    const engine = new ReflexEngine(
+      canvas,
+      config,
+      {
+        onHudUpdate: (snapshot) => setHud(snapshot),
+        onFinish: (result) => {
+          setOutcome(result);
+          if (result.victory) {
+            const rewardRes = onVictoryRef.current(config.level, result, config);
+            setVictoryReward(rewardRes);
+          }
+        },
       },
-    });
+      skinId
+    );
     engineRef.current = engine;
     if (adminModeRef.current && adminBuildRef.current?.enabled) {
       if (adminBuildRef.current.startGodMode) engine.setAdminGodMode(true);
@@ -176,9 +232,9 @@ export const ReflexCombatScreen: React.FC<ReflexCombatScreenProps> = ({
       engine.destroy();
       engineRef.current = null;
     };
-  }, [config, runNonce]);
+  }, [config, runNonce, skinId]);
 
-  // Keyboard support for desktop testing (1-8, A/D, Arrows, Escape)
+  // Keyboard support for desktop testing (1-8, A/D, Arrows, Space/Shift for Roll, Escape)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const engine = engineRef.current;
@@ -189,7 +245,10 @@ export const ReflexCombatScreen: React.FC<ReflexCombatScreenProps> = ({
         return;
       }
       if (hud.status !== 'playing') return;
-      if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A' || e.key === 'ф' || e.key === 'Ф') {
+      if (e.key === ' ' || e.key === 'Shift') {
+        e.preventDefault();
+        engine.triggerImpulseRoll();
+      } else if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A' || e.key === 'ф' || e.key === 'Ф') {
         e.preventDefault();
         engine.moveLaneBy(-1);
       } else if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D' || e.key === 'в' || e.key === 'В') {
@@ -217,55 +276,79 @@ export const ReflexCombatScreen: React.FC<ReflexCombatScreenProps> = ({
     setRunNonce((n) => n + 1);
   };
 
+  const earnedStars = outcome
+    ? victoryReward?.starsEarned ??
+      computeReflexStars({
+        victory: outcome.victory,
+        livesRemaining: outcome.livesRemaining,
+        maxLives: outcome.maxLives,
+        accuracy: outcome.accuracy,
+      })
+    : 1;
+  const dailyRank =
+    config.trialFormat === 'daily_sprint' && outcome
+      ? victoryReward?.dailyRank ?? computeDailySprintRank(outcome.score)
+      : null;
+  const isSpecial =
+    config.trialFormat === 'daily_sprint' || config.trialFormat === 'expert_8l';
+
   return (
     <div className="relative flex h-[100dvh] max-h-[100dvh] w-full flex-col overflow-hidden bg-[#060c1a] text-slate-100 select-none">
-      {/* 1. Compact Top HUD */}
-      <header className="shrink-0 border-b border-slate-800/90 bg-[#0b1326]/95 px-3 pt-2 pb-1.5">
-        <div className="flex items-center justify-between gap-2">
-          {/* Left: Level + Wave Indicator */}
-          <div className="flex min-w-0 items-center gap-2">
+      {/* 1. Compact Top HUD (40x40 Mute & Pause touch targets) */}
+      <header className="shrink-0 border-b border-slate-800/90 bg-[#0b1326]/95 px-2.5 pt-2 pb-1.5">
+        <div className="flex items-center justify-between gap-1.5">
+          {/* Left: Level + Wave/Timer Indicator */}
+          <div className="flex min-w-0 items-center gap-1.5">
             <span className="inline-flex items-center gap-1 rounded-lg border border-cyan-400/35 bg-cyan-500/15 px-2 py-0.5 text-[11px] font-bold text-cyan-200 whitespace-nowrap">
               <Zap className="h-3 w-3 text-cyan-300" />
-              Исп. {hud.level}
+              {config.trialFormat === 'daily_sprint'
+                ? 'Спринт'
+                : config.trialFormat === 'expert_8l'
+                  ? '8Л'
+                  : `Исп. ${hud.level}`}
             </span>
             <div className="font-mono-num text-xs font-bold text-white whitespace-nowrap">
-              {hud.boss ? (
+              {hud.timeRemaining !== null ? (
+                <span className="text-amber-300">{Math.ceil(hud.timeRemaining)}с</span>
+              ) : hud.boss ? (
                 <span className="text-rose-300">БОСС · Ф{hud.boss.phase}</span>
               ) : (
                 <>
-                  Волна {hud.currentWave}
-                  <span className="text-slate-400"> / {hud.totalWaves}</span>
+                  В{hud.currentWave}
+                  <span className="text-slate-400">/{hud.totalWaves}</span>
                 </>
               )}
             </div>
-            <span className="hidden rounded bg-slate-800 px-1.5 py-0.5 font-mono-num text-[10px] font-semibold text-slate-300 sm:inline">
-              {hud.laneCount}л
-            </span>
           </div>
 
-          {/* Center: Combo / Chrono / Overload */}
-          <div className="flex items-center gap-1.5">
+          {/* Center: Combo × Flow / Chrono / Overload */}
+          <div className="flex items-center gap-1">
             {hud.overloadRemaining > 0 ? (
-              <span className="inline-flex items-center gap-1 rounded-md border border-amber-400/60 bg-amber-500/20 px-2 py-0.5 font-mono-num text-[10px] font-extrabold text-amber-200">
+              <span className="inline-flex items-center gap-1 rounded-md border border-amber-400/60 bg-amber-500/20 px-1.5 py-0.5 font-mono-num text-[11px] font-extrabold text-amber-200">
                 <Zap className="h-3 w-3 shrink-0" />
                 <span>×2 {hud.overloadRemaining.toFixed(1)}с</span>
               </span>
             ) : hud.chronoRemaining > 0 ? (
-              <span className="inline-flex items-center gap-1 rounded-md border border-sky-400/50 bg-sky-500/20 px-2 py-0.5 font-mono-num text-[10px] font-bold text-sky-200">
+              <span className="inline-flex items-center gap-1 rounded-md border border-sky-400/50 bg-sky-500/20 px-1.5 py-0.5 font-mono-num text-[11px] font-bold text-sky-200">
                 <Clock className="h-3 w-3" />
                 {hud.chronoRemaining.toFixed(1)}с
               </span>
             ) : (
-              <span className="rounded-md border border-slate-700/80 bg-slate-900/90 px-2 py-0.5 font-mono-num text-[11px] font-bold text-amber-300">
-                x{hud.combo}
+              <span className="rounded-md border border-slate-700/80 bg-slate-900/90 px-1.5 py-0.5 font-mono-num text-[11px] font-bold text-amber-300">
+                ×{hud.combo}
+              </span>
+            )}
+            {hud.flowMultiplier >= 2 && (
+              <span className="inline-flex items-center gap-0.5 rounded-md border border-fuchsia-400/50 bg-fuchsia-500/20 px-1.5 py-0.5 font-mono-num text-[11px] font-extrabold text-fuchsia-200">
+                <Flame className="h-3 w-3 text-fuchsia-300" />×{hud.flowMultiplier}
               </span>
             )}
           </div>
 
-          {/* Right: 3 Hearts + Mute + Pause */}
-          <div className="flex shrink-0 items-center gap-1.5">
+          {/* Right: Hearts + 40x40 Mute + 40x40 Pause */}
+          <div className="flex shrink-0 items-center gap-1">
             <div
-              className="flex items-center gap-0.5 rounded-lg border border-slate-800 bg-slate-950/80 px-1.5 py-1"
+              className="flex items-center gap-0.5 rounded-lg border border-slate-800 bg-slate-950/80 px-1.5 py-1.5"
               aria-label={`Жизни: ${hud.lives} из ${hud.maxLives}`}
             >
               {Array.from({ length: hud.maxLives }).map((_, idx) => {
@@ -274,9 +357,7 @@ export const ReflexCombatScreen: React.FC<ReflexCombatScreenProps> = ({
                   <Heart
                     key={idx}
                     className={`h-3.5 w-3.5 transition-transform ${
-                      alive
-                        ? 'fill-rose-500 text-rose-400 scale-100'
-                        : 'text-slate-700 scale-90'
+                      alive ? 'fill-rose-500 text-rose-400 scale-100' : 'text-slate-700 scale-90'
                     }`}
                   />
                 );
@@ -289,9 +370,9 @@ export const ReflexCombatScreen: React.FC<ReflexCombatScreenProps> = ({
                 onToggleMute();
               }}
               aria-label={muted ? 'Включить звук' : 'Выключить звук'}
-              className="flex h-7 w-7 items-center justify-center rounded-lg border border-slate-800 bg-slate-900 text-slate-300 hover:border-slate-700"
+              className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-800 bg-slate-900 text-slate-300 hover:border-slate-700"
             >
-              {muted ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
+              {muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
             </button>
             <button
               type="button"
@@ -301,9 +382,9 @@ export const ReflexCombatScreen: React.FC<ReflexCombatScreenProps> = ({
                 else if (hud.status === 'paused') engineRef.current?.setPaused(false);
               }}
               aria-label="Пауза"
-              className="flex h-7 w-7 items-center justify-center rounded-lg border border-slate-800 bg-slate-900 text-slate-300 hover:border-slate-700"
+              className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-800 bg-slate-900 text-slate-300 hover:border-slate-700"
             >
-              <Pause className="h-3.5 w-3.5" />
+              <Pause className="h-4 w-4" />
             </button>
           </div>
         </div>
@@ -311,9 +392,12 @@ export const ReflexCombatScreen: React.FC<ReflexCombatScreenProps> = ({
         {/* Boss HP Bar or Wave Progress Bar */}
         {hud.boss ? (
           <div className="mt-1.5">
-            <div className="mb-0.5 flex items-center justify-between text-[10px] font-bold">
-              <span className="truncate text-rose-200">{hud.boss.name}</span>
-              <span className="font-mono-num text-slate-300">
+            <div className="mb-0.5 flex items-center justify-between gap-2 text-[11px] font-bold">
+              <span className="truncate text-rose-200">
+                {hud.boss.name}{' '}
+                <span className="font-normal text-slate-400">· {hud.boss.subtitle}</span>
+              </span>
+              <span className="shrink-0 font-mono-num text-slate-300">
                 {hud.boss.hp} / {hud.boss.maxHp}
               </span>
             </div>
@@ -329,7 +413,7 @@ export const ReflexCombatScreen: React.FC<ReflexCombatScreenProps> = ({
             {hud.boss.attackLabel && (
               <div className="mt-1 flex justify-center">
                 <span
-                  className={`rounded-md border px-2 py-0.5 text-[10px] font-extrabold tracking-wide ${
+                  className={`rounded-md border px-2 py-0.5 text-[11px] font-extrabold tracking-wide ${
                     hud.boss.attackLabel.includes('×2')
                       ? 'border-amber-400/60 bg-amber-500/20 text-amber-200'
                       : 'border-rose-400/60 bg-rose-500/25 text-rose-100'
@@ -350,21 +434,38 @@ export const ReflexCombatScreen: React.FC<ReflexCombatScreenProps> = ({
         )}
       </header>
 
-      {/* 2. Flexible Canvas Arena */}
+      {/* 2. Flexible Canvas Arena (tap to shoot + swipe-down for Impulse Roll) */}
       <div
         ref={arenaRef}
         className="relative min-h-0 flex-1 overflow-hidden touch-none"
         onPointerDown={(e) => {
           e.preventDefault();
+          swipeStartRef.current = { x: e.clientX, y: e.clientY, rolled: false };
           engineRef.current?.handlePointerDown(e.clientX);
         }}
+        onPointerMove={(e) => {
+          const st = swipeStartRef.current;
+          if (!st || st.rolled) return;
+          const dy = e.clientY - st.y;
+          const dx = Math.abs(e.clientX - st.x);
+          if (dy >= 42 && dy > dx * 1.4) {
+            st.rolled = true;
+            engineRef.current?.triggerImpulseRoll();
+          }
+        }}
+        onPointerUp={() => {
+          swipeStartRef.current = null;
+        }}
+        onPointerCancel={() => {
+          swipeStartRef.current = null;
+        }}
       >
-        {/* Wave transition banner (ВОЛНА 2 / ФИНАЛЬНЫЙ ШКВАЛ!) */}
+        {/* Wave transition banner */}
         {hud.waveBannerText && hud.status === 'playing' && (
           <div className="pointer-events-none absolute inset-x-0 top-1/3 z-20 flex justify-center px-4">
             <div
               className={`rounded-xl border px-5 py-2 text-center font-display text-sm font-extrabold tracking-widest uppercase backdrop-blur-xs shadow-xl ${
-                hud.waveBannerText.includes('ФИНАЛЬНЫЙ')
+                hud.waveBannerText.includes('ФИНАЛЬНЫЙ') || hud.waveBannerText.includes('РАЗЛОМ')
                   ? 'border-rose-400/75 bg-rose-950/75 text-rose-100'
                   : 'border-cyan-400/65 bg-slate-950/75 text-cyan-100'
               }`}
@@ -376,18 +477,35 @@ export const ReflexCombatScreen: React.FC<ReflexCombatScreenProps> = ({
         <canvas ref={canvasRef} className="block h-full w-full" />
       </div>
 
-      {/* 3. Ultra-Compact Safe Bottom Footer */}
+      {/* 3. Ultra-Compact Safe Bottom Footer with Impulse Roll button (single safe-area inset) */}
       <footer
-        className="shrink-0 border-t border-slate-800/80 bg-[#091020]/95 px-3 py-1.5 text-center text-[10px] text-slate-400"
+        className="shrink-0 border-t border-slate-800/80 bg-[#091020]/95 px-2.5 pt-1.5 text-[11px] text-slate-400"
         style={{ paddingBottom: 'max(0.375rem, env(safe-area-inset-bottom))' }}
       >
         <div className="flex items-center justify-between gap-2">
-          <span className="truncate font-semibold text-cyan-300/90">
-            Импульсная винтовка Полигона
-          </span>
-          <span className="shrink-0 font-mono-num text-slate-400">
-            {hud.laneCount} линий · Точн. {hud.accuracy}%
-          </span>
+          <div className="min-w-0">
+            <div className="truncate font-semibold text-cyan-300/90">
+              {hud.trialFormatLabel} · {hud.laneCount}л
+            </div>
+            <div className="font-mono-num text-[11px] text-slate-400">
+              Счёт {hud.score.toLocaleString('ru-RU')} · Точн. {hud.accuracy}%
+            </div>
+          </div>
+          <button
+            type="button"
+            disabled={hud.rollCooldown > 0 || hud.status !== 'playing'}
+            onClick={() => engineRef.current?.triggerImpulseRoll()}
+            className={`flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-xl border px-2.5 py-1 text-[11px] font-bold transition-all ${
+              hud.rollCooldown <= 0
+                ? 'border-cyan-400/70 bg-cyan-500/20 text-cyan-100 active:scale-[0.96]'
+                : 'border-slate-700/80 bg-slate-900/80 text-slate-500'
+            }`}
+          >
+            <Shield className="h-3.5 w-3.5" />
+            <span className="font-mono-num">
+              {hud.rollCooldown <= 0 ? 'Кувырок' : `${hud.rollCooldown.toFixed(1)}с`}
+            </span>
+          </button>
         </div>
       </footer>
 
@@ -406,8 +524,23 @@ export const ReflexCombatScreen: React.FC<ReflexCombatScreenProps> = ({
             <div className="mx-auto mb-3 h-1 w-12 rounded-full bg-gradient-to-r from-teal-400 to-cyan-400" />
             <h3 className="font-display text-lg font-bold text-white">Пауза</h3>
             <p className="mt-1 text-xs text-slate-400">
-              Испытание {config.level} · {config.laneCount} линий
+              {config.sectorLabel} · {config.laneCount} линий
             </p>
+            {onChangeMusicVolume && onChangeSfxVolume && (
+              <div className="mt-3">
+                <AudioSettingsPanel
+                  compact
+                  muted={muted}
+                  musicVolume={musicVolume}
+                  sfxVolume={sfxVolume}
+                  musicTheme={musicTheme}
+                  onToggleMute={onToggleMute}
+                  onChangeMusicVolume={onChangeMusicVolume}
+                  onChangeSfxVolume={onChangeSfxVolume}
+                  onChangeMusicTheme={onChangeMusicTheme}
+                />
+              </div>
+            )}
             <div className="mt-4 flex flex-col gap-2">
               <button
                 type="button"
@@ -415,7 +548,7 @@ export const ReflexCombatScreen: React.FC<ReflexCombatScreenProps> = ({
                   soundEngine.uiClick();
                   engineRef.current?.setPaused(false);
                 }}
-                className="flex w-full items-center justify-center gap-2 rounded-xl bg-cyan-400 py-2.5 text-sm font-bold text-slate-950"
+                className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-cyan-400 py-2.5 text-sm font-bold text-slate-950"
               >
                 <Play className="h-4 w-4 fill-slate-950" />
                 Продолжить
@@ -423,7 +556,7 @@ export const ReflexCombatScreen: React.FC<ReflexCombatScreenProps> = ({
               <button
                 type="button"
                 onClick={handleRestart}
-                className="flex w-full items-center justify-center gap-2 rounded-xl border border-slate-700 bg-slate-900 py-2.5 text-sm font-semibold text-slate-200"
+                className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-slate-700 bg-slate-900 py-2.5 text-sm font-semibold text-slate-200"
               >
                 <RotateCcw className="h-4 w-4" />
                 Начать заново
@@ -434,7 +567,7 @@ export const ReflexCombatScreen: React.FC<ReflexCombatScreenProps> = ({
                   soundEngine.uiClick();
                   onExitToMap();
                 }}
-                className="flex w-full items-center justify-center gap-2 rounded-xl border border-slate-800 bg-slate-950 py-2.5 text-sm font-semibold text-slate-400"
+                className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-slate-800 bg-slate-950 py-2.5 text-sm font-semibold text-slate-400"
               >
                 <ArrowLeft className="h-4 w-4" />
                 На карту
@@ -474,33 +607,68 @@ export const ReflexCombatScreen: React.FC<ReflexCombatScreenProps> = ({
                 )}
               </div>
               <h3 className="font-display mt-2.5 text-xl font-extrabold text-white">
-                {outcome.victory ? `Испытание ${outcome.level} пройдено!` : 'Испытание провалено'}
-              </h3>
-              <p className="mt-0.5 text-xs text-slate-400">
                 {outcome.victory
-                  ? `${config.laneCount} линий · Время: ${outcome.elapsedTime.toFixed(1)}с`
+                  ? config.trialFormat === 'daily_sprint'
+                    ? `Спринт завершён! Ранг ${dailyRank}`
+                    : config.trialFormat === 'expert_8l'
+                      ? 'Перегрузка 8Л пройдена!'
+                      : `Испытание ${outcome.level} пройдено!`
+                  : 'Испытание провалено'}
+              </h3>
+
+              {/* Stars row on Victory */}
+              {outcome.victory && !isSpecial && (
+                <div className="mt-1.5 flex items-center justify-center gap-1.5">
+                  {[1, 2, 3].map((s) => (
+                    <Star
+                      key={s}
+                      className={`h-5 w-5 ${
+                        s <= earnedStars
+                          ? 'fill-amber-400 text-amber-300'
+                          : 'text-slate-700'
+                      }`}
+                    />
+                  ))}
+                </div>
+              )}
+
+              <p className="mt-1 text-xs text-slate-400">
+                {outcome.victory
+                  ? `${config.laneCount} линий · Время: ${outcome.elapsedTime.toFixed(1)}с · Счёт: ${outcome.score.toLocaleString('ru-RU')}`
                   : `Уничтожено ${outcome.kills} из ${outcome.targetKills} целей`}
               </p>
+              {outcome.victory && (victoryReward?.isNewRecord || prevRecord) && !isSpecial && (
+                <div className="mt-1 text-[11px] font-semibold text-amber-300">
+                  {victoryReward?.isNewRecord
+                    ? 'Новый личный рекорд!'
+                    : prevRecord
+                      ? `Личный рекорд: ${prevRecord.bestScore.toLocaleString('ru-RU')}`
+                      : null}
+                </div>
+              )}
             </div>
 
             {/* Key Stats */}
             <div className="mt-4 grid grid-cols-3 gap-2 text-center">
               <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-2">
-                <div className="text-[10px] text-slate-400">Точность</div>
+                <div className="text-[11px] text-slate-400">Точность</div>
                 <div className="font-mono-num mt-0.5 text-base font-bold text-cyan-300">
                   {outcome.accuracy}%
                 </div>
               </div>
               <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-2">
-                <div className="text-[10px] text-slate-400">Макс. комбо</div>
+                <div className="text-[11px] text-slate-400">Макс. комбо</div>
                 <div className="font-mono-num mt-0.5 text-base font-bold text-amber-300">
-                  x{outcome.maxCombo}
+                  ×{outcome.maxCombo}
                 </div>
               </div>
               <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-2">
-                <div className="text-[10px] text-slate-400">Жизни</div>
-                <div className="font-mono-num mt-0.5 text-base font-bold text-rose-300">
-                  {outcome.livesRemaining}/{outcome.maxLives} ♥
+                <div className="text-[11px] text-slate-400">Жизни</div>
+                <div className="font-mono-num mt-0.5 inline-flex items-center justify-center gap-1 text-base font-bold text-rose-300">
+                  <span>
+                    {outcome.livesRemaining}/{outcome.maxLives}
+                  </span>
+                  <Heart className="h-3.5 w-3.5 fill-rose-500 text-rose-400" />
                 </div>
               </div>
             </div>
@@ -508,9 +676,12 @@ export const ReflexCombatScreen: React.FC<ReflexCombatScreenProps> = ({
             {/* Victory Rewards Block */}
             {outcome.victory && victoryReward && (
               <div className="mt-3.5 rounded-xl border border-slate-800 bg-slate-950/75 p-3">
-                {victoryReward.isFirstClear || victoryReward.diamondsGranted > 0 ? (
+                {victoryReward.isFirstClear ||
+                victoryReward.diamondsGranted > 0 ||
+                victoryReward.grantedReward.crystals > 0 ||
+                victoryReward.grantedReward.alloy > 0 ? (
                   <>
-                    <div className="mb-2 text-center text-[10px] font-bold tracking-wide text-teal-300 uppercase">
+                    <div className="mb-2 text-center text-[11px] font-bold tracking-wide text-teal-300 uppercase">
                       Полученные награды
                     </div>
                     {victoryReward.diamondsGranted > 0 && (
@@ -547,7 +718,9 @@ export const ReflexCombatScreen: React.FC<ReflexCombatScreenProps> = ({
                       )}
                       {victoryReward.grantedReward.swarmCores > 0 && (
                         <span className="inline-flex items-center gap-1 rounded-lg border border-rose-400/35 bg-rose-500/15 px-2 py-1 font-mono-num text-rose-200">
-                          <ResourceIcon type="swarmCores" size={12} />+{victoryReward.grantedReward.swarmCores} Ядер
+                          <ResourceIcon type="swarmCores" size={12} />+
+                          {victoryReward.grantedReward.swarmCores}{' '}
+                          {pluralize(victoryReward.grantedReward.swarmCores, ['Ядро', 'Ядра', 'Ядер'])}
                         </span>
                       )}
                     </div>
@@ -555,7 +728,7 @@ export const ReflexCombatScreen: React.FC<ReflexCombatScreenProps> = ({
                 ) : (
                   <div className="flex items-center justify-center gap-1.5 py-1 text-xs font-semibold text-emerald-300">
                     <CheckCircle2 className="h-4 w-4" />
-                    <span>Пройдено ✓ · Тренировочный забег</span>
+                    <span>Пройдено · Тренировочный забег</span>
                   </div>
                 )}
               </div>
@@ -564,14 +737,14 @@ export const ReflexCombatScreen: React.FC<ReflexCombatScreenProps> = ({
             {/* Defeat hint */}
             {!outcome.victory && (
               <div className="mt-3 rounded-xl border border-rose-500/20 bg-rose-950/25 px-3 py-2 text-center text-[11px] text-rose-200/90">
-                Тапай прямо по линиям с быстрыми целями, береги щитоносцев на 2 выстрела и пропускай ложные цели с крестом (✕)!
+                Тапай прямо по полосам, парируй пули в последний момент, используй Кувырок (свайп вниз) и пропускай зелёные ложные цели!
               </div>
             )}
 
             {/* Action Buttons */}
             <div className="mt-4">
               {outcome.victory ? (
-                outcome.level < MAX_REFLEX_LEVEL ? (
+                !isSpecial && outcome.level < MAX_REFLEX_LEVEL ? (
                   <div className="grid grid-cols-2 gap-2.5">
                     <button
                       type="button"
@@ -579,7 +752,7 @@ export const ReflexCombatScreen: React.FC<ReflexCombatScreenProps> = ({
                         soundEngine.uiClick();
                         onExitToMap();
                       }}
-                      className="flex items-center justify-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 px-2 py-3 text-xs font-semibold text-slate-200 transition-transform active:scale-[0.98]"
+                      className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 px-2 py-3 text-xs font-semibold text-slate-200 transition-transform active:scale-[0.98]"
                     >
                       <ArrowLeft className="h-3.5 w-3.5 shrink-0" />
                       <span>На карту</span>
@@ -590,34 +763,46 @@ export const ReflexCombatScreen: React.FC<ReflexCombatScreenProps> = ({
                         soundEngine.uiClick();
                         onLaunchLevel(outcome.level + 1);
                       }}
-                      className="flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-cyan-400 to-teal-400 px-2 py-3 text-center text-xs font-extrabold leading-tight text-slate-950 shadow-[0_6px_18px_rgba(34,211,238,0.28)] transition-transform active:scale-[0.98]"
+                      className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-cyan-400 to-teal-400 px-2 py-3 text-center text-xs font-extrabold leading-tight text-slate-950 shadow-[0_6px_18px_rgba(34,211,238,0.28)] transition-transform active:scale-[0.98]"
                     >
                       <Play className="h-3.5 w-3.5 shrink-0 fill-slate-950" />
                       <span>Следующее испытание</span>
                     </button>
                   </div>
                 ) : (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      soundEngine.uiClick();
-                      onExitToMap();
-                    }}
-                    className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-cyan-400 to-teal-400 py-3 text-sm font-extrabold text-slate-950 shadow-[0_6px_18px_rgba(34,211,238,0.28)] transition-transform active:scale-[0.98]"
-                  >
-                    <ArrowLeft className="h-4 w-4" />
-                    <span>На карту</span>
-                  </button>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <button
+                      type="button"
+                      onClick={handleRestart}
+                      className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 px-2 py-3 text-xs font-semibold text-slate-200"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5 shrink-0" />
+                      <span>Ещё раз</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        soundEngine.uiClick();
+                        onExitToMap();
+                      }}
+                      className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-cyan-400 to-teal-400 px-2 py-3 text-xs font-extrabold text-slate-950"
+                    >
+                      <ArrowLeft className="h-3.5 w-3.5 shrink-0" />
+                      <span>На карту</span>
+                    </button>
+                  </div>
                 )
               ) : (
                 <div className="flex flex-col gap-2.5">
                   <button
                     type="button"
                     onClick={handleRestart}
-                    className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-rose-500 to-amber-500 py-3 text-sm font-extrabold text-white transition-transform active:scale-[0.98]"
+                    className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-rose-500 to-amber-500 py-3 text-sm font-extrabold text-white transition-transform active:scale-[0.98]"
                   >
                     <RotateCcw className="h-4 w-4" />
-                    <span>Повторить Испытание {outcome.level}</span>
+                    <span>
+                      {isSpecial ? 'Повторить забег' : `Повторить Испытание ${outcome.level}`}
+                    </span>
                   </button>
                   <button
                     type="button"
@@ -625,7 +810,7 @@ export const ReflexCombatScreen: React.FC<ReflexCombatScreenProps> = ({
                       soundEngine.uiClick();
                       onExitToMap();
                     }}
-                    className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-slate-800 bg-slate-950 py-2.5 text-xs font-semibold text-slate-300 transition-transform active:scale-[0.98]"
+                    className="flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl border border-slate-800 bg-slate-950 py-2.5 text-xs font-semibold text-slate-300 transition-transform active:scale-[0.98]"
                   >
                     <ArrowLeft className="h-3.5 w-3.5" />
                     <span>На карту</span>
@@ -639,6 +824,8 @@ export const ReflexCombatScreen: React.FC<ReflexCombatScreenProps> = ({
       {adminMode && !outcome && (
         <AdminCombatMiniPanel
           modeLabel="Полигон Реакции"
+          fabTop={10}
+          fabRight={104}
           runtime={adminRuntime}
           actions={{
             onToggleGodMode: (next) => {

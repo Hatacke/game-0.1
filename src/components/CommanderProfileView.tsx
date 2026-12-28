@@ -26,118 +26,49 @@ import {
   HERO_SKINS,
 } from '../data/exoticWeaponsAndSkins';
 import { CommanderTitleId, HeroSkinDef, HeroSkinId, PlayerProgress } from '../types/game';
+import { GuardianCanvasPreview } from './HeroPortraitSvg';
 
 export const HeroSkinPreviewSvg: React.FC<{
   skin: HeroSkinDef;
   size?: number;
 }> = ({ skin, size = 54 }) => {
-  return (
-    <svg width={size} height={size} viewBox="0 0 64 64" fill="none" className="shrink-0">
-      <rect
-        x="2"
-        y="2"
-        width="60"
-        height="60"
-        rx="12"
-        fill="#080D1A"
-        stroke={skin.primaryColor}
-        strokeOpacity="0.48"
-        strokeWidth="1.4"
-      />
-      {/* Tactical reticle */}
-      <circle
-        cx="32"
-        cy="32"
-        r="22"
-        stroke={skin.secondaryColor}
-        strokeOpacity="0.22"
-        strokeWidth="1.1"
-        strokeDasharray={skin.wingStyle === 'phantom' || skin.wingStyle === 'prismatic' ? '4 3' : undefined}
-      />
-      <path d="M32 6 V11 M32 53 V58 M6 32 H11 M53 32 H58" stroke="#475569" strokeOpacity="0.45" strokeWidth="1" />
-
-      {/* Ground shadow */}
-      <ellipse cx="32" cy="44" rx="16" ry="6" fill="#020617" fillOpacity="0.68" />
-
-      {/* Exo-boots */}
-      <rect x="22" y="42" width="6" height="7" rx="1.6" fill="#0F172A" stroke={skin.secondaryColor} strokeWidth="1" />
-      <rect x="36" y="42" width="6" height="7" rx="1.6" fill="#0F172A" stroke={skin.secondaryColor} strokeWidth="1" />
-
-      {/* Skin-specific Wing Stabilizers */}
-      {skin.wingStyle === 'blade' && (
-        <g>
-          <polygon points="22,31 9,22 15,43" fill={skin.hullColor} stroke={skin.primaryColor} strokeWidth="1.4" />
-          <polygon points="42,31 55,22 49,43" fill={skin.hullColor} stroke={skin.primaryColor} strokeWidth="1.4" />
-        </g>
-      )}
-      {skin.wingStyle === 'seraph' && (
-        <g>
-          <polygon points="22,30 8,25 12,40 22,38" fill={skin.primaryColor} fillOpacity="0.24" stroke={skin.secondaryColor} strokeWidth="1.3" />
-          <polygon points="42,30 56,25 52,40 42,38" fill={skin.primaryColor} fillOpacity="0.24" stroke={skin.secondaryColor} strokeWidth="1.3" />
-        </g>
-      )}
-      {skin.wingStyle === 'crown' && (
-        <g>
-          <polygon points="22,30 12,19 18,39" fill={skin.primaryColor} fillOpacity="0.26" stroke="#FDE047" strokeWidth="1.3" />
-          <polygon points="42,30 52,19 46,39" fill={skin.primaryColor} fillOpacity="0.26" stroke="#FDE047" strokeWidth="1.3" />
-        </g>
-      )}
-      {skin.wingStyle === 'phantom' && (
-        <g>
-          <path d="M13 40 Q15 21 25 22" stroke={skin.primaryColor} strokeWidth="1.9" strokeLinecap="round" />
-          <path d="M51 40 Q49 21 39 22" stroke={skin.primaryColor} strokeWidth="1.9" strokeLinecap="round" />
-        </g>
-      )}
-      {skin.wingStyle === 'prismatic' && (
-        <g>
-          <polygon points="32,8 52,32 32,54 12,32" fill={skin.secondaryColor} fillOpacity="0.1" stroke={skin.secondaryColor} strokeWidth="1.1" />
-          <polygon points="22,30 9,25 13,40 22,38" fill={skin.primaryColor} fillOpacity="0.28" stroke={skin.primaryColor} strokeWidth="1.3" />
-          <polygon points="42,30 55,25 51,40 42,38" fill={skin.primaryColor} fillOpacity="0.28" stroke={skin.primaryColor} strokeWidth="1.3" />
-        </g>
-      )}
-
-      {/* Jetpack Backpack & Thruster Plumes */}
-      <rect x="23" y="34" width="18" height="11" rx="2.5" fill="#0F172A" stroke={skin.primaryColor} strokeWidth="1.2" />
-      <polygon points="25.5,45 27.5,51 29.5,45" fill={skin.primaryColor} fillOpacity="0.85" />
-      <polygon points="34.5,45 36.5,51 38.5,45" fill={skin.primaryColor} fillOpacity="0.85" />
-      <circle cx="32" cy="39.5" r="2.6" fill={skin.coreColor} />
-
-      {/* Left Gauntlet & Right Arm with Twin-Rail Pulse Rifle */}
-      <rect x="19" y="21" width="5" height="13" rx="2" fill={skin.hullColor} stroke={skin.primaryColor} strokeWidth="1.2" />
-      <rect x="38" y="21" width="5" height="13" rx="2" fill={skin.hullColor} stroke={skin.primaryColor} strokeWidth="1.2" />
-      <rect x="37" y="12" width="5.5" height="15" rx="1.5" fill="#1E293B" stroke="#64748B" strokeWidth="1" />
-      <rect x="37.8" y="7" width="1.5" height="8" fill={skin.secondaryColor} />
-      <rect x="40.3" y="7" width="1.5" height="8" fill={skin.secondaryColor} />
-
-      {/* Armored Torso */}
-      <polygon
-        points="32,21 42,27 40,38 24,38 22,27"
-        fill={skin.hullColor}
-        stroke={skin.primaryColor}
-        strokeWidth="1.5"
-      />
-      <rect x="30.6" y="24" width="2.8" height="12" fill={skin.secondaryColor} />
-
-      {/* Shoulder Pauldrons */}
-      <polygon points="24,24 16.5,28 18,36 24.5,34" fill={skin.hullColor} stroke={skin.primaryColor} strokeWidth="1.3" />
-      <polygon points="40,24 47.5,28 46,36 39.5,34" fill={skin.hullColor} stroke={skin.primaryColor} strokeWidth="1.3" />
-
-      {/* Exo-Helmet + Glowing Visor */}
-      <circle cx="32" cy="26" r="6.6" fill="#0B1120" stroke={skin.primaryColor} strokeWidth="1.5" />
-      <rect x="30.2" y="20" width="3.6" height="5.5" fill={skin.hullColor} />
-      {skin.wingStyle === 'blade' || skin.wingStyle === 'crown' ? (
-        <polygon points="27,24 32,20.5 37,24 32,22.5" fill={skin.coreColor} />
-      ) : skin.wingStyle === 'phantom' ? (
-        <g>
-          <circle cx="29.6" cy="23" r="1.4" fill={skin.coreColor} />
-          <circle cx="34.4" cy="23" r="1.4" fill={skin.coreColor} />
-        </g>
-      ) : (
-        <path d="M27.5 23.5 A5 5 0 0 1 36.5 23.5" stroke={skin.coreColor} strokeWidth="2.4" strokeLinecap="round" />
-      )}
-    </svg>
-  );
+  return <GuardianCanvasPreview skin={skin} weaponId="pulse_rifle" size={size} />;
 };
+
+function getTitleProgressLabel(
+  titleId: CommanderTitleId,
+  progress: PlayerProgress,
+  endlessBestWave: number
+): string | null {
+  const bestRaidDepth = progress.deepRaid?.bestDepth || 0;
+  const bestReflex = progress.reflexMode?.highestCompletedLevel || 0;
+  const bosses = progress.stats?.totalBossesDefeated || 0;
+  const discovered = (progress.discoveredEnemies || []).length;
+  const flawless = progress.stats?.flawlessWinsCount || 0;
+
+  switch (titleId) {
+    case 'abyss_walker':
+      return `${Math.min(endlessBestWave, 25)}/25`;
+    case 'abyss_legend':
+      return `${Math.min(endlessBestWave, 51)}/51`;
+    case 'reflex_ace':
+      return `${Math.min(bestReflex, 10)}/10`;
+    case 'reflex_lightning':
+      return `${Math.min(bestReflex, 25)}/25`;
+    case 'raid_raider':
+      return `${Math.min(bestRaidDepth, 3)}/3`;
+    case 'raid_conqueror':
+      return `${Math.min(bestRaidDepth, 7)}/7`;
+    case 'flagship_hunter':
+      return `${Math.min(bosses, 15)}/15`;
+    case 'codex_archivist':
+      return `${Math.min(discovered, 30)}/30`;
+    case 'flawless_tactician':
+      return `${Math.min(flawless, 10)}/10`;
+    default:
+      return null;
+  }
+}
 
 interface CommanderProfileViewProps {
   progress: PlayerProgress;
@@ -162,6 +93,7 @@ export const CommanderProfileView: React.FC<CommanderProfileViewProps> = ({
   const [draftName, setDraftName] = useState(progress.commanderName || 'Командир');
   const [copied, setCopied] = useState(false);
   const [showImport, setShowImport] = useState(false);
+  const [confirmImport, setConfirmImport] = useState(false);
   const [importText, setImportText] = useState('');
   const [importStatus, setImportStatus] = useState<'idle' | 'ok' | 'err'>('idle');
 
@@ -207,6 +139,7 @@ export const CommanderProfileView: React.FC<CommanderProfileViewProps> = ({
   const handleApplyImport = () => {
     const ok = onImportSave(importText.trim());
     setImportStatus(ok ? 'ok' : 'err');
+    setConfirmImport(false);
     if (ok) {
       soundEngine.victory();
       setImportText('');
@@ -222,7 +155,7 @@ export const CommanderProfileView: React.FC<CommanderProfileViewProps> = ({
       {/* Commander Identity & Rank Card */}
       <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4">
         <div className="flex items-center gap-3.5">
-          <HeroSkinPreviewSvg skin={activeSkin} size={64} />
+          <GuardianCanvasPreview skin={activeSkin} weaponId={progress.selectedWeapon} size={64} />
           <div className="min-w-0 flex-1">
             {!editingName ? (
               <div className="flex items-center gap-2">
@@ -236,9 +169,9 @@ export const CommanderProfileView: React.FC<CommanderProfileViewProps> = ({
                     setEditingName(true);
                   }}
                   aria-label="Изменить позывной"
-                  className="flex h-6 w-6 items-center justify-center rounded-md border border-slate-700 bg-slate-950 text-slate-400 hover:text-slate-100"
+                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-slate-700 bg-slate-950 text-slate-300 hover:border-teal-400/60 hover:text-slate-100"
                 >
-                  <Edit3 className="h-3 w-3" />
+                  <Edit3 className="h-4 w-4" />
                 </button>
               </div>
             ) : (
@@ -249,12 +182,12 @@ export const CommanderProfileView: React.FC<CommanderProfileViewProps> = ({
                   value={draftName}
                   onChange={(e) => setDraftName(e.target.value)}
                   onKeyDown={(e) => e.key === 'Enter' && handleSaveName()}
-                  className="w-full rounded-lg border border-teal-400/60 bg-slate-950 px-2 py-1 text-xs font-semibold text-slate-100 outline-none"
+                  className="min-h-[40px] w-full rounded-lg border border-teal-400/60 bg-slate-950 px-2.5 py-1.5 text-xs font-semibold text-slate-100 outline-none"
                 />
                 <button
                   type="button"
                   onClick={handleSaveName}
-                  className="rounded-lg bg-teal-400 px-2.5 py-1 text-xs font-bold text-slate-950 whitespace-nowrap"
+                  className="min-h-[40px] rounded-lg bg-teal-400 px-3 py-1.5 text-xs font-bold text-slate-950 whitespace-nowrap"
                 >
                   ОК
                 </button>
@@ -263,7 +196,7 @@ export const CommanderProfileView: React.FC<CommanderProfileViewProps> = ({
 
             <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs">
               <span
-                className="rounded-md border px-1.5 py-0.5 text-[10px] font-bold tracking-wide"
+                className="rounded-md border px-1.5 py-0.5 text-[11px] font-bold tracking-wide"
                 style={{
                   color: activeTitle.accentColor,
                   borderColor: `${activeTitle.accentColor}55`,
@@ -277,12 +210,12 @@ export const CommanderProfileView: React.FC<CommanderProfileViewProps> = ({
             </div>
 
             <div className="mt-2">
-              <div className="mb-1 flex items-center justify-between font-mono-num text-[10px] text-slate-400">
+              <div className="mb-1 flex items-center justify-between font-mono-num text-[11px] text-slate-400">
                 <span>Опыт командира</span>
                 <span>
                   {rank.level >= 50
                     ? 'МАКС.'
-                    : `${rank.currentLevelXp} / ${rank.nextLevelXp} XP`}
+                    : `${rank.currentLevelXp} / ${rank.nextLevelXp} опыта`}
                 </span>
               </div>
               <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
@@ -295,28 +228,30 @@ export const CommanderProfileView: React.FC<CommanderProfileViewProps> = ({
           </div>
         </div>
 
-        {/* Campaign Acts Completion Strip */}
-        <div className="mt-3.5 grid grid-cols-3 sm:grid-cols-6 gap-1.5 border-t border-slate-800/80 pt-3">
+        {/* Campaign Acts Completion Strip (All 10 Acts) */}
+        <div className="mt-3.5 grid grid-cols-5 gap-1.5 border-t border-slate-800/80 pt-3">
           {CAMPAIGN_ACTS.map((act) => {
             const done = progress.clearedSectors.includes(act.sectorEnd);
             return (
               <div
                 key={act.id}
-                className={`rounded-lg border px-1.5 py-1.5 text-center ${
+                className={`min-w-0 rounded-lg border px-1 py-1.5 text-center ${
                   done
                     ? 'border-slate-700 bg-slate-950/90'
-                    : 'border-slate-800/60 bg-slate-950/40 opacity-65'
+                    : 'border-slate-800/60 bg-slate-950/40 opacity-70'
                 }`}
                 style={done ? { borderColor: `${act.accentColor}66` } : undefined}
               >
                 <div
-                  className="flex items-center justify-center gap-1 text-[10.5px] font-bold"
+                  className="flex items-center justify-center gap-0.5 text-[11px] font-bold whitespace-nowrap"
                   style={{ color: done ? act.accentColor : '#94A3B8' }}
                 >
-                  {done ? <Crown className="h-3 w-3 shrink-0" /> : <Shield className="h-3 w-3 shrink-0" />}
+                  {done ? <Crown className="h-2.5 w-2.5 shrink-0" /> : <Shield className="h-2.5 w-2.5 shrink-0" />}
                   <span>{act.shortLabel}</span>
                 </div>
-                <div className="font-mono-num text-[9px] text-slate-500">{act.romanRange}</div>
+                <div className="font-mono-num text-[11px] text-slate-500">
+                  {act.sectorStart}–{act.sectorEnd}
+                </div>
               </div>
             );
           })}
@@ -338,6 +273,9 @@ export const CommanderProfileView: React.FC<CommanderProfileViewProps> = ({
           {COMMANDER_TITLES_CATALOG.map((tDef) => {
             const unlocked = unlockedTitleIds.includes(tDef.id);
             const selected = activeTitle.id === tDef.id;
+            const progLabel = !unlocked
+              ? getTitleProgressLabel(tDef.id, progress, endlessBestWave)
+              : null;
             return (
               <button
                 key={tDef.id}
@@ -348,12 +286,12 @@ export const CommanderProfileView: React.FC<CommanderProfileViewProps> = ({
                   soundEngine.uiClick();
                   onSelectTitle(tDef.id);
                 }}
-                className={`flex flex-col rounded-xl border p-2.5 text-left transition-all ${
+                className={`flex min-w-0 flex-col rounded-xl border p-2.5 text-left transition-all ${
                   selected
                     ? 'bg-slate-800/95'
                     : unlocked
                       ? 'border-slate-800 bg-slate-950/70 hover:border-slate-600 active:scale-[0.98]'
-                      : 'border-slate-800/50 bg-slate-950/35 opacity-60 cursor-not-allowed'
+                      : 'border-slate-800/50 bg-slate-950/35 opacity-70 cursor-not-allowed'
                 }`}
                 style={
                   selected
@@ -364,21 +302,28 @@ export const CommanderProfileView: React.FC<CommanderProfileViewProps> = ({
                     : undefined
                 }
               >
-                <div className="flex items-start justify-between gap-1">
+                <div className="flex w-full min-w-0 items-start justify-between gap-1">
                   <span
-                    className="text-[11px] font-bold leading-tight"
-                    style={{ color: unlocked ? tDef.accentColor : '#64748B' }}
+                    className="min-w-0 break-words text-[11px] font-bold leading-tight"
+                    style={{ color: unlocked ? tDef.accentColor : '#94A3B8' }}
                   >
                     {tDef.name}
                   </span>
                   {!unlocked && <Lock className="mt-0.5 h-3 w-3 shrink-0 text-slate-500" />}
                 </div>
-                <span className="mt-0.5 text-[9.5px] text-slate-400">{tDef.sourceLabel}</span>
-                <p className="mt-1 text-[9.5px] leading-snug text-slate-500">
+                <div className="mt-0.5 flex items-center justify-between gap-1 text-[11px] text-slate-400">
+                  <span>{tDef.sourceLabel}</span>
+                  {progLabel && (
+                    <span className="font-mono-num font-semibold text-amber-300/90">
+                      {progLabel}
+                    </span>
+                  )}
+                </div>
+                <p className="mt-1 break-words text-[11px] leading-snug text-slate-500">
                   {tDef.requirementLabel}
                 </p>
                 {selected && (
-                  <span className="mt-1 inline-flex items-center gap-1 text-[10px] font-semibold text-teal-300">
+                  <span className="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold text-teal-300">
                     <Check className="h-3 w-3" /> Активен
                   </span>
                 )}
@@ -388,7 +333,7 @@ export const CommanderProfileView: React.FC<CommanderProfileViewProps> = ({
         </div>
       </div>
 
-      {/* Hero Skins Gallery */}
+      {/* Hero Skins Gallery (All 19 skins via live GuardianCanvasPreview, zero overflow) */}
       <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-3.5">
         <div className="mb-2.5 flex items-center justify-between">
           <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-100">
@@ -414,12 +359,12 @@ export const CommanderProfileView: React.FC<CommanderProfileViewProps> = ({
                   soundEngine.uiClick();
                   onSelectSkin(skin.id);
                 }}
-                className={`relative flex flex-col rounded-xl border p-2.5 text-left transition-all ${
+                className={`relative flex min-w-0 flex-col items-start rounded-xl border p-2.5 text-left transition-all ${
                   selected
                     ? 'bg-slate-800/95'
                     : unlocked
                       ? 'border-slate-800 bg-slate-950/70 hover:border-slate-600 active:scale-[0.98]'
-                      : 'border-slate-800/50 bg-slate-950/35 opacity-60 cursor-not-allowed'
+                      : 'border-slate-800/50 bg-slate-950/35 opacity-70 cursor-not-allowed'
                 }`}
                 style={
                   selected
@@ -430,31 +375,35 @@ export const CommanderProfileView: React.FC<CommanderProfileViewProps> = ({
                     : undefined
                 }
               >
-                <div className="flex items-start gap-2">
-                  <HeroSkinPreviewSvg skin={skin} size={36} />
-                  <div className="min-w-0 flex-1">
-                    <div className="text-[11px] font-semibold leading-tight text-slate-100">
-                      {skin.name}
-                    </div>
-                    <div
-                      className="mt-0.5 text-[9.5px] leading-tight"
-                      style={{ color: skin.primaryColor }}
-                    >
-                      {skin.tagline}
-                    </div>
+                <div className="mb-2 flex w-full justify-center">
+                  <GuardianCanvasPreview
+                    skin={skin}
+                    weaponId={progress.selectedWeapon}
+                    size={62}
+                  />
+                </div>
+                <div className="w-full min-w-0">
+                  <div className="break-words text-label font-semibold leading-tight text-slate-100">
+                    {skin.name}
+                  </div>
+                  <div
+                    className="mt-0.5 break-words text-micro leading-tight"
+                    style={{ color: skin.primaryColor }}
+                  >
+                    {skin.tagline}
                   </div>
                 </div>
-                <p className="mt-1.5 text-[10px] leading-snug text-slate-400">
+                <p className="mt-1.5 w-full min-w-0 break-words text-micro leading-snug text-slate-400">
                   {unlocked ? skin.description : skin.unlockLabel}
                 </p>
                 {selected && (
-                  <span className="mt-1.5 inline-flex items-center gap-1 text-[10px] font-semibold text-teal-300">
+                  <span className="mt-1.5 inline-flex items-center gap-1 text-micro font-semibold text-teal-300">
                     <Check className="h-3 w-3" /> Активен
                   </span>
                 )}
                 {!unlocked && (
                   <span className="absolute right-2 top-2 text-slate-500">
-                    <Lock className="h-3 w-3" />
+                    <Lock className="h-3.5 w-3.5" />
                   </span>
                 )}
               </button>
@@ -471,38 +420,38 @@ export const CommanderProfileView: React.FC<CommanderProfileViewProps> = ({
         </div>
         <div className="grid grid-cols-2 gap-2 font-mono-num text-xs">
           <div className="rounded-lg bg-slate-950/70 p-2.5">
-            <div className="text-[10px] text-slate-400">Звёзды кампании</div>
+            <div className="text-[11px] text-slate-400">Звёзды кампании</div>
             <div className="mt-0.5 flex items-center gap-1 font-bold text-amber-300">
               <Star className="h-3.5 w-3.5 fill-amber-400" />
               {totalStars}/{maxStars}
             </div>
           </div>
           <div className="rounded-lg bg-slate-950/70 p-2.5">
-            <div className="text-[10px] text-slate-400">Уничтожено врагов</div>
+            <div className="text-[11px] text-slate-400">Уничтожено врагов</div>
             <div className="mt-0.5 font-bold text-slate-100">
               {progress.stats.totalEnemiesDefeated.toLocaleString('ru-RU')}
             </div>
           </div>
           <div className="rounded-lg bg-slate-950/70 p-2.5">
-            <div className="text-[10px] text-slate-400">Повержено боссов</div>
+            <div className="text-[11px] text-slate-400">Повержено боссов</div>
             <div className="mt-0.5 font-bold text-rose-300">
               {progress.stats.totalBossesDefeated}
             </div>
           </div>
           <div className="rounded-lg bg-slate-950/70 p-2.5">
-            <div className="text-[10px] text-slate-400">Убийств «Перехватом»</div>
+            <div className="text-[11px] text-slate-400">Убийств «Перехватом»</div>
             <div className="mt-0.5 font-bold text-teal-300">
               {progress.stats.totalInterceptKills}
             </div>
           </div>
           <div className="rounded-lg bg-slate-950/70 p-2.5">
-            <div className="text-[10px] text-slate-400">Глубокий Рейд (макс.)</div>
+            <div className="text-[11px] text-slate-400">Глубокий Рейд (макс.)</div>
             <div className="mt-0.5 font-bold text-fuchsia-300">
               Угроза {progress.deepRaid?.bestDepth || 0} · {progress.deepRaid?.totalRating || 0}
             </div>
           </div>
           <div className="rounded-lg bg-slate-950/70 p-2.5">
-            <div className="text-[10px] text-slate-400">Бесконечный рубеж</div>
+            <div className="text-[11px] text-slate-400">Бесконечный рубеж</div>
             <div className="mt-0.5 font-bold text-cyan-300">Волна {endlessBestWave}</div>
           </div>
         </div>
@@ -518,7 +467,7 @@ export const CommanderProfileView: React.FC<CommanderProfileViewProps> = ({
           <button
             type="button"
             onClick={handleCopyExport}
-            className="flex min-h-[38px] items-center justify-center gap-1.5 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs font-semibold text-slate-200 hover:border-teal-400/60 hover:text-teal-300 whitespace-nowrap"
+            className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs font-semibold text-slate-200 hover:border-teal-400/60 hover:text-teal-300 whitespace-nowrap"
           >
             {copied ? <Check className="h-3.5 w-3.5 text-teal-300" /> : <Copy className="h-3.5 w-3.5" />}
             <span>{copied ? 'Скопировано!' : 'Экспорт кода'}</span>
@@ -528,9 +477,10 @@ export const CommanderProfileView: React.FC<CommanderProfileViewProps> = ({
             onClick={() => {
               soundEngine.uiClick();
               setShowImport((v) => !v);
+              setConfirmImport(false);
               setImportStatus('idle');
             }}
-            className="flex min-h-[38px] items-center justify-center gap-1.5 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs font-semibold text-slate-200 hover:border-amber-400/60 hover:text-amber-300 whitespace-nowrap"
+            className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs font-semibold text-slate-200 hover:border-amber-400/60 hover:text-amber-300 whitespace-nowrap"
           >
             <Upload className="h-3.5 w-3.5" />
             <span>Импорт кода</span>
@@ -542,29 +492,63 @@ export const CommanderProfileView: React.FC<CommanderProfileViewProps> = ({
             <textarea
               rows={3}
               value={importText}
-              onChange={(e) => setImportText(e.target.value)}
+              onChange={(e) => {
+                setImportText(e.target.value);
+                setConfirmImport(false);
+              }}
               placeholder="Вставьте JSON-код сохранения..."
-              className="w-full rounded-lg border border-slate-700 bg-slate-950 p-2 font-mono text-[10px] text-slate-200 outline-none focus:border-teal-400"
+              className="w-full rounded-lg border border-slate-700 bg-slate-950 p-2 font-mono text-[11px] text-slate-200 outline-none focus:border-teal-400"
             />
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px]">
-                {importStatus === 'ok' && (
-                  <span className="text-teal-300">Сохранение успешно восстановлено!</span>
-                )}
-                {importStatus === 'err' && (
-                  <span className="text-rose-400">Некорректный формат кода сохранения.</span>
-                )}
-              </span>
-              <button
-                type="button"
-                onClick={handleApplyImport}
-                disabled={!importText.trim()}
-                className="flex items-center gap-1 rounded-lg bg-teal-400 px-3 py-1.5 text-xs font-bold text-slate-950 disabled:opacity-50"
-              >
-                <Download className="h-3.5 w-3.5" />
-                <span>Загрузить</span>
-              </button>
-            </div>
+            {confirmImport ? (
+              <div className="rounded-lg border border-amber-500/50 bg-amber-950/35 p-2.5">
+                <p className="text-label font-semibold text-amber-200">
+                  Внимание: текущий прогресс будет полностью перезаписан!
+                </p>
+                <div className="mt-2 flex items-center justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      soundEngine.uiClick();
+                      setConfirmImport(false);
+                    }}
+                    className="min-h-[40px] rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-semibold text-slate-300"
+                  >
+                    Отмена
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleApplyImport}
+                    className="flex min-h-[40px] items-center gap-1 rounded-lg bg-amber-400 px-3 py-1.5 text-xs font-bold text-slate-950"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    <span>Подтвердить импорт</span>
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px]">
+                  {importStatus === 'ok' && (
+                    <span className="text-teal-300">Сохранение успешно восстановлено!</span>
+                  )}
+                  {importStatus === 'err' && (
+                    <span className="text-rose-400">Некорректный формат кода сохранения.</span>
+                  )}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundEngine.uiClick();
+                    setConfirmImport(true);
+                  }}
+                  disabled={!importText.trim()}
+                  className="flex min-h-[44px] items-center gap-1 rounded-lg bg-teal-400 px-3.5 py-2 text-xs font-bold text-slate-950 disabled:opacity-50"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  <span>Загрузить</span>
+                </button>
+              </div>
+            )}
           </div>
         )}
       </div>

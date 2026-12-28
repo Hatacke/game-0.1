@@ -84,7 +84,8 @@ export const CampaignMap: React.FC<CampaignMapProps> = ({
   const dailyRiftRewards = computeDailyRiftRewards(
     dailyRiftProfile.actIndex,
     dailyRiftSelection.difficultyTier,
-    dailyRiftStreak.streakOnWinToday
+    dailyRiftStreak.streakOnWinToday,
+    dailyRiftSelection.primary.id
   );
 
   const totalStars = Object.values(progress.missionStars).reduce((acc, s) => acc + s, 0);
@@ -324,13 +325,20 @@ export const CampaignMap: React.FC<CampaignMapProps> = ({
       {/* Compact campaign progress summary */}
       <div className="mb-3 flex items-baseline justify-between border-b border-slate-800/80 pb-3">
         <div>
-          <h2 className="font-display text-sm font-semibold tracking-tight text-slate-100">
+          <h2 className="font-display text-title font-semibold tracking-tight text-slate-100">
             Карта прорыва
           </h2>
-          <p className="mt-0.5 text-xs text-slate-400">
-            {!isFirstBossDefeated
-              ? 'Акт I · Сектор 1 · Прорыв периметра'
-              : `${visibleActs.length} ${visibleActs.length === 1 ? 'акт' : visibleActs.length <= 4 ? 'акта' : 'актов'} · ${visibleActs.length * 10} боссов`}
+          <p className="mt-0.5 text-label text-slate-400">
+            {!isFirstBossDefeated ? (
+              'Акт 1 · Сектор 1 · Прорыв периметра'
+            ) : (
+              <>
+                Пройдено секторов:{' '}
+                <span className="font-mono-num font-semibold tabular-nums text-teal-300">
+                  {progress.clearedSectors.length}/{SECTORS.length}
+                </span>
+              </>
+            )}
           </p>
         </div>
         <div className="flex items-center gap-1.5 font-mono-num text-xs text-amber-300">
@@ -368,13 +376,13 @@ export const CampaignMap: React.FC<CampaignMapProps> = ({
         >
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-1.5 text-[10.5px] font-bold">
+              <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
                 <span className="inline-flex items-center gap-1 text-amber-300">
                   <Zap className="h-3.5 w-3.5 shrink-0" />
                   <span>Разлом дня</span>
                 </span>
                 <span
-                  className={`rounded border px-1.5 py-px text-[9.5px] font-bold ${
+                  className={`rounded border px-1.5 py-px text-[11px] font-bold ${
                     dailyRiftSelection.difficultyTier === 'extreme'
                       ? 'border-rose-400/60 bg-rose-500/20 text-rose-200'
                       : 'border-amber-400/55 bg-amber-500/18 text-amber-200'
@@ -383,13 +391,13 @@ export const CampaignMap: React.FC<CampaignMapProps> = ({
                   {dailyRiftSelection.difficultyTier === 'extreme' ? 'Экстремальный' : 'Сложный'}
                 </span>
                 {dailyRiftStreak.currentDisplayStreak > 0 && (
-                  <span className="inline-flex items-center gap-0.5 font-mono-num text-[10px] text-orange-300">
+                  <span className="inline-flex items-center gap-0.5 font-mono-num text-[11px] text-orange-300">
                     <Flame className="h-3 w-3" />
                     {dailyRiftStreak.currentDisplayStreak} дн.
                   </span>
                 )}
               </div>
-              <div className="font-display mt-1 text-sm font-bold leading-snug text-slate-50">
+              <div className="font-display mt-1 line-clamp-2 text-sm font-bold leading-snug text-slate-50">
                 {dailyRiftSelection.title}
               </div>
             </div>
@@ -406,29 +414,38 @@ export const CampaignMap: React.FC<CampaignMapProps> = ({
                   <ChevronRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
                 </span>
               )}
-              <span className="inline-flex items-center gap-1 font-mono-num text-[10px] text-slate-400">
-                <Clock className="h-2.5 w-2.5 text-cyan-300" />
+              <span className="inline-flex items-center gap-1 font-mono-num text-[11px] text-slate-400 whitespace-nowrap">
+                <Clock className="h-3 w-3 text-cyan-300" />
                 {riftCountdown}
               </span>
             </div>
           </div>
 
           <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-slate-800/80 pt-2 text-[11px]">
-            <div className="flex flex-wrap items-center gap-2 font-mono-num font-semibold tabular-nums">
-              <span className="inline-flex items-center gap-1 rounded border border-sky-400/35 bg-sky-500/12 px-1.5 py-0.5 text-[10.5px] text-sky-200">
-                <ResourceIcon type="diamonds" size={11} />+{dailyRiftRewards.diamonds} Алм.
+            <div className="flex flex-wrap items-center gap-1.5 font-mono-num font-semibold tabular-nums">
+              <span
+                title={`Алмазы: +${dailyRiftRewards.diamonds}`}
+                className="inline-flex items-center gap-1 rounded-md border border-sky-400/35 bg-sky-500/12 px-1.5 py-0.5 text-[11px] text-sky-200 whitespace-nowrap"
+              >
+                <ResourceIcon type="diamonds" size={12} />+{dailyRiftRewards.diamonds}
               </span>
-              <span className="inline-flex items-center gap-1 text-[10.5px] text-cyan-300">
-                <ResourceIcon type="crystals" size={11} />+{dailyRiftRewards.crystals} Кр.
+              <span
+                title={`Кристаллы: +${dailyRiftRewards.crystals}`}
+                className="inline-flex items-center gap-1 rounded-md border border-cyan-400/35 bg-cyan-500/12 px-1.5 py-0.5 text-[11px] text-cyan-200 whitespace-nowrap"
+              >
+                <ResourceIcon type="crystals" size={12} />+{dailyRiftRewards.crystals}
               </span>
-              <span className="inline-flex items-center gap-1 text-[10.5px] text-rose-300">
-                <ResourceIcon type="swarmCores" size={11} />+{dailyRiftRewards.swarmCores}
+              <span
+                title={`Ядра Роя: +${dailyRiftRewards.swarmCores}`}
+                className="inline-flex items-center gap-1 rounded-md border border-rose-400/35 bg-rose-500/12 px-1.5 py-0.5 text-[11px] text-rose-200 whitespace-nowrap"
+              >
+                <ResourceIcon type="swarmCores" size={12} />+{dailyRiftRewards.swarmCores}
               </span>
             </div>
-            <span className="text-[10px] text-slate-400">
+            <span className="text-[11px] text-slate-400 whitespace-nowrap">
               {dailyRiftStreak.completedToday
                 ? 'Завершено · Новое в 00:00'
-                : 'Адаптивный баланс · Бесплатно'}
+                : '2 правила · 1 раз в день'}
             </span>
           </div>
         </button>
@@ -439,7 +456,7 @@ export const CampaignMap: React.FC<CampaignMapProps> = ({
         <div className="sticky -top-3 z-40 -mx-4 -mt-3 mb-3 bg-[#0A101D] px-4 pb-2 pt-3 shadow-[0_10px_28px_rgba(2,6,23,0.95)]">
           <div className="story-unlock-materialize flex items-center justify-between gap-2 overflow-hidden rounded-xl border border-teal-400/80 bg-gradient-to-r from-[#071824] via-[#0B2436] to-[#081220] px-3 py-2">
             <div className="min-w-0">
-              <div className="font-mono-num text-[9.5px] font-extrabold tracking-[0.16em] text-teal-300 uppercase">
+              <div className="font-mono-num text-[11px] font-extrabold tracking-[0.16em] text-teal-300 uppercase">
                 {activeCascadeAct === 1
                   ? `${activeAct.shortLabel} ОТКРЫТ · СЕКТОРЫ 2–10`
                   : `${activeAct.shortLabel} ОТКРЫТ · СЕКТОРЫ ${activeAct.sectorStart}–${activeAct.sectorEnd}`}
@@ -459,25 +476,18 @@ export const CampaignMap: React.FC<CampaignMapProps> = ({
                   scrollContainerRef.current.scrollTo({ top: 0, behavior: 'smooth' });
                 }
               }}
-              className="shrink-0 rounded-lg border border-teal-400/55 bg-slate-950 px-2.5 py-1 font-mono-num text-[10px] font-bold text-teal-200 transition-colors hover:bg-teal-950/70 active:scale-95"
+              className="inline-flex min-h-[40px] shrink-0 items-center gap-0.5 rounded-lg border border-teal-400/55 bg-slate-950 px-2.5 py-1 text-micro font-bold text-teal-200 transition-colors hover:bg-teal-950/70 active:scale-95"
             >
-              Пропустить ▸
+              <span>Пропустить</span>
+              <ChevronRight className="h-3.5 w-3.5" />
             </button>
           </div>
         </div>
       )}
 
-      {/* Dynamic Segmented Switcher for UNLOCKED Campaign Acts only (no spoilers for future acts!) */}
+      {/* Compact HorizontalScrollStrip for UNLOCKED Campaign Acts (1 row, min-h-[44px], no orphan Act 10!) */}
       {visibleActs.length > 1 && (
-      <div
-        className={`mb-3 grid gap-1 rounded-xl border border-slate-800 bg-slate-950/80 p-1 ${
-          visibleActs.length === 2
-            ? 'grid-cols-2'
-            : visibleActs.length === 3
-              ? 'grid-cols-3'
-              : 'grid-cols-3 sm:grid-cols-5'
-        }`}
-      >
+      <div className="mb-3 flex items-center gap-1.5 overflow-x-auto rounded-xl border border-slate-800 bg-slate-950/80 p-1.5 scrollbar-none">
         {visibleActs.map((act) => {
           const unlocked = adminUnlockAll || isActUnlocked(act.id, progress);
           const isSelected = actTab === act.id;
@@ -488,7 +498,7 @@ export const CampaignMap: React.FC<CampaignMapProps> = ({
               key={act.id}
               type="button"
               onClick={() => handleSelectAct(act.id)}
-              className={`relative flex flex-col items-center justify-center rounded-lg px-1.5 py-1.5 transition-colors ${
+              className={`relative flex min-h-[44px] shrink-0 flex-col items-center justify-center rounded-lg px-3 py-1.5 transition-colors ${
                 isJustUnlocked ? 'story-unlock-materialize ring-2 ring-teal-300' : ''
               } ${
                 isSelected
@@ -504,15 +514,15 @@ export const CampaignMap: React.FC<CampaignMapProps> = ({
                   : undefined
               }
             >
-              <span className="flex items-center gap-1 text-[10.5px] font-bold whitespace-nowrap">
+              <span className="flex items-center gap-1 text-[11px] font-bold whitespace-nowrap">
                 {!unlocked ? (
-                  <Lock className="h-2.5 w-2.5 shrink-0 text-slate-500" />
+                  <Lock className="h-3 w-3 shrink-0 text-slate-500" />
                 ) : actDone ? (
-                  <Crown className="h-2.5 w-2.5 shrink-0 text-amber-300" />
+                  <Crown className="h-3 w-3 shrink-0 text-amber-300" />
                 ) : null}
                 <span>{act.shortLabel}</span>
               </span>
-              <span className="font-mono-num text-[9px] opacity-70">{act.romanRange}</span>
+              <span className="font-mono-num text-[11px] opacity-75">{act.romanRange}</span>
             </button>
           );
         })}
@@ -579,7 +589,7 @@ export const CampaignMap: React.FC<CampaignMapProps> = ({
               }}
             />
           </div>
-          <div className="mt-1.5 flex items-center justify-between text-[10px] text-slate-400">
+          <div className="mt-1.5 flex items-center justify-between text-[11px] text-slate-400">
             <span>
               {activeAct.id === 1
                 ? '3 линии · Боссы №8–10 на 4 линиях'
@@ -663,12 +673,12 @@ export const CampaignMap: React.FC<CampaignMapProps> = ({
               {/* Sector header */}
               <div className="mb-3 flex items-start justify-between gap-2">
                 <div>
-                  <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-400">
-                    <span style={{ color: sector.palette.accentHex }} className="font-semibold">
+                  <div className="flex flex-wrap items-center gap-1.5 text-label text-slate-400">
+                    <span style={{ color: sector.palette.accentHex }} className="font-mono-num font-semibold tabular-nums">
                       Сектор {sector.id}
                     </span>
                     <span aria-hidden="true">·</span>
-                    <span>Глава {bossInAct}/10</span>
+                    <span className="font-mono-num tabular-nums">Глава {bossInAct}/10</span>
                     <span aria-hidden="true">·</span>
                     <span>{sector.subtitle}</span>
                   </div>
@@ -677,7 +687,7 @@ export const CampaignMap: React.FC<CampaignMapProps> = ({
                   </h3>
                 </div>
                 {sectorCleared ? (
-                  <span className="shrink-0 rounded-md border border-teal-500/40 bg-teal-500/12 px-1.5 py-0.5 text-[10px] font-semibold text-teal-300">
+                  <span className="shrink-0 rounded-md border border-teal-500/40 bg-teal-500/12 px-1.5 py-0.5 text-[11px] font-semibold text-teal-300">
                     Пройден
                   </span>
                 ) : !sectorUnlocked ? (
@@ -688,7 +698,7 @@ export const CampaignMap: React.FC<CampaignMapProps> = ({
               {/* Location debuff summary */}
               <div className="mb-3.5 border-y border-slate-800/80 py-2 text-xs leading-relaxed text-slate-300">
                 {sector.modifierType !== 'none' && (
-                  <span className="mr-1.5 inline-flex items-center rounded border border-rose-500/35 bg-rose-500/12 px-1 py-px text-[9.5px] font-bold uppercase tracking-wide text-rose-300">
+                  <span className="mr-1.5 inline-flex items-center rounded border border-rose-500/35 bg-rose-500/12 px-1 py-px text-[11px] font-bold uppercase tracking-wide text-rose-300">
                     Дебафф
                   </span>
                 )}
@@ -749,7 +759,7 @@ export const CampaignMap: React.FC<CampaignMapProps> = ({
                     bossDiamondKey && (progress.claimedBossDiamondIds || []).includes(bossDiamondKey)
                   );
                   const finaleAct = isBoss ? isActFinaleMission(mission.id) : undefined;
-                  const isCampaignFinale = mission.id === '60-5';
+                  const isCampaignFinale = mission.id === '100-4';
                   const trophyWeapon = isBoss ? getWeaponForMission(mission) : undefined;
                   const weaponUnlocked = Boolean(
                     trophyWeapon && progress.unlockedWeapons.includes(trophyWeapon.id)
@@ -867,14 +877,14 @@ export const CampaignMap: React.FC<CampaignMapProps> = ({
                         ) : mission.objectiveType === 'destroy_medics' ? (
                           <HeartPulse className="h-4 w-4" />
                         ) : (
-                          <span className="text-[11px] tracking-tight">{romanLevel}</span>
+                          <span className="font-mono-num text-micro tracking-tight tabular-nums">{romanLevel}</span>
                         )}
                       </div>
 
                       {/* Mission title & objective */}
                       <div className="min-w-0 flex-1">
                         {isBoss ? (
-                          <div className="mb-0.5 flex flex-wrap items-center gap-1.5 text-[10px] font-bold uppercase tracking-wide">
+                          <div className="mb-0.5 flex flex-wrap items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide">
                             <span className="font-mono-num text-slate-300">
                               Ур. {romanLevel}
                             </span>
@@ -895,13 +905,13 @@ export const CampaignMap: React.FC<CampaignMapProps> = ({
                               <span className="text-amber-300">· Омега</span>
                             ) : null}
                             {isFourLaneAct1Boss && (
-                              <span className="rounded border border-cyan-400/40 bg-cyan-500/15 px-1 py-px text-[9px] font-bold text-cyan-200 normal-case">
+                              <span className="rounded border border-cyan-400/40 bg-cyan-500/15 px-1 py-px text-[11px] font-bold text-cyan-200 normal-case">
                                 4 линии
                               </span>
                             )}
                             {bossDiamondReward > 0 && (
                               <span
-                                className={`inline-flex items-center gap-1 rounded border px-1.5 py-px font-mono-num text-[9.5px] font-bold normal-case tabular-nums ${
+                                className={`inline-flex items-center gap-1 rounded border px-1.5 py-px font-mono-num text-[11px] font-bold normal-case tabular-nums ${
                                   bossDiamondClaimed
                                     ? 'border-slate-700/80 bg-slate-900/80 text-slate-400'
                                     : 'border-sky-400/50 bg-sky-500/15 text-sky-200'
@@ -913,18 +923,18 @@ export const CampaignMap: React.FC<CampaignMapProps> = ({
                             )}
                           </div>
                         ) : (
-                          <div className="mb-0.5 flex flex-wrap items-center gap-1.5 text-[10px] font-semibold text-slate-400">
+                          <div className="mb-0.5 flex flex-wrap items-center gap-1.5 text-[11px] font-semibold text-slate-400">
                             <span style={{ color: sector.palette.accentHex }}>
                               {activeAct.shortLabel} · Уровень {romanLevel}
                             </span>
                             {isBlitz && (
-                              <span className="inline-flex items-center gap-0.5 rounded border border-amber-400/50 bg-gradient-to-r from-amber-500/20 to-cyan-500/15 px-1.5 py-px text-[9.5px] font-bold text-amber-200">
+                              <span className="inline-flex items-center gap-0.5 rounded border border-amber-400/50 bg-gradient-to-r from-amber-500/20 to-cyan-500/15 px-1.5 py-px text-[11px] font-bold text-amber-200">
                                 <Zap className="h-2.5 w-2.5 shrink-0" />
                                 <span>Блиц</span>
                               </span>
                             )}
                             {miniBoss && (
-                              <span className="inline-flex items-center gap-1 rounded border border-purple-400/45 bg-gradient-to-r from-purple-500/25 via-fuchsia-500/15 to-amber-500/20 px-1.5 py-px text-[9px] font-bold text-amber-200">
+                              <span className="inline-flex items-center gap-1 rounded border border-purple-400/45 bg-gradient-to-r from-purple-500/25 via-fuchsia-500/15 to-amber-500/20 px-1.5 py-px text-[11px] font-bold text-amber-200">
                                 <Crosshair className="h-2.5 w-2.5 text-purple-300" />
                                 <span>Мини-босс</span>
                               </span>
@@ -933,8 +943,8 @@ export const CampaignMap: React.FC<CampaignMapProps> = ({
                         )}
                         <div className="flex items-start justify-between gap-2">
                           <span
-                            className={`text-sm font-semibold leading-snug ${
-                              isBoss ? 'text-amber-50' : 'truncate text-slate-100'
+                            className={`text-body font-semibold leading-tight line-clamp-2 whitespace-normal ${
+                              isBoss ? 'text-amber-50' : 'text-slate-100'
                             }`}
                           >
                             {mission.name}
@@ -980,7 +990,7 @@ export const CampaignMap: React.FC<CampaignMapProps> = ({
                         </div>
                         {showTrophyBadge && trophyWeapon && (
                           <div
-                            className="mt-1.5 inline-flex max-w-full items-center gap-1.5 rounded-md border px-2 py-0.5 text-[10.5px] font-semibold"
+                            className="mt-1.5 inline-flex max-w-full items-center gap-1.5 rounded-md border px-2 py-0.5 text-[11px] font-semibold"
                             style={
                               weaponUnlocked
                                 ? {
@@ -1003,11 +1013,13 @@ export const CampaignMap: React.FC<CampaignMapProps> = ({
                                   : trophyWeapon.projectileColor,
                               }}
                             />
-                            <span className="truncate">
+                            <span className="line-clamp-2 whitespace-normal leading-tight">
                               {weaponUnlocked ? 'Получено: ' : 'Трофей: '}
                               {trophyWeapon.name}
-                              {trophyWeapon.isExotic ? ' ★' : ''}
                             </span>
+                            {trophyWeapon.isExotic && (
+                              <Star className="h-3 w-3 shrink-0 fill-amber-300 text-amber-300" />
+                            )}
                           </div>
                         )}
                       </div>

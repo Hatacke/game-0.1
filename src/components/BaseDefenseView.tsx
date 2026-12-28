@@ -38,6 +38,8 @@ import {
   shouldShowOnboardingGuide,
 } from '../data/onboardingGuides';
 import { AdminCombatMiniPanel } from './AdminCombatMiniPanel';
+import { AudioSettingsPanel } from './AudioSettingsPanel';
+import { MusicThemeId } from '../types/game';
 import {
   AdminBattleBuildConfig,
   AdminCombatRuntimeState,
@@ -47,7 +49,13 @@ import {
 interface BaseDefenseViewProps {
   progress: PlayerProgress;
   muted: boolean;
+  musicVolume?: number;
+  sfxVolume?: number;
+  musicTheme?: MusicThemeId;
   onToggleMute: () => void;
+  onChangeMusicVolume?: (volume: number) => void;
+  onChangeSfxVolume?: (volume: number) => void;
+  onChangeMusicTheme?: (theme: MusicThemeId) => void;
   onComplete: (outcome: BaseDefenseOutcome) => void;
   onExit: () => void;
   onNextSiege: () => void;
@@ -59,7 +67,13 @@ interface BaseDefenseViewProps {
 export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
   progress,
   muted,
+  musicVolume = 0.75,
+  sfxVolume = 0.85,
+  musicTheme = 'adaptive',
   onToggleMute,
+  onChangeMusicVolume,
+  onChangeSfxVolume,
+  onChangeMusicTheme,
   onComplete,
   onExit,
   onNextSiege,
@@ -277,6 +291,8 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
         engineRef.current?.triggerShield();
       } else if (e.code === 'Digit2' || e.code === 'KeyE') {
         engineRef.current?.throwTrap();
+      } else if (e.code === 'Digit4' || e.code === 'KeyF') {
+        engineRef.current?.throwBomb();
       } else if (e.code === 'Digit3' || e.code === 'KeyR') {
         engineRef.current?.triggerOverdrive();
       }
@@ -495,17 +511,17 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
   return (
     <div className="fixed inset-0 z-40 mx-auto flex w-full max-w-[430px] flex-col overflow-hidden bg-[#070B14]">
       {/* ==================== TOP HUD ==================== */}
-      <header className="z-20 shrink-0 w-full border-b border-slate-800/90 bg-[#0B1220]/95 px-2.5 pb-1.5 pt-[max(8px,env(safe-area-inset-top))]">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex min-w-0 items-center gap-1.5">
-            <span className="rounded border border-teal-400/40 bg-teal-500/15 px-1.5 py-px font-mono-num text-[10px] font-bold text-teal-200 whitespace-nowrap">
+      <header className="z-20 shrink-0 w-full border-b border-slate-800/90 bg-[#0B1220]/95 px-2 pb-1.5 pt-[max(6px,env(safe-area-inset-top))]">
+        <div className="flex items-center justify-between gap-1.5">
+          <div className="flex min-w-0 items-center gap-1">
+            <span className="rounded border border-teal-400/40 bg-teal-500/15 px-1.5 py-0.5 font-mono-num text-[11px] font-bold text-teal-200 whitespace-nowrap">
               Осада {hud.siegeLevel}
             </span>
             <span className="font-mono-num text-[11px] font-semibold text-slate-200 whitespace-nowrap">
-              Волна {hud.waveIndex}/{hud.totalWaves}
+              В{hud.waveIndex}/{hud.totalWaves}
             </span>
-            <span className="font-mono-num text-[10px] text-rose-300 whitespace-nowrap">
-              · {hud.enemiesRemaining} враг.
+            <span className="font-mono-num text-[11px] text-rose-300 whitespace-nowrap">
+              · {hud.enemiesRemaining}
             </span>
           </div>
 
@@ -517,7 +533,7 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
                 <button
                   type="button"
                   onClick={handleToggleSpeed}
-                  className={`flex h-7 items-center gap-0.5 rounded-md border px-1.5 font-mono-num text-[10px] font-bold ${
+                  className={`flex h-10 min-w-[40px] items-center justify-center gap-0.5 rounded-lg border px-1.5 font-mono-num text-[11px] font-bold ${
                     effectiveSpeed > 1
                       ? 'border-amber-400/60 bg-amber-500/20 text-amber-200'
                       : effectiveSpeed < 1
@@ -525,7 +541,7 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
                         : 'border-slate-700 bg-slate-900 text-slate-300'
                   }`}
                 >
-                  <FastForward className="h-3 w-3" />
+                  <FastForward className="h-3.5 w-3.5" />
                   <span>×{effectiveSpeed}</span>
                 </button>
               );
@@ -533,26 +549,26 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
             <button
               type="button"
               onClick={onToggleMute}
-              className="flex h-7 w-7 items-center justify-center rounded-md border border-slate-700 bg-slate-900 text-slate-300"
-              aria-label="Звук"
+              className="flex h-10 w-10 items-center justify-center rounded-lg border border-slate-700 bg-slate-900 text-slate-300"
+              aria-label={muted ? 'Включить звук' : 'Выключить звук'}
             >
-              {muted ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
+              {muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
             </button>
             <button
               type="button"
               onClick={handleTogglePause}
-              className="flex h-7 w-7 items-center justify-center rounded-md border border-slate-700 bg-slate-900 text-slate-300"
+              className="flex h-10 w-10 items-center justify-center rounded-lg border border-slate-700 bg-slate-900 text-slate-300"
               aria-label="Пауза"
             >
-              {paused ? <Play className="h-3.5 w-3.5" /> : <Pause className="h-3.5 w-3.5" />}
+              {paused ? <Play className="h-4 w-4" /> : <Pause className="h-4 w-4" />}
             </button>
             <button
               type="button"
               onClick={onExit}
-              className="flex h-7 w-7 items-center justify-center rounded-md border border-rose-500/40 bg-rose-950/50 text-rose-300"
+              className="ml-1.5 flex h-10 w-10 items-center justify-center rounded-lg border border-rose-500/45 bg-rose-950/60 text-rose-300"
               aria-label="Выход"
             >
-              <LogOut className="h-3.5 w-3.5" />
+              <LogOut className="h-4 w-4" />
             </button>
           </div>
         </div>
@@ -561,7 +577,7 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
         <div className="mt-1.5 grid grid-cols-2 gap-2">
           {/* Hero Vitality */}
           <div className="rounded-lg border border-slate-800 bg-slate-950/80 px-2 py-1">
-            <div className="flex items-center justify-between text-[10px]">
+            <div className="flex items-center justify-between text-[11px]">
               <span className="font-semibold text-sky-200">Герой</span>
               <div className="flex items-center gap-0.5">
                 {Array.from({ length: hud.heroMaxLives }).map((_, i) => (
@@ -577,7 +593,7 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
               </div>
             </div>
             {hud.heroRespawnTimer > 0 ? (
-              <div className="mt-1 font-mono-num text-[10px] font-bold text-amber-300">
+              <div className="mt-1 font-mono-num text-[11px] font-bold text-amber-300">
                 Возрождение: {hud.heroRespawnTimer.toFixed(1)}с
               </div>
             ) : (
@@ -600,9 +616,9 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
 
           {/* Command Center Vitality */}
           <div className="rounded-lg border border-slate-800 bg-slate-950/80 px-2 py-1">
-            <div className="flex items-center justify-between text-[10px]">
+            <div className="flex items-center justify-between text-[11px]">
               <span className="font-semibold text-teal-200">Штаб</span>
-              <span className="font-mono-num text-[10px] text-slate-300">
+              <span className="font-mono-num text-[11px] text-slate-300">
                 {hud.ccHp}/{hud.ccMaxHp}
               </span>
             </div>
@@ -614,22 +630,38 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
                 style={{ width: `${ccPct}%` }}
               />
             </div>
-            <div className="mt-0.5 flex items-center justify-between text-[9px] text-slate-400">
-              <span>Укрытия: {hud.structuresAlive}/{hud.structuresTotal}</span>
+            <div className="mt-0.5 flex items-center justify-between text-[11px] text-slate-400">
+              <span>База: {hud.structuresAlive}/{hud.structuresTotal}</span>
               <span>Автоогонь</span>
             </div>
           </div>
         </div>
 
-        {/* Boss HP bar if active */}
+        {/* Boss or Mini-Boss HP bar (distinct amber Mini-Boss badge vs crimson Boss bar) */}
         {hud.boss && (
-          <div className="mt-1.5 rounded-md border border-rose-500/50 bg-rose-950/40 px-2 py-1">
-            <div className="flex items-center justify-between gap-2 text-[10px] font-bold text-rose-200">
-              <span className="flex min-w-0 items-center gap-1 truncate">
-                <Skull className="h-3 w-3 shrink-0 text-rose-400" />
+          <div
+            className={`mt-1.5 rounded-md border px-2 py-1 ${
+              hud.boss.isMiniBoss
+                ? 'border-amber-500/55 bg-amber-950/45'
+                : 'border-rose-500/50 bg-rose-950/40'
+            }`}
+          >
+            <div
+              className={`flex items-center justify-between gap-2 text-[11px] font-bold ${
+                hud.boss.isMiniBoss ? 'text-amber-200' : 'text-rose-200'
+              }`}
+            >
+              <span className="flex min-w-0 items-center gap-1.5 truncate">
+                {hud.boss.isMiniBoss ? (
+                  <span className="shrink-0 rounded border border-amber-400/55 bg-amber-500/20 px-1.5 py-px text-[11px] font-extrabold text-amber-200">
+                    МИНИ-БОСС
+                  </span>
+                ) : (
+                  <Skull className="h-3.5 w-3.5 shrink-0 text-rose-400" />
+                )}
                 <span className="truncate">{hud.boss.name}</span>
                 {hud.boss.ultTelegraphing && hud.boss.ultName && (
-                  <span className="shrink-0 animate-pulse rounded bg-amber-400/20 px-1 py-px text-[9px] text-amber-200">
+                  <span className="shrink-0 animate-pulse rounded bg-amber-400/20 px-1.5 py-px text-[11px] text-amber-200">
                     {hud.boss.ultName}
                   </span>
                 )}
@@ -640,7 +672,11 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
             </div>
             <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-slate-900">
               <div
-                className="h-full bg-gradient-to-r from-rose-500 to-fuchsia-400"
+                className={`h-full bg-gradient-to-r ${
+                  hud.boss.isMiniBoss
+                    ? 'from-amber-500 to-yellow-400'
+                    : 'from-rose-500 to-fuchsia-400'
+                }`}
                 style={{ width: `${Math.max(0, (hud.boss.hp / Math.max(1, hud.boss.maxHp)) * 100)}%` }}
               />
             </div>
@@ -692,7 +728,7 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
               />
               <IskraAvatar size={30} mood="calm" className="relative z-10 shrink-0" />
               <div className="relative z-10 min-w-0">
-                <div className="font-mono-num text-[9.5px] font-bold tracking-wider text-teal-300">
+                <div className="font-mono-num text-[11px] font-bold tracking-wider text-teal-300">
                   {title}
                 </div>
                 <p className="mt-0.5 text-[11px] leading-snug text-slate-100">{text}</p>
@@ -701,7 +737,7 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
           );
         })()}
 
-        {/* Floating Translucent Controls directly over lower map */}
+        {/* Floating Translucent Controls directly over lower map (zero backdrop-blur for stable 60fps on Android) */}
         <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex items-end justify-between gap-2 px-3 pb-[max(44px,calc(env(safe-area-inset-bottom,0px)+36px))]">
           {/* Left: Dynamic Translucent Virtual Joystick */}
           <div
@@ -710,7 +746,7 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
             onPointerMove={handleJoyMove}
             onPointerUp={handleJoyUp}
             onPointerCancel={handleJoyUp}
-            className={`pointer-events-auto relative flex h-36 w-36 shrink-0 items-center justify-center rounded-full border bg-slate-950/35 touch-none select-none backdrop-blur-[2px] ${
+            className={`pointer-events-auto relative flex h-36 w-36 shrink-0 items-center justify-center rounded-full border bg-slate-950/55 touch-none select-none ${
               storySiegeTutorial && siegeTutStep === 'joy'
                 ? 'border-teal-300 ring-2 ring-teal-300 shadow-[0_0_24px_rgba(45,212,191,0.55)]'
                 : 'border-white/15'
@@ -723,7 +759,7 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
                   className="story-sonar-ring pointer-events-none absolute -inset-1.5 rounded-full border-2 border-teal-300"
                 />
                 <div className="story-pointer-down pointer-events-none absolute -top-10 left-1/2 z-30 flex flex-col items-center">
-                  <span className="rounded-full border border-teal-100 bg-teal-400 px-2.5 py-0.5 font-mono-num text-[9.5px] font-extrabold tracking-wider text-slate-950 uppercase shadow-lg whitespace-nowrap">
+                  <span className="rounded-full border border-teal-100 bg-teal-400 px-2.5 py-0.5 font-mono-num text-[11px] font-extrabold tracking-wider text-slate-950 uppercase shadow-lg whitespace-nowrap">
                     ДВИГАЙ
                   </span>
                   <ChevronDown className="h-4 w-4 -mt-1 text-teal-300" />
@@ -736,7 +772,7 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
               className={`pointer-events-none flex h-14 w-14 items-center justify-center rounded-full border-2 transition-colors will-change-transform ${
                 joyActive
                   ? 'border-sky-200 bg-sky-500/75 shadow-[0_0_16px_rgba(56,189,248,0.55)]'
-                  : 'border-slate-300/60 bg-slate-800/65'
+                  : 'border-slate-300/60 bg-slate-800/75'
               }`}
               style={{
                 transform: 'translate3d(0px, 0px, 0)',
@@ -752,7 +788,7 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
             <div className="relative flex items-center gap-1.5">
               {storySiegeTutorial && siegeTutStep === 'ult' && overdriveReady && (
                 <div className="story-pointer-down pointer-events-none absolute -top-9 right-2 z-30 flex flex-col items-center">
-                  <span className="rounded-full border border-amber-100 bg-amber-400 px-2.5 py-0.5 font-mono-num text-[9.5px] font-extrabold tracking-wider text-slate-950 uppercase shadow-lg whitespace-nowrap">
+                  <span className="rounded-full border border-amber-100 bg-amber-400 px-2.5 py-0.5 font-mono-num text-[11px] font-extrabold tracking-wider text-slate-950 uppercase shadow-lg whitespace-nowrap">
                     ЖМИ УЛЬТУ
                   </span>
                   <ChevronDown className="h-4 w-4 -mt-1 text-amber-300" />
@@ -771,7 +807,7 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
                       soundEngine.uiClick();
                       engineRef.current?.cycleUltimate();
                     }}
-                    className={`rounded-lg border border-white/15 bg-slate-950/65 px-2 py-1 text-[9.5px] font-bold backdrop-blur-xs ${
+                    className={`flex h-10 items-center justify-center rounded-lg border border-white/15 bg-slate-950/80 px-2.5 text-[11px] font-bold ${
                       canCycle ? 'active:scale-95' : 'opacity-90 cursor-default'
                     }`}
                     style={{ color: activeUlt.color }}
@@ -794,14 +830,14 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
                     }
                   }
                 }}
-                className={`relative flex h-8 min-w-[78px] touch-none select-none items-center justify-center gap-1 rounded-xl border px-2 font-mono-num text-[10.5px] font-extrabold backdrop-blur-xs transition-all active:scale-95 ${
+                className={`relative flex h-11 min-w-[82px] touch-none select-none items-center justify-center gap-1 rounded-xl border px-2.5 font-mono-num text-[11px] font-extrabold transition-all active:scale-95 ${
                   overdriveReady
                     ? storySiegeTutorial && siegeTutStep === 'ult'
                       ? 'border-amber-100 bg-amber-400 text-slate-950 ring-2 ring-amber-300 animate-pulse'
                       : 'border-amber-300 bg-amber-400/95 text-slate-950'
                     : hud.overdriveActiveTimer > 0 || hud.ultPhase !== 'idle'
-                      ? 'border-purple-400/80 bg-purple-500/35 text-purple-100'
-                      : 'border-white/15 bg-slate-950/65 text-slate-300'
+                      ? 'border-purple-400/80 bg-purple-900/75 text-purple-100'
+                      : 'border-white/15 bg-slate-950/80 text-slate-300'
                 }`}
               >
                 <Sparkles className="h-3.5 w-3.5" />
@@ -827,7 +863,7 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
             >
               {storySiegeTutorial && siegeTutStep === 'skills' && (
                 <div className="story-pointer-down pointer-events-none absolute -top-9 left-1/2 z-30 flex flex-col items-center">
-                  <span className="rounded-full border border-amber-100 bg-amber-400 px-2.5 py-0.5 font-mono-num text-[9.5px] font-extrabold tracking-wider text-slate-950 uppercase shadow-lg whitespace-nowrap">
+                  <span className="rounded-full border border-amber-100 bg-amber-400 px-2.5 py-0.5 font-mono-num text-[11px] font-extrabold tracking-wider text-slate-950 uppercase shadow-lg whitespace-nowrap">
                     НАВЫКИ
                   </span>
                   <ChevronDown className="h-4 w-4 -mt-1 text-amber-300" />
@@ -841,10 +877,10 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
                   e.stopPropagation();
                   if (dashReady) engineRef.current?.triggerDash();
                 }}
-                className={`relative flex h-14 w-[72px] touch-none select-none flex-col items-center justify-center overflow-hidden rounded-2xl border font-bold backdrop-blur-xs transition-all active:scale-95 ${
+                className={`relative flex h-14 w-[72px] touch-none select-none flex-col items-center justify-center overflow-hidden rounded-2xl border font-bold transition-all active:scale-95 ${
                   dashReady
-                    ? 'border-sky-300/80 bg-sky-500/80 text-slate-950'
-                    : 'border-white/10 bg-slate-950/65 text-slate-400'
+                    ? 'border-sky-300/80 bg-sky-500/85 text-slate-950'
+                    : 'border-white/10 bg-slate-950/80 text-slate-400'
                 }`}
               >
                 {!dashReady && hud.dashCooldown > 0 && (
@@ -854,7 +890,7 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
                   />
                 )}
                 <Wind className="h-4 w-4" />
-                <span className="font-mono-num text-[10px]">
+                <span className="font-mono-num text-[11px]">
                   {dashReady ? 'Рывок' : `${hud.dashCooldown.toFixed(1)}с`}
                 </span>
               </button>
@@ -867,12 +903,12 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
                   e.stopPropagation();
                   if (shieldReady) engineRef.current?.triggerShield();
                 }}
-                className={`relative flex h-14 w-[72px] touch-none select-none flex-col items-center justify-center overflow-hidden rounded-2xl border font-bold backdrop-blur-xs transition-all active:scale-95 ${
+                className={`relative flex h-14 w-[72px] touch-none select-none flex-col items-center justify-center overflow-hidden rounded-2xl border font-bold transition-all active:scale-95 ${
                   hud.shieldActiveTimer > 0
-                    ? 'border-amber-300 bg-amber-500/40 text-amber-200'
+                    ? 'border-amber-300 bg-amber-500/50 text-amber-100'
                     : shieldReady
-                      ? 'border-teal-300/80 bg-teal-500/80 text-slate-950'
-                      : 'border-white/10 bg-slate-950/65 text-slate-400'
+                      ? 'border-teal-300/80 bg-teal-500/85 text-slate-950'
+                      : 'border-white/10 bg-slate-950/80 text-slate-400'
                 }`}
               >
                 {!shieldReady && hud.shieldCooldown > 0 && (
@@ -882,7 +918,7 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
                   />
                 )}
                 <Shield className="h-4 w-4" />
-                <span className="font-mono-num text-[10px]">
+                <span className="font-mono-num text-[11px]">
                   {hud.shieldActiveTimer > 0
                     ? `${hud.shieldActiveTimer.toFixed(1)}с`
                     : shieldReady
@@ -899,12 +935,12 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
                 onPointerMove={handleTrapMove}
                 onPointerUp={handleTrapUp}
                 onPointerCancel={handleTrapUp}
-                className={`relative flex h-14 w-[72px] touch-none select-none flex-col items-center justify-center overflow-hidden rounded-2xl border font-bold backdrop-blur-xs transition-all ${
+                className={`relative flex h-14 w-[72px] touch-none select-none flex-col items-center justify-center overflow-hidden rounded-2xl border font-bold transition-all ${
                   isAimingTrap
                     ? 'border-orange-200 bg-orange-500 text-slate-950 scale-105'
                     : trapReady
-                      ? 'border-orange-300/80 bg-orange-500/80 text-slate-950'
-                      : 'border-white/10 bg-slate-950/65 text-slate-400'
+                      ? 'border-orange-300/80 bg-orange-500/85 text-slate-950'
+                      : 'border-white/10 bg-slate-950/80 text-slate-400'
                 }`}
               >
                 {!trapReady && hud.trapCooldown > 0 && (
@@ -914,7 +950,7 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
                   />
                 )}
                 <Crosshair className="h-4 w-4" />
-                <span className="font-mono-num text-[10px]">
+                <span className="font-mono-num text-[11px]">
                   {isAimingTrap ? 'Цель...' : trapReady ? 'Ловушка' : `${hud.trapCooldown.toFixed(1)}с`}
                 </span>
               </button>
@@ -927,12 +963,12 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
                 onPointerMove={handleBombMove}
                 onPointerUp={handleBombUp}
                 onPointerCancel={handleBombUp}
-                className={`relative flex h-14 w-[72px] touch-none select-none flex-col items-center justify-center overflow-hidden rounded-2xl border font-bold backdrop-blur-xs transition-all ${
+                className={`relative flex h-14 w-[72px] touch-none select-none flex-col items-center justify-center overflow-hidden rounded-2xl border font-bold transition-all ${
                   isAimingBomb
                     ? 'border-rose-200 bg-rose-500 text-white scale-105'
                     : bombReady
                       ? 'border-rose-300/85 bg-rose-500/85 text-white'
-                      : 'border-white/10 bg-slate-950/65 text-slate-400'
+                      : 'border-white/10 bg-slate-950/80 text-slate-400'
                 }`}
               >
                 {!bombReady && hud.bombCooldown > 0 && (
@@ -942,7 +978,7 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
                   />
                 )}
                 <Flame className="h-4 w-4" />
-                <span className="font-mono-num text-[10px]">
+                <span className="font-mono-num text-[11px]">
                   {isAimingBomb ? 'Цель...' : bombReady ? 'Бомба' : `${hud.bombCooldown.toFixed(1)}с`}
                 </span>
               </button>
@@ -955,7 +991,9 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
         guideId={activeGuideId}
         onClose={() => {
           setActiveGuideId(null);
-          engineRef.current?.setPaused(false);
+          if (!paused) {
+            engineRef.current?.setPaused(false);
+          }
         }}
       />
 
@@ -995,6 +1033,21 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
           <div className="w-full max-w-xs overflow-hidden rounded-3xl border border-white/15 bg-slate-950/92 p-5 text-center shadow-[0_20px_50px_rgba(2,6,23,0.75)] backdrop-blur-md">
             <div className="mx-auto mb-3 h-1 w-12 rounded-full bg-gradient-to-r from-teal-400 to-cyan-400" />
             <div className="font-display text-base font-bold text-slate-100">ПАУЗА</div>
+            {onChangeMusicVolume && onChangeSfxVolume && (
+              <div className="mt-3">
+                <AudioSettingsPanel
+                  compact
+                  muted={muted}
+                  musicVolume={musicVolume}
+                  sfxVolume={sfxVolume}
+                  musicTheme={musicTheme}
+                  onToggleMute={onToggleMute}
+                  onChangeMusicVolume={onChangeMusicVolume}
+                  onChangeSfxVolume={onChangeSfxVolume}
+                  onChangeMusicTheme={onChangeMusicTheme}
+                />
+              </div>
+            )}
             <div className="mt-4 flex flex-col gap-2">
               <button
                 type="button"

@@ -285,35 +285,49 @@ function buildDailyRiftWaves(
   const isAdrenaline = primaryId === 'adrenaline_sprint';
   const isSniperRange = primaryId === 'sniper_range';
   const isGlassCannon = primaryId === 'glass_cannon';
+  const isEliteHunt = primaryId === 'elite_hunt';
   // Hyper-Accel no longer shrinks spawn intervals (0% reduction)
   const scaledInterval = (sec: number) => Number(Math.max(0.36, sec).toFixed(2));
   // 4-5 snappy waves (~60-80 total enemies instead of exhausting 110+)
   const waveCount = isAdrenaline || actIndex >= 4 ? 5 : 4;
 
+  // Late-act elite pool for «Охота на Элиту»
+  const eliteHuntPool = {
+    light: ['grav_drifter', 'chrono_stalker', 'ew_saboteur', 'reactor_kamikaze'] as EnemyType[],
+    medium: ['aegis_frigate', 'prism_interceptor', 'corrosive_bomber', 'nexus_guard'] as EnemyType[],
+    heavy: ['siege_breacher', 'commander', 'rift_colossus'] as EnemyType[],
+    ranged: ['prism_interceptor', 'corrosive_bomber', 'sniper'] as EnemyType[],
+  };
+  const effectivePool = isEliteHunt ? eliteHuntPool : pool;
+
   const waves: WaveConfig[] = [];
   for (let w = 0; w < waveCount; w++) {
     const spawns: WaveSpawnEntry[] = [];
-    const lightType = pick(pool.light);
-    const medType = pick(pool.medium);
-    const heavyType = pick(pool.heavy);
-    const rangedType = pick(pool.ranged);
+    const lightType = pick(effectivePool.light);
+    const medType = pick(effectivePool.medium);
+    const heavyType = pick(effectivePool.heavy);
+    const rangedType = pick(effectivePool.ranged);
 
-    // Light pressure echelon
+    // Light pressure echelon (reduced total count in Elite Hunt, but elite-promoted)
     spawns.push({
       type: lightType,
-      count: isAdrenaline ? 6 + w : 5 + w,
-      interval: scaledInterval(isAdrenaline ? 0.56 : 0.72),
+      count: isEliteHunt ? 3 + Math.floor(w / 2) : isAdrenaline ? 6 + w : 5 + w,
+      interval: scaledInterval(isEliteHunt ? 0.95 : isAdrenaline ? 0.56 : 0.72),
       delay: 0.35,
-      elite: isAdrenaline && w >= 1,
+      elite: isEliteHunt || (isAdrenaline && w >= 1),
     });
 
     // Medium tactical echelon
     spawns.push({
       type: medType,
-      count: isAdrenaline ? 4 + Math.floor(w / 2) : 3 + Math.floor((w + 1) / 2),
-      interval: scaledInterval(isAdrenaline ? 0.88 : 1.08),
+      count: isEliteHunt
+        ? 2 + Math.floor((w + 1) / 2)
+        : isAdrenaline
+          ? 4 + Math.floor(w / 2)
+          : 3 + Math.floor((w + 1) / 2),
+      interval: scaledInterval(isEliteHunt ? 1.25 : isAdrenaline ? 0.88 : 1.08),
       delay: 1.8,
-      elite: isAdrenaline ? w >= 1 : w >= 2,
+      elite: isEliteHunt || (isAdrenaline ? w >= 1 : w >= 2),
     });
 
     // Ranged / Sniper echelon (doubled in Sniper Range!)
@@ -325,7 +339,7 @@ function buildDailyRiftWaves(
         delay: 1.3,
         elite: w >= 2,
       });
-      if (pool.ranged.length > 1) {
+      if (effectivePool.ranged.length > 1) {
         spawns.push({
           type: rangedType,
           count: 1 + Math.floor((w + 1) / 2),
@@ -340,32 +354,37 @@ function buildDailyRiftWaves(
         count: 1 + Math.floor((w + 1) / 2),
         interval: scaledInterval(1.8),
         delay: 2.9,
+        elite: isEliteHunt,
       });
     }
 
-    // Heavy / Elite anchor from wave 2 onward
-    if (w >= 1) {
+    // Heavy / Elite anchor from wave 2 onward (from wave 1 in Elite Hunt)
+    if (w >= 1 || isEliteHunt) {
       spawns.push({
         type: heavyType,
-        count: isAdrenaline ? 1 + Math.floor((w + 1) / 2) : 1 + Math.floor(w / 2),
+        count: isEliteHunt
+          ? 1 + Math.floor((w + 1) / 2)
+          : isAdrenaline
+            ? 1 + Math.floor((w + 1) / 2)
+            : 1 + Math.floor(w / 2),
         interval: scaledInterval(2.25),
         delay: 4.0,
-        elite: isAdrenaline || w >= 2,
+        elite: isEliteHunt || isAdrenaline || w >= 2,
       });
     }
 
     // Focused final elite wave
     if (w === waveCount - 1) {
       spawns.push({
-        type: pick(pool.medium),
-        count: isAdrenaline ? 4 : 3,
-        interval: scaledInterval(0.85),
+        type: pick(effectivePool.medium),
+        count: isEliteHunt ? 2 : isAdrenaline ? 4 : 3,
+        interval: scaledInterval(0.95),
         delay: 4.8,
         elite: true,
       });
       spawns.push({
-        type: pick(pool.heavy),
-        count: 1,
+        type: pick(effectivePool.heavy),
+        count: isEliteHunt ? 2 : 1,
         interval: scaledInterval(1.9),
         delay: 5.8,
         elite: true,
@@ -390,7 +409,11 @@ function buildDailyRiftWaves(
                 ? 'Следите за заражёнными дорожками и вовремя меняйте линии.'
                 : tacticalId === 'gravity_shift_rift'
                   ? 'Готовьтесь к гравитационным сдвигам врагов по стрелкам.'
-                  : 'Враги откалиброваны под мощь вашего отряда. Покажите мастерство!'
+                  : tacticalId === 'stunning_storm'
+                    ? 'Уходите с линии во время предупреждения ЭМИ-молнии ради +12% Овердрайва.'
+                    : primaryId === 'bastion_corrosion'
+                      ? 'Уничтожайте врагов сериями по 5, чтобы компенсировать коррозию Бастиона.'
+                      : 'Враги откалиброваны под мощь вашего отряда. Покажите мастерство!'
             }`
           : undefined,
     });
@@ -452,11 +475,7 @@ export function buildDailyRiftMissionConfig(
 
   const isCommanderHunt = selection.primary.id === 'commander_hunt';
   const commanderMiniBosses = isCommanderHunt
-    ? generateCommanderHuntMiniBosses(
-        dateKey,
-        scaling.maxUnlockedSector,
-        selection.primary.id === 'glass_cannon'
-      )
+    ? generateCommanderHuntMiniBosses(dateKey, scaling.maxUnlockedSector, false)
     : undefined;
 
   const waves = buildDailyRiftWaves(

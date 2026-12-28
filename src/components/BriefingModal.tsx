@@ -106,7 +106,7 @@ export const BriefingModal: React.FC<BriefingModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Закрыть брифинг"
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-slate-800 hover:text-slate-100"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-slate-400 transition-colors hover:bg-slate-800 hover:text-slate-100"
           >
             <X className="h-4 w-4" />
           </button>
@@ -118,18 +118,18 @@ export const BriefingModal: React.FC<BriefingModalProps> = ({
           <div className="space-y-1.5 rounded-xl border border-slate-800/90 bg-slate-900/55 px-3 py-2">
             {isBlitz ? (
               <div className="space-y-1">
-                <div className="flex flex-wrap items-center gap-1.5 text-[10.5px]">
+                <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
                   <span className="inline-flex items-center gap-1 rounded-md border border-amber-400/50 bg-gradient-to-r from-amber-500/20 to-cyan-500/15 px-2 py-0.5 font-bold text-amber-200">
                     <Zap className="h-3 w-3 shrink-0" />
                     <span>Блиц-прорыв</span>
                   </span>
                 </div>
-                <p className="text-[10.5px] leading-snug text-slate-300">
+                <p className="text-[11px] leading-snug text-slate-300">
                   Непрерывный шквал без пауз и выбора карт. Усиливайтесь за золото прямо в бою!
                 </p>
               </div>
             ) : (
-              <div className="flex flex-wrap items-center gap-1.5 text-[10.5px]">
+              <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
                 <span
                   className={`rounded-md border px-2 py-0.5 font-semibold ${
                     mission.objectiveType === 'defeat_miniboss'
@@ -139,7 +139,7 @@ export const BriefingModal: React.FC<BriefingModalProps> = ({
                 >
                   {mission.objectiveLabel}
                 </span>
-                <span className="ml-auto font-mono-num text-[10px] text-slate-400">
+                <span className="ml-auto font-mono-num text-[11px] text-slate-400">
                   {mission.waves.length}{' '}
                   {pluralize(mission.waves.length, ['волна', 'волны', 'волн'])}
                 </span>
@@ -147,7 +147,7 @@ export const BriefingModal: React.FC<BriefingModalProps> = ({
             )}
 
             {sector.modifierType !== 'none' && (
-              <div className="space-y-0.5 rounded-lg border border-rose-500/30 bg-rose-950/20 px-2.5 py-1.5 text-[10.5px] leading-snug">
+              <div className="space-y-0.5 rounded-lg border border-rose-500/30 bg-rose-950/20 px-2.5 py-1.5 text-[11px] leading-snug">
                 <div className="font-bold text-rose-300">
                   Дебафф · {sector.modifierName}
                 </div>
@@ -176,7 +176,7 @@ export const BriefingModal: React.FC<BriefingModalProps> = ({
                 )}
                 {isBoss && bossDiamondReward > 0 && (
                   <span
-                    className={`inline-flex items-center gap-1 rounded border px-1.5 py-px font-mono-num text-[10px] font-bold ${
+                    className={`inline-flex items-center gap-1 rounded border px-1.5 py-px font-mono-num text-[11px] font-bold ${
                       bossDiamondClaimed
                         ? 'border-slate-700 bg-slate-900 text-slate-400'
                         : 'border-sky-400/50 bg-sky-500/15 text-sky-200'
@@ -239,7 +239,7 @@ export const BriefingModal: React.FC<BriefingModalProps> = ({
                   </span>
                 </div>
                 <span
-                  className="shrink-0 rounded border px-1.5 py-px text-[9.5px] font-semibold"
+                  className="shrink-0 rounded border px-1.5 py-px text-[11px] font-semibold"
                   style={{
                     borderColor: `${mission.miniBoss.accentColor}66`,
                     backgroundColor: `${mission.miniBoss.accentColor}1A`,
@@ -249,14 +249,17 @@ export const BriefingModal: React.FC<BriefingModalProps> = ({
                   {mission.miniBoss.archetypeLabel}
                 </span>
               </div>
-              <div className="mt-1 flex flex-wrap items-center justify-between gap-1 text-[10.5px] leading-snug text-purple-100/90">
+              <div className="mt-1 flex flex-wrap items-center justify-between gap-1 text-[11px] leading-snug text-purple-100/90">
                 <span className="min-w-0 flex-1 truncate">
                   {formatMiniBossAbilitiesSummary(mission.miniBoss.abilities)}
                 </span>
-                <span className="shrink-0 font-mono-num text-[10px]">
-                  <span className="text-amber-300">+{mission.miniBoss.bonusAlloy} Спл.</span>
-                  {' · '}
-                  <span className="text-cyan-300">+{mission.miniBoss.bonusCrystals} Кр.</span>
+                <span className="inline-flex shrink-0 items-center gap-2 font-mono-num text-[11px] tabular-nums">
+                  <span className="inline-flex items-center gap-0.5 text-amber-300">
+                    <ResourceIcon type="alloy" size={12} />+{mission.miniBoss.bonusAlloy}
+                  </span>
+                  <span className="inline-flex items-center gap-0.5 text-cyan-300">
+                    <ResourceIcon type="crystals" size={12} />+{mission.miniBoss.bonusCrystals}
+                  </span>
                 </span>
               </div>
             </div>
@@ -279,7 +282,7 @@ export const BriefingModal: React.FC<BriefingModalProps> = ({
                 />
               </div>
               <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-1 text-[9.5px] font-bold uppercase tracking-wide text-amber-300">
+                <div className="flex items-center gap-1 text-[11px] font-bold uppercase tracking-wide text-amber-300">
                   <Crosshair className="h-2.5 w-2.5 shrink-0" />
                   <span>Трофей</span>
                   {bossTrophyWeapon.isExotic && (
@@ -316,7 +319,7 @@ export const BriefingModal: React.FC<BriefingModalProps> = ({
           {/* Compact Enemy Fleet Preview Strip */}
           {missionEnemyShips.length > 0 && (
             <div className="flex items-center gap-2 rounded-xl border border-slate-800/80 bg-slate-900/50 px-2.5 py-1.5">
-              <span className="shrink-0 text-[10px] font-semibold text-slate-400">Враги:</span>
+              <span className="shrink-0 text-[11px] font-semibold text-slate-400">Враги:</span>
               <div className="custom-scroll flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto">
                 {missionEnemyShips.map((ship) => (
                   <div
@@ -325,7 +328,7 @@ export const BriefingModal: React.FC<BriefingModalProps> = ({
                     className="flex shrink-0 items-center gap-1 rounded-md border border-slate-800/80 bg-slate-950/70 px-1.5 py-0.5"
                   >
                     <EnemyIllustration type={ship.type} elite={ship.elite} size={20} />
-                    <span className="text-[9.5px] text-slate-300 whitespace-nowrap">
+                    <span className="text-[11px] text-slate-300 whitespace-nowrap">
                       {ship.name}
                     </span>
                   </div>

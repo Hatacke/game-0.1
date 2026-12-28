@@ -1,5 +1,5 @@
 /**
- * Русское склонение числительных: pluralize(n, ['враг', 'врага', 'врагов'])
+ * Русское склонение числительных: pluralizeRu(n, ['враг', 'врага', 'врагов'])
  */
 export function pluralize(n: number, forms: readonly [string, string, string]): string {
   const abs = Math.abs(Math.trunc(n));
@@ -10,3 +10,5 @@ export function pluralize(n: number, forms: readonly [string, string, string]): 
   if (mod10 >= 2 && mod10 <= 4) return forms[1];
   return forms[2];
 }
+
+export const pluralizeRu = pluralize;

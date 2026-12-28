@@ -305,7 +305,7 @@ const CURATED_BOSS_SPECS: Partial<Record<EnemyType, CuratedBossSpec>> = {
   },
   boss_engineer: {
     archetype: 'cyber_carrier',
-    palette: PALETTE_PRESETS.voidNeon,
+    palette: PALETTE_PRESETS.steelAmber,
     abilities: ['orbit_shields', 'holo_twin'],
     preferredNewAttacks: ['homing_torpedoes', 'cluster_barrage'],
   },
@@ -344,7 +344,7 @@ const CURATED_BOSS_SPECS: Partial<Record<EnemyType, CuratedBossSpec>> = {
   boss_omega: {
     archetype: 'obsidian_titan',
     movementClass: 'phantom',
-    palette: PALETTE_PRESETS.voidNeon,
+    palette: PALETTE_PRESETS.obsidianGold,
     abilities: ['phase_blink', 'core_overcharge'],
     preferredNewAttacks: ['tracking_triple_shot', 'cross_beams', 'homing_torpedoes'],
     scale: 1.05,
@@ -644,17 +644,243 @@ const CURATED_BOSS_SPECS: Partial<Record<EnemyType, CuratedBossSpec>> = {
     abilities: ['phase_blink', 'core_overcharge'],
     scale: 1.08,
   },
+  // ==================== ACT 7: ОСКОЛКИ ГОРИЗОНТА (S61–S70) ====================
+  boss_grav_horizon: {
+    archetype: 'phantom_cruiser',
+    palette: PALETTE_PRESETS.prismCobalt,
+    abilities: ['gravity_push', 'phase_blink'],
+  },
+  boss_debris_matriarch: {
+    archetype: 'cyber_carrier',
+    palette: PALETTE_PRESETS.steelAmber,
+    abilities: ['holo_twin', 'orbit_shields'],
+  },
+  boss_orbital_shatter: {
+    archetype: 'cryo_citadel',
+    palette: PALETTE_PRESETS.cryoFrost,
+    abilities: ['orbit_shields', 'adaptive_plating'],
+  },
+  boss_vector_colossus: {
+    archetype: 'chrono_architect',
+    palette: PALETTE_PRESETS.prismCobalt,
+    abilities: ['core_overcharge', 'gravity_push'],
+  },
+  boss_tidal_dreadnought: {
+    archetype: 'siege_dreadnought',
+    palette: PALETTE_PRESETS.cryoFrost,
+    abilities: ['adaptive_plating', 'gravity_push'],
+  },
+  boss_rift_bastion: {
+    archetype: 'obsidian_titan',
+    movementClass: 'dreadnought',
+    palette: PALETTE_PRESETS.voidNeon,
+    abilities: ['orbit_shields', 'core_overcharge'],
+  },
+  boss_apogee_warden: {
+    archetype: 'cyber_carrier',
+    palette: PALETTE_PRESETS.emeraldSpire,
+    abilities: ['adaptive_plating', 'holo_twin'],
+  },
+  boss_pulsar_cruiser: {
+    archetype: 'phantom_cruiser',
+    palette: PALETTE_PRESETS.cryoFrost,
+    abilities: ['phase_blink', 'orbit_shields'],
+  },
+  boss_zero_g_archon: {
+    archetype: 'chrono_architect',
+    palette: PALETTE_PRESETS.chronoPlatinum,
+    abilities: ['gravity_push', 'phase_blink'],
+  },
+  boss_horizon_sovereign: {
+    archetype: 'obsidian_titan',
+    movementClass: 'cruiser',
+    palette: PALETTE_PRESETS.prismCobalt,
+    abilities: ['core_overcharge', 'orbit_shields'],
+    scale: 1.06,
+  },
+  // ==================== ACT 8: КУЗНИЦА РОЯ (S71–S80) ====================
+  boss_forge_warden: {
+    archetype: 'siege_dreadnought',
+    palette: PALETTE_PRESETS.crimsonForge,
+    abilities: ['adaptive_plating', 'core_overcharge'],
+  },
+  boss_acid_behemoth: {
+    archetype: 'bio_leviathan',
+    palette: PALETTE_PRESETS.bioAcid,
+    abilities: ['adaptive_plating', 'gravity_push'],
+  },
+  boss_slag_carrier: {
+    archetype: 'cyber_carrier',
+    palette: PALETTE_PRESETS.solarMolten,
+    abilities: ['holo_twin', 'core_overcharge'],
+  },
+  boss_furnace_hydra: {
+    archetype: 'bio_leviathan',
+    palette: PALETTE_PRESETS.solarMolten,
+    abilities: ['core_overcharge', 'holo_twin'],
+  },
+  boss_anvil_juggernaut: {
+    archetype: 'siege_dreadnought',
+    palette: PALETTE_PRESETS.steelAmber,
+    abilities: ['gravity_push', 'adaptive_plating'],
+  },
+  boss_smelter_queen: {
+    archetype: 'cyber_carrier',
+    palette: PALETTE_PRESETS.crimsonForge,
+    abilities: ['orbit_shields', 'holo_twin'],
+  },
+  boss_molten_seraph: {
+    archetype: 'phantom_cruiser',
+    palette: PALETTE_PRESETS.solarMolten,
+    abilities: ['phase_blink', 'core_overcharge'],
+  },
+  boss_iron_leviathan: {
+    archetype: 'siege_dreadnought',
+    palette: PALETTE_PRESETS.steelAmber,
+    abilities: ['adaptive_plating', 'orbit_shields'],
+    scale: 1.05,
+  },
+  boss_corrosive_overlord: {
+    archetype: 'obsidian_titan',
+    movementClass: 'cruiser',
+    palette: PALETTE_PRESETS.bioAcid,
+    abilities: ['core_overcharge', 'gravity_push'],
+  },
+  boss_swarm_foundry: {
+    archetype: 'cyber_carrier',
+    movementClass: 'dreadnought',
+    palette: PALETTE_PRESETS.crimsonForge,
+    abilities: ['holo_twin', 'core_overcharge'],
+    scale: 1.07,
+  },
+  // ==================== ACT 9: ХРОНО-СИНГУЛЯРНОСТЬ (S81–S90) ====================
+  boss_chrono_sentinel: {
+    archetype: 'chrono_architect',
+    palette: PALETTE_PRESETS.chronoPlatinum,
+    abilities: ['orbit_shields', 'phase_blink'],
+  },
+  boss_paradox_weaver: {
+    archetype: 'phantom_cruiser',
+    palette: PALETTE_PRESETS.voidNeon,
+    abilities: ['holo_twin', 'phase_blink'],
+  },
+  boss_epoch_reaper: {
+    archetype: 'obsidian_titan',
+    movementClass: 'phantom',
+    palette: PALETTE_PRESETS.crimsonForge,
+    abilities: ['phase_blink', 'core_overcharge'],
+  },
+  boss_tachyon_monarch: {
+    archetype: 'phantom_cruiser',
+    palette: PALETTE_PRESETS.prismCobalt,
+    abilities: ['phase_blink', 'gravity_push'],
+  },
+  boss_dilation_titan: {
+    archetype: 'chrono_architect',
+    movementClass: 'dreadnought',
+    palette: PALETTE_PRESETS.prismCobalt,
+    abilities: ['gravity_push', 'adaptive_plating'],
+  },
+  boss_echo_empress: {
+    archetype: 'cyber_carrier',
+    palette: PALETTE_PRESETS.voidNeon,
+    abilities: ['holo_twin', 'orbit_shields'],
+  },
+  boss_temporal_hydra: {
+    archetype: 'bio_leviathan',
+    palette: PALETTE_PRESETS.chronoPlatinum,
+    abilities: ['adaptive_plating', 'phase_blink'],
+  },
+  boss_hourglass_colossus: {
+    archetype: 'siege_dreadnought',
+    palette: PALETTE_PRESETS.chronoPlatinum,
+    abilities: ['orbit_shields', 'gravity_push'],
+  },
+  boss_entropy_chronos: {
+    archetype: 'obsidian_titan',
+    movementClass: 'cruiser',
+    palette: PALETTE_PRESETS.voidNeon,
+    abilities: ['core_overcharge', 'phase_blink'],
+  },
+  boss_singularity_prime: {
+    archetype: 'chrono_architect',
+    movementClass: 'phantom',
+    palette: PALETTE_PRESETS.obsidianGold,
+    abilities: ['gravity_push', 'core_overcharge'],
+    scale: 1.08,
+  },
+  // ==================== ACT 10: ПРЕДЕЛ ВЕЧНОСТИ (S91–S100) ====================
+  boss_eternal_vanguard: {
+    archetype: 'siege_dreadnought',
+    palette: PALETTE_PRESETS.obsidianGold,
+    abilities: ['adaptive_plating', 'orbit_shields'],
+  },
+  boss_void_harbinger: {
+    archetype: 'phantom_cruiser',
+    palette: PALETTE_PRESETS.voidNeon,
+    abilities: ['phase_blink', 'holo_twin'],
+  },
+  boss_starfall_sovereign: {
+    archetype: 'obsidian_titan',
+    movementClass: 'cruiser',
+    palette: PALETTE_PRESETS.solarMolten,
+    abilities: ['core_overcharge', 'gravity_push'],
+  },
+  boss_astral_arbiter: {
+    archetype: 'chrono_architect',
+    palette: PALETTE_PRESETS.prismCobalt,
+    abilities: ['orbit_shields', 'phase_blink'],
+  },
+  boss_nebula_emperor: {
+    archetype: 'bio_leviathan',
+    palette: PALETTE_PRESETS.crimsonForge,
+    abilities: ['holo_twin', 'core_overcharge'],
+  },
+  boss_omega_citadel: {
+    archetype: 'siege_dreadnought',
+    palette: PALETTE_PRESETS.solarMolten,
+    abilities: ['adaptive_plating', 'orbit_shields'],
+    scale: 1.06,
+  },
+  boss_eclipse_seraphim: {
+    archetype: 'phantom_cruiser',
+    palette: PALETTE_PRESETS.chronoPlatinum,
+    abilities: ['phase_blink', 'orbit_shields'],
+  },
+  boss_cosmic_architect: {
+    archetype: 'chrono_architect',
+    palette: PALETTE_PRESETS.emeraldSpire,
+    abilities: ['holo_twin', 'gravity_push'],
+  },
+  boss_primal_absolute: {
+    archetype: 'cyber_carrier',
+    movementClass: 'phantom',
+    palette: PALETTE_PRESETS.voidNeon,
+    abilities: ['orbit_shields', 'core_overcharge'],
+    scale: 1.08,
+  },
+  boss_eternity_apex: {
+    archetype: 'obsidian_titan',
+    movementClass: 'phantom',
+    palette: PALETTE_PRESETS.obsidianGold,
+    abilities: ['phase_blink', 'core_overcharge'],
+    preferredNewAttacks: ['cross_beams', 'sweeping_arc', 'tracking_triple_shot', 'cluster_barrage'],
+    scale: 1.12,
+  },
 };
 
 function inferArchetypeFromBossType(bossType: EnemyType): BossVisualArchetype {
   const s = bossType.toLowerCase();
-  if (s.includes('cryo') || s.includes('ice') || s.includes('frost') || s.includes('citadel') || s.includes('shatter') || s.includes('prism')) {
+  if (s.includes('furnace') || s.includes('smelter') || s.includes('iron') || s.includes('foundry') || s.includes('anvil')) {
+    return s.includes('smelter') || s.includes('foundry') ? 'cyber_carrier' : 'siege_dreadnought';
+  }
+  if (s.includes('cryo') || s.includes('ice') || s.includes('frost') || s.includes('shatter') || s.includes('prism')) {
     return 'cryo_citadel';
   }
   if (s.includes('hydra') || s.includes('leviathan') || s.includes('acid') || s.includes('corros') || s.includes('behemoth') || s.includes('bio') || s.includes('queen') || s.includes('devour')) {
     return 'bio_leviathan';
   }
-  if (s.includes('carrier') || s.includes('matriarch') || s.includes('conveyor') || s.includes('foundry') || s.includes('smith') || s.includes('slag') || s.includes('smelter') || s.includes('engineer')) {
+  if (s.includes('carrier') || s.includes('matriarch') || s.includes('conveyor') || s.includes('smith') || s.includes('slag') || s.includes('engineer')) {
     return 'cyber_carrier';
   }
   if (s.includes('chrono') || s.includes('architect') || s.includes('paradox') || s.includes('hourglass') || s.includes('temporal') || s.includes('singularity') || s.includes('archon') || s.includes('arbiter')) {
@@ -674,26 +900,26 @@ function inferPaletteFromBossType(
   archetype: BossVisualArchetype
 ): BossVisualPalette {
   const s = bossType.toLowerCase();
+  if (s.includes('molten') || s.includes('furnace') || s.includes('smelter') || s.includes('forge') || s.includes('vulcan') || s.includes('solar') || s.includes('starfall')) {
+    return PALETTE_PRESETS.solarMolten;
+  }
+  if (s.includes('chrono') || s.includes('temporal') || s.includes('paradox') || s.includes('hourglass') || s.includes('epoch')) {
+    return PALETTE_PRESETS.chronoPlatinum;
+  }
+  if (s.includes('iron') || s.includes('anvil') || s.includes('bastion') || s.includes('vector') || s.includes('vanguard')) {
+    return PALETTE_PRESETS.steelAmber;
+  }
   if (s.includes('cryo') || s.includes('ice') || s.includes('zero_g') || s.includes('tidal') || s.includes('pulsar')) {
     return PALETTE_PRESETS.cryoFrost;
   }
   if (s.includes('acid') || s.includes('corros') || s.includes('hydra')) {
     return PALETTE_PRESETS.bioAcid;
   }
-  if (s.includes('molten') || s.includes('furnace') || s.includes('smelter') || s.includes('forge') || s.includes('vulcan') || s.includes('solar') || s.includes('starfall')) {
-    return PALETTE_PRESETS.solarMolten;
-  }
   if (s.includes('crimson') || s.includes('reaper') || s.includes('blood') || s.includes('slag')) {
     return PALETTE_PRESETS.crimsonForge;
   }
-  if (s.includes('chrono') || s.includes('temporal') || s.includes('paradox') || s.includes('hourglass') || s.includes('epoch')) {
-    return PALETTE_PRESETS.chronoPlatinum;
-  }
   if (s.includes('void') || s.includes('phantom') || s.includes('nebula') || s.includes('echo') || s.includes('eclipse')) {
     return PALETTE_PRESETS.voidNeon;
-  }
-  if (s.includes('iron') || s.includes('anvil') || s.includes('bastion') || s.includes('vector') || s.includes('vanguard')) {
-    return PALETTE_PRESETS.steelAmber;
   }
   if (s.includes('etern') || s.includes('apex') || s.includes('sovereign') || s.includes('emperor') || s.includes('absolute') || s.includes('arbiter')) {
     return PALETTE_PRESETS.obsidianGold;

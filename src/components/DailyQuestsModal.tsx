@@ -19,6 +19,7 @@ import { soundEngine } from '../audio/soundEngine';
 import { ResourceIcon } from './ResourceIcon';
 import {
   DAILY_ALL_CLEAR_BONUS,
+  DAILY_ALL_CLEAR_DIAMONDS,
   DailyQuestIcon,
   getDailyQuestDef,
   getDailyQuestsSummary,
@@ -102,11 +103,11 @@ export const DailyQuestsModal: React.FC<DailyQuestsModalProps> = ({
           <button
             type="button"
             onClick={() => {
-              soundEngine.uiClick();
+              soundEngine.uiClose();
               onClose();
             }}
             aria-label="Закрыть ежедневные задачи"
-            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-slate-800 bg-slate-900 text-slate-400 hover:text-slate-100"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-slate-800 bg-slate-900 text-slate-400 hover:text-slate-100"
           >
             <X className="h-4 w-4" />
           </button>
@@ -229,7 +230,7 @@ export const DailyQuestsModal: React.FC<DailyQuestsModalProps> = ({
                   <div className="text-xs font-semibold text-slate-100">
                     Бонус за все 3 задачи
                   </div>
-                  <div className="font-mono-num text-[10px] text-slate-400">
+                  <div className="font-mono-num text-[11px] text-slate-400">
                     Выполнено {summary.completedCount}/3
                   </div>
                 </div>
@@ -241,8 +242,16 @@ export const DailyQuestsModal: React.FC<DailyQuestsModalProps> = ({
                   <span>Получено</span>
                 </span>
               ) : (
-                <span className="flex items-center gap-0.5 font-mono-num text-xs font-bold text-cyan-300 tabular-nums">
-                  <ResourceIcon type="crystals" size={14} />+{DAILY_ALL_CLEAR_BONUS}
+                <span className="flex flex-wrap items-center justify-end gap-1.5 font-mono-num text-[11px] font-bold tabular-nums">
+                  <span className="inline-flex items-center gap-0.5 text-cyan-300">
+                    <ResourceIcon type="crystals" size={12} />+{DAILY_ALL_CLEAR_BONUS}
+                  </span>
+                  <span className="inline-flex items-center gap-0.5 text-amber-300">
+                    <ResourceIcon type="alloy" size={12} />+150
+                  </span>
+                  <span className="inline-flex items-center gap-0.5 text-sky-300">
+                    <ResourceIcon type="diamonds" size={12} />+{DAILY_ALL_CLEAR_DIAMONDS}
+                  </span>
                 </span>
               )}
             </div>

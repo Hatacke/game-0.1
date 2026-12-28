@@ -1619,5 +1619,12 @@ export function resetProgress(): PlayerProgress {
     reflexMode: { ...DEFAULT_REFLEX_MODE, claimedDiamondMilestones: [] },
   };
   saveProgress(fresh);
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      window.localStorage.removeItem('coreward_story_onboarding_v1');
+    }
+  } catch {
+    // ignore storage errors
+  }
   return fresh;
 }

@@ -239,9 +239,11 @@ export function applyDiamondWeaponUpgrades(
         upgraded.burnPoolDuration = weapon.burnPoolDuration
           ? Number((weapon.burnPoolDuration * 1.15).toFixed(2))
           : 3.9;
+        upgraded.burnDamageMult = 1.3;
         break;
       case 'tesla_storm_mk4':
         upgraded.chainTargetsCount = (weapon.chainTargetsCount || 3) + 1;
+        upgraded.chainSlowPct = 0.15;
         break;
       case 'eclipse_prism':
         upgraded.rampPerHit = Number((weapon.rampPerHit * 1.25).toFixed(4));
@@ -256,6 +258,7 @@ export function applyDiamondWeaponUpgrades(
         break;
       case 'quantum_devastator':
         upgraded.splashMult = Number((weapon.splashMult * 1.25).toFixed(4));
+        upgraded.singularityPullMult = 1.45;
         break;
     }
   }

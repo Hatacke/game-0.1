@@ -1353,8 +1353,8 @@ export const MISSIONS_100: Mission100Def[] = [
     getCurrent: (p) => p.stats.dailyContractsCompleted || 0,
   })),
   ...[
-    { id: 'm150_d11', title: 'Алмазный запас (100 💎)', desc: 'Накопите 100 Алмазов на балансе.', target: 100, diamonds: 10 },
-    { id: 'm150_d12', title: 'Алмазная казна (300 💎)', desc: 'Накопите 300 Алмазов на балансе.', target: 300, diamonds: 20 },
+    { id: 'm150_d11', title: 'Алмазный запас (100 Алмазов)', desc: 'Накопите 100 Алмазов на балансе.', target: 100, diamonds: 10 },
+    { id: 'm150_d12', title: 'Алмазная казна (300 Алмазов)', desc: 'Накопите 300 Алмазов на балансе.', target: 300, diamonds: 20 },
     { id: 'm150_d13', title: 'Сборщик Ядер Роя (25)', desc: 'Соберите 25 Ядер Роя на складе.', target: 25, diamonds: 10 },
     { id: 'm150_d14', title: 'Ветеран Осад (15)', desc: 'Отбейте 15 Осад Цитадели в экшн-режиме Обороны базы.', target: 15, diamonds: 15 },
     { id: 'm150_d15', title: 'Герой Цитадели (30 Осад)', desc: 'Отбейте 30 Осад Цитадели в экшн-режиме Обороны базы.', target: 30, diamonds: 30 },
@@ -1373,6 +1373,27 @@ export const MISSIONS_100: Mission100Def[] = [
           ? p.swarmCores || 0
           : p.stats.siegesWon || 0,
   })),
+  {
+    id: 'm150_reflex_daily',
+    category: 'endless',
+    title: 'Контракт Полигона: Реакция дня',
+    description: 'Завершите Ежедневный спринт «Реакция дня» в Полигоне Реакции.',
+    target: 1,
+    icon: 'zap',
+    rewards: { crystals: 45, alloy: 120, techData: 15 },
+    getCurrent: (p) => (p.reflexMode?.dailySprint?.claimedDates?.length || 0),
+  },
+  {
+    id: 'm150_reflex_stars10',
+    category: 'endless',
+    title: 'Контракт Полигона: Безупречность',
+    description: 'Соберите 10 звёзд в испытаниях Полигона Реакции.',
+    target: 10,
+    icon: 'star',
+    rewards: { crystals: 65, alloy: 160, techData: 22 },
+    getCurrent: (p) =>
+      Object.values(p.reflexMode?.levelRecords || {}).reduce((acc, r) => acc + (r?.bestStars || 0), 0),
+  },
 ];
 
 export interface Mission100Status {

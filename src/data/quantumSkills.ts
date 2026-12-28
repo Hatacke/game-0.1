@@ -12,9 +12,9 @@ export const QUANTUM_SKILLS: SkillDef[] = [
     branch: 'quantum',
     tier: 6,
     isQuantum: true,
-    shortHint: 'Тир VI · Все линии · Коллапс',
+    shortHint: 'Все линии · Коллапс',
     description:
-      'Открывает чёрную дыру в центре поля: стягивает врагов всех линий, срывает касты, наносит 100% бронебойный урон и вешает +28% уязвимости.',
+      'Открывает чёрную дыру в центре поля: стягивает врагов всех линий, срывает касты, наносит 100% бронебойный урон и накладывает уязвимость.',
     tierBonusLabel: SKILL_COMBAT_PROFILES.quantum_singularity.tierBonusSummary,
     accent: '#E879F9',
     baseCooldown: SKILL_COMBAT_PROFILES.quantum_singularity.baseCooldown,
@@ -23,7 +23,7 @@ export const QUANTUM_SKILLS: SkillDef[] = [
     upgradeBaseCost: 70,
     upgradeCostStep: 45,
     upgradeAlloyCost: 24,
-    upgradeBonusLabel: '+9.5% мощи за ур. (−КД, +урон/длит.)',
+    upgradeBonusLabel: '+9.5% мощи за ур. (−откат, +урон/длит.)',
     synthesis: {
       labLevel: 6,
       buildingId: 'radar_array',
@@ -38,9 +38,9 @@ export const QUANTUM_SKILLS: SkillDef[] = [
     branch: 'quantum',
     tier: 6,
     isQuantum: true,
-    shortHint: 'Тир VI · Откат + Ремонт + −КД',
+    shortHint: 'Остановка · Ремонт · −откат',
     description:
-      'Останавливает время на 3.0+ сек, очищает снаряды, отбрасывает врагов, чинит +14% ОЗ/16% щита Бастиона и ускоряет КД других навыков.',
+      'Останавливает время, очищает снаряды, отбрасывает врагов, восстанавливает ОЗ и щит Бастиона, ускоряя перезарядку других навыков.',
     tierBonusLabel: SKILL_COMBAT_PROFILES.chrono_inversion.tierBonusSummary,
     accent: '#38BDF8',
     baseCooldown: SKILL_COMBAT_PROFILES.chrono_inversion.baseCooldown,
@@ -49,7 +49,7 @@ export const QUANTUM_SKILLS: SkillDef[] = [
     upgradeBaseCost: 75,
     upgradeCostStep: 45,
     upgradeAlloyCost: 25,
-    upgradeBonusLabel: '+9.5% мощи за ур. (−КД, +эффект)',
+    upgradeBonusLabel: '+9.5% мощи за ур. (−откат, +эффект)',
     synthesis: {
       labLevel: 7,
       buildingId: 'dome_generator',
@@ -64,7 +64,7 @@ export const QUANTUM_SKILLS: SkillDef[] = [
     branch: 'quantum',
     tier: 6,
     isQuantum: true,
-    shortHint: 'Тир VI · Все линии · 100% пробив',
+    shortHint: 'Все линии · 100% бронебой',
     description:
       'Обрушивает синхронные квантово-фотонные лучи одновременно на все линии, игнорируя 100% брони, щитов и отражения.',
     tierBonusLabel: SKILL_COMBAT_PROFILES.photon_cataclysm.tierBonusSummary,
@@ -75,7 +75,7 @@ export const QUANTUM_SKILLS: SkillDef[] = [
     upgradeBaseCost: 75,
     upgradeCostStep: 48,
     upgradeAlloyCost: 26,
-    upgradeBonusLabel: '+9.5% мощи за ур. (−КД, +урон)',
+    upgradeBonusLabel: '+9.5% мощи за ур. (−откат, +урон)',
     synthesis: {
       labLevel: 7,
       buildingId: 'weapon_forge',
@@ -90,9 +90,9 @@ export const QUANTUM_SKILLS: SkillDef[] = [
     branch: 'quantum',
     tier: 6,
     isQuantum: true,
-    shortHint: 'Тир VI · Барьер + Молнии',
+    shortHint: 'Неуязвимость · Щит · Молнии',
     description:
-      'Активирует квантовый барьер: Бастион неуязвим 3.8+ сек (аптайм ≤30%), получает щит +36% и бьёт цепными разрядами по врагам.',
+      'Активирует квантовый барьер: Бастион становится неуязвим (не чаще 30% времени боя), получает усиленный щит и бьёт цепными разрядами по врагам.',
     tierBonusLabel: SKILL_COMBAT_PROFILES.aegis_protocol.tierBonusSummary,
     accent: '#2DD4BF',
     baseCooldown: SKILL_COMBAT_PROFILES.aegis_protocol.baseCooldown,
@@ -101,7 +101,7 @@ export const QUANTUM_SKILLS: SkillDef[] = [
     upgradeBaseCost: 80,
     upgradeCostStep: 48,
     upgradeAlloyCost: 28,
-    upgradeBonusLabel: '+9.5% мощи за ур. (−КД, +эффект)',
+    upgradeBonusLabel: '+9.5% мощи за ур. (−откат, +эффект)',
     synthesis: {
       labLevel: 8,
       buildingId: 'turret_perimeter',
@@ -116,9 +116,9 @@ export const QUANTUM_SKILLS: SkillDef[] = [
     branch: 'quantum',
     tier: 6,
     isQuantum: true,
-    shortHint: 'Тир VI · Омега-разгон + Волна',
+    shortHint: 'Омега-разгон · Ударная волна',
     description:
-      'На 5.5+ сек активирует Овердрайв + Двойной ствол + Перехват, ударную волну (+40% по Боссам) и мгновенное добивание врагов <20% ОЗ.',
+      'Активирует Овердрайв, Двойной ствол и Перехват, выпускает ударную волну (+40% по Боссам) и мгновенно добивает врагов ниже 20% ОЗ.',
     tierBonusLabel: SKILL_COMBAT_PROFILES.omega_resonance.tierBonusSummary,
     accent: '#F472B6',
     baseCooldown: SKILL_COMBAT_PROFILES.omega_resonance.baseCooldown,
@@ -127,7 +127,7 @@ export const QUANTUM_SKILLS: SkillDef[] = [
     upgradeBaseCost: 85,
     upgradeCostStep: 50,
     upgradeAlloyCost: 30,
-    upgradeBonusLabel: '+9.5% мощи за ур. (−КД, +эффект)',
+    upgradeBonusLabel: '+9.5% мощи за ур. (−откат, +эффект)',
     synthesis: {
       labLevel: 8,
       buildingId: 'energy_reactor',

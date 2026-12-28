@@ -3,6 +3,7 @@ import {
   getGridStructureById,
   getGridUpgradeCost,
 } from './baseGridConfig';
+import { isSiegeBossLevel } from './siegeBosses';
 import {
   BaseState,
   BuildingDef,
@@ -57,7 +58,7 @@ export const BUILDINGS: BuildingDef[] = [
     description:
       'Снабжает энергией все сооружения Цитадели и ускоряет накопление Овердрайва ядра в бою.',
     bonusPerLevelLabel: '+25 Энергии · +3% заряд Овердрайва',
-    accent: '#38BDF8',
+    accent: '#2DD4BF',
     maxLevel: 15,
     baseAlloyCost: 20,
     alloyCostStep: 15,
@@ -70,10 +71,10 @@ export const BUILDINGS: BuildingDef[] = [
     id: 'synthesis_lab',
     name: 'Лаборатория Синтеза',
     shortName: 'Лаборатория',
-    role: 'Открытие 33 новых навыков',
+    role: 'Открытие 35 новых навыков',
     description:
-      'Расшифровывает Техноданные и открывает тиры технологий (Тир 1–5) для синтеза способностей.',
-    bonusPerLevelLabel: 'Новые тиры навыков (1–5)',
+      'Расшифровывает Техноданные и открывает тиры технологий (Тир 1–6) для синтеза способностей.',
+    bonusPerLevelLabel: 'Новые тиры навыков (1–6)',
     accent: '#A78BFA',
     maxLevel: 15,
     baseAlloyCost: 22,
@@ -93,9 +94,9 @@ export const BUILDINGS: BuildingDef[] = [
     bonusPerLevelLabel: 'До 4 турелей · +8 урона/ур.',
     accent: '#FB7185',
     maxLevel: 15,
-    baseAlloyCost: 24,
+    baseAlloyCost: 22,
     alloyCostStep: 16,
-    baseCrystalCost: 14,
+    baseCrystalCost: 12,
     crystalCostStep: 11,
     energyPerLevel: 2,
     padCoords: { x: 64, y: 180 },
@@ -110,7 +111,7 @@ export const BUILDINGS: BuildingDef[] = [
     bonusPerLevelLabel: '+8% мощь Барьера · +25 ОЗ стен',
     accent: '#22D3EE',
     maxLevel: 15,
-    baseAlloyCost: 22,
+    baseAlloyCost: 24,
     alloyCostStep: 16,
     baseCrystalCost: 14,
     crystalCostStep: 11,
@@ -142,7 +143,7 @@ export const BUILDINGS: BuildingDef[] = [
     description:
       'Увеличивает шанс появления редких тактических объектов на линиях и бонус Техноданных за Оборону Базы.',
     bonusPerLevelLabel: '+4% редких объектов · +10% Техноданных',
-    accent: '#34D399',
+    accent: '#14B8A6',
     maxLevel: 15,
     baseAlloyCost: 20,
     alloyCostStep: 15,
@@ -291,18 +292,35 @@ export function getBaseTurretStats(progress: PlayerProgress): {
 
 export function getBaseSiegeRewards(
   siegeLevel: number,
-  radarLevel: number
+  radarLevel: number,
+  opts?: {
+    earlyRadarLvSum?: number;
+    masteryTechDataMult?: number;
+    labSpecB?: boolean;
+  }
 ): {
   crystals: number;
   alloy: number;
   techData: number;
+  nanites: number;
+  swarmCores: number;
+  isBossStage: boolean;
 } {
   const s = Math.max(1, siegeLevel);
-  const radarMult = 1 + radarLevel * 0.1;
+  const earlyRadarLvSum = Math.max(0, opts?.earlyRadarLvSum ?? 0);
+  const masteryTechDataMult = Math.max(1, opts?.masteryTechDataMult ?? 1);
+  const labSpecMult = opts?.labSpecB ? 1.15 : 1;
+  const radarMult = (1 + radarLevel * 0.1 + earlyRadarLvSum * 0.08) * masteryTechDataMult * labSpecMult;
+  const isBossStage = isSiegeBossLevel(s);
+  const bossBonusTechMult = isBossStage ? 1.35 : 1.0;
+  const bossBonusCrystMult = isBossStage ? 1.25 : 1.0;
   return {
-    crystals: 18 + Math.min(60, s * 4),
+    crystals: Math.round((18 + Math.min(60, s * 4)) * bossBonusCrystMult),
     alloy: 26 + s * 10,
-    techData: Math.round((14 + s * 6) * radarMult),
+    techData: Math.round((14 + s * 6) * radarMult * bossBonusTechMult),
+    nanites: 12 + s * 5,
+    swarmCores: isBossStage ? Math.max(2, Math.floor(s / 5) * 2) : 0,
+    isBossStage,
   };
 }
 

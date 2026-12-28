@@ -253,9 +253,9 @@ export function createAdminBattleBuildFromProgress(progress: PlayerProgress): Ad
     equippedSkills: [s0, s1, s2],
     skillLevels: {
       ...(progress.skillLevels || {}),
-      [s0]: Math.max(1, Math.min(5, progress.skillLevels?.[s0] ?? 1)),
-      [s1]: Math.max(1, Math.min(5, progress.skillLevels?.[s1] ?? 1)),
-      [s2]: Math.max(1, Math.min(5, progress.skillLevels?.[s2] ?? 1)),
+      [s0]: Math.max(1, Math.min(7, progress.skillLevels?.[s0] ?? 1)),
+      [s1]: Math.max(1, Math.min(7, progress.skillLevels?.[s1] ?? 1)),
+      [s2]: Math.max(1, Math.min(7, progress.skillLevels?.[s2] ?? 1)),
     },
     baseDefenseUltId: progress.base?.selectedBaseDefenseUlt || 'circular_barrage',
     ultLabLevel,
