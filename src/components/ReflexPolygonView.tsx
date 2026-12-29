@@ -3,16 +3,14 @@ import {
   Calendar,
   Check,
   CheckCircle2,
-  Clock,
+  ChevronDown,
+  ChevronUp,
   Crosshair,
-  Flame,
   Heart,
   Lock,
   Play,
-  Shield,
   Sparkles,
   Star,
-  Zap,
 } from 'lucide-react';
 import { soundEngine } from '../audio/soundEngine';
 import { ResourceIcon } from './ResourceIcon';
@@ -298,52 +296,40 @@ export const ReflexPolygonView: React.FC<ReflexPolygonViewProps> = ({
   }, [reflexState.levelRecords]);
 
   return (
-    <div className="flex-1 overflow-y-auto px-3 py-3 pb-6">
-      <div className="mx-auto flex max-w-md flex-col gap-3">
+    <div className="flex-1 overflow-y-auto px-3 py-2.5 pb-6">
+      <div className="mx-auto flex max-w-md flex-col gap-2.5">
         {/* Hero Card: Reflex Polygon */}
         <section className="relative overflow-hidden rounded-2xl border border-cyan-400/35 bg-gradient-to-br from-[#0d1c33] via-[#0b1528] to-[#111930] p-3.5 shadow-[0_10px_28px_rgba(2,6,23,0.45)]">
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-1.5">
-                <span className="inline-flex items-center gap-1 rounded-md border border-cyan-400/40 bg-cyan-500/15 px-1.5 py-0.5 text-[11px] font-bold tracking-wide text-cyan-200 uppercase">
-                  <Zap className="h-3 w-3 text-cyan-300" />
-                  Полигон Реакции
-                </span>
-                <span className="rounded-md border border-slate-700 bg-slate-900/90 px-1.5 py-0.5 font-mono-num text-[11px] font-semibold text-slate-300">
+                <span className="rounded-md border border-slate-700 bg-slate-900/90 px-1.5 py-0.5 font-mono-num text-[11px] font-semibold text-cyan-200">
                   {levelConfig.laneCount} линий
                 </span>
                 <span className="rounded-md border border-indigo-400/35 bg-indigo-500/15 px-1.5 py-0.5 text-[11px] font-semibold text-indigo-200">
                   {levelConfig.trialFormatLabel}
                 </span>
               </div>
-              <h2 className="font-display mt-1.5 text-lg font-bold tracking-tight text-white">
+              <h2 className="font-display mt-1 truncate text-lg font-bold tracking-tight text-white">
                 {levelConfig.isBossLevel && levelConfig.bossConfig
-                  ? `БОСС ${activeLevel}: ${levelConfig.bossConfig.name}`
+                  ? `Босс ${activeLevel}: ${levelConfig.bossConfig.name}`
                   : `Испытание ${activeLevel}`}
               </h2>
-              {levelConfig.isBossLevel && levelConfig.bossConfig && (
-                <div className="text-[11px] font-semibold text-amber-200/90">
-                  {levelConfig.bossConfig.subtitle}
-                </div>
-              )}
               <p className="text-[11px] text-slate-400">
                 {levelConfig.isBossLevel && levelConfig.bossConfig ? (
                   <>
-                    {levelConfig.sectorLabel} ·{' '}
-                    <span className="font-semibold text-rose-300">
-                      Босс · {levelConfig.bossConfig.maxHp} ОЗ
+                    {levelConfig.bossConfig.subtitle} ·{' '}
+                    <span className="font-mono-num font-semibold text-rose-300">
+                      {levelConfig.bossConfig.maxHp} ОЗ
                     </span>
                   </>
                 ) : (
-                  <>
-                    {levelConfig.sectorLabel} ·{' '}
-                    <span className="font-semibold text-slate-200">
-                      {levelConfig.totalWaves}{' '}
-                      {pluralize(levelConfig.totalWaves, ['волна', 'волны', 'волн'])} (~
-                      {levelConfig.targetKills}{' '}
-                      {pluralize(levelConfig.targetKills, ['враг', 'врага', 'врагов'])})
-                    </span>
-                  </>
+                  <span className="font-mono-num font-medium text-slate-300">
+                    {levelConfig.totalWaves}{' '}
+                    {pluralize(levelConfig.totalWaves, ['волна', 'волны', 'волн'])} · ~
+                    {levelConfig.targetKills}{' '}
+                    {pluralize(levelConfig.targetKills, ['враг', 'врага', 'врагов'])}
+                  </span>
                 )}
               </p>
               {levelRecord && (
@@ -361,7 +347,7 @@ export const ReflexPolygonView: React.FC<ReflexPolygonViewProps> = ({
                     ))}
                   </span>
                   <span className="font-mono-num text-slate-300">
-                    Рекорд: {levelRecord.bestScore.toLocaleString('ru-RU')} · {levelRecord.bestTime.toFixed(1)}с
+                    {levelRecord.bestScore.toLocaleString('ru-RU')} · {levelRecord.bestTime.toFixed(1)}с
                   </span>
                 </div>
               )}
@@ -369,18 +355,14 @@ export const ReflexPolygonView: React.FC<ReflexPolygonViewProps> = ({
 
             {levelConfig.isDiamondMilestone ? (
               <div className="flex shrink-0 flex-col items-end rounded-xl border border-sky-300/60 bg-sky-500/20 px-2.5 py-1.5 text-right">
-                <span className="text-[11px] font-bold tracking-wide text-sky-200 uppercase">
-                  Юбилейный
-                </span>
+                <span className="text-[11px] font-bold text-sky-200">Рубеж</span>
                 <span className="inline-flex items-center gap-1 font-mono-num text-sm font-extrabold text-white tabular-nums">
                   <ResourceIcon type="diamonds" size={14} />+{levelConfig.reward.diamonds}
                 </span>
               </div>
             ) : (
-              <div className="flex shrink-0 flex-col items-end rounded-xl border border-slate-700/80 bg-slate-900/80 px-2.5 py-1.5 text-right">
-                <span className="text-[11px] font-semibold text-slate-400">
-                  Исп. {nextMilestone.level}
-                </span>
+              <div className="flex shrink-0 flex-col items-end rounded-xl border border-slate-700/80 bg-slate-900/80 px-2 py-1 text-right">
+                <span className="text-[11px] text-slate-400">Ур. {nextMilestone.level}</span>
                 <span className="inline-flex items-center gap-1 font-mono-num text-xs font-bold text-sky-300 tabular-nums">
                   <ResourceIcon type="diamonds" size={12} />+{nextMilestone.diamonds}
                 </span>
@@ -388,49 +370,39 @@ export const ReflexPolygonView: React.FC<ReflexPolygonViewProps> = ({
             )}
           </div>
 
-          {/* Reward Preview */}
-          <div className="mt-3 rounded-xl border border-slate-800/90 bg-slate-950/70 p-2.5">
-            <div className="mb-1.5 flex items-center justify-between text-[11px]">
-              <span className="font-semibold tracking-wide text-slate-400 uppercase">
-                {isCompleted ? 'Награда за 1-е прохождение (получена)' : 'Награда за победу'}
-              </span>
-              {isCompleted && (
-                <span className="inline-flex items-center gap-1 font-semibold text-emerald-300">
-                  <CheckCircle2 className="h-3 w-3" />
-                  Пройдено
-                </span>
-              )}
-            </div>
-            <div className={isCompleted ? 'opacity-55' : ''}>
-              <RewardChips reward={levelConfig.reward} />
-            </div>
-          </div>
-
-          {/* Core Rules Strip */}
-          <div className="mt-2.5 grid grid-cols-2 gap-1.5 text-[11px]">
-            <div className="flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-900/70 px-2 py-1.5 text-slate-300">
-              <Crosshair className="h-3.5 w-3.5 shrink-0 text-cyan-400" />
-              <span>1 выстрел · Парирование ×3</span>
-            </div>
-            <div className="flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-900/70 px-2 py-1.5 text-slate-300">
-              <Heart className="h-3.5 w-3.5 shrink-0 text-rose-400" />
+          {/* Compact Rules Chips (single row, scannable) */}
+          <div className="mt-2.5 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-300">
+            <span className="inline-flex items-center gap-1 rounded-md border border-slate-800 bg-slate-900/75 px-2 py-1">
+              <Heart className="h-3 w-3 shrink-0 text-rose-400" />
               <span>
-                Лимит: {levelConfig.maxLives}{' '}
+                {levelConfig.maxLives}{' '}
                 {pluralize(levelConfig.maxLives, ['жизнь', 'жизни', 'жизней'])}
               </span>
+            </span>
+            <span className="inline-flex items-center gap-1 rounded-md border border-slate-800 bg-slate-900/75 px-2 py-1">
+              <Crosshair className="h-3 w-3 shrink-0 text-cyan-400" />
+              <span>Парирование ×3</span>
+            </span>
+            <span className="rounded-md border border-slate-800 bg-slate-900/75 px-2 py-1 text-slate-300">
+              Свайп ↓ — кувырок
+            </span>
+          </div>
+
+          {/* Reward Preview */}
+          <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800/90 bg-slate-950/70 px-2.5 py-2">
+            <div className={isCompleted ? 'opacity-60' : ''}>
+              <RewardChips reward={levelConfig.reward} compact />
             </div>
-            <div className="flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-900/70 px-2 py-1.5 text-slate-300">
-              <Flame className="h-3.5 w-3.5 shrink-0 text-amber-400" />
-              <span>Поток ×5 · Кувырок (свайп ↓)</span>
-            </div>
-            <div className="flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-900/70 px-2 py-1.5 text-slate-300">
-              <Shield className="h-3.5 w-3.5 shrink-0 text-sky-400" />
-              <span>Уклонения → Перегрузка ×2</span>
-            </div>
+            {isCompleted && (
+              <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-semibold text-emerald-300">
+                <CheckCircle2 className="h-3 w-3" />
+                Пройдено
+              </span>
+            )}
           </div>
 
           {adminMode && adminBattleBuild && onChangeAdminBattleBuild && (
-            <div className="mt-3">
+            <div className="mt-2.5">
               <AdminPreBattleBuilder
                 mode="reflex"
                 progress={progress}
@@ -449,12 +421,12 @@ export const ReflexPolygonView: React.FC<ReflexPolygonViewProps> = ({
               soundEngine.uiClick();
               onStartTrial(activeLevel);
             }}
-            className="mt-3 flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-cyan-400 to-teal-400 px-4 py-3 text-sm font-extrabold text-slate-950 shadow-[0_6px_20px_rgba(34,211,238,0.28)] transition-transform active:scale-[0.98]"
+            className="mt-2.5 flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-cyan-400 to-teal-400 px-4 py-3 text-sm font-extrabold text-slate-950 shadow-[0_6px_20px_rgba(34,211,238,0.28)] transition-transform active:scale-[0.98]"
           >
             <Play className="h-4 w-4 fill-slate-950" />
             <span>
               {isCompleted
-                ? `Тренировка: Испытание ${activeLevel}`
+                ? `Тренировка · Испытание ${activeLevel}`
                 : `Начать Испытание ${activeLevel}`}
             </span>
           </button>
@@ -464,24 +436,24 @@ export const ReflexPolygonView: React.FC<ReflexPolygonViewProps> = ({
         {onStartSpecialTrial && (
           <section className="grid grid-cols-2 gap-2">
             {/* Daily Sprint */}
-            <div className="flex flex-col justify-between rounded-xl border border-amber-400/35 bg-gradient-to-br from-amber-950/30 to-slate-950/90 p-2.5">
-              <div>
+            <div className="flex min-w-0 flex-col justify-between rounded-xl border border-amber-400/35 bg-gradient-to-br from-amber-950/30 to-slate-950/90 p-2.5">
+              <div className="min-w-0">
                 <div className="flex items-center justify-between gap-1">
-                  <span className="inline-flex items-center gap-1 text-[11px] font-bold tracking-wide text-amber-300 uppercase">
-                    <Calendar className="h-3 w-3" />
-                    Реакция дня
+                  <span className="inline-flex min-w-0 items-center gap-1 truncate text-[11px] font-bold text-amber-300">
+                    <Calendar className="h-3 w-3 shrink-0" />
+                    <span className="truncate">Реакция дня</span>
                   </span>
                   {playedDailyToday && dailyState?.bestRank && (
-                    <span className="rounded bg-amber-400/20 px-1.5 py-0.5 font-mono-num text-[11px] font-extrabold text-amber-200">
-                      Ранг {dailyState.bestRank}
+                    <span className="shrink-0 rounded bg-amber-400/20 px-1.5 py-0.5 font-mono-num text-[11px] font-extrabold text-amber-200">
+                      {dailyState.bestRank}
                     </span>
                   )}
                 </div>
-                <div className="mt-1 text-[11px] font-semibold text-white leading-tight">
+                <div className="mt-1 truncate text-[11px] font-semibold text-white">
                   {dailyConfig.dailyModifierLabel}
                 </div>
                 <div className="mt-0.5 text-[11px] text-slate-400">
-                  60с · 6 линий · Серия: {dailyState?.streak ?? 0} дн.
+                  60с · Серия {dailyState?.streak ?? 0} дн.
                 </div>
               </div>
               <button
@@ -493,27 +465,24 @@ export const ReflexPolygonView: React.FC<ReflexPolygonViewProps> = ({
                 className="mt-2 flex min-h-[40px] w-full items-center justify-center gap-1 rounded-lg border border-amber-400/50 bg-amber-500/20 px-2 py-1.5 text-[11px] font-bold text-amber-100 transition-transform active:scale-[0.98]"
               >
                 <Play className="h-3 w-3 fill-amber-200" />
-                <span>{playedDailyToday ? 'Улучшить счёт' : 'Спринт 60с'}</span>
+                <span>{playedDailyToday ? 'Улучшить' : 'Спринт 60с'}</span>
               </button>
             </div>
 
             {/* Expert 8L */}
-            <div className="flex flex-col justify-between rounded-xl border border-fuchsia-400/35 bg-gradient-to-br from-fuchsia-950/30 to-slate-950/90 p-2.5">
-              <div>
+            <div className="flex min-w-0 flex-col justify-between rounded-xl border border-fuchsia-400/35 bg-gradient-to-br from-fuchsia-950/30 to-slate-950/90 p-2.5">
+              <div className="min-w-0">
                 <div className="flex items-center justify-between gap-1">
-                  <span className="inline-flex items-center gap-1 text-[11px] font-bold tracking-wide text-fuchsia-300 uppercase">
-                    <Sparkles className="h-3 w-3" />
-                    Перегрузка 8Л
-                  </span>
-                  <span className="rounded bg-fuchsia-500/20 px-1.5 py-0.5 font-mono-num text-[11px] font-bold text-fuchsia-200">
-                    8 линий
+                  <span className="inline-flex min-w-0 items-center gap-1 truncate text-[11px] font-bold text-fuchsia-300">
+                    <Sparkles className="h-3 w-3 shrink-0" />
+                    <span className="truncate">Перегрузка 8Л</span>
                   </span>
                 </div>
                 <div className="mt-1 text-[11px] font-semibold text-white leading-tight">
-                  Эксперт-испытание
+                  Хардкор · 8 линий
                 </div>
                 <div className="mt-0.5 text-[11px] text-slate-400">
-                  Экран ≥390px · Побед: {reflexState.expert8LClears ?? 0}
+                  Побед: {reflexState.expert8LClears ?? 0}
                 </div>
               </div>
               <button
@@ -531,58 +500,21 @@ export const ReflexPolygonView: React.FC<ReflexPolygonViewProps> = ({
           </section>
         )}
 
-        {/* Lane Expansion Progression Strip */}
-        <section className="rounded-xl border border-slate-800/90 bg-slate-900/60 p-2.5">
-          <div className="mb-1.5 flex items-center justify-between text-[11px] font-semibold tracking-wide text-slate-400 uppercase">
-            <span>Расширение полос</span>
-            <span className="inline-flex items-center gap-2 font-mono-num text-cyan-300">
-              <span>Пройдено: {reflexState.highestCompletedLevel}/100</span>
-              <span className="inline-flex items-center gap-0.5 text-amber-300">
-                <Star className="h-3 w-3 fill-amber-400 text-amber-300" />
-                {totalStars}
-              </span>
-            </span>
-          </div>
-          <div className="grid grid-cols-3 gap-1.5 text-center text-[11px]">
-            <div
-              className={`rounded-lg border px-2 py-1.5 ${
-                activeLevel <= 10
-                  ? 'border-cyan-400/50 bg-cyan-500/15 text-cyan-200'
-                  : 'border-slate-800 bg-slate-950/60 text-slate-400'
-              }`}
-            >
-              <div className="font-bold">5 линий</div>
-              <div className="font-mono-num text-[11px] opacity-80">Ур. 1–10</div>
-            </div>
-            <div
-              className={`rounded-lg border px-2 py-1.5 ${
-                activeLevel >= 11 && activeLevel <= 20
-                  ? 'border-cyan-400/50 bg-cyan-500/15 text-cyan-200'
-                  : 'border-slate-800 bg-slate-950/60 text-slate-400'
-              }`}
-            >
-              <div className="font-bold">6 линий</div>
-              <div className="font-mono-num text-[11px] opacity-80">Ур. 11–20</div>
-            </div>
-            <div
-              className={`rounded-lg border px-2 py-1.5 ${
-                activeLevel >= 21
-                  ? 'border-cyan-400/50 bg-cyan-500/15 text-cyan-200'
-                  : 'border-slate-800 bg-slate-950/60 text-slate-400'
-              }`}
-            >
-              <div className="font-bold">7 линий</div>
-              <div className="font-mono-num text-[11px] opacity-80">Ур. 21–100</div>
-            </div>
-          </div>
-        </section>
-
         {/* Trial Ladder with Decade Tabs (1-10 ... 91-100) */}
         <section className="rounded-xl border border-slate-800/90 bg-slate-900/60 p-3">
           <div className="mb-2 flex items-center justify-between gap-2">
-            <h3 className="text-xs font-bold tracking-wide text-slate-200 uppercase">
-              Лестница испытаний
-            </h3>
+            <div className="min-w-0">
+              <h3 className="text-xs font-bold text-slate-200">
+                Лестница испытаний
+              </h3>
+              <div className="mt-0.5 flex items-center gap-2 font-mono-num text-[11px] text-slate-400">
+                <span className="text-cyan-300">{reflexState.highestCompletedLevel}/100</span>
+                <span className="inline-flex items-center gap-0.5 text-amber-300">
+                  <Star className="h-3 w-3 fill-amber-400 text-amber-300" />
+                  {totalStars}
+                </span>
+              </div>
+            </div>
             {activeLevel !== realUnlockedLevel && (
               <button
                 type="button"
@@ -591,9 +523,9 @@ export const ReflexPolygonView: React.FC<ReflexPolygonViewProps> = ({
                   setSelectedLevel(realUnlockedLevel);
                   setActiveDecadeIdx(Math.min(9, Math.floor((realUnlockedLevel - 1) / 10)));
                 }}
-                className="flex min-h-[44px] items-center rounded-lg border border-cyan-400/35 bg-cyan-500/10 px-3 text-[11px] font-semibold text-cyan-300 hover:text-cyan-200"
+                className="flex min-h-[38px] shrink-0 items-center rounded-lg border border-cyan-400/35 bg-cyan-500/10 px-2.5 text-[11px] font-semibold text-cyan-300 hover:text-cyan-200"
               >
-                К текущему (Ур. {realUnlockedLevel})
+                К текущему ({realUnlockedLevel})
               </button>
             )}
           </div>
@@ -700,38 +632,44 @@ export const ReflexPolygonView: React.FC<ReflexPolygonViewProps> = ({
           </div>
         </section>
 
-        {/* Enemy & Bonus Intel with Real Mini-SVG Previews (all 13 types) */}
-        <section className="rounded-xl border border-slate-800/90 bg-slate-900/50 p-3">
-          <div className="mb-2 flex items-center justify-between">
-            <div className="flex items-center gap-1.5 text-[11px] font-bold tracking-wide text-slate-400 uppercase">
-              <Clock className="h-3 w-3 text-cyan-400" />
-              <span>Цели и дроны Полигона (13 типов)</span>
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                soundEngine.uiClick();
-                setIntelExpanded((v) => !v);
-              }}
-              className="rounded-md border border-slate-700 bg-slate-900 px-2 py-1 text-[11px] font-semibold text-cyan-300"
-            >
-              {intelExpanded ? 'Свернуть' : 'Показать все 13'}
-            </button>
-          </div>
-          <div className="grid grid-cols-1 gap-1.5 text-[11px] leading-snug text-slate-300">
-            {(intelExpanded ? INTEL_ITEMS : INTEL_ITEMS.slice(0, 6)).map((item) => (
-              <div
-                key={item.kind}
-                className="flex items-center gap-2.5 rounded-lg border border-slate-800/80 bg-slate-950/60 px-2.5 py-1.5"
-              >
-                <ReflexTargetSvg kind={item.kind} />
-                <div className="min-w-0">
-                  <div className={`font-bold ${item.accent}`}>{item.name}</div>
-                  <div className="text-slate-400">{item.desc}</div>
+        {/* Collapsible Enemy & Bonus Intel (closed by default to reduce clutter) */}
+        <section className="rounded-xl border border-slate-800/90 bg-slate-900/50">
+          <button
+            type="button"
+            onClick={() => {
+              soundEngine.uiClick();
+              setIntelExpanded((v) => !v);
+            }}
+            className="flex min-h-[44px] w-full items-center justify-between gap-2 px-3 py-2 text-left"
+          >
+            <span className="text-xs font-semibold text-slate-300">
+              Справочник целей ({INTEL_ITEMS.length})
+            </span>
+            <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-semibold text-cyan-300">
+              <span>{intelExpanded ? 'Свернуть' : 'Открыть'}</span>
+              {intelExpanded ? (
+                <ChevronUp className="h-3.5 w-3.5" />
+              ) : (
+                <ChevronDown className="h-3.5 w-3.5" />
+              )}
+            </span>
+          </button>
+          {intelExpanded && (
+            <div className="grid grid-cols-1 gap-1.5 border-t border-slate-800/80 p-2.5 text-[11px] leading-snug text-slate-300">
+              {INTEL_ITEMS.map((item) => (
+                <div
+                  key={item.kind}
+                  className="flex items-center gap-2.5 rounded-lg border border-slate-800/80 bg-slate-950/60 px-2.5 py-1.5"
+                >
+                  <ReflexTargetSvg kind={item.kind} />
+                  <div className="min-w-0">
+                    <div className={`font-bold ${item.accent}`}>{item.name}</div>
+                    <div className="text-slate-400">{item.desc}</div>
+                  </div>
                 </div>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </section>
       </div>
     </div>

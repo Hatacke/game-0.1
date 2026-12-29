@@ -5326,7 +5326,8 @@ export default function App() {
         ) : (
           <>
             {/* Main Menu Top Bar */}
-            <header className="flex shrink-0 items-center justify-between gap-1 overflow-x-clip border-b border-slate-800/90 bg-[#0B1220] px-1.5 py-1">
+            <header className="game-chrome-top relative z-30 flex shrink-0 items-center justify-between gap-2 overflow-x-clip px-2.5 py-1.5">
+              {/* Left: Crisp Commander Avatar */}
               <div className="flex shrink-0 items-center">
                 <button
                   type="button"
@@ -5338,7 +5339,7 @@ export default function App() {
                   aria-label="Аватар игры: открыть экран Героя"
                   className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition-transform active:scale-95"
                 >
-                  <span className="h-9 w-9 overflow-hidden rounded-xl border border-cyan-400/40 bg-[#060B14] shadow-[0_0_12px_rgba(34,211,238,0.22)] hover:border-cyan-300">
+                  <span className="h-9 w-9 overflow-hidden rounded-xl ring-1 ring-white/15 bg-[#060B14] shadow-[0_4px_12px_rgba(2,6,23,0.65)] transition-all hover:ring-teal-300/60">
                     <img
                       src={`${import.meta.env.BASE_URL}app-icon.png`}
                       alt="Аватар игры Рубеж: Хроники Разлома"
@@ -5348,17 +5349,32 @@ export default function App() {
                 </button>
               </div>
 
-              <div className="relative flex min-w-0 shrink items-center gap-0.5">
-                <div className="flex min-w-0 items-center gap-1 font-mono-num text-micro font-semibold tabular-nums">
+              {/* Center: Clean unboxed resource counters (tabular-nums, zero collision on 360px) */}
+              <div className="relative flex min-w-0 flex-1 items-center justify-end gap-1">
+                <div className="flex min-w-0 items-center gap-2 font-mono-num text-[12px] font-semibold tabular-nums">
                   {isCurrencyVisibleInOnboarding('alloy', storyState, progress, adminUnlockAll) && (
-                    <span className="story-tab-slide flex items-center gap-0.5 whitespace-nowrap text-amber-300" title={`Сплав: ${progress.alloy}`}>
-                      <ResourceIcon type="alloy" size={11} />
-                      {progress.alloy >= 1000 ? `${(progress.alloy / 1000).toFixed(1)}k` : progress.alloy}
+                    <span
+                      className="story-tab-slide flex items-center gap-1 whitespace-nowrap text-amber-200"
+                      title={`Сплав: ${progress.alloy}`}
+                    >
+                      <ResourceIcon type="alloy" size={13} />
+                      <span>
+                        {progress.alloy >= 1000
+                          ? `${(progress.alloy / 1000).toFixed(1)}k`
+                          : progress.alloy}
+                      </span>
                     </span>
                   )}
-                  <span className="flex items-center gap-0.5 whitespace-nowrap text-cyan-300" title={`Кристаллы: ${progress.crystals}`}>
-                    <ResourceIcon type="crystals" size={11} />
-                    {progress.crystals >= 1000 ? `${(progress.crystals / 1000).toFixed(1)}k` : progress.crystals}
+                  <span
+                    className="flex items-center gap-1 whitespace-nowrap text-cyan-200"
+                    title={`Кристаллы: ${progress.crystals}`}
+                  >
+                    <ResourceIcon type="crystals" size={13} />
+                    <span>
+                      {progress.crystals >= 1000
+                        ? `${(progress.crystals / 1000).toFixed(1)}k`
+                        : progress.crystals}
+                    </span>
                   </span>
                   {isCurrencyVisibleInOnboarding('diamonds', storyState, progress, adminUnlockAll) && (
                     <button
@@ -5368,10 +5384,10 @@ export default function App() {
                         setShowDiamondShop(true);
                       }}
                       title="Алмазы · Открыть Алмазный магазин"
-                      className="story-tab-slide flex h-10 min-w-[40px] shrink-0 items-center justify-center px-0.5 whitespace-nowrap transition-transform active:scale-95"
+                      className="story-tab-slide flex h-10 shrink-0 items-center justify-center whitespace-nowrap transition-transform active:scale-95"
                     >
-                      <span className="flex items-center gap-0.5 rounded-md border border-sky-400/45 bg-gradient-to-r from-sky-500/20 to-violet-500/20 px-1.5 py-1 text-sky-200 hover:border-sky-300">
-                        <ResourceIcon type="diamonds" size={11} />
+                      <span className="flex items-center gap-1 rounded-lg bg-sky-400/[0.12] px-2 py-1 text-sky-200 ring-1 ring-sky-400/25 transition-colors hover:bg-sky-400/[0.2]">
+                        <ResourceIcon type="diamonds" size={12} />
                         <span className="tabular-nums">
                           {(progress.diamonds || 0) >= 1000
                             ? `${((progress.diamonds || 0) / 1000).toFixed(1)}k`
@@ -5392,17 +5408,17 @@ export default function App() {
                       }}
                       title="Склад редких ресурсов"
                       aria-label="Открыть склад ресурсов"
-                      className="story-tab-slide flex h-10 w-10 shrink-0 items-center justify-center transition-transform active:scale-95"
+                      className="story-tab-slide flex h-10 w-9 shrink-0 items-center justify-center transition-transform active:scale-95"
                     >
                       <span
-                        className={`flex h-7 items-center gap-0.5 rounded-md border px-1.5 text-micro font-bold transition-colors ${
+                        className={`flex h-7 items-center gap-0.5 rounded-lg px-1.5 text-micro font-bold transition-colors ${
                           showResourceVault
-                            ? 'border-teal-400/70 bg-teal-500/20 text-teal-200'
-                            : 'border-slate-700/90 bg-slate-900/90 text-slate-300 hover:border-slate-600'
+                            ? 'bg-teal-400/20 text-teal-200 ring-1 ring-teal-400/40'
+                            : 'bg-white/[0.04] text-slate-300 hover:bg-white/[0.08]'
                         }`}
                       >
-                        <ResourceIcon type="techData" size={11} />
-                        <ChevronDown className="h-3 w-3 shrink-0" />
+                        <ResourceIcon type="techData" size={12} />
+                        <ChevronDown className="h-3 w-3 shrink-0 opacity-75" />
                       </span>
                     </button>
                   )}
@@ -5419,22 +5435,22 @@ export default function App() {
                           ? 'Серия входов · Доступна награда!'
                           : `Серия входов: ${loginStreakStatus.effectiveDisplayStreak} дн.`
                       }
-                      className="story-tab-slide relative flex h-10 min-w-[40px] shrink-0 items-center justify-center px-0.5 whitespace-nowrap transition-transform active:scale-95"
+                      className="story-tab-slide relative flex h-10 shrink-0 items-center justify-center whitespace-nowrap transition-transform active:scale-95"
                     >
                       <span
-                        className={`flex h-7 items-center gap-0.5 rounded-md border px-1.5 transition-colors ${
+                        className={`flex h-7 items-center gap-1 rounded-lg px-1.5 transition-colors ${
                           loginStreakStatus.hasAnyUnclaimed
-                            ? 'border-amber-400/65 bg-amber-500/20 text-amber-200 hover:border-amber-300'
-                            : 'border-slate-700/90 bg-slate-900/90 text-amber-300 hover:border-slate-600'
+                            ? 'bg-amber-400/20 text-amber-200 ring-1 ring-amber-400/45'
+                            : 'bg-white/[0.04] text-amber-300/90 hover:bg-white/[0.08]'
                         }`}
                       >
-                        <StreakIcon size={11} />
+                        <StreakIcon size={12} />
                         <span className="tabular-nums">{loginStreakStatus.effectiveDisplayStreak}</span>
                       </span>
                       {loginStreakStatus.hasAnyUnclaimed && (
                         <span
                           aria-hidden="true"
-                          className="absolute right-0.5 top-1 h-2 w-2 rounded-full border border-slate-950 bg-rose-500 shadow-[0_0_6px_rgba(244,63,94,0.85)]"
+                          className="absolute right-0 top-1 h-2 w-2 rounded-full bg-rose-500 ring-2 ring-[#070B16]"
                         />
                       )}
                     </button>
@@ -5443,105 +5459,97 @@ export default function App() {
 
                 {/* Collapsible Resource Vault Popover */}
                 {showResourceVault && (
-                  <div className="absolute right-0 top-11 z-50 w-56 rounded-2xl border border-white/15 bg-slate-950/95 p-3 shadow-[0_16px_40px_rgba(2,6,23,0.85)] backdrop-blur-md">
+                  <div className="game-surface absolute right-0 top-11 z-50 w-56 rounded-2xl bg-[#0B1222]/96 p-3 backdrop-blur-xl">
                     <div className="mb-2 flex items-center justify-between">
-                      <span className="text-micro font-bold tracking-wide text-slate-200 uppercase">
-                        Склад ресурсов
+                      <span className="text-label font-semibold text-slate-200">
+                        Редкие ресурсы
                       </span>
                       <button
                         type="button"
                         onClick={() => setShowResourceVault(false)}
                         aria-label="Закрыть склад ресурсов"
-                        className="flex h-10 w-10 items-center justify-center rounded-lg text-slate-400 hover:text-white"
+                        className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-white/[0.06] hover:text-white"
                       >
                         <X className="h-4 w-4" />
                       </button>
                     </div>
-                    <div className="grid grid-cols-2 gap-1.5 font-mono-num text-label">
-                      <div className="flex items-center gap-2 rounded-lg border border-violet-500/25 bg-violet-950/30 px-2 py-1.5">
-                        <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-violet-400/35 bg-violet-500/15">
-                          <ResourceIcon type="techData" size={14} />
-                        </div>
+                    <div className="grid grid-cols-2 gap-2 font-mono-num text-label">
+                      <div className="flex items-center gap-2 rounded-xl bg-white/[0.03] px-2.5 py-2">
+                        <ResourceIcon type="techData" size={15} />
                         <div className="min-w-0">
-                          <div className="truncate text-micro text-slate-400">Техноданные</div>
-                          <div className="font-bold text-violet-300">{progress.techData}</div>
+                          <div className="truncate font-sans text-micro text-slate-400">Техно</div>
+                          <div className="font-bold text-violet-300 tabular-nums">{progress.techData}</div>
                         </div>
                       </div>
-                      <div className="flex items-center gap-2 rounded-lg border border-purple-500/25 bg-purple-950/30 px-2 py-1.5">
-                        <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-purple-400/35 bg-purple-500/15">
-                          <ResourceIcon type="plasma" size={14} />
-                        </div>
+                      <div className="flex items-center gap-2 rounded-xl bg-white/[0.03] px-2.5 py-2">
+                        <ResourceIcon type="plasma" size={15} />
                         <div className="min-w-0">
-                          <div className="truncate text-micro text-slate-400">Плазма</div>
-                          <div className="font-bold text-purple-300">{progress.plasma ?? 0}</div>
+                          <div className="truncate font-sans text-micro text-slate-400">Плазма</div>
+                          <div className="font-bold text-purple-300 tabular-nums">{progress.plasma ?? 0}</div>
                         </div>
                       </div>
-                      <div className="flex items-center gap-2 rounded-lg border border-emerald-500/25 bg-emerald-950/30 px-2 py-1.5">
-                        <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-emerald-400/35 bg-emerald-500/15">
-                          <ResourceIcon type="nanites" size={14} />
-                        </div>
+                      <div className="flex items-center gap-2 rounded-xl bg-white/[0.03] px-2.5 py-2">
+                        <ResourceIcon type="nanites" size={15} />
                         <div className="min-w-0">
-                          <div className="truncate text-micro text-slate-400">Наниты</div>
-                          <div className="font-bold text-emerald-300">{progress.nanites ?? 0}</div>
+                          <div className="truncate font-sans text-micro text-slate-400">Наниты</div>
+                          <div className="font-bold text-emerald-300 tabular-nums">{progress.nanites ?? 0}</div>
                         </div>
                       </div>
-                      <div className="flex items-center gap-2 rounded-lg border border-rose-500/25 bg-rose-950/30 px-2 py-1.5">
-                        <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-rose-400/35 bg-rose-500/15">
-                          <ResourceIcon type="swarmCores" size={14} />
-                        </div>
+                      <div className="flex items-center gap-2 rounded-xl bg-white/[0.03] px-2.5 py-2">
+                        <ResourceIcon type="swarmCores" size={15} />
                         <div className="min-w-0">
-                          <div className="truncate text-micro text-slate-400">Ядра Роя</div>
-                          <div className="font-bold text-rose-300">{progress.swarmCores ?? 0}</div>
+                          <div className="truncate font-sans text-micro text-slate-400">Ядра</div>
+                          <div className="font-bold text-rose-300 tabular-nums">{progress.swarmCores ?? 0}</div>
                         </div>
                       </div>
                     </div>
                   </div>
                 )}
-                <button
-                  type="button"
-                  onClick={() => {
-                    soundEngine.uiClick();
-                    setShowSettings(true);
-                  }}
-                  aria-label="Настройки"
-                  title={
-                    updateResult?.status === 'available'
-                      ? `Доступно обновление v${updateResult.latestVersion}`
-                      : 'Настройки'
-                  }
-                  className="flex h-10 w-10 shrink-0 items-center justify-center transition-transform active:scale-95"
-                >
-                  <span className="relative flex h-8 w-8 items-center justify-center rounded-lg border border-slate-800 bg-slate-900 text-slate-300 transition-colors hover:border-slate-700 hover:text-white">
-                    <Settings className="h-4 w-4" />
+
+                {/* Right Utility Icons (Calm, borderless, crisp touch targets) */}
+                <div className="ml-0.5 flex shrink-0 items-center">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      soundEngine.uiClick();
+                      setShowSettings(true);
+                    }}
+                    aria-label="Настройки"
+                    title={
+                      updateResult?.status === 'available'
+                        ? `Доступно обновление v${updateResult.latestVersion}`
+                        : 'Настройки'
+                    }
+                    className="relative flex h-10 w-9 shrink-0 items-center justify-center rounded-xl text-slate-400 transition-colors hover:bg-white/[0.06] hover:text-slate-100 active:scale-95"
+                  >
+                    <Settings className="h-[18px] w-[18px]" />
                     {updateResult?.status === 'available' && (
                       <span
                         aria-hidden="true"
-                        className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full border border-slate-950 bg-teal-400 shadow-[0_0_8px_rgba(45,212,191,0.9)]"
+                        className="absolute right-1.5 top-2 h-2 w-2 rounded-full bg-teal-400 ring-2 ring-[#070B16]"
                       />
                     )}
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  onClick={handleToggleMute}
-                  aria-label={progress.muted ? 'Включить звук' : 'Выключить звук'}
-                  className="flex h-10 w-10 shrink-0 items-center justify-center transition-transform active:scale-95"
-                >
-                  <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-800 bg-slate-900 text-slate-300 transition-colors hover:border-slate-700 hover:text-white">
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleToggleMute}
+                    aria-label={progress.muted ? 'Включить звук' : 'Выключить звук'}
+                    className="flex h-10 w-9 shrink-0 items-center justify-center rounded-xl text-slate-400 transition-colors hover:bg-white/[0.06] hover:text-slate-100 active:scale-95"
+                  >
                     {progress.muted ? (
-                      <VolumeX className="h-4 w-4" />
+                      <VolumeX className="h-[18px] w-[18px] text-slate-500" />
                     ) : (
-                      <Volume2 className="h-4 w-4" />
+                      <Volume2 className="h-[18px] w-[18px]" />
                     )}
-                  </span>
-                </button>
+                  </button>
+                </div>
               </div>
             </header>
 
-            {/* Map Tab: Campaign / Endless / Reflex Polygon / Deep Raid Switcher */}
+            {/* Map Tab: Clean Segmented Mode Switcher (Кампания / Рубеж / Полигон / Рейд) */}
             {activeTab === 'map' && (storyState.completed || adminUnlockAll) && (
-              <div className="shrink-0 border-b border-slate-800/80 bg-[#0D1526]/95 px-2.5 py-2">
-                <div className="grid grid-cols-4 gap-1 rounded-xl border border-slate-800 bg-slate-950/80 p-1">
+              <div className="shrink-0 bg-[#050811] px-3 pb-1.5 pt-2.5">
+                <div className="game-rail grid grid-cols-4 gap-1 rounded-2xl p-1">
                   <button
                     type="button"
                     data-story-target="map-mode-campaign"
@@ -5549,17 +5557,22 @@ export default function App() {
                       soundEngine.uiClick();
                       setMapSubMode('campaign');
                     }}
-                    className={`flex min-h-[44px] flex-col items-center justify-center rounded-lg px-1 py-1.5 text-label leading-tight font-semibold whitespace-nowrap transition-colors ${
+                    className={`flex min-h-[44px] flex-col items-center justify-center rounded-xl px-1 py-1.5 leading-tight whitespace-nowrap transition-all active:scale-[0.98] ${
                       mapSubMode === 'campaign'
-                        ? 'bg-teal-400/15 text-teal-300'
+                        ? 'bg-[#16233B] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_4px_12px_rgba(2,6,23,0.45)]'
                         : 'text-slate-400 hover:text-slate-200'
                     }`}
                   >
-                    <span>Кампания</span>
-                    <span className="mt-0.5 text-micro font-medium text-slate-400 tabular-nums">
-                      {SECTORS.length} секторов
+                    <span className="text-[12px] font-semibold">Кампания</span>
+                    <span
+                      className={`mt-0.5 font-mono-num text-[10px] tabular-nums ${
+                        mapSubMode === 'campaign' ? 'text-teal-300' : 'text-slate-500'
+                      }`}
+                    >
+                      {progress.clearedSectors.length}/{SECTORS.length}
                     </span>
                   </button>
+
                   <button
                     type="button"
                     onClick={() => {
@@ -5570,32 +5583,37 @@ export default function App() {
                       }
                       setMapSubMode('endless');
                     }}
-                    className={`flex min-h-[44px] flex-col items-center justify-center rounded-lg px-1 py-1.5 text-label leading-tight font-semibold whitespace-nowrap transition-colors ${
+                    className={`relative flex min-h-[44px] flex-col items-center justify-center rounded-xl px-1 py-1.5 leading-tight whitespace-nowrap transition-all active:scale-[0.98] ${
                       !unlocks.endlessAndDeepRaidUnlocked
-                        ? 'text-slate-500 opacity-75'
+                        ? 'text-slate-500 opacity-70'
                         : mapSubMode === 'endless'
-                          ? 'bg-teal-400/15 text-teal-300'
+                          ? 'bg-[#16233B] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_4px_12px_rgba(2,6,23,0.45)]'
                           : 'text-slate-400 hover:text-slate-200'
                     }`}
                   >
-                    <span className="flex items-center gap-0.5">
-                      {!unlocks.endlessAndDeepRaidUnlocked && <Lock className="h-2.5 w-2.5 shrink-0" />}
+                    <span className="flex items-center gap-1 text-[12px] font-semibold">
+                      {!unlocks.endlessAndDeepRaidUnlocked && <Lock className="h-3 w-3 shrink-0" />}
                       <span>Рубеж</span>
                     </span>
                     {!unlocks.endlessAndDeepRaidUnlocked ? (
-                      <span className="mt-0.5 rounded bg-slate-800 px-1 font-mono-num text-micro font-semibold text-slate-400">
+                      <span className="mt-0.5 font-mono-num text-[10px] text-slate-500">
                         {UNLOCK_BADGES.endlessAndDeepRaid}
                       </span>
                     ) : unclaimedEndlessMilestones > 0 ? (
-                      <span className="mt-0.5 rounded bg-amber-400 px-1 font-mono-num text-micro font-bold text-slate-950">
+                      <span className="mt-0.5 font-mono-num text-[10px] font-bold text-amber-300">
                         +{unclaimedEndlessMilestones}
                       </span>
-                    ) : (
-                      <span className="mt-0.5 text-micro font-medium text-slate-400">
-                        Волны
+                    ) : endlessProgress.bestWave > 0 ? (
+                      <span
+                        className={`mt-0.5 font-mono-num text-[10px] tabular-nums ${
+                          mapSubMode === 'endless' ? 'text-teal-300' : 'text-slate-500'
+                        }`}
+                      >
+                        В.{endlessProgress.bestWave}
                       </span>
-                    )}
+                    ) : null}
                   </button>
+
                   {/* Strictly between Рубеж and Рейд: Полигон Реакции */}
                   <button
                     type="button"
@@ -5604,29 +5622,29 @@ export default function App() {
                       soundEngine.uiClick();
                       setMapSubMode('reflex');
                     }}
-                    className={`flex min-h-[44px] flex-col items-center justify-center rounded-lg border px-1 py-1.5 text-label leading-tight font-semibold transition-colors ${
+                    className={`flex min-h-[44px] flex-col items-center justify-center rounded-xl px-1 py-1.5 leading-tight whitespace-nowrap transition-all active:scale-[0.98] ${
                       mapSubMode === 'reflex'
-                        ? 'border-cyan-400/45 bg-cyan-400/15 text-cyan-200'
-                        : reflexNextPreview.isDiamondMilestone
-                          ? 'border-sky-400/35 bg-sky-500/10 text-sky-200 hover:bg-sky-500/15'
-                          : 'border-transparent text-slate-300 hover:text-cyan-200'
+                        ? 'bg-[#16233B] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_4px_12px_rgba(2,6,23,0.45)]'
+                        : 'text-slate-400 hover:text-slate-200'
                     }`}
-                    title={`Полигон Реакции · Ур. ${reflexNextPreview.level} (${reflexNextPreview.laneCount} линий)`}
+                    title={`Полигон Реакции · Испытание ${reflexNextPreview.level}`}
                   >
-                    <span className="flex items-center gap-0.5 whitespace-nowrap">
-                      <Zap className="h-2.5 w-2.5 shrink-0 text-cyan-300" />
-                      <span>Полигон</span>
-                    </span>
+                    <span className="text-[12px] font-semibold">Полигон</span>
                     {reflexNextPreview.isDiamondMilestone ? (
-                      <span className="mt-0.5 inline-flex items-center gap-0.5 rounded bg-sky-400/25 px-1 font-mono-num text-micro font-extrabold text-sky-200 tabular-nums">
-                        <ResourceIcon type="diamonds" size={9} />+{reflexNextPreview.reward.diamonds}
+                      <span className="mt-0.5 inline-flex items-center gap-0.5 font-mono-num text-[10px] font-bold text-sky-300 tabular-nums">
+                        <ResourceIcon type="diamonds" size={10} />+{reflexNextPreview.reward.diamonds}
                       </span>
                     ) : (
-                      <span className="mt-0.5 text-center font-mono-num text-[11px] leading-tight text-cyan-300/90 tabular-nums whitespace-nowrap">
-                        Ур. {reflexNextPreview.level}
+                      <span
+                        className={`mt-0.5 font-mono-num text-[10px] tabular-nums ${
+                          mapSubMode === 'reflex' ? 'text-cyan-300' : 'text-slate-500'
+                        }`}
+                      >
+                        #{reflexNextPreview.level}
                       </span>
                     )}
                   </button>
+
                   {(() => {
                     const raidTabUnlocked =
                       unlocks.deepRaidUnlocked ||
@@ -5648,33 +5666,29 @@ export default function App() {
                           }
                           setMapSubMode('deep_raid');
                         }}
-                        className={`flex flex-col items-center justify-center rounded-lg px-1 py-1.5 text-[11px] leading-tight font-semibold whitespace-nowrap transition-colors ${
+                        className={`flex min-h-[44px] flex-col items-center justify-center rounded-xl px-1 py-1.5 leading-tight whitespace-nowrap transition-all active:scale-[0.98] ${
                           raidHighlight ? 'story-unlock-materialize' : ''
                         } ${
                           !raidTabUnlocked
-                            ? 'text-slate-500 opacity-75'
+                            ? 'text-slate-500 opacity-70'
                             : mapSubMode === 'deep_raid'
-                              ? 'bg-fuchsia-400/15 text-fuchsia-300'
+                              ? 'bg-[#211A3A] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_4px_12px_rgba(2,6,23,0.45)]'
                               : 'text-slate-400 hover:text-slate-200'
                         }`}
                       >
-                        <span className="flex items-center gap-0.5">
-                          {!raidTabUnlocked && <Lock className="h-2.5 w-2.5 shrink-0" />}
+                        <span className="flex items-center gap-1 text-[12px] font-semibold">
+                          {!raidTabUnlocked && <Lock className="h-3 w-3 shrink-0" />}
                           <span>Рейд</span>
                         </span>
                         {!raidTabUnlocked ? (
-                          <span className="mt-0.5 rounded bg-slate-800 px-1 font-mono-num text-[11px] font-semibold text-slate-400">
+                          <span className="mt-0.5 font-mono-num text-[10px] text-slate-500">
                             {UNLOCK_BADGES.deepRaid}
                           </span>
                         ) : unclaimedDeepRaidMilestones > 0 ? (
-                          <span className="mt-0.5 rounded bg-amber-400 px-1 font-mono-num text-[11px] font-bold text-slate-950">
+                          <span className="mt-0.5 font-mono-num text-[10px] font-bold text-amber-300">
                             +{unclaimedDeepRaidMilestones}
                           </span>
-                        ) : (
-                          <span className="mt-0.5 font-mono-num text-[11px] text-slate-400">
-                            Боссы
-                          </span>
-                        )}
+                        ) : null}
                       </button>
                     );
                   })()}
@@ -5906,7 +5920,7 @@ export default function App() {
               return (
             <nav
               aria-label="Основная навигация"
-              className={`grid shrink-0 ${gridColsClass} border-t border-slate-800/90 bg-[#0B1220] px-2 pt-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))]`}
+              className={`game-chrome-bottom grid shrink-0 ${gridColsClass} gap-1 px-2 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))]`}
             >
               {showMap && (
               <button
@@ -5916,23 +5930,29 @@ export default function App() {
                   soundEngine.uiClick();
                   setActiveTab('map');
                 }}
-                className={`story-tab-slide flex min-h-[46px] flex-col items-center justify-center gap-1 rounded-lg transition-colors whitespace-nowrap ${
+                className={`story-tab-slide relative flex min-h-[48px] flex-col items-center justify-center gap-1 rounded-xl transition-all whitespace-nowrap active:scale-[0.96] ${
                   activeTab === 'map'
-                    ? 'bg-teal-400/12 text-teal-300'
-                    : 'text-slate-400 hover:text-slate-200'
+                    ? 'bg-teal-400/[0.08] text-teal-300'
+                    : 'text-slate-500 hover:text-slate-300'
                 }`}
               >
+                {activeTab === 'map' && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute top-0 h-[2px] w-7 rounded-full bg-teal-400 shadow-[0_0_8px_rgba(45,212,191,0.85)]"
+                  />
+                )}
                 <div className="relative inline-flex items-center justify-center overflow-visible px-2.5">
-                  <MapIcon className="h-4 w-4" />
+                  <MapIcon className="h-[18px] w-[18px]" />
                   {unlocks.endlessAndDeepRaidUnlocked &&
                     (unclaimedEndlessMilestones > 0 || unclaimedDeepRaidMilestones > 0) && (
                       <span
-                        className="absolute right-1 -top-1 h-2 w-2 rounded-full bg-amber-400"
+                        className="absolute right-1 -top-1 h-2 w-2 rounded-full bg-amber-400 ring-2 ring-[#070B16]"
                         aria-label="Доступна награда рубежа или рейда"
                       />
                     )}
                 </div>
-                <span className="text-micro font-semibold">Карта</span>
+                <span className="text-[11px] font-semibold tracking-tight">Карта</span>
               </button>
               )}
 
@@ -5949,37 +5969,40 @@ export default function App() {
                   setActiveTab('base');
                 }}
                 title={unlocks.baseUnlocked ? 'База' : `База · ${UNLOCK_BADGES.base}`}
-                className={`story-tab-slide flex min-h-[46px] flex-col items-center justify-center gap-0.5 rounded-lg transition-colors whitespace-nowrap ${
+                className={`story-tab-slide relative flex min-h-[48px] flex-col items-center justify-center gap-1 rounded-xl transition-all whitespace-nowrap active:scale-[0.96] ${
                   !unlocks.baseUnlocked
-                    ? 'text-slate-400 opacity-85'
+                    ? 'text-slate-600'
                     : activeTab === 'base'
-                      ? 'bg-teal-400/12 text-teal-300'
-                      : 'text-slate-400 hover:text-slate-200'
+                      ? 'bg-teal-400/[0.08] text-teal-300'
+                      : 'text-slate-500 hover:text-slate-300'
                 }`}
               >
+                {unlocks.baseUnlocked && activeTab === 'base' && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute top-0 h-[2px] w-7 rounded-full bg-teal-400 shadow-[0_0_8px_rgba(45,212,191,0.85)]"
+                  />
+                )}
                 <div className="relative inline-flex items-center justify-center overflow-visible px-2.5">
                   {unlocks.baseUnlocked ? (
-                    <Building2 className="h-4 w-4" />
+                    <Building2 className="h-[18px] w-[18px]" />
                   ) : (
-                    <Lock className="h-4 w-4" />
+                    <Lock className="h-[17px] w-[17px]" />
                   )}
                   {unlocks.baseUnlocked &&
                     unlocks.labCraftExpeditionsUnlocked &&
                     readyExpeditionsCount > 0 && (
                       <span
-                        className="absolute right-0 -top-1 rounded-full bg-emerald-400 px-1 font-mono-num text-micro font-bold leading-tight text-slate-950"
+                        className="absolute right-0 -top-1 rounded-full bg-emerald-400 px-1.5 font-mono-num text-[10px] font-extrabold leading-tight text-slate-950 ring-2 ring-[#070B16]"
                         aria-label="Готовы экспедиции"
                       >
                         {readyExpeditionsCount}
                       </span>
                     )}
-                  {!unlocks.baseUnlocked && (
-                    <span className="ml-1 rounded bg-slate-800 px-1 font-mono-num text-[11px] font-semibold leading-tight text-slate-300">
-                      {UNLOCK_BADGES.base}
-                    </span>
-                  )}
                 </div>
-                <span className="text-micro font-semibold">База</span>
+                <span className="text-[11px] font-semibold tracking-tight">
+                  {unlocks.baseUnlocked ? 'База' : UNLOCK_BADGES.base}
+                </span>
               </button>
               )}
 
@@ -5991,14 +6014,20 @@ export default function App() {
                   soundEngine.uiClick();
                   setActiveTab('hero');
                 }}
-                className={`story-tab-slide flex min-h-[46px] flex-col items-center justify-center gap-1 rounded-lg transition-colors whitespace-nowrap ${
+                className={`story-tab-slide relative flex min-h-[48px] flex-col items-center justify-center gap-1 rounded-xl transition-all whitespace-nowrap active:scale-[0.96] ${
                   activeTab === 'hero'
-                    ? 'bg-teal-400/12 text-teal-300'
-                    : 'text-slate-400 hover:text-slate-200'
+                    ? 'bg-teal-400/[0.08] text-teal-300'
+                    : 'text-slate-500 hover:text-slate-300'
                 }`}
               >
-                <Shield className="h-4 w-4" />
-                <span className="text-micro font-semibold">Герой</span>
+                {activeTab === 'hero' && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute top-0 h-[2px] w-7 rounded-full bg-teal-400 shadow-[0_0_8px_rgba(45,212,191,0.85)]"
+                  />
+                )}
+                <Shield className="h-[18px] w-[18px]" />
+                <span className="text-[11px] font-semibold tracking-tight">Герой</span>
               </button>
               )}
 
@@ -6015,24 +6044,30 @@ export default function App() {
                   });
                   setActiveTab('quests');
                 }}
-                className={`story-tab-slide relative flex min-h-[46px] flex-col items-center justify-center gap-1 rounded-lg transition-colors whitespace-nowrap ${
+                className={`story-tab-slide relative flex min-h-[48px] flex-col items-center justify-center gap-1 rounded-xl transition-all whitespace-nowrap active:scale-[0.96] ${
                   activeTab === 'quests'
-                    ? 'bg-teal-400/12 text-teal-300'
-                    : 'text-slate-400 hover:text-slate-200'
+                    ? 'bg-teal-400/[0.08] text-teal-300'
+                    : 'text-slate-500 hover:text-slate-300'
                 }`}
               >
+                {activeTab === 'quests' && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute top-0 h-[2px] w-7 rounded-full bg-teal-400 shadow-[0_0_8px_rgba(45,212,191,0.85)]"
+                  />
+                )}
                 <div className="relative inline-flex items-center justify-center overflow-visible px-3">
-                  <Trophy className="h-4 w-4" />
+                  <Trophy className="h-[18px] w-[18px]" />
                   {totalQuestsBadge > 0 && (
                     <span
-                      className="absolute right-0 -top-1 rounded-full bg-amber-400 px-1 font-mono-num text-[11px] font-bold leading-tight text-slate-950"
+                      className="absolute right-0 -top-1 rounded-full bg-amber-400 px-1.5 font-mono-num text-[10px] font-extrabold leading-tight text-slate-950 ring-2 ring-[#070B16]"
                       aria-label="Доступны награды"
                     >
                       {totalQuestsBadge}
                     </span>
                   )}
                 </div>
-                <span className="text-micro font-semibold">Задания</span>
+                <span className="text-[11px] font-semibold tracking-tight">Задания</span>
               </button>
               )}
             </nav>

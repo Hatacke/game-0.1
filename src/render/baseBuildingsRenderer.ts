@@ -376,6 +376,7 @@ export function drawBaseStructureCanvas(
     completionFlash = 0,
     expeditionActive = false,
     mastery,
+    showLevelBadge = true,
   } = opts;
 
   const u = Math.min(w, h);
@@ -410,9 +411,9 @@ export function drawBaseStructureCanvas(
     switch (defId) {
       case 'command_center':
         glowInner = 'rgba(251, 191, 36, 0.95)';
-        glowOuter = 'rgba(56, 189, 248, 0.25)';
-        glowRadiusMult = 0.88;
-        glowAlpha = 0.22;
+        glowOuter = 'rgba(56, 189, 248, 0.30)';
+        glowRadiusMult = 1.06;
+        glowAlpha = 0.28;
         break;
       case 'energy_reactor':
         glowInner = 'rgba(45, 212, 191, 0.95)';
@@ -491,6 +492,40 @@ export function drawBaseStructureCanvas(
         glowOuter,
         glowAlpha
       );
+    }
+
+    // Soft layered tactical anchor ring beneath Command Center (zero shadowBlur)
+    if (defId === 'command_center') {
+      const hqPulse = 0.5 + 0.5 * Math.sin(time * 2.2);
+      ctx.save();
+      // Subtle translucent outer golden halo ring
+      ctx.strokeStyle = `rgba(251, 191, 36, ${(0.18 + hqPulse * 0.1).toFixed(3)})`;
+      ctx.lineWidth = 4.2;
+      roundRectPath(ctx, x - 3.5, y - 3.5, w + 7, h + 7, 9);
+      ctx.stroke();
+
+      // Crisp inner anchor perimeter frame
+      ctx.strokeStyle = `rgba(253, 224, 71, ${(0.48 + hqPulse * 0.2).toFixed(3)})`;
+      ctx.lineWidth = 1.35;
+      roundRectPath(ctx, x - 1.8, y - 1.8, w + 3.6, h + 3.6, 7.5);
+      ctx.stroke();
+
+      // 4 subtle golden orientation corner chevrons
+      const br = Math.max(6, u * 0.14);
+      const bx0 = x - 4.5;
+      const by0 = y - 4.5;
+      const bx1 = x + w + 4.5;
+      const by1 = y + h + 4.5;
+      ctx.strokeStyle = `rgba(254, 240, 138, ${(0.55 + hqPulse * 0.25).toFixed(3)})`;
+      ctx.lineWidth = 1.6;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(bx0, by0 + br); ctx.lineTo(bx0, by0); ctx.lineTo(bx0 + br, by0);
+      ctx.moveTo(bx1 - br, by0); ctx.lineTo(bx1, by0); ctx.lineTo(bx1, by0 + br);
+      ctx.moveTo(bx0, by1 - br); ctx.lineTo(bx0, by1); ctx.lineTo(bx0 + br, by1);
+      ctx.moveTo(bx1 - br, by1); ctx.lineTo(bx1, by1); ctx.lineTo(bx1, by1 - br);
+      ctx.stroke();
+      ctx.restore();
     }
   }
 
@@ -646,12 +681,19 @@ export function drawBaseStructureCanvas(
     ctx.stroke();
   }
 
-  // Clean map level badge ("Ур.X") at foundation corner — hidden on compact previews, walls, and mines unless selected
+  // Clean map level badge ("Ур.X") at foundation corner — hidden on default zoom unless zoomed in or selected
   const isWallOrTrap =
     defId === 'energy_wall' ||
     defId === 'emp_mine' ||
     defId === 'cryo_trap';
-  if (!compact && !defenseMode && (!isWallOrTrap || selected) && level > 0 && u >= 18) {
+  if (
+    !compact &&
+    !defenseMode &&
+    (showLevelBadge || selected) &&
+    (!isWallOrTrap || selected) &&
+    level > 0 &&
+    u >= 18
+  ) {
     drawTinyLevelBadge(ctx, x, y, w, h, u, level, role, tier, mastery);
   }
 
@@ -1418,44 +1460,43 @@ export function drawCollectorResourceBubble(
 ): void {
   const { x, y, radius: r, accent, glyph, resourceKind, pending, isFull, time } = opts;
   const clampedRatio = Math.max(0, Math.min(1, opts.fillRatio));
-  const pulse = 0.5 + 0.5 * Math.sin(time * 5.2);
+  const pulse = 0.5 + 0.5 * Math.sin(time * 3.8);
+  const scaleFactor = Math.max(0.68, Math.min(1, r / 14.5));
 
   ctx.save();
 
-  // Layered translucent halo (zero shadowBlur)
+  // Calmer layered translucent halo (zero shadowBlur)
   if (isFull) {
-    // Outer pulsing warm amber-gold halo
-    ctx.globalAlpha = 0.14 + pulse * 0.14;
+    ctx.globalAlpha = 0.09 + pulse * 0.08;
     ctx.fillStyle = '#F59E0B';
     ctx.beginPath();
-    ctx.arc(x, y, r + 5.8 + pulse * 2.2, 0, Math.PI * 2);
+    ctx.arc(x, y, r + 3.4 + pulse * 1.2, 0, Math.PI * 2);
     ctx.fill();
 
-    // Inner bright gold corona
-    ctx.globalAlpha = 0.24 + pulse * 0.16;
+    ctx.globalAlpha = 0.16 + pulse * 0.1;
     ctx.fillStyle = '#FACC15';
     ctx.beginPath();
-    ctx.arc(x, y, r + 2.8 + pulse * 0.9, 0, Math.PI * 2);
+    ctx.arc(x, y, r + 1.6 + pulse * 0.5, 0, Math.PI * 2);
     ctx.fill();
     ctx.globalAlpha = 1;
   } else {
-    ctx.globalAlpha = 0.16;
+    ctx.globalAlpha = 0.09;
     ctx.fillStyle = accent;
     ctx.beginPath();
-    ctx.arc(x, y, r + 3.6, 0, Math.PI * 2);
+    ctx.arc(x, y, r + 2.0, 0, Math.PI * 2);
     ctx.fill();
     ctx.globalAlpha = 1;
   }
 
-  // Crisp dark-tech circular interior
-  ctx.fillStyle = isFull ? '#281C06' : '#0B1120';
+  // Translucent dark-tech circular interior
+  ctx.fillStyle = isFull ? 'rgba(40, 28, 6, 0.90)' : 'rgba(11, 17, 32, 0.84)';
   ctx.beginPath();
   ctx.arc(x, y, r, 0, Math.PI * 2);
   ctx.fill();
 
-  // Base perimeter track ring
-  ctx.strokeStyle = isFull ? 'rgba(250, 204, 21, 0.45)' : 'rgba(148, 163, 184, 0.30)';
-  ctx.lineWidth = isFull ? 2.2 : 1.7;
+  // Subtle base perimeter track ring
+  ctx.strokeStyle = isFull ? 'rgba(250, 204, 21, 0.42)' : 'rgba(148, 163, 184, 0.24)';
+  ctx.lineWidth = isFull ? 1.6 : 1.25;
   ctx.beginPath();
   ctx.arc(x, y, r, 0, Math.PI * 2);
   ctx.stroke();
@@ -1463,7 +1504,7 @@ export function drawCollectorResourceBubble(
   // Circular fill progress arc around perimeter
   if (isFull) {
     ctx.strokeStyle = pulse > 0.5 ? '#FDE047' : '#FACC15';
-    ctx.lineWidth = 2.3;
+    ctx.lineWidth = 1.7;
     ctx.beginPath();
     ctx.arc(x, y, r, 0, Math.PI * 2);
     ctx.stroke();
@@ -1471,7 +1512,7 @@ export function drawCollectorResourceBubble(
     const startAng = -Math.PI / 2;
     const endAng = startAng + Math.PI * 2 * clampedRatio;
     ctx.strokeStyle = accent;
-    ctx.lineWidth = 2.2;
+    ctx.lineWidth = 1.6;
     ctx.lineCap = 'round';
     ctx.beginPath();
     ctx.arc(x, y, r, startAng, endAng);
@@ -1479,35 +1520,37 @@ export function drawCollectorResourceBubble(
     ctx.lineCap = 'butt';
   }
 
-  // Resource icon (crisp vector matching ResourceIcon)
+  // Scaled crisp vector resource icon
   if (resourceKind) {
-    drawCollectorVectorIcon(ctx, resourceKind, x, y - 3.2, isFull ? '#FEF08A' : accent);
+    ctx.save();
+    ctx.translate(x, y - 2.6 * scaleFactor);
+    ctx.scale(scaleFactor, scaleFactor);
+    drawCollectorVectorIcon(ctx, resourceKind, 0, 0, isFull ? '#FEF08A' : accent);
+    ctx.restore();
   } else if (glyph) {
     ctx.fillStyle = isFull ? '#FEF08A' : accent;
-    ctx.font = '700 11.5px system-ui, sans-serif';
+    ctx.font = `700 ${Math.round(10 * scaleFactor)}px system-ui, sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(glyph, x, y - 2.6);
+    ctx.fillText(glyph, x, y - 2.2 * scaleFactor);
   }
 
-  // Legible pending amount label (9.5–10.5px)
+  // Compact legible pending amount label
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   const amountText =
     pending >= 10000
       ? `+${(pending / 1000).toFixed(1)}k`
       : `+${Math.floor(pending)}`;
-  ctx.fillStyle = isFull ? '#FFFBEB' : '#F8FAFC';
-  ctx.font =
-    amountText.length >= 5
-      ? '700 9.5px "JetBrains Mono", monospace'
-      : '700 10.5px "JetBrains Mono", monospace';
-  ctx.fillText(amountText, x, y + 7.6);
+  ctx.fillStyle = isFull ? '#FFFBEB' : 'rgba(248, 250, 252, 0.92)';
+  const fontSize = amountText.length >= 5 ? 7.5 : 8.2;
+  ctx.font = `700 ${fontSize}px "JetBrains Mono", monospace`;
+  ctx.fillText(amountText, x, y + 5.1 * scaleFactor + 1.0);
 
-  // Compact red-gold МАКС pill badge when collector bunker is 100% full (using roundRectPath)
+  // Sleek compact МАКС pill badge when collector bunker is 100% full
   if (isFull) {
-    const pillW = 30;
-    const pillH = 11.5;
+    const pillW = 24;
+    const pillH = 9.5;
     const px = x - pillW / 2;
     const py = y - r - pillH * 0.72;
     const grad = ctx.createLinearGradient(px, py, px + pillW, py + pillH);
@@ -1516,14 +1559,14 @@ export function drawCollectorResourceBubble(
     grad.addColorStop(1, '#F59E0B');
 
     ctx.fillStyle = grad;
-    ctx.strokeStyle = '#FEF08A';
-    ctx.lineWidth = 0.9;
-    roundRectPath(ctx, px, py, pillW, pillH, 5);
+    ctx.strokeStyle = 'rgba(254, 240, 138, 0.85)';
+    ctx.lineWidth = 0.75;
+    roundRectPath(ctx, px, py, pillW, pillH, 4);
     ctx.fill();
     ctx.stroke();
 
     ctx.fillStyle = '#FFFBEB';
-    ctx.font = '800 10px "JetBrains Mono", monospace';
+    ctx.font = '800 7.5px "JetBrains Mono", monospace';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText('МАКС', x, py + pillH * 0.54);

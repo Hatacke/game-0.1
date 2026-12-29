@@ -21,7 +21,6 @@ import {
   Zap,
 } from 'lucide-react';
 import { soundEngine } from '../audio/soundEngine';
-import { pluralize } from '../utils/pluralize';
 import { ResourceIcon, StreakIcon } from './ResourceIcon';
 import {
   ACHIEVEMENT_CATEGORIES,
@@ -126,9 +125,14 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
   const [categoryFilter, setCategoryFilter] = useState<AchievementCategory | 'all'>('all');
   const streakStatus = getLoginStreakStatus(progress.loginStreak);
 
-  const missionStatuses = getMissions100Statuses(progress, endlessProgress);
+  const rawMissionStatuses = getMissions100Statuses(progress, endlessProgress);
+  const missionStatuses = rawMissionStatuses.map((m) =>
+    m.claimed && !m.completed
+      ? { ...m, completed: true, current: m.def.target, pct: 100 }
+      : m
+  );
   const completedMissionsCount = missionStatuses.filter((m) => m.completed).length;
-  const claimedMissionsCount = missionStatuses.filter((m) => m.claimed).length;
+  const claimedMissionsCount = missionStatuses.filter((m) => m.completed && m.claimed).length;
   const unclaimedMissionsCount = getUnclaimedMissions100Count(progress, endlessProgress);
 
   const filteredMissions = missionStatuses
@@ -142,9 +146,14 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
       return 0;
     });
 
-  const statuses = getAchievements100Statuses(progress);
+  const rawStatuses = getAchievements100Statuses(progress);
+  const statuses = rawStatuses.map((s) =>
+    s.claimed && !s.unlocked
+      ? { ...s, unlocked: true, current: s.target, ratio: 1 }
+      : s
+  );
   const unlockedCount = statuses.filter((s) => s.unlocked).length;
-  const claimedCount = statuses.filter((s) => s.claimed).length;
+  const claimedCount = statuses.filter((s) => s.unlocked && s.claimed).length;
   const unclaimedCount = getUnclaimedAchievements100Count(progress);
 
   const dailySummary = getDailyQuestsSummary(progress.dailyQuests);
@@ -157,84 +166,103 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
       return rank(a) - rank(b);
     });
 
+  const activeProgressPct =
+    mainTab === 'missions'
+      ? Math.min(100, (completedMissionsCount / Math.max(1, missionStatuses.length)) * 100)
+      : mainTab === 'achievements'
+        ? Math.min(100, (unlockedCount / Math.max(1, statuses.length)) * 100)
+        : mainTab === 'daily'
+          ? Math.min(100, (dailySummary.completedCount / 3) * 100)
+          : Math.min(100, (unlockedCount / Math.max(1, statuses.length)) * 100);
+
   return (
     <div className="flex flex-1 flex-col overflow-hidden">
-      {/* Top View Header + Sub-tabs */}
-      <div className="shrink-0 border-b border-slate-800/80 px-4 pb-3 pt-3">
-        <div className="mb-3 flex items-baseline justify-between gap-2">
-          <div>
-            <h2 className="font-display text-sm font-semibold tracking-tight text-slate-100">
-              Миссии, Задания и Архив
-            </h2>
-            <p className="mt-0.5 text-xs text-slate-400">
-              {missionStatuses.length}{' '}
-              {pluralize(missionStatuses.length, ['миссия', 'миссии', 'миссий'])} всех режимов, достижения, контракты дня
-            </p>
-          </div>
-          <div className="font-mono-num text-xs font-semibold text-teal-300">
-            {mainTab === 'missions'
-              ? `${completedMissionsCount}/${missionStatuses.length}`
-              : `${unlockedCount}/${statuses.length}`}
-          </div>
-        </div>
-
-        {/* Quick-access Login Streak Bar */}
-        <button
-          type="button"
-          onClick={() => {
-            soundEngine.uiClick();
-            onOpenLoginStreak();
-          }}
-          className={`mb-2.5 flex min-h-[42px] w-full items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left transition-colors active:scale-[0.99] ${
-            streakStatus.hasAnyUnclaimed
-              ? 'border-amber-400/55 bg-gradient-to-r from-amber-500/15 via-slate-900/90 to-sky-500/15 hover:border-amber-300/75'
-              : 'border-slate-800/90 bg-slate-900/70 hover:border-slate-700'
-          }`}
-        >
-          <div className="flex min-w-0 items-center gap-2">
-            <span className="relative flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-amber-400/35 bg-amber-500/15">
-              <StreakIcon size={15} />
-              {streakStatus.hasAnyUnclaimed && (
-                <span
-                  aria-hidden="true"
-                  className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full border border-slate-950 bg-rose-500"
-                />
-              )}
-            </span>
-            <div className="min-w-0">
-              <div className="truncate text-xs font-semibold text-slate-100">
-                Серия входов:{' '}
-                <span className="font-mono-num tabular-nums text-amber-300">
-                  {streakStatus.effectiveDisplayStreak}{' '}
-                  {formatDaysRussian(streakStatus.effectiveDisplayStreak)}
-                </span>
-              </div>
-              <div className="flex items-center gap-1 truncate text-[11px] text-slate-400">
-                {streakStatus.readyMilestones.length > 0 ? (
-                  <span className="inline-flex items-center gap-1 truncate tabular-nums">
-                    <span>Готова веха: +{streakStatus.readyMilestones[0].diamonds}</span>
-                    <ResourceIcon type="diamonds" size={11} />
-                  </span>
-                ) : streakStatus.nextMilestone ? (
-                  <span className="inline-flex items-center gap-1 truncate tabular-nums">
-                    <span>До +{streakStatus.nextMilestone.diamonds}</span>
-                    <ResourceIcon type="diamonds" size={11} />
-                    <span>осталось {streakStatus.daysUntilNextMilestone} дн.</span>
-                  </span>
-                ) : (
-                  `Рекорд: ${streakStatus.maxStreak} дн.`
+      {/* Compact Top Strip (Login Streak + Progress Summary) + 4 Sub-tabs */}
+      <div className="shrink-0 border-b border-slate-800/80 px-3 pb-2 pt-2">
+        <div className="mb-2 overflow-hidden rounded-xl border border-slate-800/90 bg-slate-900/75">
+          <div className="flex items-center justify-between gap-2 px-2 py-1">
+            {/* Compact Login Streak Pill */}
+            <button
+              type="button"
+              onClick={() => {
+                soundEngine.uiClick();
+                onOpenLoginStreak();
+              }}
+              className={`flex min-h-[40px] min-w-0 items-center gap-1.5 rounded-lg border px-2 py-1 text-left transition-colors active:scale-[0.98] ${
+                streakStatus.hasAnyUnclaimed
+                  ? 'border-amber-400/55 bg-amber-500/15 hover:border-amber-300/75'
+                  : 'border-slate-800 bg-slate-950/70 hover:border-slate-700'
+              }`}
+            >
+              <span className="relative flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-amber-400/35 bg-amber-500/15">
+                <StreakIcon size={13} />
+                {streakStatus.hasAnyUnclaimed && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute -right-1 -top-1 h-2 w-2 rounded-full border border-slate-950 bg-rose-500"
+                  />
                 )}
-              </div>
+              </span>
+              <span className="truncate font-mono-num text-[11px] font-semibold tabular-nums text-amber-300">
+                {streakStatus.effectiveDisplayStreak}{' '}
+                {formatDaysRussian(streakStatus.effectiveDisplayStreak)}
+              </span>
+              {streakStatus.hasAnyUnclaimed && (
+                <span className="shrink-0 text-[11px] font-bold text-amber-200">→</span>
+              )}
+            </button>
+
+            {/* Compact Active Tab Progress Counter */}
+            <div className="min-w-0 text-right font-mono-num text-[11px] tabular-nums">
+              {mainTab === 'missions' && (
+                <div className="flex flex-wrap items-center justify-end gap-x-2 gap-y-0.5">
+                  <span className="text-slate-400 whitespace-nowrap">
+                    Вып.{' '}
+                    <strong className="text-emerald-300">
+                      {completedMissionsCount}/{missionStatuses.length}
+                    </strong>
+                  </span>
+                  <span className="text-slate-400 whitespace-nowrap">
+                    Забр. <strong className="text-slate-200">{claimedMissionsCount}</strong>
+                  </span>
+                </div>
+              )}
+              {mainTab === 'achievements' && (
+                <div className="flex flex-wrap items-center justify-end gap-x-2 gap-y-0.5">
+                  <span className="text-slate-400 whitespace-nowrap">
+                    Откр.{' '}
+                    <strong className="text-teal-300">
+                      {unlockedCount}/{statuses.length}
+                    </strong>
+                  </span>
+                  <span className="text-slate-400 whitespace-nowrap">
+                    Забр. <strong className="text-slate-200">{claimedCount}</strong>
+                  </span>
+                </div>
+              )}
+              {mainTab === 'daily' && (
+                <span className="text-slate-400 whitespace-nowrap">
+                  Контракты{' '}
+                  <strong className="text-amber-300">{dailySummary.completedCount}/3</strong>
+                </span>
+              )}
+              {mainTab === 'archive' && (
+                <span className="text-slate-400 whitespace-nowrap">
+                  Цели{' '}
+                  <strong className="text-cyan-300">
+                    {unlockedCount}/{statuses.length}
+                  </strong>
+                </span>
+              )}
             </div>
           </div>
-          <span
-            className={`shrink-0 text-[11px] font-bold whitespace-nowrap ${
-              streakStatus.hasAnyUnclaimed ? 'text-amber-300' : 'text-slate-400'
-            }`}
-          >
-            {streakStatus.hasAnyUnclaimed ? 'Забрать →' : 'Открыть →'}
-          </span>
-        </button>
+          <div className="h-1 w-full bg-slate-950/90">
+            <div
+              className="h-full bg-gradient-to-r from-emerald-400 via-teal-400 to-cyan-400 transition-all duration-300"
+              style={{ width: `${activeProgressPct}%` }}
+            />
+          </div>
+        </div>
 
         <div className="grid grid-cols-4 gap-0.5 rounded-xl border border-slate-800 bg-slate-950/75 p-1">
           <button
@@ -317,46 +345,19 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
       </div>
 
       {mainTab === 'missions' && (
-        <div className="flex-1 overflow-y-auto custom-scroll px-4 pb-6 pt-3">
-          {/* Overall Progress Header + Claim All */}
-          <div className="mb-3 rounded-xl border border-emerald-500/30 bg-gradient-to-br from-emerald-950/35 via-slate-900/80 to-slate-900/70 p-3">
-            <div className="flex items-center justify-between gap-2 text-xs">
-              <div className="min-w-0">
-                <div className="font-semibold text-slate-100">
-                  Выполнено:{' '}
-                  <span className="font-mono-num text-emerald-300">
-                    {completedMissionsCount} / {missionStatuses.length}
-                  </span>
-                </div>
-                <div className="mt-0.5 text-[11px] text-slate-400">
-                  Забрано наград:{' '}
-                  <span className="font-mono-num text-slate-200">
-                    {claimedMissionsCount} / {missionStatuses.length}
-                  </span>
-                </div>
-              </div>
-              {unclaimedMissionsCount > 0 && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    soundEngine.rewardClaim();
-                    onClaimAllMissions100();
-                  }}
-                  className="min-h-[40px] shrink-0 rounded-lg bg-amber-400 px-3 py-2 text-xs font-bold text-slate-950 shadow-sm shadow-amber-500/20 whitespace-nowrap transition-transform active:scale-95"
-                >
-                  Забрать все ({unclaimedMissionsCount})
-                </button>
-              )}
-            </div>
-            <div className="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-slate-950/90">
-              <div
-                className="h-full rounded-full bg-gradient-to-r from-emerald-400 via-teal-400 to-cyan-400 transition-all duration-300"
-                style={{
-                  width: `${Math.min(100, (completedMissionsCount / Math.max(1, missionStatuses.length)) * 100)}%`,
-                }}
-              />
-            </div>
-          </div>
+        <div className="flex-1 overflow-y-auto custom-scroll px-3 pb-6 pt-2.5">
+          {unclaimedMissionsCount > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                soundEngine.rewardClaim();
+                onClaimAllMissions100();
+              }}
+              className="mb-2.5 flex min-h-[40px] w-full items-center justify-center rounded-xl bg-amber-400 px-3 py-2 text-xs font-bold text-slate-950 shadow-sm shadow-amber-500/20 whitespace-nowrap transition-transform active:scale-[0.98]"
+            >
+              Забрать все ({unclaimedMissionsCount})
+            </button>
+          )}
 
           {/* Category Filter Tabs */}
           <HorizontalScrollStrip className="mb-3.5 flex gap-1.5 pb-1 pr-3">
@@ -436,7 +437,7 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
                             type="button"
                             data-story-target="quest-claim-first"
                             onClick={() => onClaimMission100(def.id)}
-                            className="shrink-0 rounded-lg bg-amber-400 px-2.5 py-1 text-[11px] font-bold text-slate-950 transition-transform active:scale-95"
+                            className="min-h-[40px] shrink-0 rounded-lg bg-amber-400 px-3 py-1.5 text-xs font-bold text-slate-950 transition-transform active:scale-95"
                           >
                             Забрать
                           </button>
@@ -500,8 +501,8 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
                           </span>
                         )}
                         {(r.swarmCores || 0) > 0 && (
-                          <span className="inline-flex items-center gap-1 font-bold text-rose-300">
-                            <ResourceIcon type="swarmCores" size={12} />+{r.swarmCores} яд.
+                          <span title="Ядра Роя" className="inline-flex items-center gap-1 font-bold text-rose-300">
+                            <ResourceIcon type="swarmCores" size={12} />+{r.swarmCores}
                           </span>
                         )}
                       </div>
@@ -515,47 +516,32 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
       )}
 
       {mainTab === 'achievements' && (
-        <div className="flex-1 overflow-y-auto custom-scroll px-4 pb-6 pt-3">
-          {/* Progress Bar + Claim All */}
-          <div className="mb-3 rounded-xl border border-slate-800 bg-slate-900/65 p-3">
-            <div className="flex items-center justify-between gap-2 text-xs">
-              <span className="text-slate-300">
-                Открыто <strong className="font-mono-num text-slate-100">{unlockedCount}</strong> ·
-                Забрано <strong className="font-mono-num text-teal-300">{claimedCount}/100</strong>
-              </span>
-              {unclaimedCount > 0 && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    soundEngine.rewardClaim();
-                    onClaimAllAchievements();
-                  }}
-                  className="shrink-0 rounded-lg bg-amber-400 px-3 py-1.5 text-xs font-bold text-slate-950 whitespace-nowrap transition-transform active:scale-95"
-                >
-                  Забрать всё ({unclaimedCount})
-                </button>
-              )}
-            </div>
-            <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
-              <div
-                className="h-full bg-teal-400 transition-all duration-300"
-                style={{ width: `${unlockedCount}%` }}
-              />
-            </div>
-          </div>
+        <div className="flex-1 overflow-y-auto custom-scroll px-3 pb-6 pt-2.5">
+          {unclaimedCount > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                soundEngine.rewardClaim();
+                onClaimAllAchievements();
+              }}
+              className="mb-2.5 flex min-h-[40px] w-full items-center justify-center rounded-xl bg-amber-400 px-3 py-2 text-xs font-bold text-slate-950 whitespace-nowrap transition-transform active:scale-[0.98]"
+            >
+              Забрать всё ({unclaimedCount})
+            </button>
+          )}
 
           {/* 10 Category Filter Tabs */}
-          <HorizontalScrollStrip className="mb-3.5 flex gap-1.5 pb-1 pr-3">
+          <HorizontalScrollStrip className="mb-3 flex gap-1.5 pb-1 pr-3">
             <button
               type="button"
               onClick={() => setCategoryFilter('all')}
-              className={`shrink-0 rounded-lg border px-2.5 py-1.5 text-xs font-semibold whitespace-nowrap ${
+              className={`min-h-[40px] shrink-0 rounded-lg border px-2.5 py-2 text-xs font-semibold whitespace-nowrap ${
                 categoryFilter === 'all'
                   ? 'border-teal-400/70 bg-slate-800 text-teal-300'
                   : 'border-slate-800 bg-slate-950/70 text-slate-400 hover:text-slate-200'
               }`}
             >
-              Все (100)
+              Все ({statuses.length})
             </button>
             {ACHIEVEMENT_CATEGORIES.map((cat) => {
               const catUnclaimed = statuses.filter(
@@ -566,7 +552,7 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
                   key={cat.id}
                   type="button"
                   onClick={() => setCategoryFilter(cat.id)}
-                  className={`shrink-0 rounded-lg border px-2.5 py-1.5 text-xs font-semibold whitespace-nowrap ${
+                  className={`min-h-[40px] shrink-0 rounded-lg border px-2.5 py-2 text-xs font-semibold whitespace-nowrap ${
                     categoryFilter === cat.id
                       ? 'border-teal-400/70 bg-slate-800 text-teal-300'
                       : 'border-slate-800 bg-slate-950/70 text-slate-400 hover:text-slate-200'
@@ -667,7 +653,7 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
                           <button
                             type="button"
                             onClick={() => onClaimAchievement(def.id)}
-                            className="shrink-0 rounded-lg bg-amber-400 px-3 py-1.5 text-xs font-bold text-slate-950 whitespace-nowrap transition-transform active:scale-95"
+                            className="min-h-[40px] shrink-0 rounded-lg bg-amber-400 px-3 py-1.5 text-xs font-bold text-slate-950 whitespace-nowrap transition-transform active:scale-95"
                           >
                             Забрать
                           </button>
@@ -713,7 +699,7 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
                   type="button"
                   disabled={!dailySummary.bonusReady}
                   onClick={onClaimDailyBonus}
-                  className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-2 font-mono-num text-[11px] font-bold whitespace-nowrap ${
+                  className={`inline-flex min-h-[40px] items-center gap-1 rounded-lg px-2.5 py-2 font-mono-num text-[11px] font-bold whitespace-nowrap ${
                     dailySummary.bonusReady
                       ? 'bg-gradient-to-r from-amber-400 to-cyan-300 text-slate-950 active:scale-95'
                       : 'bg-slate-800 text-slate-500 cursor-not-allowed'
@@ -765,7 +751,7 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
                     <button
                       type="button"
                       onClick={() => onClaimDailyQuest(item.questId)}
-                      className="rounded-lg bg-amber-400 px-3 py-1 text-xs font-bold text-slate-950 whitespace-nowrap"
+                      className="min-h-[40px] rounded-lg bg-amber-400 px-3 py-1.5 text-xs font-bold text-slate-950 whitespace-nowrap"
                     >
                       Забрать
                     </button>

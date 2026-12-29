@@ -1,14 +1,22 @@
 import React, { useState } from 'react';
 import {
   Check,
+  ChevronDown,
+  ChevronUp,
+  Crosshair,
+  Flame,
   Infinity as InfinityIcon,
   Play,
   RotateCcw,
+  SlidersHorizontal,
+  Sparkles,
   Trophy,
 } from 'lucide-react';
 import { soundEngine } from '../audio/soundEngine';
 import { ResourceIcon } from './ResourceIcon';
 import { ENDLESS_MILESTONES } from '../data/endlessGenerator';
+import { getSkillById, getWeaponById } from '../data/campaign';
+import { resolveSelectedSupportHero } from '../data/baseGridConfig';
 import {
   EndlessProgress,
   PlayerProgress,
@@ -67,33 +75,39 @@ export const EndlessView: React.FC<EndlessViewProps> = ({
   onApplyAdminBattleBuildToProfile,
 }) => {
   const [confirmReset, setConfirmReset] = useState(false);
+  const [loadoutOpen, setLoadoutOpen] = useState(false);
+
+  const selectedWeaponDef = getWeaponById(progress.selectedWeapon);
+  const equippedSkillCount = progress.equippedSkills?.length ?? 0;
+  const firstSkillName =
+    equippedSkillCount > 0 ? getSkillById(progress.equippedSkills[0]).name : null;
+  const supportHero = resolveSelectedSupportHero(progress);
+
+  const loadoutSummaryParts = [
+    selectedWeaponDef.name,
+    equippedSkillCount > 1
+      ? `${equippedSkillCount} навыка`
+      : firstSkillName || 'Без навыков',
+    supportHero ? supportHero.heroInfo.heroName : null,
+  ].filter(Boolean);
 
   return (
-    <div className="custom-scroll flex-1 overflow-y-auto px-4 pb-6 pt-4">
+    <div className="custom-scroll flex-1 overflow-y-auto px-3.5 pb-6 pt-3">
       {/* Hero Launch Card */}
-      <section className="rounded-2xl border border-slate-800 bg-[#0D1628] p-4">
-        <div className="flex items-start justify-between gap-3">
+      <section className="rounded-2xl border border-slate-800 bg-[#0D1628] p-3.5">
+        <div className="flex items-center justify-between gap-2.5">
           <div className="min-w-0">
-            <div className="text-[11px] font-medium text-teal-300">
-              Процедурный режим · Отдельный прогресс
-            </div>
-            <h2 className="font-display mt-1 text-lg font-bold tracking-tight text-slate-50">
+            <h2 className="font-display truncate text-base font-bold tracking-tight text-slate-50">
               Бесконечный рубеж
             </h2>
           </div>
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-teal-400/30 bg-teal-400/10 text-teal-300">
-            <InfinityIcon className="h-5 w-5" />
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-teal-400/30 bg-teal-400/10 text-teal-300">
+            <InfinityIcon className="h-4 w-4" />
           </div>
         </div>
 
-        <p className="mt-2 text-xs leading-relaxed text-slate-300">
-          Бесконечные процедурные волны с растущей силой Роя, сменой секторов и аномалий
-          каждые 5 волн и регулярными боссами. Рекорды и рубежи сохраняются отдельно от
-          кампании.
-        </p>
-
         {/* Personal Best KPI Strip */}
-        <div className="mt-3.5 grid grid-cols-3 divide-x divide-slate-800 border-y border-slate-800/90 py-2.5">
+        <div className="mt-2.5 grid grid-cols-3 divide-x divide-slate-800 border-y border-slate-800/90 py-2">
           <div className="pr-2">
             <div className="text-[11px] text-slate-400 whitespace-nowrap">Волна</div>
             <div className="font-mono-num mt-0.5 text-base font-bold text-slate-100">
@@ -102,7 +116,7 @@ export const EndlessView: React.FC<EndlessViewProps> = ({
           </div>
           <div className="px-2.5">
             <div className="text-[11px] text-slate-400 whitespace-nowrap">Рекорд</div>
-            <div className="font-mono-num mt-0.5 text-base font-bold text-amber-300">
+            <div className="font-mono-num mt-0.5 truncate text-base font-bold text-amber-300">
               {endlessProgress.bestScore.toLocaleString('ru-RU')}
             </div>
           </div>
@@ -114,23 +128,24 @@ export const EndlessView: React.FC<EndlessViewProps> = ({
           </div>
         </div>
 
-        {/* 3 Clean Chips (rules + honest 3 resources: Crystals, Alloy, TechData) */}
+        {/* 3 Short Icon Chips */}
         <div className="mt-2.5 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-300">
-          <span className="rounded-md border border-slate-700/80 bg-slate-900/80 px-2 py-1">
-            Босс каждые 5 волн
+          <span className="inline-flex items-center gap-1 rounded-md border border-slate-700/80 bg-slate-900/80 px-2 py-1">
+            <Flame className="h-3 w-3 shrink-0 text-rose-400" />
+            <span>Босс каждые 5 волн</span>
           </span>
-          <span className="rounded-md border border-slate-700/80 bg-slate-900/80 px-2 py-1">
-            Карты после волны
+          <span className="inline-flex items-center gap-1 rounded-md border border-slate-700/80 bg-slate-900/80 px-2 py-1">
+            <Sparkles className="h-3 w-3 shrink-0 text-amber-300" />
+            <span>Карты усилений</span>
           </span>
-          <span className="inline-flex items-center gap-1.5 rounded-md border border-cyan-500/30 bg-cyan-950/25 px-2 py-1 text-cyan-200">
+          <span className="inline-flex items-center gap-1 rounded-md border border-cyan-500/30 bg-cyan-950/25 px-2 py-1 text-cyan-200">
             <ResourceIcon type="crystals" size={12} />
             <ResourceIcon type="alloy" size={12} />
             <ResourceIcon type="techData" size={12} />
-            <span>Награда ресурсами</span>
           </span>
         </div>
 
-        {/* Primary CTA ABOVE the fold (right below KPI!) */}
+        {/* Primary CTA ABOVE the fold */}
         <button
           type="button"
           onClick={() => {
@@ -143,23 +158,53 @@ export const EndlessView: React.FC<EndlessViewProps> = ({
           <span>Начать забег</span>
         </button>
 
-        <div className="mt-3 space-y-2.5">
-          <WeaponSelector
-            mode="compact"
-            progress={progress}
-            selectedWeapon={progress.selectedWeapon}
-            unlockedWeapons={progress.unlockedWeapons}
-            onSelectWeapon={onSelectWeapon}
-          />
-          <SkillSelector
-            mode="compact"
-            progress={progress}
-            onEquipSkill={onEquipSkill}
-          />
-          <SupportHeroSelector
-            progress={progress}
-            onSelectSupportHero={onSelectSupportHero}
-          />
+        {/* Collapsed Single-Line Loadout Summary + Toggle */}
+        <div className="mt-2.5 rounded-xl border border-slate-800/90 bg-slate-950/65">
+          <div className="flex items-center justify-between gap-2 px-3 py-2">
+            <div className="flex min-w-0 items-center gap-1.5 text-[11px] text-slate-300">
+              <Crosshair className="h-3.5 w-3.5 shrink-0 text-teal-400" />
+              <span className="truncate font-medium text-slate-200">
+                {loadoutSummaryParts.join(' · ')}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                soundEngine.uiClick();
+                setLoadoutOpen((v) => !v);
+              }}
+              className="inline-flex min-h-[32px] shrink-0 items-center gap-1 rounded-lg border border-slate-700/80 bg-slate-900 px-2.5 py-1 text-[11px] font-semibold text-teal-300 transition-colors hover:border-teal-400/50"
+            >
+              <SlidersHorizontal className="h-3 w-3" />
+              <span>{loadoutOpen ? 'Готово' : 'Изменить'}</span>
+              {loadoutOpen ? (
+                <ChevronUp className="h-3 w-3" />
+              ) : (
+                <ChevronDown className="h-3 w-3" />
+              )}
+            </button>
+          </div>
+
+          {loadoutOpen && (
+            <div className="space-y-2.5 border-t border-slate-800/80 p-2.5">
+              <WeaponSelector
+                mode="compact"
+                progress={progress}
+                selectedWeapon={progress.selectedWeapon}
+                unlockedWeapons={progress.unlockedWeapons}
+                onSelectWeapon={onSelectWeapon}
+              />
+              <SkillSelector
+                mode="compact"
+                progress={progress}
+                onEquipSkill={onEquipSkill}
+              />
+              <SupportHeroSelector
+                progress={progress}
+                onSelectSupportHero={onSelectSupportHero}
+              />
+            </div>
+          )}
         </div>
 
         {adminMode && adminBattleBuild && onChangeAdminBattleBuild && (
@@ -249,36 +294,23 @@ export const EndlessView: React.FC<EndlessViewProps> = ({
 
       {/* Run History & Overall Endless Stats */}
       <section className="mt-5">
-        <div className="mb-2.5 flex items-baseline justify-between gap-2">
+        <div className="mb-2 flex items-baseline justify-between gap-2">
           <h3 className="font-display text-sm font-semibold text-slate-100">
             История забегов
           </h3>
           {endlessProgress.totalRuns > 0 && (
             <span className="font-mono-num text-[11px] text-slate-400">
-              Забегов: {endlessProgress.totalRuns}
+              {endlessProgress.totalRuns} забег. · {formatDuration(endlessProgress.bestRunDurationSec)}
             </span>
           )}
         </div>
 
-        {endlessProgress.totalRuns > 0 && (
-          <div className="mb-2.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-slate-400 font-mono-num">
-            <span>Волн: {endlessProgress.totalWavesCleared}</span>
-            <span aria-hidden="true">·</span>
-            <span>Целей: {endlessProgress.totalEnemiesDefeated}</span>
-            <span aria-hidden="true">·</span>
-            <span>Рекорд времени: {formatDuration(endlessProgress.bestRunDurationSec)}</span>
-          </div>
-        )}
-
         <div className="rounded-2xl border border-slate-800/90 bg-[#0C1322]">
           {endlessProgress.recentRuns.length === 0 ? (
-            <div className="flex flex-col items-center px-4 py-7 text-center">
+            <div className="flex flex-col items-center px-4 py-6 text-center">
               <Trophy className="h-5 w-5 text-slate-600" />
-              <p className="mt-2 text-xs font-medium text-slate-300">
+              <p className="mt-1.5 text-xs font-medium text-slate-300">
                 Забегов пока нет
-              </p>
-              <p className="mt-1 text-[11px] text-slate-500">
-                Запустите «Бесконечный рубеж», чтобы установить первый рекорд.
               </p>
             </div>
           ) : (
@@ -297,19 +329,17 @@ export const EndlessView: React.FC<EndlessViewProps> = ({
                         ·
                       </span>
                       <span className="font-mono-num text-amber-300">
-                        {run.score.toLocaleString('ru-RU')} очк.
+                        {run.score.toLocaleString('ru-RU')}
                       </span>
                     </div>
-                    <div className="mt-0.5 flex items-center gap-1.5 font-mono-num text-[11px] text-slate-400">
-                      <span>Целей: {run.enemiesDefeated}</span>
+                    <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 font-mono-num text-[11px] text-slate-400">
+                      <span>{formatDuration(run.durationSec)}</span>
                       {run.bossesDefeated > 0 && (
                         <>
                           <span aria-hidden="true">·</span>
                           <span className="text-rose-300">Боссов: {run.bossesDefeated}</span>
                         </>
                       )}
-                      <span aria-hidden="true">·</span>
-                      <span>{formatDuration(run.durationSec)}</span>
                       <span aria-hidden="true">·</span>
                       <span>{formatRunDate(run.dateIso)}</span>
                     </div>

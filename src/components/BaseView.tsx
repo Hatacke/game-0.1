@@ -487,7 +487,6 @@ export const BaseView: React.FC<BaseViewProps> = ({
     );
   };
 
-  const alloyRatio = Math.min(1, progress.alloy / Math.max(1, storageCaps.alloy));
   const plasmaRatio = Math.min(1, (progress.plasma || 0) / Math.max(1, storageCaps.plasma));
   const naniteRatio = Math.min(1, (progress.nanites || 0) / Math.max(1, storageCaps.nanites));
   const energyRatio = energyStats.produced > 0 ? Math.min(1, energyStats.used / energyStats.produced) : 1;
@@ -566,134 +565,105 @@ export const BaseView: React.FC<BaseViewProps> = ({
           </div>
         </div>
 
-        {/* Row 2: Compact 1-Row Main Resources (Alloy, Plasma, Nanites, Energy MW) with >=42px tap height */}
-        <div className="mt-1 grid grid-cols-4 gap-1">
-          {/* Alloy */}
-          <button
-            type="button"
-            onClick={() => {
-              soundEngine.uiClick();
-              setActiveHintId((v) => (v === 'alloy' ? null : 'alloy'));
-            }}
-            title={`Сплав: ${progress.alloy}`}
-            className={`flex min-h-[42px] flex-col justify-center rounded-xl border px-1.5 py-1 text-left transition-all active:scale-[0.97] ${
-              activeHintId === 'alloy'
-                ? 'border-amber-400/60 bg-amber-500/15 shadow-[0_0_12px_rgba(245,158,11,0.18)]'
-                : 'border-white/10 bg-slate-950/80 hover:bg-slate-800/70'
-            }`}
-          >
-            <div className="flex items-center justify-between gap-1 whitespace-nowrap">
-              <ResourceIcon type="alloy" size={12} />
-              <span className="font-mono-num truncate text-micro font-bold tabular-nums text-slate-100">
-                {progress.alloy}
-              </span>
-            </div>
-            <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-slate-800/90">
-              <div
-                className="h-full rounded-full transition-all"
-                style={{
-                  width: `${Math.max(4, Math.round(alloyRatio * 100))}%`,
-                  backgroundColor: alloyRatio >= 0.92 ? '#FB7185' : '#F59E0B',
-                }}
-              />
-            </div>
-          </button>
-
-          {/* Plasma */}
-          <button
-            type="button"
-            onClick={() => {
-              soundEngine.uiClick();
-              setActiveHintId((v) => (v === 'plasma' ? null : 'plasma'));
-            }}
-            title={`Плазма: ${progress.plasma || 0}`}
-            className={`flex min-h-[42px] flex-col justify-center rounded-xl border px-1.5 py-1 text-left transition-all active:scale-[0.97] ${
-              activeHintId === 'plasma'
-                ? 'border-purple-400/60 bg-purple-500/15 shadow-[0_0_12px_rgba(192,132,252,0.18)]'
-                : 'border-white/10 bg-slate-950/80 hover:bg-slate-800/70'
-            }`}
-          >
-            <div className="flex items-center justify-between gap-1 whitespace-nowrap">
-              <ResourceIcon type="plasma" size={12} />
-              <span className="font-mono-num truncate text-micro font-bold tabular-nums text-slate-100">
-                {progress.plasma || 0}
-              </span>
-            </div>
-            <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-slate-800/90">
-              <div
-                className="h-full rounded-full transition-all"
-                style={{
-                  width: `${Math.max(4, Math.round(plasmaRatio * 100))}%`,
-                  backgroundColor: plasmaRatio >= 0.92 ? '#FB7185' : '#C084FC',
-                }}
-              />
-            </div>
-          </button>
-
-          {/* Nanites */}
-          <button
-            type="button"
-            onClick={() => {
-              soundEngine.uiClick();
-              setActiveHintId((v) => (v === 'nanites' ? null : 'nanites'));
-            }}
-            title={`Наниты: ${progress.nanites || 0}`}
-            className={`flex min-h-[42px] flex-col justify-center rounded-xl border px-1.5 py-1 text-left transition-all active:scale-[0.97] ${
-              activeHintId === 'nanites'
-                ? 'border-emerald-400/60 bg-emerald-500/15 shadow-[0_0_12px_rgba(52,211,153,0.18)]'
-                : 'border-white/10 bg-slate-950/80 hover:bg-slate-800/70'
-            }`}
-          >
-            <div className="flex items-center justify-between gap-1 whitespace-nowrap">
-              <ResourceIcon type="nanites" size={12} />
-              <span className="font-mono-num truncate text-micro font-bold tabular-nums text-slate-100">
-                {progress.nanites || 0}
-              </span>
-            </div>
-            <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-slate-800/90">
-              <div
-                className="h-full rounded-full transition-all"
-                style={{
-                  width: `${Math.max(4, Math.round(naniteRatio * 100))}%`,
-                  backgroundColor: naniteRatio >= 0.92 ? '#FB7185' : '#34D399',
-                }}
-              />
-            </div>
-          </button>
-
-          {/* Color-Coded Energy (МВт) */}
-          <button
-            type="button"
-            onClick={() => {
-              soundEngine.uiClick();
-              setActiveHintId((v) => (v === 'energy' ? null : 'energy'));
-            }}
-            title={`Энергия: ${energyStats.used} / ${energyStats.produced} МВт`}
-            className={`flex min-h-[42px] flex-col justify-center rounded-xl border px-1.5 py-1 text-left transition-all active:scale-[0.97] ${
-              activeHintId === 'energy'
-                ? 'border-cyan-400/60 bg-cyan-500/15 shadow-[0_0_12px_rgba(34,211,238,0.18)]'
-                : energyState === 'deficit'
-                  ? 'border-rose-500/50 bg-rose-950/40'
+        {/* Row 2: Compact 3-Column Base-Specific Resources (Plasma, Nanites, Energy MW) — no duplicate Alloy, hidden on Drones & Siege */}
+        {(subTab === 'grid' || subTab === 'lab') && (
+          <div className="mt-1 grid grid-cols-3 gap-1">
+            {/* Plasma */}
+            <button
+              type="button"
+              onClick={() => {
+                soundEngine.uiClick();
+                setActiveHintId((v) => (v === 'plasma' ? null : 'plasma'));
+              }}
+              title={`Плазма: ${progress.plasma || 0}`}
+              className={`flex min-h-[40px] flex-col justify-center rounded-xl border px-2 py-1 text-left transition-all active:scale-[0.97] ${
+                activeHintId === 'plasma'
+                  ? 'border-purple-400/60 bg-purple-500/15 shadow-[0_0_12px_rgba(192,132,252,0.18)]'
                   : 'border-white/10 bg-slate-950/80 hover:bg-slate-800/70'
-            }`}
-          >
-            <div className="flex items-center justify-between gap-0.5 whitespace-nowrap">
-              <span className="text-micro font-bold normal-case text-slate-400">МВт</span>
-              <span className={`font-mono-num truncate text-micro font-bold tabular-nums ${energyTextClass}`}>
-                {energyStats.used}/{energyStats.produced}
-              </span>
-            </div>
-            <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-slate-800/90">
-              <div
-                className="h-full rounded-full transition-all"
-                style={{
-                  width: `${Math.max(4, Math.round(energyRatio * 100))}%`,
-                  backgroundColor: energyBarColor,
-                }}
-              />
-            </div>
-          </button>
-        </div>
+              }`}
+            >
+              <div className="flex items-center justify-between gap-1 whitespace-nowrap">
+                <ResourceIcon type="plasma" size={12} />
+                <span className="font-mono-num truncate text-micro font-bold tabular-nums text-slate-100">
+                  {progress.plasma || 0}
+                </span>
+              </div>
+              <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-slate-800/90">
+                <div
+                  className="h-full rounded-full transition-all"
+                  style={{
+                    width: `${Math.max(4, Math.round(plasmaRatio * 100))}%`,
+                    backgroundColor: plasmaRatio >= 0.92 ? '#FB7185' : '#C084FC',
+                  }}
+                />
+              </div>
+            </button>
+
+            {/* Nanites */}
+            <button
+              type="button"
+              onClick={() => {
+                soundEngine.uiClick();
+                setActiveHintId((v) => (v === 'nanites' ? null : 'nanites'));
+              }}
+              title={`Наниты: ${progress.nanites || 0}`}
+              className={`flex min-h-[40px] flex-col justify-center rounded-xl border px-2 py-1 text-left transition-all active:scale-[0.97] ${
+                activeHintId === 'nanites'
+                  ? 'border-emerald-400/60 bg-emerald-500/15 shadow-[0_0_12px_rgba(52,211,153,0.18)]'
+                  : 'border-white/10 bg-slate-950/80 hover:bg-slate-800/70'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-1 whitespace-nowrap">
+                <ResourceIcon type="nanites" size={12} />
+                <span className="font-mono-num truncate text-micro font-bold tabular-nums text-slate-100">
+                  {progress.nanites || 0}
+                </span>
+              </div>
+              <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-slate-800/90">
+                <div
+                  className="h-full rounded-full transition-all"
+                  style={{
+                    width: `${Math.max(4, Math.round(naniteRatio * 100))}%`,
+                    backgroundColor: naniteRatio >= 0.92 ? '#FB7185' : '#34D399',
+                  }}
+                />
+              </div>
+            </button>
+
+            {/* Color-Coded Energy (МВт) */}
+            <button
+              type="button"
+              onClick={() => {
+                soundEngine.uiClick();
+                setActiveHintId((v) => (v === 'energy' ? null : 'energy'));
+              }}
+              title={`Энергия: ${energyStats.used} / ${energyStats.produced} МВт`}
+              className={`flex min-h-[40px] flex-col justify-center rounded-xl border px-2 py-1 text-left transition-all active:scale-[0.97] ${
+                activeHintId === 'energy'
+                  ? 'border-cyan-400/60 bg-cyan-500/15 shadow-[0_0_12px_rgba(34,211,238,0.18)]'
+                  : energyState === 'deficit'
+                    ? 'border-rose-500/50 bg-rose-950/40'
+                    : 'border-white/10 bg-slate-950/80 hover:bg-slate-800/70'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-0.5 whitespace-nowrap">
+                <span className="text-micro font-bold normal-case text-slate-400">МВт</span>
+                <span className={`font-mono-num truncate text-micro font-bold tabular-nums ${energyTextClass}`}>
+                  {energyStats.used}/{energyStats.produced}
+                </span>
+              </div>
+              <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-slate-800/90">
+                <div
+                  className="h-full rounded-full transition-all"
+                  style={{
+                    width: `${Math.max(4, Math.round(energyRatio * 100))}%`,
+                    backgroundColor: energyBarColor,
+                  }}
+                />
+              </div>
+            </button>
+          </div>
+        )}
 
         {/* Row 3: Modern Segmented Control (Сетка | Синтез | Дроны | Оборона) — 40px+ touch targets */}
         <div className="mt-1.5 grid grid-cols-4 gap-1 rounded-xl border border-white/10 bg-slate-950/85 p-0.5 shadow-inner">
@@ -938,26 +908,9 @@ export const BaseView: React.FC<BaseViewProps> = ({
             const gb = getGarrisonBonuses(progress.garrison);
             return (
               <div className="space-y-3">
-                {/* Compact Rare Resources (TechData & SwarmCores) + Pill Sub-Tabs */}
-                <div className="rounded-2xl border border-white/10 bg-slate-900/80 p-3 shadow-lg backdrop-blur-md">
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-2.5">
-                    <span className="flex items-center gap-1.5 font-display text-label font-semibold tracking-tight text-slate-100">
-                      <FlaskConical className="h-3.5 w-3.5 text-cyan-300" />
-                      <span>Центр Синтеза</span>
-                    </span>
-                    <div className="flex flex-wrap items-center gap-1.5 font-mono-num text-micro font-semibold tabular-nums">
-                      <span className="inline-flex items-center gap-1 rounded-full border border-violet-400/30 bg-violet-500/15 px-2 py-0.5 text-violet-200 whitespace-nowrap" title="Техноданные">
-                        <ResourceIcon type="techData" size={12} />
-                        {progress.techData.toLocaleString('ru-RU')}
-                      </span>
-                      <span className="inline-flex items-center gap-1 rounded-full border border-rose-400/25 bg-rose-500/15 px-2 py-0.5 text-rose-200 whitespace-nowrap" title="Ядра Роя">
-                        <ResourceIcon type="swarmCores" size={12} />
-                        {(progress.swarmCores || 0).toLocaleString('ru-RU')}
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="mt-2.5 grid grid-cols-4 gap-1 rounded-xl border border-white/10 bg-slate-950/85 p-1">
+                {/* Compact Sub-Tabs + Rare Resources (TechData & SwarmCores) */}
+                <div className="rounded-2xl border border-white/10 bg-slate-900/80 p-2.5 shadow-lg backdrop-blur-md">
+                  <div className="grid grid-cols-4 gap-1 rounded-xl border border-white/10 bg-slate-950/85 p-1">
                     {(
                       [
                         { id: 'convert', label: 'Обмен', activeClass: 'bg-gradient-to-r from-sky-500/25 to-cyan-500/20 text-sky-100 border-sky-400/45 shadow-sm' },
@@ -974,7 +927,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
                           soundEngine.uiClick();
                           setLabSection(t.id);
                         }}
-                        className={`flex min-h-[42px] items-center justify-center rounded-lg border px-1 text-micro font-semibold transition-all whitespace-nowrap active:scale-[0.97] ${
+                        className={`flex min-h-[40px] items-center justify-center rounded-lg border px-1 text-micro font-semibold transition-all whitespace-nowrap active:scale-[0.97] ${
                           labSection === t.id
                             ? t.activeClass
                             : 'border-transparent text-slate-400 hover:text-slate-200'
@@ -984,23 +937,26 @@ export const BaseView: React.FC<BaseViewProps> = ({
                       </button>
                     ))}
                   </div>
+                  <div className="mt-2 flex items-center justify-end gap-1.5 font-mono-num text-micro font-semibold tabular-nums">
+                    <span className="inline-flex items-center gap-1 rounded-full border border-violet-400/30 bg-violet-500/15 px-2 py-0.5 text-violet-200 whitespace-nowrap" title="Техноданные">
+                      <ResourceIcon type="techData" size={12} />
+                      {progress.techData.toLocaleString('ru-RU')}
+                    </span>
+                    <span className="inline-flex items-center gap-1 rounded-full border border-rose-400/25 bg-rose-500/15 px-2 py-0.5 text-rose-200 whitespace-nowrap" title="Ядра Роя">
+                      <ResourceIcon type="swarmCores" size={12} />
+                      {(progress.swarmCores || 0).toLocaleString('ru-RU')}
+                    </span>
+                  </div>
                 </div>
 
                 {/* SUBTAB 1: ОБМЕН РЕСУРСОВ */}
                 {labSection === 'convert' && onConvertSurplus && (
-                  <section className="rounded-2xl border border-white/10 bg-slate-900/80 p-3.5 shadow-lg backdrop-blur-md">
+                  <section className="rounded-2xl border border-white/10 bg-slate-900/80 p-3 shadow-lg backdrop-blur-md">
                     <div className="flex items-center justify-between gap-2">
-                      <div>
-                        <h3 className="font-display text-sm font-semibold tracking-tight text-slate-100">
-                          Обмен ресурсов
-                        </h3>
-                        <p className="mt-0.5 text-xs text-slate-400">
-                          Мгновенный обмен избытков без строителей
-                        </p>
-                      </div>
-                      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-sky-400/30 bg-sky-500/15 text-sky-300">
-                        <Zap className="h-4 w-4" />
-                      </div>
+                      <h3 className="font-display text-sm font-semibold tracking-tight text-slate-100">
+                        Обмен ресурсов
+                      </h3>
+                      <Zap className="h-4 w-4 shrink-0 text-sky-300" />
                     </div>
 
                     {/* Collapsible 1-line resource guide for newcomers */}
@@ -1302,36 +1258,26 @@ export const BaseView: React.FC<BaseViewProps> = ({
 
                   return (
                     <div className="space-y-3">
-                      <section className="rounded-2xl border border-emerald-400/25 bg-slate-900/80 p-3.5 shadow-lg backdrop-blur-md">
-                        <div className="flex items-start justify-between gap-2">
-                          <div>
-                            <h3 className="font-display text-sm font-semibold tracking-tight text-emerald-200">
-                              Нано-протоколы выживаемости
-                            </h3>
-                            <p className="mt-0.5 text-xs text-slate-400">
-                              Постоянные улучшения за Наниты
-                            </p>
-                          </div>
+                      <section className="rounded-2xl border border-emerald-400/25 bg-slate-900/80 p-3 shadow-lg backdrop-blur-md">
+                        <div className="flex items-center justify-between gap-2">
+                          <h3 className="font-display text-sm font-semibold tracking-tight text-emerald-200">
+                            Нано-протоколы
+                          </h3>
                           <Shield className="h-4 w-4 shrink-0 text-emerald-300" />
                         </div>
-                        <div className="mt-3 space-y-2.5">
+                        <div className="mt-2.5 space-y-2">
                           {naniteProtos.map(renderProtoCard)}
                         </div>
                       </section>
 
-                      <section className="rounded-2xl border border-sky-400/25 bg-slate-900/80 p-3.5 shadow-lg backdrop-blur-md">
-                        <div className="flex items-start justify-between gap-2">
-                          <div>
-                            <h3 className="font-display text-sm font-semibold tracking-tight text-sky-200">
-                              Технологические протоколы
-                            </h3>
-                            <p className="mt-0.5 text-xs text-slate-400">
-                              Глобальные улучшения за Техноданные
-                            </p>
-                          </div>
+                      <section className="rounded-2xl border border-sky-400/25 bg-slate-900/80 p-3 shadow-lg backdrop-blur-md">
+                        <div className="flex items-center justify-between gap-2">
+                          <h3 className="font-display text-sm font-semibold tracking-tight text-sky-200">
+                            Технологические протоколы
+                          </h3>
                           <Cpu className="h-4 w-4 shrink-0 text-sky-300" />
                         </div>
-                        <div className="mt-3 space-y-2.5">
+                        <div className="mt-2.5 space-y-2">
                           {techDataProtos.map(renderProtoCard)}
                         </div>
                       </section>
@@ -1686,15 +1632,10 @@ export const BaseView: React.FC<BaseViewProps> = ({
                           return (
                             <div
                               key={idx}
-                              className="flex items-center justify-between gap-2 rounded-xl border border-dashed border-cyan-400/30 bg-slate-950/45 px-3 py-2.5"
+                              className="flex items-center justify-between gap-2 rounded-xl border border-dashed border-cyan-400/30 bg-slate-950/45 px-3 py-2"
                             >
-                              <div className="min-w-0">
-                                <div className="text-xs font-semibold text-slate-200">
-                                  Свободный дрон #{idx + 1}
-                                </div>
-                                <div className="text-[11px] text-slate-400">
-                                  Выберите маршрут ниже
-                                </div>
+                              <div className="text-xs font-semibold text-slate-200">
+                                Свободный дрон #{idx + 1}
                               </div>
                               <span className="shrink-0 rounded-full border border-emerald-400/30 bg-emerald-500/15 px-2 py-0.5 text-[11px] font-semibold text-emerald-300">
                                 Готов
@@ -1840,11 +1781,8 @@ export const BaseView: React.FC<BaseViewProps> = ({
 
                   {/* Bottom Block: Routes Catalog */}
                   <div>
-                    <div className="mb-2 flex items-center justify-between text-[11px] font-semibold uppercase tracking-wide text-slate-400">
-                      <span>Маршруты экспедиций</span>
-                      <span className="text-[11px] normal-case text-slate-500">
-                        Дальше полёт — ценнее добыча
-                      </span>
+                    <div className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+                      Маршруты экспедиций
                     </div>
                     <div className="space-y-2.5">
                       {EXPEDITIONS.map((ex) => {
@@ -1919,9 +1857,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
                                   )}
                                 </div>
                                 <p className="mt-1 text-[11px] leading-snug text-slate-400">
-                                  {isDiamond
-                                    ? `${ex.description} Макс. 1 дрон одновременно, не ускоряется.`
-                                    : ex.description}
+                                  {ex.description}
                                 </p>
                                 {perHourHint && (
                                   <div className="mt-1 font-mono-num text-[11px] font-semibold text-teal-300/90">
@@ -2003,33 +1939,6 @@ export const BaseView: React.FC<BaseViewProps> = ({
                 </div>
               )}
             </section>
-
-            {/* Compact 1-line link to Ult Lab (no full duplicate list here) */}
-            <button
-              type="button"
-              onClick={() => {
-                soundEngine.uiClick();
-                if (workshopLv <= 0) {
-                  setLocalFocusStructureDefId('consumables_workshop');
-                  setSubTab('grid');
-                } else {
-                  setSubTab('siege');
-                }
-              }}
-              className="flex min-h-[44px] w-full items-center justify-between gap-2 rounded-xl border border-purple-400/30 bg-slate-900/75 px-3.5 py-2 text-left text-xs font-semibold text-purple-200 transition-colors hover:bg-purple-950/35 active:scale-[0.99]"
-            >
-              <span className="flex items-center gap-2 min-w-0">
-                <Sparkles className="h-4 w-4 shrink-0 text-purple-300" />
-                <span className="truncate">
-                  {workshopLv <= 0
-                    ? 'Лаборатория Ульт не построена'
-                    : `Лаборатория Ульт · Ур. ${workshopLv}`}
-                </span>
-              </span>
-              <span className="shrink-0 text-[11px] font-bold text-purple-300">
-                {workshopLv <= 0 ? 'Построить →' : 'К Обороне →'}
-              </span>
-            </button>
           </div>
         );
       })()}
@@ -2114,10 +2023,6 @@ export const BaseView: React.FC<BaseViewProps> = ({
                   <Shield className="h-5 w-5" />
                 </div>
               </div>
-
-              <p className="mt-2 text-xs leading-relaxed text-slate-400">
-                Рой штурмует вашу планировку периметра со всех четырёх сторон. Удержите Командный Центр и получите гарантированные трофеи.
-              </p>
 
               {/* Wave & Threat Intel Card */}
               <div className="mt-2.5 rounded-xl border border-white/10 bg-slate-950/70 px-3 py-2 text-[11px]">
@@ -2339,10 +2244,10 @@ export const BaseView: React.FC<BaseViewProps> = ({
 
                 return (
                   <div className="mt-3 rounded-xl border border-purple-400/35 bg-purple-950/25 p-2.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2 min-w-0">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex min-w-0 flex-1 items-start gap-2">
                         <div
-                          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border"
+                          className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border"
                           style={{
                             backgroundColor: `${activeUlt.color}22`,
                             borderColor: `${activeUlt.color}66`,
@@ -2351,16 +2256,16 @@ export const BaseView: React.FC<BaseViewProps> = ({
                         >
                           <UltIcon icon={activeUlt.icon} className="h-4 w-4" />
                         </div>
-                        <div className="min-w-0">
+                        <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-1.5">
                             <span className="text-[11px] font-bold uppercase tracking-wide text-purple-300">
                               Ульта Героя
                             </span>
                             <span className="rounded bg-slate-900 px-1.5 py-0.5 font-mono-num text-[11px] font-bold text-slate-300">
-                              Индекс {effectivePower}%
+                              {effectivePower}%
                             </span>
                           </div>
-                          <div className="truncate text-xs font-extrabold text-slate-100">
+                          <div className="mt-0.5 line-clamp-2 break-words text-xs font-extrabold leading-tight text-slate-100">
                             {activeUlt.name}
                           </div>
                         </div>

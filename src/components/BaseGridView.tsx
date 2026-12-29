@@ -1547,6 +1547,9 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                 ? d.storageFillRatios.nanites
                 : undefined;
 
+        const defaultZoomForStage = getAutoZoomForStage(d.expansionStage);
+        const showLevelBadgesByZoom = cam.zoom >= Math.max(1.35, defaultZoomForStage + 0.25);
+
         drawBaseStructureCanvas(ctx, {
           defId: item.defId,
           x: px,
@@ -1558,6 +1561,7 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
           specId: item.specId,
           overclocked: oc,
           selected: isSel || isBeingDragged,
+          showLevelBadge: showLevelBadgesByZoom || isSel || isBeingDragged,
           fillRatio: itemFillRatio,
           construction: constructionRender,
           completionFlash: compFlash,
@@ -1633,10 +1637,10 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
             }
 
             if (pending >= 1) {
-              const bob = Math.sin(tSec * 3.8 + item.x * 0.8) * 2.8;
+              const bob = Math.sin(tSec * 3.4 + item.x * 0.8) * 1.6;
               const bx = px + pw * 0.5;
-              const by = py - 4 + bob;
-              const r = 14.5;
+              const by = py - 2 + bob;
+              const r = 10.5;
 
               drawCollectorResourceBubble(ctx, {
                 x: bx,
@@ -1657,7 +1661,7 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                 accent: isFull ? '#FACC15' : accent,
                 worldX: bx,
                 worldY: by,
-                hitRadius: r + 10,
+                hitRadius: r + 11,
               });
             }
           }

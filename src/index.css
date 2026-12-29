@@ -15,6 +15,19 @@
     --text-label: 12px;
     --text-body: 13px;
     --text-title: 15px;
+
+    /* Единая sci-fi палитра: 3 уровня глубины без визуального шума */
+    --bg-space: #050811;
+    --bg-chrome: rgba(7, 11, 22, 0.92);
+    --surface-1: rgba(14, 21, 37, 0.78);
+    --surface-1-hover: rgba(19, 28, 48, 0.88);
+    --surface-2: rgba(18, 28, 49, 0.94);
+    --surface-sunken: rgba(5, 9, 18, 0.72);
+    --hairline-subtle: rgba(148, 163, 184, 0.11);
+    --hairline-top: rgba(255, 255, 255, 0.075);
+    --accent-teal: #2dd4bf;
+    --accent-amber: #fbbf24;
+    --accent-rose: #fb7185;
   }
 
   * {
@@ -67,7 +80,7 @@
     overflow-x: hidden;
     overscroll-behavior: none;
     font-family: var(--font-sans);
-    background-color: #070b12;
+    background-color: var(--bg-space);
     color: #f1f5f9;
     -webkit-tap-highlight-color: transparent;
     user-select: none;
@@ -502,6 +515,90 @@
 .text-title {
   font-size: var(--text-title);
   line-height: 1.3;
+}
+
+/* ===== ЕДИНАЯ ДИЗАЙН-СИСТЕМА «РУБЕЖ» (3 УРОВНЯ ГЛУБИНЫ + ТАКТИЛЬНЫЕ КНОПКИ) ===== */
+.game-chrome-top {
+  background: linear-gradient(180deg, rgba(8, 13, 25, 0.96) 0%, rgba(6, 10, 20, 0.9) 100%);
+  border-bottom: 1px solid var(--hairline-subtle);
+  backdrop-filter: blur(14px);
+}
+
+.game-chrome-bottom {
+  background: linear-gradient(180deg, rgba(8, 13, 25, 0.92) 0%, rgba(5, 8, 17, 0.98) 100%);
+  border-top: 1px solid var(--hairline-subtle);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  backdrop-filter: blur(16px);
+}
+
+/* Уровень 1: спокойная матовая карточка с едва заметным верхним бликом */
+.game-surface {
+  background-color: var(--surface-1);
+  border: 1px solid var(--hairline-subtle);
+  box-shadow:
+    inset 0 1px 0 var(--hairline-top),
+    0 8px 24px -12px rgba(2, 6, 23, 0.72);
+}
+
+/* Уровень 2: фокусная карточка главного действия */
+.game-surface-focus {
+  background: linear-gradient(155deg, rgba(20, 35, 58, 0.96) 0%, rgba(11, 18, 33, 0.96) 100%);
+  border: 1px solid rgba(45, 212, 191, 0.36);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    0 12px 28px -12px rgba(20, 184, 166, 0.34);
+}
+
+/* Уровень 2 (Босс / Кульминация) */
+.game-surface-boss {
+  background: linear-gradient(155deg, rgba(46, 26, 18, 0.9) 0%, rgba(15, 19, 34, 0.95) 68%);
+  border: 1px solid rgba(251, 191, 36, 0.38);
+  box-shadow:
+    inset 0 1px 0 rgba(254, 240, 138, 0.16),
+    0 12px 28px -12px rgba(245, 158, 11, 0.26);
+}
+
+/* Вдавленный рельс для сегментного переключателя */
+.game-rail {
+  background-color: var(--surface-sunken);
+  border: 1px solid rgba(148, 163, 184, 0.09);
+  box-shadow: inset 0 2px 6px rgba(2, 6, 23, 0.65);
+}
+
+/* Тактильная главная игровая кнопка «В бой» */
+.btn-game-primary {
+  background: linear-gradient(180deg, #5eead4 0%, #14b8a6 100%);
+  color: #031519;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.55),
+    0 4px 14px -2px rgba(20, 184, 166, 0.45),
+    0 2px 0 rgba(13, 148, 136, 0.85);
+  transition: transform 140ms cubic-bezier(0.16, 1, 0.3, 1), filter 140ms ease;
+}
+.btn-game-primary:hover {
+  filter: brightness(1.06);
+}
+.btn-game-primary:active {
+  transform: scale(0.98) translateY(1px);
+  filter: brightness(0.98);
+}
+
+/* Тактильная акцентная кнопка (Разлом дня / Босс) */
+.btn-game-amber {
+  background: linear-gradient(180deg, #fde047 0%, #f59e0b 100%);
+  color: #1c1002;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.58),
+    0 4px 14px -2px rgba(245, 158, 11, 0.44),
+    0 2px 0 rgba(180, 83, 9, 0.85);
+  transition: transform 140ms cubic-bezier(0.16, 1, 0.3, 1), filter 140ms ease;
+}
+.btn-game-amber:hover {
+  filter: brightness(1.06);
+}
+.btn-game-amber:active {
+  transform: scale(0.98) translateY(1px);
+  filter: brightness(0.98);
 }
 
 /* Desktop keyboard hints (Q/W/E): hidden on touch/mobile devices */

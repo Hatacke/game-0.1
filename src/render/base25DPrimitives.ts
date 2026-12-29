@@ -38,6 +38,7 @@ export interface BaseStructureRenderOptions {
   completionFlash?: number;
   expeditionActive?: boolean;
   mastery?: { lv10?: boolean; lv15?: boolean };
+  showLevelBadge?: boolean;
 }
 
 export interface BaseOutpostTerrainOptions {

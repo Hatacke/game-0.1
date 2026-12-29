@@ -2,20 +2,25 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   Check,
+  ChevronDown,
+  ChevronUp,
   Clock,
+  Crosshair,
   Crown,
   Database,
   Flame,
   Play,
   Shield,
   Skull,
+  SlidersHorizontal,
   Trophy,
 } from 'lucide-react';
 import { soundEngine } from '../audio/soundEngine';
 import { ResourceIcon } from './ResourceIcon';
 import { pluralize } from '../utils/pluralize';
 import { computeDeepRaidRewards } from '../data/deepRaidRewards';
-import { SECTORS } from '../data/campaign';
+import { getSkillById, getWeaponById, SECTORS } from '../data/campaign';
+import { resolveSelectedSupportHero } from '../data/baseGridConfig';
 import { getActForSector, getLocalSectorRoman } from '../data/campaignActs';
 import {
   DeepRaidMutatorDef,
@@ -393,6 +398,20 @@ export const DeepRaidView: React.FC<DeepRaidViewProps> = ({
   );
   const [selectedMutators, setSelectedMutators] = useState<DeepRaidMutatorId[]>([]);
   const [section, setSection] = useState<'deploy' | 'leaderboard' | 'milestones'>('deploy');
+  const [loadoutOpen, setLoadoutOpen] = useState(false);
+
+  const selectedWeaponDef = getWeaponById(progress.selectedWeapon);
+  const equippedSkillCount = progress.equippedSkills?.length ?? 0;
+  const firstSkillName =
+    equippedSkillCount > 0 ? getSkillById(progress.equippedSkills[0]).name : null;
+  const supportHero = resolveSelectedSupportHero(progress);
+  const loadoutSummaryParts = [
+    selectedWeaponDef.name,
+    equippedSkillCount > 1
+      ? `${equippedSkillCount} навыка`
+      : firstSkillName || 'Без навыков',
+    supportHero ? supportHero.heroInfo.heroName : null,
+  ].filter(Boolean);
 
   useEffect(() => {
     const id = window.setInterval(() => setNowMs(Date.now()), 1000);
@@ -436,25 +455,22 @@ export const DeepRaidView: React.FC<DeepRaidViewProps> = ({
   ).length;
 
   return (
-    <div className="flex-1 overflow-y-auto custom-scroll px-4 pb-6 pt-3">
-      {/* Hourly Rotation Banner */}
+    <div className="flex-1 overflow-y-auto custom-scroll px-3.5 pb-6 pt-2.5">
+      {/* Compact Hourly Rotation Banner */}
       <div
-        className="mb-3 rounded-xl border border-slate-800/90 bg-slate-900/75 p-3.5"
+        className="mb-2.5 rounded-xl border border-slate-800/90 bg-slate-900/75 p-3"
         style={{
-          backgroundImage: `linear-gradient(135deg, ${rotation.accentHex}1F 0%, rgba(15, 23, 42, 0.72) 65%)`,
-          borderColor: `${rotation.accentHex}44`,
+          backgroundImage: `linear-gradient(135deg, ${rotation.accentHex}1A 0%, rgba(15, 23, 42, 0.78) 65%)`,
+          borderColor: `${rotation.accentHex}40`,
         }}
       >
         <div className="flex items-start justify-between gap-2">
-          <div>
-            <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold" style={{ color: rotation.accentHex }}>
-              <Flame className="h-3.5 w-3.5 shrink-0" />
-              <span>
-                Часовая ротация · {rotation.actShortLabel} ·{' '}
-                <span className="whitespace-nowrap">Сектор {rotation.sectorId}</span>
-              </span>
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5 text-[11px] font-semibold" style={{ color: rotation.accentHex }}>
+              <Flame className="h-3 w-3 shrink-0" />
+              <span className="truncate">Сектор {rotation.sectorId}</span>
             </div>
-            <h2 className="font-display mt-0.5 text-base font-bold text-slate-100">
+            <h2 className="font-display mt-0.5 truncate text-base font-bold text-slate-100">
               {rotation.sectorName}
             </h2>
           </div>
@@ -464,39 +480,36 @@ export const DeepRaidView: React.FC<DeepRaidViewProps> = ({
           </div>
         </div>
 
-        <p className="mt-2 text-xs leading-relaxed text-slate-300">
-          {rotation.modifierDescription.toLowerCase().startsWith(rotation.modifierName.toLowerCase()) ? (
-            rotation.modifierDescription
-          ) : (
-            <>
-              <span className="font-semibold" style={{ color: rotation.accentHex }}>
-                {rotation.modifierName}:{' '}
-              </span>
-              {rotation.modifierDescription}
-            </>
-          )}
-        </p>
-
-        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-slate-800/80 pt-2 text-[11px]">
-          <span className="flex items-center gap-1 text-rose-300">
+        <div className="mt-2 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 border-t border-slate-800/80 pt-2 text-[11px]">
+          <span className="flex min-w-0 items-center gap-1 text-rose-300">
             <Skull className="h-3.5 w-3.5 shrink-0" />
-            Босс: <strong className="text-slate-100">{rotation.bossName}</strong>
+            <strong className="truncate text-slate-100">{rotation.bossName}</strong>
+          </span>
+          <span
+            className="rounded-md border px-1.5 py-0.5 text-[11px] font-medium"
+            style={{
+              borderColor: `${rotation.accentHex}44`,
+              color: rotation.accentHex,
+              backgroundColor: `${rotation.accentHex}14`,
+            }}
+          >
+            {rotation.modifierName}
           </span>
           <span className="font-mono-num text-slate-400 whitespace-nowrap">
-            Рейтинг: <strong className="text-amber-300">{progress.deepRaid?.totalRating || 0}</strong> · #{playerRank}
+            <strong className="text-amber-300">{progress.deepRaid?.totalRating || 0}</strong> · #{playerRank}
           </span>
         </div>
       </div>
 
       {/* Sub-navigation (min-h-[44px] touch targets) */}
-      <div className="mb-3.5 grid grid-cols-3 gap-1 rounded-xl border border-slate-800 bg-slate-950/80 p-1">
+      <div className="mb-2.5 grid grid-cols-3 gap-1 rounded-xl border border-slate-800 bg-slate-950/80 p-1">
         <button
           type="button"
           onClick={() => {
             soundEngine.uiClick();
             setSection('deploy');
           }}
-          className={`min-h-[44px] rounded-lg py-2 text-xs font-semibold whitespace-nowrap transition-colors ${
+          className={`min-h-[40px] rounded-lg py-1.5 text-xs font-semibold whitespace-nowrap transition-colors ${
             section === 'deploy' ? 'bg-slate-800 text-teal-300' : 'text-slate-400 hover:text-slate-200'
           }`}
         >
@@ -508,7 +521,7 @@ export const DeepRaidView: React.FC<DeepRaidViewProps> = ({
             soundEngine.uiClick();
             setSection('leaderboard');
           }}
-          className={`min-h-[44px] rounded-lg py-2 text-xs font-semibold whitespace-nowrap transition-colors ${
+          className={`min-h-[40px] rounded-lg py-1.5 text-xs font-semibold whitespace-nowrap transition-colors ${
             section === 'leaderboard' ? 'bg-slate-800 text-amber-300' : 'text-slate-400 hover:text-slate-200'
           }`}
         >
@@ -520,7 +533,7 @@ export const DeepRaidView: React.FC<DeepRaidViewProps> = ({
             soundEngine.uiClick();
             setSection('milestones');
           }}
-          className={`flex min-h-[44px] items-center justify-center gap-1 rounded-lg py-2 text-xs font-semibold whitespace-nowrap transition-colors ${
+          className={`flex min-h-[40px] items-center justify-center gap-1 rounded-lg py-1.5 text-xs font-semibold whitespace-nowrap transition-colors ${
             section === 'milestones' ? 'bg-slate-800 text-fuchsia-300' : 'text-slate-400 hover:text-slate-200'
           }`}
         >
@@ -534,15 +547,19 @@ export const DeepRaidView: React.FC<DeepRaidViewProps> = ({
       </div>
 
       {section === 'deploy' && (
-        <div className="space-y-3.5">
-          {/* Depth Selector 1–10 (min-h-[44px] buttons) */}
-          <div className="rounded-xl border border-slate-800 bg-slate-900/65 p-3">
-            <div className="mb-2 flex items-center justify-between text-xs">
-              <span className="font-semibold text-slate-200">Уровень глубины (Угроза)</span>
-              <span className="font-mono-num text-[11px] text-teal-300">
-                Множитель ×{rewardMult.toFixed(2)}
+        <div className="space-y-2.5">
+          {/* Primary Launch Card ABOVE the fold: Depth + Forecast + Start CTA */}
+          <div className="rounded-xl border border-teal-500/35 bg-slate-900/80 p-3">
+            <div className="mb-2 flex items-center justify-between gap-2 text-xs">
+              <span className="font-semibold text-slate-200">
+                Глубина · Рекорд {progress.deepRaid?.bestDepth || 0}/10
+              </span>
+              <span className="font-mono-num shrink-0 text-[11px] text-teal-300">
+                ×{rewardMult.toFixed(2)}
+                {selectedMutators.length > 0 ? ` · +${mutBonusPct}%` : ''}
               </span>
             </div>
+
             <div className="grid grid-cols-5 gap-1.5">
               {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((d) => {
                 const locked = d > maxUnlockedDepth;
@@ -556,11 +573,11 @@ export const DeepRaidView: React.FC<DeepRaidViewProps> = ({
                       soundEngine.uiClick();
                       setDepth(d);
                     }}
-                    className={`min-h-[44px] rounded-lg border font-mono-num text-xs font-bold transition-all ${
+                    className={`min-h-[40px] rounded-lg border font-mono-num text-xs font-bold transition-all ${
                       active
                         ? 'border-teal-400 bg-teal-400/20 text-teal-200'
                         : locked
-                          ? 'border-slate-800/50 bg-slate-950/40 text-slate-600 cursor-not-allowed'
+                          ? 'cursor-not-allowed border-slate-800/50 bg-slate-950/40 text-slate-600'
                           : 'border-slate-800 bg-slate-950/75 text-slate-300 hover:border-slate-600'
                     }`}
                   >
@@ -569,19 +586,115 @@ export const DeepRaidView: React.FC<DeepRaidViewProps> = ({
                 );
               })}
             </div>
-            <p className="mt-2 text-[11px] text-slate-400">
-              Рекорд глубины: <strong className="font-mono-num text-slate-200">{progress.deepRaid?.bestDepth || 0}/10</strong> · Доступно до {maxUnlockedDepth} ур.
-            </p>
+
+            {/* Compact Reward Forecast */}
+            <div className="mt-2.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 rounded-lg border border-slate-800/90 bg-slate-950/65 px-2.5 py-1.5 font-mono-num text-[11px] font-semibold tabular-nums">
+              <span className="flex items-center gap-1 text-cyan-300" title="Кристаллы">
+                <ResourceIcon type="crystals" size={12} />+{estRewards.crystals}
+              </span>
+              <span className="flex items-center gap-1 text-amber-300" title="Сплав">
+                <ResourceIcon type="alloy" size={12} />+{estRewards.alloy}
+              </span>
+              <span className="flex items-center gap-1 text-violet-300" title="Техноданные">
+                <ResourceIcon type="techData" size={12} />+{estRewards.techData}
+              </span>
+              <span className="flex items-center gap-1 text-purple-300" title="Плазма">
+                <ResourceIcon type="plasma" size={12} />+{estRewards.plasma}
+              </span>
+              <span className="flex items-center gap-1 text-rose-300" title="Ядра Роя">
+                <ResourceIcon type="swarmCores" size={12} />+{estRewards.swarmCores}
+              </span>
+            </div>
+
+            {storyRaidTutorial && (
+              <div className="mt-2 rounded-lg border border-fuchsia-400/50 bg-fuchsia-950/35 px-2.5 py-1.5 text-[11px] leading-snug text-fuchsia-100">
+                <span className="font-bold text-amber-300">Обучение Рейду:</span> 3 волны + Босс с мутатором «Форсаж Роя».
+              </div>
+            )}
+
+            <button
+              type="button"
+              data-story-target="deep-raid-start-btn"
+              onClick={() => {
+                soundEngine.uiClick();
+                if (storyRaidTutorial && onStartTutorialRaid) {
+                  onStartTutorialRaid();
+                } else {
+                  onStartDeepRaid(depth, selectedMutators);
+                }
+              }}
+              className={`mt-2.5 flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-bold text-slate-950 transition-transform active:scale-[0.98] ${
+                storyRaidTutorial
+                  ? 'bg-gradient-to-r from-fuchsia-400 via-amber-300 to-teal-300 shadow-[0_0_18px_rgba(232,121,249,0.45)]'
+                  : 'bg-teal-400 hover:bg-teal-300'
+              }`}
+            >
+              <Play className="h-4 w-4 fill-slate-950" />
+              <span>
+                {storyRaidTutorial
+                  ? 'Начать тренировочный Рейд'
+                  : `Начать Рейд · Угроза ${depth}`}
+              </span>
+            </button>
           </div>
 
-          {/* Risk Mutators (no truncate on 360px) */}
+          {/* Collapsed Single-Line Loadout Summary + Toggle */}
+          <div className="rounded-xl border border-slate-800 bg-slate-900/65">
+            <div className="flex items-center justify-between gap-2 px-3 py-2">
+              <div className="flex min-w-0 items-center gap-1.5 text-[11px] text-slate-300">
+                <Crosshair className="h-3.5 w-3.5 shrink-0 text-teal-400" />
+                <span className="truncate font-medium text-slate-200">
+                  {loadoutSummaryParts.join(' · ')}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  soundEngine.uiClick();
+                  setLoadoutOpen((v) => !v);
+                }}
+                className="inline-flex min-h-[32px] shrink-0 items-center gap-1 rounded-lg border border-slate-700/80 bg-slate-950/80 px-2.5 py-1 text-[11px] font-semibold text-teal-300 transition-colors hover:border-teal-400/50"
+              >
+                <SlidersHorizontal className="h-3 w-3" />
+                <span>{loadoutOpen ? 'Готово' : 'Изменить'}</span>
+                {loadoutOpen ? (
+                  <ChevronUp className="h-3 w-3" />
+                ) : (
+                  <ChevronDown className="h-3 w-3" />
+                )}
+              </button>
+            </div>
+
+            {loadoutOpen && (
+              <div className="space-y-2.5 border-t border-slate-800/80 p-2.5">
+                <WeaponSelector
+                  progress={progress}
+                  selectedWeapon={progress.selectedWeapon}
+                  unlockedWeapons={progress.unlockedWeapons}
+                  onSelectWeapon={onSelectWeapon}
+                  mode="compact"
+                />
+                <SkillSelector
+                  progress={progress}
+                  onEquipSkill={onEquipSkill}
+                  mode="compact"
+                />
+                <SupportHeroSelector
+                  progress={progress}
+                  onSelectSupportHero={onSelectSupportHero}
+                />
+              </div>
+            )}
+          </div>
+
+          {/* Risk Mutators */}
           <div className="rounded-xl border border-slate-800 bg-slate-900/65 p-3">
             <div className="mb-2 flex items-center justify-between text-xs">
               <span className="flex items-center gap-1.5 font-semibold text-slate-200">
                 <AlertTriangle className="h-3.5 w-3.5 text-amber-300" />
-                Мутаторы риска ({selectedMutators.length}/{DEEP_RAID_MUTATORS.length})
+                Мутаторы ({selectedMutators.length}/{DEEP_RAID_MUTATORS.length})
               </span>
-              <span className="font-mono-num text-[11px] text-amber-300">+{mutBonusPct}% к награде</span>
+              <span className="font-mono-num text-[11px] text-amber-300">+{mutBonusPct}%</span>
             </div>
             <div className="grid grid-cols-2 gap-1.5">
               {DEEP_RAID_MUTATORS.map((m) => {
@@ -613,24 +726,6 @@ export const DeepRaidView: React.FC<DeepRaidViewProps> = ({
             </div>
           </div>
 
-          {/* Compact Loadout Switchers */}
-          <WeaponSelector
-            progress={progress}
-            selectedWeapon={progress.selectedWeapon}
-            unlockedWeapons={progress.unlockedWeapons}
-            onSelectWeapon={onSelectWeapon}
-            mode="compact"
-          />
-          <SkillSelector
-            progress={progress}
-            onEquipSkill={onEquipSkill}
-            mode="compact"
-          />
-          <SupportHeroSelector
-            progress={progress}
-            onSelectSupportHero={onSelectSupportHero}
-          />
-
           {adminMode && adminBattleBuild && onChangeAdminBattleBuild && (
             <AdminPreBattleBuilder
               mode="deep_raid"
@@ -640,77 +735,19 @@ export const DeepRaidView: React.FC<DeepRaidViewProps> = ({
               onApplyToProfile={onApplyAdminBattleBuildToProfile}
             />
           )}
-
-          {/* Expected Rewards & Launch Button */}
-          <div className="rounded-xl border border-teal-500/35 bg-slate-900/80 p-3.5">
-            <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
-              <span className="text-slate-400">Прогноз награды за победу:</span>
-              <div className="flex flex-wrap items-center gap-2 font-mono-num font-semibold tabular-nums">
-                <span className="flex items-center gap-1 text-cyan-300" title="Кристаллы">
-                  <ResourceIcon type="crystals" size={12} />+{estRewards.crystals}
-                </span>
-                <span className="flex items-center gap-1 text-amber-300" title="Сплав">
-                  <ResourceIcon type="alloy" size={12} />+{estRewards.alloy}
-                </span>
-                <span className="flex items-center gap-1 text-violet-300" title="Техноданные">
-                  <ResourceIcon type="techData" size={12} />+{estRewards.techData}
-                </span>
-                <span className="flex items-center gap-1 text-purple-300" title="Плазма">
-                  <ResourceIcon type="plasma" size={12} />+{estRewards.plasma}
-                </span>
-                <span className="flex items-center gap-1 text-rose-300" title="Ядра Роя">
-                  <ResourceIcon type="swarmCores" size={12} />+{estRewards.swarmCores}
-                </span>
-              </div>
-            </div>
-            {storyRaidTutorial && (
-              <div className="mb-2.5 rounded-lg border border-fuchsia-400/50 bg-fuchsia-950/35 px-2.5 py-1.5 text-[11px] leading-snug text-fuchsia-100">
-                <span className="font-bold text-amber-300">Обучение Рейду:</span> 3 быстрые волны + Босс ротации с мутатором «Форсаж Роя» (+20% к награде).
-              </div>
-            )}
-            <button
-              type="button"
-              data-story-target="deep-raid-start-btn"
-              onClick={() => {
-                soundEngine.uiClick();
-                if (storyRaidTutorial && onStartTutorialRaid) {
-                  onStartTutorialRaid();
-                } else {
-                  onStartDeepRaid(depth, selectedMutators);
-                }
-              }}
-              className={`flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-bold text-slate-950 transition-transform active:scale-[0.98] ${
-                storyRaidTutorial
-                  ? 'bg-gradient-to-r from-fuchsia-400 via-amber-300 to-teal-300 shadow-[0_0_18px_rgba(232,121,249,0.45)]'
-                  : 'bg-teal-400 hover:bg-teal-300'
-              }`}
-            >
-              <Play className="h-4 w-4 fill-slate-950" />
-              <span>
-                {storyRaidTutorial
-                  ? 'Начать тренировочный Рейд (3 волны)'
-                  : `Начать Глубокий Рейд · Угроза ${depth}`}
-              </span>
-            </button>
-          </div>
         </div>
       )}
 
       {section === 'leaderboard' && (
         <div className="space-y-2">
-          <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-3 text-xs text-slate-300">
-            <div className="flex items-center justify-between">
-              <span className="flex items-center gap-1.5 font-semibold text-amber-300">
-                <Trophy className="h-4 w-4" />
-                Тренировочный рейтинг (ИИ)
-              </span>
-              <span className="font-mono-num text-slate-400">
-                Ваше место: <strong className="text-teal-300">#{playerRank}</strong>
-              </span>
-            </div>
-            <p className="mt-1 text-[11px] text-slate-400">
-              Побеждайте в Глубоких Рейдах с мутаторами риска, чтобы повышать Рейтинг Рейда и подниматься в таблице.
-            </p>
+          <div className="flex items-center justify-between rounded-xl border border-slate-800 bg-slate-900/70 px-3 py-2.5 text-xs text-slate-300">
+            <span className="flex items-center gap-1.5 font-semibold text-amber-300">
+              <Trophy className="h-4 w-4 shrink-0" />
+              Рейтинг рейда
+            </span>
+            <span className="font-mono-num text-slate-400">
+              Место: <strong className="text-teal-300">#{playerRank}</strong>
+            </span>
           </div>
 
           {leaderboard.map((row, idx) => (

@@ -286,12 +286,12 @@ export const CommanderProfileView: React.FC<CommanderProfileViewProps> = ({
                   soundEngine.uiClick();
                   onSelectTitle(tDef.id);
                 }}
-                className={`flex min-w-0 flex-col rounded-xl border p-2.5 text-left transition-all ${
+                className={`flex h-full min-w-0 flex-col rounded-xl border p-2.5 text-left transition-all ${
                   selected
                     ? 'bg-slate-800/95'
                     : unlocked
-                      ? 'border-slate-800 bg-slate-950/70 hover:border-slate-600 active:scale-[0.98]'
-                      : 'border-slate-800/50 bg-slate-950/35 opacity-70 cursor-not-allowed'
+                      ? 'border-slate-800/75 bg-slate-950/65 hover:border-slate-600 active:scale-[0.98]'
+                      : 'border-slate-800/45 bg-slate-950/35 opacity-70 cursor-not-allowed'
                 }`}
                 style={
                   selected
@@ -304,7 +304,7 @@ export const CommanderProfileView: React.FC<CommanderProfileViewProps> = ({
               >
                 <div className="flex w-full min-w-0 items-start justify-between gap-1">
                   <span
-                    className="min-w-0 break-words text-[11px] font-bold leading-tight"
+                    className="min-w-0 truncate text-[11px] font-bold leading-tight"
                     style={{ color: unlocked ? tDef.accentColor : '#94A3B8' }}
                   >
                     {tDef.name}
@@ -312,18 +312,18 @@ export const CommanderProfileView: React.FC<CommanderProfileViewProps> = ({
                   {!unlocked && <Lock className="mt-0.5 h-3 w-3 shrink-0 text-slate-500" />}
                 </div>
                 <div className="mt-0.5 flex items-center justify-between gap-1 text-[11px] text-slate-400">
-                  <span>{tDef.sourceLabel}</span>
+                  <span className="truncate">{tDef.sourceLabel}</span>
                   {progLabel && (
-                    <span className="font-mono-num font-semibold text-amber-300/90">
+                    <span className="shrink-0 font-mono-num font-semibold text-amber-300/90">
                       {progLabel}
                     </span>
                   )}
                 </div>
-                <p className="mt-1 break-words text-[11px] leading-snug text-slate-500">
+                <p className="mt-1 line-clamp-2 break-words text-[11px] leading-snug text-slate-500">
                   {tDef.requirementLabel}
                 </p>
                 {selected && (
-                  <span className="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold text-teal-300">
+                  <span className="mt-auto inline-flex items-center gap-1 pt-1.5 text-[11px] font-semibold text-teal-300">
                     <Check className="h-3 w-3" /> Активен
                   </span>
                 )}
@@ -359,12 +359,12 @@ export const CommanderProfileView: React.FC<CommanderProfileViewProps> = ({
                   soundEngine.uiClick();
                   onSelectSkin(skin.id);
                 }}
-                className={`relative flex min-w-0 flex-col items-start rounded-xl border p-2.5 text-left transition-all ${
+                className={`relative flex h-full min-w-0 flex-col items-start rounded-xl border p-2.5 text-left transition-all ${
                   selected
                     ? 'bg-slate-800/95'
                     : unlocked
-                      ? 'border-slate-800 bg-slate-950/70 hover:border-slate-600 active:scale-[0.98]'
-                      : 'border-slate-800/50 bg-slate-950/35 opacity-70 cursor-not-allowed'
+                      ? 'border-slate-800/75 bg-slate-950/65 hover:border-slate-600 active:scale-[0.98]'
+                      : 'border-slate-800/45 bg-slate-950/35 opacity-70 cursor-not-allowed'
                 }`}
                 style={
                   selected
@@ -383,24 +383,30 @@ export const CommanderProfileView: React.FC<CommanderProfileViewProps> = ({
                   />
                 </div>
                 <div className="w-full min-w-0">
-                  <div className="break-words text-label font-semibold leading-tight text-slate-100">
+                  <div className="truncate text-label font-semibold leading-tight text-slate-100">
                     {skin.name}
                   </div>
                   <div
-                    className="mt-0.5 break-words text-micro leading-tight"
+                    className="mt-0.5 truncate text-micro leading-tight"
                     style={{ color: skin.primaryColor }}
                   >
                     {skin.tagline}
                   </div>
                 </div>
-                <p className="mt-1.5 w-full min-w-0 break-words text-micro leading-snug text-slate-400">
+                <p className="mt-1.5 line-clamp-2 w-full min-w-0 break-words text-micro leading-snug text-slate-400">
                   {unlocked ? skin.description : skin.unlockLabel}
                 </p>
-                {selected && (
-                  <span className="mt-1.5 inline-flex items-center gap-1 text-micro font-semibold text-teal-300">
-                    <Check className="h-3 w-3" /> Активен
-                  </span>
-                )}
+                <div className="mt-auto w-full pt-2">
+                  {selected ? (
+                    <span className="inline-flex items-center gap-1 text-micro font-semibold text-teal-300">
+                      <Check className="h-3 w-3" /> Активен
+                    </span>
+                  ) : unlocked ? (
+                    <span className="text-micro text-slate-500">Выбрать</span>
+                  ) : (
+                    <span className="text-micro text-slate-600">Закрыт</span>
+                  )}
+                </div>
                 {!unlocked && (
                   <span className="absolute right-2 top-2 text-slate-500">
                     <Lock className="h-3.5 w-3.5" />

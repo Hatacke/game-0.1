@@ -2,6 +2,8 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   BookOpen,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Coins,
   Crosshair,
   Heart,
@@ -29,16 +31,9 @@ import {
 import {
   getMetaUpgradeCost,
   getWeaponById,
-  getWeaponPowerStats,
   META_UPGRADES,
-  SKILLS_CATALOG,
-  WEAPONS,
 } from '../data/campaign';
-import {
-  applyDiamondWeaponUpgrades,
-  getDiamondWeaponLevel,
-  isDiamondWeaponId,
-} from '../data/diamondWeaponUpgrades';
+import { applyDiamondWeaponUpgrades } from '../data/diamondWeaponUpgrades';
 import { getHeroSkinById } from '../data/exoticWeaponsAndSkins';
 import {
   UNLOCK_BADGES,
@@ -55,11 +50,10 @@ import {
   WeaponId,
 } from '../types/game';
 import { CommanderProfileView } from './CommanderProfileView';
-import { DiamondWeaponLevelBadge } from './DiamondWeaponUpgradePanel';
 import { DefenseHeroCanvasPreview, GuardianCanvasPreview } from './HeroPortraitSvg';
+import { HorizontalScrollStrip } from './HorizontalScrollStrip';
 import { SkillSelector } from './SkillSelector';
 import { TacticalCodexView } from './TacticalCodexView';
-import { WeaponArtwork } from './WeaponArtwork';
 import { WeaponSelector } from './WeaponSelector';
 
 interface HeroUpgradesProps {
@@ -141,6 +135,7 @@ export const HeroUpgrades: React.FC<HeroUpgradesProps> = ({
   onOpenDiamondShop,
 }) => {
   const [subTab, setSubTab] = useState<'arsenal' | 'skills' | 'squad' | 'modules' | 'codex' | 'profile'>('arsenal');
+  const [detailsOpen, setDetailsOpen] = useState(false);
   const [presets, setPresets] = useState<Partial<Record<LoadoutPresetId, LoadoutPreset>>>(() =>
     loadLoadoutPresets()
   );
@@ -163,10 +158,6 @@ export const HeroUpgrades: React.FC<HeroUpgradesProps> = ({
 
   const activeWeaponBase = getWeaponById(progress.selectedWeapon);
   const activeWeapon = applyDiamondWeaponUpgrades(activeWeaponBase, progress.diamondWeaponLevels);
-  const activeWeaponDiamondLv = isDiamondWeaponId(activeWeaponBase.id)
-    ? getDiamondWeaponLevel(progress.diamondWeaponLevels, activeWeaponBase.id)
-    : 1;
-  const activeWeaponPower = getWeaponPowerStats(activeWeaponBase, progress.diamondWeaponLevels);
   const activeSkin = getHeroSkinById(progress.selectedSkin);
 
   // Same formulas as combatEngine.getHeroBaseDamage() / initMatchState()
@@ -174,7 +165,6 @@ export const HeroUpgrades: React.FC<HeroUpgradesProps> = ({
   const mastery = computeBuildingMasteryBonuses(progress.buildingMasteryBuffs);
   const ccLv = progress.base?.buildings.command_center || 1;
   const moduleAttackMult = 1 + progress.metaUpgrades.attack * 0.14;
-  const baseAttackDmg = Math.round(18 * moduleAttackMult * garrison.campaignDamageMult);
   const realAttackDmg = Math.round(
     18 * moduleAttackMult * garrison.campaignDamageMult * mastery.campaignAllDamageMult
   );
@@ -222,152 +212,171 @@ export const HeroUpgrades: React.FC<HeroUpgradesProps> = ({
   };
 
   return (
-    <div className="flex-1 overflow-y-auto custom-scroll px-4 pb-6 pt-3">
-      {/* Header */}
-      <div className="mb-4 flex items-baseline justify-between gap-2 border-b border-slate-800/80 pb-3">
-        <div className="min-w-0">
-          <h2 className="font-display text-title font-semibold tracking-tight text-slate-100">
-            Герой и Арсенал
-          </h2>
-          <p className="mt-0.5 text-label text-slate-400">
-            Оружие, навыки (до <span className="font-mono-num tabular-nums">7</span> ур.) и модули (до{' '}
-            <span className="font-mono-num tabular-nums">40</span> ур.)
-          </p>
-        </div>
-        {(progress.techData > 0 || (progress.swarmCores || 0) > 0) && (
-          <div className="flex shrink-0 items-center gap-2 font-mono-num text-label font-semibold tabular-nums">
-            <span className="flex items-center gap-1 whitespace-nowrap text-violet-300" title="Техноданные">
-              <ResourceIcon type="techData" size={14} />
-              {progress.techData}
-            </span>
-            {(progress.swarmCores || 0) > 0 && (
-              <span className="flex items-center gap-1 whitespace-nowrap text-rose-300" title="Ядра Роя">
-                <ResourceIcon type="swarmCores" size={14} />
-                {progress.swarmCores}
-              </span>
+    <div className="flex-1 overflow-y-auto custom-scroll px-3.5 pb-6 pt-2.5">
+      {/* Compact Hero Summary Card (~72px collapsed) */}
+      <div className="mb-2.5 rounded-xl border border-slate-800 bg-slate-900/65 p-2.5">
+        <div className="flex items-center gap-2.5">
+          <GuardianCanvasPreview skin={activeSkin} weaponId={progress.selectedWeapon} size={52} />
+
+          {/* 2 Primary Stats: Damage & Core HP */}
+          <div className="grid min-w-0 flex-1 grid-cols-2 gap-2">
+            <div className="min-w-0">
+              <div className="text-[11px] leading-tight text-slate-400">Урон</div>
+              <div className="font-mono-num truncate text-sm font-bold tabular-nums text-slate-100">
+                {weaponShotDmg}
+              </div>
+            </div>
+            <div className="min-w-0">
+              <div className="text-[11px] leading-tight text-slate-400">ОЗ Ядра</div>
+              <div className="font-mono-num truncate text-sm font-bold tabular-nums text-slate-100">
+                {bastionHp}
+              </div>
+            </div>
+          </div>
+
+          {/* Right Controls: Diamond Shop icon button + Details toggle */}
+          <div className="flex shrink-0 items-center gap-1.5">
+            {onOpenDiamondShop && (
+              <button
+                type="button"
+                onClick={() => {
+                  soundEngine.uiClick();
+                  onOpenDiamondShop();
+                }}
+                title={`Алмазный магазин (${(progress.diamonds || 0).toLocaleString('ru-RU')})`}
+                aria-label="Алмазный магазин"
+                className="flex h-[38px] w-[38px] items-center justify-center rounded-lg border border-sky-400/45 bg-sky-950/65 text-sky-200 transition-colors hover:border-sky-300/70 active:scale-95"
+              >
+                <ResourceIcon type="diamonds" size={16} />
+              </button>
             )}
+            <button
+              type="button"
+              onClick={() => {
+                soundEngine.uiClick();
+                setDetailsOpen((v) => !v);
+              }}
+              aria-expanded={detailsOpen}
+              className={`flex min-h-[38px] items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                detailsOpen
+                  ? 'border-teal-400/50 bg-teal-500/15 text-teal-200'
+                  : 'border-slate-700/90 bg-slate-950/80 text-slate-300 hover:border-slate-600'
+              }`}
+            >
+              <span>Детали</span>
+              {detailsOpen ? (
+                <ChevronUp className="h-3.5 w-3.5" />
+              ) : (
+                <ChevronDown className="h-3.5 w-3.5" />
+              )}
+            </button>
+          </div>
+        </div>
+
+        {/* Collapsible Details: Secondary Stats, Formulas, Resources & Loadout Presets */}
+        {detailsOpen && (
+          <div className="mt-2.5 space-y-2.5 border-t border-slate-800/80 pt-2.5">
+            {/* Secondary stats + secondary resources */}
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <span className="text-slate-400">
+                  Темп:{' '}
+                  <strong className="font-mono-num text-slate-200">{weaponFireRate}/с</strong>
+                </span>
+                <span className="text-slate-400">
+                  Золото:{' '}
+                  <strong className="font-mono-num text-amber-300">+{goldBonusPct}%</strong>
+                </span>
+                <span className="text-slate-400">
+                  Навыки:{' '}
+                  <strong className="font-mono-num text-teal-300">+{skillPowerPct}%</strong>
+                </span>
+              </div>
+              {(progress.techData > 0 || (progress.swarmCores || 0) > 0) && (
+                <div className="flex items-center gap-2 font-mono-num font-semibold tabular-nums">
+                  {progress.techData > 0 && (
+                    <span className="inline-flex items-center gap-1 text-violet-300" title="Техноданные">
+                      <ResourceIcon type="techData" size={12} />
+                      {progress.techData}
+                    </span>
+                  )}
+                  {(progress.swarmCores || 0) > 0 && (
+                    <span className="inline-flex items-center gap-1 text-rose-300" title="Ядра Роя">
+                      <ResourceIcon type="swarmCores" size={12} />
+                      {progress.swarmCores}
+                    </span>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* Real combat breakdown (matches combatEngine) */}
+            <div className="space-y-0.5 rounded-lg border border-slate-800/80 bg-slate-950/65 px-2.5 py-1.5 text-[11px] text-slate-400">
+              <div>
+                Урон: База <span className="font-mono-num text-slate-200">18</span>
+                {progress.metaUpgrades.attack > 0 && ` · Модули ${pctLabel(moduleAttackMult)}`}
+                {garrison.campaignDamageMult > 1 && ` · Гарнизон ${pctLabel(garrison.campaignDamageMult)}`}
+                {mastery.campaignAllDamageMult > 1 && ` · База ${pctLabel(mastery.campaignAllDamageMult)}`}
+              </div>
+              <div>
+                Ядро: Штаб <span className="font-mono-num text-slate-200">{pctLabel(ccHpMult)}</span>
+                {progress.metaUpgrades.bastionHp > 0 && ` · Модули ${pctLabel(moduleHpMult)}`}
+                {garrison.fortificationHpMult > 1 && ` · Гарнизон ${pctLabel(garrison.fortificationHpMult)}`}
+              </div>
+            </div>
+
+            {/* 3 Quick Loadout Presets (Босс / Толпа / Фарм / Сохранить) */}
+            <div className="flex items-center gap-1 rounded-lg border border-slate-800 bg-slate-950/75 p-1">
+              {(['boss', 'crowd', 'farm'] as const).map((pid) => {
+                const saved = Boolean(presets[pid]);
+                const isCurrent = activePresetId === pid;
+                return (
+                  <button
+                    key={pid}
+                    type="button"
+                    onClick={() => applyPreset(pid)}
+                    title={
+                      saved
+                        ? `Загрузить сборку «${LOADOUT_PRESET_LABELS[pid]}»`
+                        : `Выбрать слот «${LOADOUT_PRESET_LABELS[pid]}» и сохранить текущую сборку`
+                    }
+                    className={`flex min-h-[36px] flex-1 items-center justify-center gap-1 rounded-md px-2 text-[11px] font-semibold whitespace-nowrap transition-colors ${
+                      isCurrent
+                        ? 'bg-slate-800 text-teal-300'
+                        : saved
+                          ? 'text-slate-300 hover:bg-slate-900'
+                          : 'text-slate-500 hover:text-slate-300'
+                    }`}
+                  >
+                    <span>{LOADOUT_PRESET_LABELS[pid]}</span>
+                    {saved && <span className="h-1.5 w-1.5 rounded-full bg-teal-400" />}
+                  </button>
+                );
+              })}
+              <button
+                type="button"
+                onClick={saveCurrentPreset}
+                title={`Сохранить текущее оружие, 3 навыка и напарника в пресет «${LOADOUT_PRESET_LABELS[activePresetId]}»`}
+                className="flex min-h-[36px] shrink-0 items-center gap-1 rounded-md border border-teal-500/40 bg-teal-500/15 px-2 text-[11px] font-semibold text-teal-200 whitespace-nowrap transition-colors hover:bg-teal-500/25 active:scale-95"
+              >
+                <Save className="h-3 w-3 shrink-0" />
+                <span>Сохранить</span>
+              </button>
+            </div>
           </div>
         )}
       </div>
 
-      {/* Compact Live 2.5D Guardian Exo-Armor & Bastion Card (~40px leaner) */}
-      <div className="mb-3 rounded-xl border border-slate-800 bg-slate-900/60 p-3">
-        <div className="flex items-center gap-3">
-          <GuardianCanvasPreview skin={activeSkin} weaponId={progress.selectedWeapon} size={68} />
-          <div className="grid flex-1 grid-cols-2 gap-x-2.5 gap-y-1.5 text-label">
-            <div>
-              <div className="text-micro text-slate-400">Урон · Темп</div>
-              <div className="font-mono-num whitespace-nowrap text-sm font-semibold tabular-nums text-slate-100">
-                {weaponShotDmg}{' '}
-                <span className="whitespace-nowrap text-micro font-normal text-slate-400">
-                  · {weaponFireRate}/с
-                </span>
-              </div>
-            </div>
-            <div>
-              <div className="text-micro text-slate-400">Прочность ядра</div>
-              <div className="flex items-baseline gap-1 whitespace-nowrap">
-                <span className="font-mono-num text-sm font-semibold tabular-nums text-slate-100">
-                  {bastionHp}
-                </span>
-                <span className="font-sans text-micro font-semibold text-slate-400">ОЗ</span>
-              </div>
-            </div>
-            <div>
-              <div className="text-micro text-slate-400">Бонус золота</div>
-              <div className="font-mono-num text-xs font-semibold text-amber-300">+{goldBonusPct}%</div>
-            </div>
-            <div>
-              <div className="text-micro text-slate-400">Сила навыков</div>
-              <div className="font-mono-num text-xs font-semibold text-teal-300">+{skillPowerPct}%</div>
-            </div>
-          </div>
-        </div>
-        {/* Real combat breakdown (matches combatEngine) */}
-        <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-micro text-slate-400">
-          <span>
-            Урон: База <span className="font-mono-num text-slate-300">18</span>
-            {progress.metaUpgrades.attack > 0 && ` · Модули ${pctLabel(moduleAttackMult)}`}
-            {garrison.campaignDamageMult > 1 && ` · Гарнизон ${pctLabel(garrison.campaignDamageMult)}`}
-            {mastery.campaignAllDamageMult > 1 && ` · База ${pctLabel(mastery.campaignAllDamageMult)}`}
-          </span>
-          <span className="text-slate-600">|</span>
-          <span>
-            Ядро: Штаб <span className="font-mono-num text-slate-300">{pctLabel(ccHpMult)}</span>
-            {progress.metaUpgrades.bastionHp > 0 && ` · Модули ${pctLabel(moduleHpMult)}`}
-            {garrison.fortificationHpMult > 1 && ` · Гарнизон ${pctLabel(garrison.fortificationHpMult)}`}
-          </span>
-        </div>
-        <div className="mt-2 flex items-center justify-between gap-2 border-t border-slate-800/80 pt-2 text-[11px]">
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-              <span className="font-semibold" style={{ color: activeWeapon.projectileColor }}>
-                {activeWeapon.name}
-              </span>
-              {isDiamondWeaponId(activeWeapon.id) && (
-                <DiamondWeaponLevelBadge level={activeWeaponDiamondLv} />
-              )}
-              <span className="font-mono-num text-[11px] font-semibold text-teal-300">
-                Мощь {activeWeaponPower.powerPct}%
-              </span>
-            </div>
-          </div>
-          <div className="h-[34px] w-[88px] shrink-0">
-            <WeaponArtwork
-              weaponId={activeWeapon.id}
-              accentColor={activeWeapon.projectileColor}
-              className="h-full w-full"
-            />
-          </div>
-        </div>
-      </div>
-
-      {/* 3 Quick Loadout Presets (Босс / Толпа / Фарм) */}
-      <div className="mb-3 flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-950/75 p-1">
-        {(['boss', 'crowd', 'farm'] as const).map((pid) => {
-          const saved = Boolean(presets[pid]);
-          const isCurrent = activePresetId === pid;
-          return (
-            <button
-              key={pid}
-              type="button"
-              onClick={() => applyPreset(pid)}
-              title={
-                saved
-                  ? `Загрузить сборку «${LOADOUT_PRESET_LABELS[pid]}»`
-                  : `Выбрать слот «${LOADOUT_PRESET_LABELS[pid]}» и сохранить текущую сборку`
-              }
-              className={`flex min-h-[40px] flex-1 items-center justify-center gap-1 rounded-lg px-2 text-micro font-semibold whitespace-nowrap transition-colors ${
-                isCurrent
-                  ? 'bg-slate-800 text-teal-300'
-                  : saved
-                    ? 'text-slate-300 hover:bg-slate-900'
-                    : 'text-slate-500 hover:text-slate-300'
-              }`}
-            >
-              <span>{LOADOUT_PRESET_LABELS[pid]}</span>
-              {saved && <span className="h-1.5 w-1.5 rounded-full bg-teal-400" />}
-            </button>
-          );
-        })}
-        <button
-          type="button"
-          onClick={saveCurrentPreset}
-          title={`Сохранить текущее оружие, 3 навыка и напарника в пресет «${LOADOUT_PRESET_LABELS[activePresetId]}»`}
-          className="flex min-h-[40px] shrink-0 items-center gap-1 rounded-lg border border-teal-500/40 bg-teal-500/15 px-2.5 text-micro font-semibold text-teal-200 whitespace-nowrap transition-colors hover:bg-teal-500/25 active:scale-95"
-        >
-          <Save className="h-3.5 w-3.5 shrink-0" />
-          <span>Сохранить</span>
-        </button>
-      </div>
-
-      {/* Sub-tab Switcher: 2×3 spacious grid (Оружие / Навыки / Отряд / Модули / Справочник / Профиль) */}
-      <div className="mb-3.5 grid grid-cols-3 gap-1 rounded-xl border border-slate-800 bg-slate-950/75 p-1">
+      {/* Single-Row Horizontal Scrollable Sub-tab Strip (soft right fade, no scrollbar) */}
+      <HorizontalScrollStrip className="mb-2.5 flex gap-1 rounded-xl border border-slate-800 bg-slate-950/75 p-1">
         <button
           type="button"
           data-tutorial-target="hero-tab-arsenal"
-          onClick={() => setSubTab('arsenal')}
-          className={`flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-micro font-semibold transition-colors whitespace-nowrap ${
+          onClick={() => {
+            soundEngine.uiTab();
+            setSubTab('arsenal');
+          }}
+          className={`flex min-h-[38px] shrink-0 items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
             subTab === 'arsenal'
               ? 'bg-slate-800 text-teal-300'
               : 'text-slate-400 hover:text-slate-200'
@@ -385,6 +394,7 @@ export const HeroUpgrades: React.FC<HeroUpgradesProps> = ({
               onLockedNotice?.(UNLOCK_MESSAGES.labCraftExpeditions);
               return;
             }
+            soundEngine.uiTab();
             setSubTab('skills');
           }}
           title={
@@ -392,9 +402,9 @@ export const HeroUpgrades: React.FC<HeroUpgradesProps> = ({
               ? 'Навыки'
               : `Откроется после ${UNLOCK_BADGES.labCraftExpeditions}`
           }
-          className={`flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-micro font-semibold transition-colors whitespace-nowrap ${
+          className={`flex min-h-[38px] shrink-0 items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
             !skillsUnlocked
-              ? 'text-slate-400 opacity-80'
+              ? 'text-slate-400 opacity-75'
               : subTab === 'skills'
                 ? 'bg-slate-800 text-teal-300'
                 : 'text-slate-400 hover:text-slate-200'
@@ -409,8 +419,11 @@ export const HeroUpgrades: React.FC<HeroUpgradesProps> = ({
         </button>
         <button
           type="button"
-          onClick={() => setSubTab('squad')}
-          className={`flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-micro font-semibold transition-colors whitespace-nowrap ${
+          onClick={() => {
+            soundEngine.uiTab();
+            setSubTab('squad');
+          }}
+          className={`flex min-h-[38px] shrink-0 items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
             subTab === 'squad'
               ? 'bg-slate-800 text-emerald-300'
               : 'text-slate-400 hover:text-slate-200'
@@ -422,8 +435,11 @@ export const HeroUpgrades: React.FC<HeroUpgradesProps> = ({
         <button
           type="button"
           data-story-target="hero-tab-modules"
-          onClick={() => setSubTab('modules')}
-          className={`flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-micro font-semibold transition-colors whitespace-nowrap ${
+          onClick={() => {
+            soundEngine.uiTab();
+            setSubTab('modules');
+          }}
+          className={`flex min-h-[38px] shrink-0 items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
             subTab === 'modules'
               ? 'bg-slate-800 text-teal-300'
               : 'text-slate-400 hover:text-slate-200'
@@ -434,9 +450,12 @@ export const HeroUpgrades: React.FC<HeroUpgradesProps> = ({
         </button>
         <button
           type="button"
-          onClick={() => setSubTab('codex')}
+          onClick={() => {
+            soundEngine.uiTab();
+            setSubTab('codex');
+          }}
           title="Справочник отряда (герои обороны)"
-          className={`flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-micro font-semibold transition-colors whitespace-nowrap ${
+          className={`flex min-h-[38px] shrink-0 items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
             subTab === 'codex'
               ? 'bg-slate-800 text-amber-300'
               : 'text-slate-400 hover:text-slate-200'
@@ -447,8 +466,11 @@ export const HeroUpgrades: React.FC<HeroUpgradesProps> = ({
         </button>
         <button
           type="button"
-          onClick={() => setSubTab('profile')}
-          className={`flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-micro font-semibold transition-colors whitespace-nowrap ${
+          onClick={() => {
+            soundEngine.uiTab();
+            setSubTab('profile');
+          }}
+          className={`flex min-h-[38px] shrink-0 items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
             subTab === 'profile'
               ? 'bg-slate-800 text-fuchsia-300'
               : 'text-slate-400 hover:text-slate-200'
@@ -457,42 +479,20 @@ export const HeroUpgrades: React.FC<HeroUpgradesProps> = ({
           <User className="h-3.5 w-3.5 shrink-0" />
           <span>Профиль</span>
         </button>
-      </div>
+      </HorizontalScrollStrip>
 
       {subTab === 'arsenal' ? (
-        <div className="space-y-3">
-          {onOpenDiamondShop && (
-            <button
-              type="button"
-              onClick={() => {
-                soundEngine.uiClick();
-                onOpenDiamondShop();
-              }}
-              className="flex min-h-[44px] w-full items-center justify-between gap-2 rounded-xl border border-sky-400/40 bg-gradient-to-r from-sky-950/60 via-violet-950/45 to-slate-900/90 px-3.5 py-2 text-left transition-colors hover:border-sky-300/60 active:scale-[0.99]"
-            >
-              <span className="flex items-center gap-2 text-label font-bold text-sky-100">
-                <ResourceIcon type="diamonds" size={16} />
-                <span>Алмазный магазин</span>
-                <span className="text-micro font-normal text-slate-400">· Оружие и скины</span>
-              </span>
-              <span className="inline-flex items-center gap-1 rounded-lg border border-sky-400/35 bg-sky-950/70 px-2.5 py-1 font-mono-num text-label font-bold text-sky-200 tabular-nums">
-                <ResourceIcon type="diamonds" size={13} />
-                {(progress.diamonds || 0).toLocaleString('ru-RU')}
-              </span>
-            </button>
-          )}
-          <WeaponSelector
-            selectedWeapon={progress.selectedWeapon}
-            unlockedWeapons={progress.unlockedWeapons}
-            onSelectWeapon={onSelectWeapon}
-            onUpgradeDiamondWeapon={onUpgradeDiamondWeapon}
-            onGoToForge={onGoToForge}
-            onGoToBossSector={onGoToBossSector}
-            progress={progress}
-            baseAttackDamage={realAttackDmg}
-            mode="full"
-          />
-        </div>
+        <WeaponSelector
+          selectedWeapon={progress.selectedWeapon}
+          unlockedWeapons={progress.unlockedWeapons}
+          onSelectWeapon={onSelectWeapon}
+          onUpgradeDiamondWeapon={onUpgradeDiamondWeapon}
+          onGoToForge={onGoToForge}
+          onGoToBossSector={onGoToBossSector}
+          progress={progress}
+          baseAttackDamage={realAttackDmg}
+          mode="full"
+        />
       ) : subTab === 'skills' ? (
         <SkillSelector
           progress={progress}
