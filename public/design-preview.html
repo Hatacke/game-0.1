@@ -1,0 +1,1968 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Рубеж: Хроники Разлома — 3 концепции редизайна UI</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,600;0,700;1,600&family=IBM+Plex+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Manrope:wght@400;500;600;700;800&family=Tektur:wght@500;600;700;800&family=Unbounded:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      background: #0a0b0e;
+      color: #e6e8ec;
+      font-family: 'Manrope', system-ui, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      min-height: 100vh;
+    }
+    .num { font-family: 'JetBrains Mono', monospace; font-variant-numeric: tabular-nums; }
+
+    /* ===== SHOWCASE SHELL ===== */
+    .showcase-header {
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 14px 28px;
+      background: rgba(10, 11, 14, 0.88);
+      backdrop-filter: blur(16px);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .showcase-title h1 {
+      font-family: 'Unbounded', sans-serif;
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: #fff;
+    }
+    .showcase-title p {
+      font-size: 12px;
+      color: #8b93a6;
+      margin-top: 2px;
+    }
+    .view-controls {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(255, 255, 255, 0.04);
+      padding: 4px;
+      border-radius: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .view-btn {
+      border: none;
+      background: transparent;
+      color: #9ba3b4;
+      font-family: 'Manrope', sans-serif;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 7px 13px;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: all 150ms ease;
+    }
+    .view-btn:hover { color: #fff; }
+    .view-btn.active {
+      background: #fff;
+      color: #0a0b0e;
+    }
+
+    .showcase-main {
+      padding: 28px 28px 64px;
+      max-width: 1720px;
+      margin: 0 auto;
+    }
+
+    /* Concept section */
+    .concept-section {
+      margin-bottom: 56px;
+      padding: 28px;
+      border-radius: 24px;
+      background: rgba(255, 255, 255, 0.025);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+    }
+    .concept-section.hidden { display: none; }
+    .concept-meta {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 24px;
+      padding-bottom: 18px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+    }
+    .concept-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      padding: 4px 10px;
+      border-radius: 6px;
+      margin-bottom: 8px;
+    }
+    .concept-meta h2 {
+      font-family: 'Unbounded', sans-serif;
+      font-size: 20px;
+      font-weight: 700;
+      color: #fff;
+    }
+    .concept-meta p {
+      font-size: 13px;
+      color: #9ba3b4;
+      max-width: 680px;
+      margin-top: 6px;
+      line-height: 1.5;
+    }
+    .concept-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .concept-pill {
+      font-size: 11px;
+      font-weight: 600;
+      color: #c5ccd9;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      padding: 5px 10px;
+      border-radius: 999px;
+    }
+
+    .phones-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 32px;
+      justify-content: center;
+      align-items: flex-start;
+    }
+    .phone-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+    }
+    .phone-caption {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: #7e8699;
+    }
+
+    /* Compact side-by-side mode: all 3 concepts in 3 columns */
+    body.mode-compare .showcase-main {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 20px;
+      max-width: 1920px;
+      padding: 20px;
+    }
+    body.mode-compare .concept-section {
+      margin-bottom: 0;
+      padding: 18px;
+    }
+    body.mode-compare .concept-meta h2 { font-size: 16px; }
+    body.mode-compare .concept-meta p { font-size: 12px; }
+    body.mode-compare .phones-row {
+      flex-direction: column;
+      align-items: center;
+      gap: 20px;
+    }
+    body.mode-compare .phone-frame {
+      transform: scale(0.86);
+      transform-origin: top center;
+      margin-bottom: -118px;
+    }
+    @media (max-width: 1280px) {
+      body.mode-compare .showcase-main {
+        grid-template-columns: 1fr;
+      }
+      body.mode-compare .phones-row { flex-direction: row; }
+      body.mode-compare .phone-frame { transform: none; margin-bottom: 0; }
+    }
+
+    /* ===== MOBILE PHONE FRAME 390x844 ===== */
+    .phone-frame {
+      width: 390px;
+      height: 844px;
+      border-radius: 42px;
+      overflow: hidden;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      box-shadow:
+        0 0 0 8px #181a20,
+        0 0 0 9px rgba(255,255,255,0.12),
+        0 32px 70px -15px rgba(0,0,0,0.75);
+      user-select: none;
+    }
+    .phone-scroll {
+      flex: 1;
+      overflow-y: auto;
+      scrollbar-width: none;
+    }
+    .phone-scroll::-webkit-scrollbar { display: none; }
+
+    /* =====================================================================
+       CONCEPT 1: «КОДЕКС БАСТИОНА» (Industrial Tactical / Cassette-Futurism)
+       Palette: Graphite #111317, Steel #1A1E24, Signal Orange #FF5C1C,
+                Tactical Ivory #ECE7DC, Acid Lime #9FE83A
+       Fonts: Tektur + IBM Plex Sans + JetBrains Mono
+       ===================================================================== */
+    .c1 {
+      background: #101216;
+      color: #EAE6DE;
+      font-family: 'IBM Plex Sans', sans-serif;
+    }
+    .c1-bg-grid {
+      background-image:
+        linear-gradient(rgba(255,255,255,0.025) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255,255,255,0.025) 1px, transparent 1px);
+      background-size: 24px 24px;
+    }
+    .c1-display { font-family: 'Tektur', sans-serif; }
+    .c1-chamfer {
+      clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 12px 100%, 0 calc(100% - 12px));
+    }
+    .c1-chamfer-sm {
+      clip-path: polygon(0 0, calc(100% - 8px) 0, 100% 8px, 100% 100%, 8px 100%, 0 calc(100% - 8px));
+    }
+    .c1-topbar {
+      background: #16191F;
+      border-bottom: 2px solid #2A303A;
+      padding: 12px 14px 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .c1-res-strip {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .c1-res-chip {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      background: #0D0F13;
+      border: 1px solid #2C323D;
+      padding: 5px 8px;
+      font-size: 12px;
+      font-weight: 700;
+      color: #F2EDE4;
+    }
+    .c1-icon-btn {
+      width: 32px;
+      height: 32px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #1F242D;
+      border: 1px solid #323946;
+      color: #B4BCC8;
+    }
+    .c1-mode-bar {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 4px;
+      padding: 10px 14px 6px;
+      background: #101216;
+    }
+    .c1-mode-btn {
+      padding: 8px 4px;
+      background: #171B21;
+      border: 1px solid #282E38;
+      color: #7E8796;
+      text-align: center;
+      font-family: 'Tektur', sans-serif;
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
+    .c1-mode-btn.active {
+      background: #FF5C1C;
+      border-color: #FF5C1C;
+      color: #0D0F13;
+      font-weight: 800;
+    }
+    .c1-mode-sub {
+      display: block;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 9px;
+      margin-top: 2px;
+      opacity: 0.85;
+    }
+    .c1-act-plate {
+      margin: 8px 14px 12px;
+      padding: 12px 14px;
+      background: #191D24;
+      border-left: 4px solid #FF5C1C;
+      border-top: 1px solid #2C323D;
+      border-right: 1px solid #2C323D;
+      border-bottom: 1px solid #2C323D;
+      position: relative;
+    }
+    .c1-act-tag {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 10px;
+      color: #FF5C1C;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+    }
+    .c1-act-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      margin-top: 3px;
+    }
+    .c1-act-title {
+      font-family: 'Tektur', sans-serif;
+      font-size: 16px;
+      font-weight: 700;
+      color: #F4EFE6;
+      text-transform: uppercase;
+    }
+    .c1-progress-track {
+      margin-top: 8px;
+      height: 6px;
+      background: #0D0F13;
+      display: flex;
+      gap: 2px;
+    }
+    .c1-progress-seg {
+      flex: 1;
+      background: #282E38;
+    }
+    .c1-progress-seg.filled { background: #FF5C1C; }
+
+    .c1-sector-head {
+      margin: 0 14px 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-bottom: 6px;
+      border-bottom: 1px dashed #323946;
+    }
+    .c1-sector-label {
+      font-family: 'Tektur', sans-serif;
+      font-size: 13px;
+      font-weight: 700;
+      text-transform: uppercase;
+      color: #E2DDD3;
+    }
+    .c1-sector-code {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 10px;
+      color: #9FE83A;
+      background: rgba(159, 232, 58, 0.12);
+      border: 1px solid rgba(159, 232, 58, 0.35);
+      padding: 2px 6px;
+    }
+
+    .c1-missions {
+      padding: 0 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    /* Cleared mission: compact steel strip */
+    .c1-node-done {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 9px 12px;
+      background: #171B21;
+      border: 1px solid #262C36;
+    }
+    .c1-node-idx {
+      width: 28px;
+      height: 28px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #0E1014;
+      border: 1px solid #353D4B;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      font-weight: 700;
+      color: #9FE83A;
+    }
+    /* Active mission: HIGH-CONTRAST TACTICAL IVORY PLATE! */
+    .c1-node-active {
+      padding: 13px 14px;
+      background: #EAE4D7;
+      color: #111317;
+      position: relative;
+      border-left: 5px solid #FF5C1C;
+    }
+    .c1-node-active-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .c1-node-active-tag {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 10px;
+      font-weight: 700;
+      color: #FF5C1C;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+    .c1-node-active-title {
+      font-family: 'Tektur', sans-serif;
+      font-size: 16px;
+      font-weight: 800;
+      color: #111317;
+      text-transform: uppercase;
+      margin-top: 3px;
+    }
+    .c1-node-active-desc {
+      font-size: 12px;
+      color: #424854;
+      margin-top: 3px;
+    }
+    .c1-cta-btn {
+      margin-top: 11px;
+      width: 100%;
+      padding: 12px 14px;
+      background: #FF5C1C;
+      color: #0D0F13;
+      border: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-family: 'Tektur', sans-serif;
+      font-size: 14px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      box-shadow: 0 4px 0 #A83206;
+    }
+    /* Locked mission */
+    .c1-node-locked {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 9px 12px;
+      background: #13161B;
+      border: 1px dashed #282E38;
+      opacity: 0.65;
+    }
+    /* Boss plate with hazard stripe */
+    .c1-boss-plate {
+      margin-top: 2px;
+      padding: 12px 14px;
+      background: #1E1415;
+      border: 1px solid #6E272B;
+      position: relative;
+      overflow: hidden;
+    }
+    .c1-hazard-stripe {
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 5px;
+      background: repeating-linear-gradient(
+        -45deg,
+        #FF5C1C,
+        #FF5C1C 8px,
+        #1A1214 8px,
+        #1A1214 16px
+      );
+    }
+    .c1-nav {
+      background: #16191F;
+      border-top: 2px solid #2A303A;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      padding: 6px 8px 14px;
+      gap: 4px;
+    }
+    .c1-nav-item {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      padding: 7px 4px;
+      color: #77808F;
+      font-family: 'Tektur', sans-serif;
+      font-size: 10px;
+      font-weight: 600;
+      text-transform: uppercase;
+      position: relative;
+    }
+    .c1-nav-item.active {
+      color: #F4EFE6;
+      background: #222730;
+      border-top: 2px solid #FF5C1C;
+    }
+
+    /* Concept 1 Hero */
+    .c1-hero-card {
+      margin: 10px 14px;
+      padding: 12px;
+      background: #191D24;
+      border: 1px solid #2E3542;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .c1-hero-avatar {
+      width: 58px;
+      height: 58px;
+      background: #0E1014;
+      border: 2px solid #FF5C1C;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .c1-subtabs {
+      display: flex;
+      gap: 4px;
+      padding: 0 14px 10px;
+      overflow: hidden;
+    }
+    .c1-subtab {
+      padding: 7px 10px;
+      background: #161A20;
+      border: 1px solid #29303B;
+      font-family: 'Tektur', sans-serif;
+      font-size: 11px;
+      font-weight: 600;
+      color: #848E9E;
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+    .c1-subtab.active {
+      background: #EAE4D7;
+      border-color: #EAE4D7;
+      color: #111317;
+      font-weight: 800;
+    }
+    .c1-weapon-card {
+      margin: 0 14px 10px;
+      padding: 13px;
+      background: #181C23;
+      border: 1px solid #2D3440;
+    }
+    .c1-weapon-card.equipped {
+      border-color: #FF5C1C;
+      background: linear-gradient(135deg, #211C1A 0%, #171B21 60%);
+    }
+    .c1-upgrade-btn {
+      width: 100%;
+      margin-top: 10px;
+      padding: 10px 12px;
+      background: #9FE83A;
+      color: #0E120A;
+      border: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-family: 'Tektur', sans-serif;
+      font-size: 12px;
+      font-weight: 800;
+      text-transform: uppercase;
+      box-shadow: 0 3px 0 #5E9416;
+    }
+    .c1-upgrade-btn.secondary {
+      background: #262C36;
+      color: #EAE4D7;
+      box-shadow: 0 3px 0 #14171D;
+    }
+
+    /* =====================================================================
+       CONCEPT 2: «ОРБИТАЛЬНАЯ КЕРАМИКА» (Clean Orbital / Light Sci-Fi Atelier)
+       Palette: Lunar Ceramic #EFF3F8, Pure White #FFFFFF, Deep Cobalt #101E3A,
+                Plasma Teal #00A896, Coral Strike #F43F5E
+       Fonts: Unbounded + Manrope + JetBrains Mono
+       ===================================================================== */
+    .c2 {
+      background: linear-gradient(180deg, #E8EEF6 0%, #F4F7FB 45%, #EBF0F7 100%);
+      color: #0F1D3A;
+      font-family: 'Manrope', sans-serif;
+    }
+    .c2-display { font-family: 'Unbounded', sans-serif; }
+    .c2-topbar {
+      padding: 14px 16px 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: rgba(244, 247, 251, 0.86);
+      backdrop-filter: blur(12px);
+    }
+    .c2-res-group {
+      display: flex;
+      gap: 6px;
+    }
+    .c2-res-pill {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      background: #FFFFFF;
+      padding: 6px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      color: #0F1D3A;
+      box-shadow: 0 3px 10px rgba(15, 29, 58, 0.07), inset 0 1px 0 #fff;
+    }
+    .c2-icon-circle {
+      width: 34px;
+      height: 34px;
+      border-radius: 999px;
+      background: #FFFFFF;
+      color: #465775;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 3px 10px rgba(15, 29, 58, 0.07);
+    }
+    .c2-mode-rail {
+      margin: 4px 16px 12px;
+      padding: 4px;
+      background: #DFE7F2;
+      border-radius: 16px;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 4px;
+      box-shadow: inset 0 2px 5px rgba(15, 29, 58, 0.08);
+    }
+    .c2-mode-pill {
+      padding: 8px 4px;
+      border-radius: 12px;
+      text-align: center;
+      font-size: 11px;
+      font-weight: 700;
+      color: #5C6D8A;
+    }
+    .c2-mode-pill.active {
+      background: #FFFFFF;
+      color: #0F1D3A;
+      box-shadow: 0 4px 12px rgba(15, 29, 58, 0.12);
+    }
+    .c2-act-banner {
+      margin: 0 16px 14px;
+      padding: 15px 16px;
+      border-radius: 22px;
+      background: linear-gradient(135deg, #101E3A 0%, #1B335E 100%);
+      color: #FFFFFF;
+      box-shadow: 0 14px 28px -10px rgba(16, 30, 58, 0.35);
+      position: relative;
+      overflow: hidden;
+    }
+    .c2-act-orb {
+      position: absolute;
+      right: -18px;
+      top: -22px;
+      width: 110px;
+      height: 110px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(0, 210, 190, 0.45) 0%, transparent 70%);
+    }
+    .c2-sector-row {
+      margin: 0 18px 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .c2-card {
+      background: #FFFFFF;
+      border-radius: 20px;
+      box-shadow: 0 8px 22px -8px rgba(15, 29, 58, 0.10), 0 1px 2px rgba(15, 29, 58, 0.04);
+    }
+    .c2-missions {
+      padding: 0 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+    .c2-node-done {
+      padding: 10px 14px;
+      display: flex;
+      align-items: center;
+      gap: 11px;
+    }
+    .c2-node-active {
+      padding: 14px 15px;
+      border: 2px solid #00B8A9;
+      box-shadow: 0 12px 26px -8px rgba(0, 184, 169, 0.25);
+    }
+    .c2-btn-primary {
+      margin-top: 11px;
+      width: 100%;
+      padding: 12px 16px;
+      border-radius: 14px;
+      border: none;
+      background: linear-gradient(180deg, #0ED2BE 0%, #00A594 100%);
+      color: #FFFFFF;
+      font-family: 'Unbounded', sans-serif;
+      font-size: 12px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      box-shadow: 0 4px 0 #007A6E, 0 10px 20px -6px rgba(0, 165, 148, 0.45);
+    }
+    .c2-boss-card {
+      padding: 13px 15px;
+      border-radius: 20px;
+      background: linear-gradient(135deg, #24132B 0%, #3E1529 100%);
+      color: #FFF;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      box-shadow: 0 12px 24px -10px rgba(62, 21, 41, 0.45);
+    }
+    .c2-nav {
+      margin: 8px 14px 14px;
+      padding: 6px;
+      background: #FFFFFF;
+      border-radius: 24px;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      box-shadow: 0 12px 30px -8px rgba(15, 29, 58, 0.16);
+    }
+    .c2-nav-item {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+      padding: 8px 4px;
+      border-radius: 18px;
+      font-size: 10px;
+      font-weight: 700;
+      color: #6B7B96;
+    }
+    .c2-nav-item.active {
+      background: #101E3A;
+      color: #FFFFFF;
+    }
+
+    /* Concept 2 Hero */
+    .c2-hero-card {
+      margin: 6px 16px 12px;
+      padding: 14px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .c2-hero-avatar {
+      width: 58px;
+      height: 58px;
+      border-radius: 18px;
+      background: linear-gradient(135deg, #101E3A 0%, #1F3E72 100%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      box-shadow: 0 8px 18px -6px rgba(16, 30, 58, 0.35);
+    }
+    .c2-subtabs {
+      display: flex;
+      gap: 6px;
+      padding: 0 16px 12px;
+      overflow: hidden;
+    }
+    .c2-subtab {
+      padding: 8px 13px;
+      border-radius: 999px;
+      background: #E2EAF4;
+      color: #546582;
+      font-size: 11px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .c2-subtab.active {
+      background: #101E3A;
+      color: #FFFFFF;
+      box-shadow: 0 6px 14px -4px rgba(16, 30, 58, 0.3);
+    }
+    .c2-weapon-card {
+      margin: 0 16px 12px;
+      padding: 15px;
+    }
+    .c2-upgrade-btn {
+      margin-top: 11px;
+      width: 100%;
+      padding: 10px 14px;
+      border-radius: 13px;
+      border: none;
+      background: linear-gradient(180deg, #2563EB 0%, #1D4ED8 100%);
+      color: #FFFFFF;
+      font-family: 'Unbounded', sans-serif;
+      font-size: 11px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      box-shadow: 0 3px 0 #1E3A8A;
+    }
+    .c2-upgrade-btn.teal {
+      background: linear-gradient(180deg, #0ED2BE 0%, #00A594 100%);
+      box-shadow: 0 3px 0 #007A6E;
+    }
+
+    /* =====================================================================
+       CONCEPT 3: «ХРОНИКИ РАЗЛОМА» (Cinematic Space Opera / Relic Noir)
+       Palette: Deep Obsidian #0B0810, Velvet Plum #171120, Antique Gold #E5B969,
+                Rift Jade #32E6B7, Crimson Boss #E63956
+       Fonts: Cormorant Garamond + Manrope + JetBrains Mono
+       ===================================================================== */
+    .c3 {
+      background:
+        radial-gradient(ellipse 90% 45% at 50% 0%, rgba(50, 230, 183, 0.12) 0%, transparent 65%),
+        radial-gradient(ellipse 80% 45% at 85% 95%, rgba(229, 185, 105, 0.10) 0%, transparent 60%),
+        #0B0810;
+      color: #F4EFE6;
+      font-family: 'Manrope', sans-serif;
+    }
+    .c3-serif { font-family: 'Cormorant Garamond', Georgia, serif; }
+    .c3-topbar {
+      padding: 14px 18px 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid rgba(229, 185, 105, 0.14);
+    }
+    .c3-res-row {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+    .c3-res-item {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 12px;
+      font-weight: 600;
+      color: #EFE6D5;
+    }
+    .c3-mode-strip {
+      display: flex;
+      justify-content: space-between;
+      padding: 10px 20px 6px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    }
+    .c3-mode-link {
+      font-size: 12px;
+      font-weight: 600;
+      color: #7D7489;
+      padding-bottom: 8px;
+      position: relative;
+    }
+    .c3-mode-link.active {
+      color: #E5B969;
+    }
+    .c3-mode-link.active::after {
+      content: '';
+      position: absolute;
+      left: 0; right: 0; bottom: -7px;
+      height: 2px;
+      background: linear-gradient(90deg, transparent, #E5B969, transparent);
+    }
+    .c3-act-hero {
+      padding: 18px 20px 14px;
+      text-align: center;
+      position: relative;
+    }
+    .c3-act-eyebrow {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 10px;
+      letter-spacing: 0.22em;
+      text-transform: uppercase;
+      color: #32E6B7;
+    }
+    .c3-act-title {
+      font-family: 'Cormorant Garamond', Georgia, serif;
+      font-size: 28px;
+      font-weight: 700;
+      line-height: 1.08;
+      color: #FAF3E3;
+      margin-top: 4px;
+    }
+    .c3-ornament {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      margin-top: 10px;
+    }
+    .c3-ornament-line {
+      flex: 1;
+      height: 1px;
+      background: linear-gradient(90deg, transparent, rgba(229, 185, 105, 0.45), transparent);
+    }
+    .c3-diamond {
+      width: 7px;
+      height: 7px;
+      background: #E5B969;
+      transform: rotate(45deg);
+    }
+
+    /* Star-path vertical nodes (NO boxes around everything!) */
+    .c3-starpath {
+      padding: 4px 20px 14px;
+      position: relative;
+    }
+    .c3-starpath::before {
+      content: '';
+      position: absolute;
+      left: 39px;
+      top: 18px;
+      bottom: 26px;
+      width: 1px;
+      background: linear-gradient(180deg, rgba(50, 230, 183, 0.55) 0%, rgba(229, 185, 105, 0.55) 55%, rgba(230, 57, 86, 0.5) 100%);
+    }
+    .c3-step {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 9px 0;
+      position: relative;
+    }
+    .c3-rhombus {
+      width: 38px;
+      height: 38px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      flex-shrink: 0;
+    }
+    .c3-rhombus::before {
+      content: '';
+      position: absolute;
+      inset: 5px;
+      transform: rotate(45deg);
+      border: 1px solid rgba(229, 185, 105, 0.35);
+      background: #140F1C;
+    }
+    .c3-rhombus.active::before {
+      border-color: #32E6B7;
+      background: rgba(50, 230, 183, 0.16);
+      box-shadow: 0 0 18px rgba(50, 230, 183, 0.35);
+    }
+    .c3-rhombus.boss::before {
+      border-color: #E63956;
+      background: rgba(230, 57, 86, 0.18);
+      box-shadow: 0 0 20px rgba(230, 57, 86, 0.35);
+    }
+    .c3-rhombus > * { position: relative; z-index: 1; }
+
+    .c3-active-spotlight {
+      margin: 6px 0 10px;
+      padding: 15px 16px 15px 16px;
+      border-radius: 16px;
+      background: linear-gradient(145deg, rgba(29, 22, 41, 0.92) 0%, rgba(16, 13, 24, 0.96) 100%);
+      border: 1px solid rgba(229, 185, 105, 0.38);
+      box-shadow: 0 16px 34px -12px rgba(0, 0, 0, 0.8), inset 0 1px 0 rgba(229, 185, 105, 0.25);
+    }
+    .c3-cta-gold {
+      margin-top: 12px;
+      width: 100%;
+      padding: 12px 16px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 234, 184, 0.55);
+      background: linear-gradient(135deg, #F0CB7D 0%, #C69342 100%);
+      color: #140D05;
+      font-family: 'Manrope', sans-serif;
+      font-size: 13px;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      box-shadow: 0 8px 24px -6px rgba(229, 185, 105, 0.48);
+    }
+    .c3-nav {
+      padding: 10px 18px 16px;
+      background: linear-gradient(180deg, rgba(11, 8, 16, 0.65) 0%, rgba(11, 8, 16, 0.98) 100%);
+      border-top: 1px solid rgba(229, 185, 105, 0.16);
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+    }
+    .c3-nav-item {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      font-size: 10px;
+      font-weight: 600;
+      color: #6E657A;
+    }
+    .c3-nav-item.active {
+      color: #E5B969;
+    }
+
+    /* Concept 3 Hero */
+    .c3-hero-header {
+      padding: 16px 20px 14px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      border-bottom: 1px solid rgba(229, 185, 105, 0.14);
+    }
+    .c3-hero-medallion {
+      width: 62px;
+      height: 62px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(50, 230, 183, 0.2) 0%, #140F1C 72%);
+      border: 1.5px solid rgba(229, 185, 105, 0.6);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      box-shadow: 0 0 22px rgba(229, 185, 105, 0.2);
+    }
+    .c3-subtabs {
+      display: flex;
+      gap: 18px;
+      padding: 12px 20px 10px;
+      border-bottom: 1px solid rgba(255,255,255,0.06);
+      overflow: hidden;
+    }
+    .c3-subtab {
+      font-size: 12px;
+      font-weight: 600;
+      color: #776E84;
+      white-space: nowrap;
+      position: relative;
+      padding-bottom: 6px;
+    }
+    .c3-subtab.active {
+      color: #FAF3E3;
+    }
+    .c3-subtab.active::after {
+      content: '';
+      position: absolute;
+      left: 0; right: 0; bottom: -11px;
+      height: 2px;
+      background: #32E6B7;
+      box-shadow: 0 0 10px #32E6B7;
+    }
+    .c3-relic-card {
+      margin: 14px 18px 0;
+      padding: 15px 16px;
+      border-radius: 16px;
+      background: linear-gradient(155deg, rgba(26, 20, 38, 0.85) 0%, rgba(14, 10, 22, 0.92) 100%);
+      border: 1px solid rgba(229, 185, 105, 0.22);
+    }
+    .c3-relic-card.active {
+      border-color: rgba(50, 230, 183, 0.45);
+      box-shadow: 0 12px 28px -12px rgba(50, 230, 183, 0.22);
+    }
+    .c3-upgrade-pill {
+      margin-top: 12px;
+      width: 100%;
+      padding: 10px 14px;
+      border-radius: 999px;
+      border: 1px solid rgba(50, 230, 183, 0.55);
+      background: rgba(50, 230, 183, 0.14);
+      color: #7DF5D3;
+      font-size: 12px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .c3-upgrade-pill.gold {
+      border-color: rgba(229, 185, 105, 0.65);
+      background: linear-gradient(135deg, rgba(229, 185, 105, 0.24), rgba(198, 147, 66, 0.12));
+      color: #F4D89A;
+    }
+  </style>
+</head>
+<body>
+  <header class="showcase-header">
+    <div class="showcase-title">
+      <h1>Рубеж: Хроники Разлома — Концепции редизайна</h1>
+      <p>3 радикально разных арт-направления · Мобильный формат 390×844 (9:16) · По 2 экрана в каждом</p>
+    </div>
+    <div class="view-controls">
+      <button class="view-btn active" onclick="setView('all', this)">Все (100%)</button>
+      <button class="view-btn" onclick="setView('compare', this)">Сравнить 3 рядом</button>
+      <button class="view-btn" onclick="setView('c1', this)">1. Кодекс Бастиона</button>
+      <button class="view-btn" onclick="setView('c2', this)">2. Орбитальная Керамика</button>
+      <button class="view-btn" onclick="setView('c3', this)">3. Хроники Разлома</button>
+    </div>
+  </header>
+
+  <main class="showcase-main">
+
+    <!-- =================================================================
+         CONCEPT 1: «КОДЕКС БАСТИОНА»
+         ================================================================= -->
+    <section class="concept-section" id="sec-c1">
+      <div class="concept-meta">
+        <div>
+          <span class="concept-badge" style="background: rgba(255,92,28,0.16); color:#FF7844; border:1px solid rgba(255,92,28,0.35);">Направление 01 · Tactical Industrial</span>
+          <h2>«Кодекс Бастиона» — Полевой военный терминал</h2>
+          <p>Брутальная техно-эстетика без мягких стекляшек: графитовая броня, скосы углов 45°, контрастная светлая «сигнальная табличка» для активной миссии и жёсткие тактильные кнопки с механическим ходом.</p>
+        </div>
+        <div class="concept-pills">
+          <span class="concept-pill">Tektur + IBM Plex Sans</span>
+          <span class="concept-pill">Графит · Слоновая кость · Сигнальный оранж</span>
+          <span class="concept-pill">Ощущение: суровая тактика</span>
+        </div>
+      </div>
+
+      <div class="phones-row">
+        <!-- C1: КАРТА -->
+        <div class="phone-wrap">
+          <div class="phone-caption">Экран 1 · Карта (390×844)</div>
+          <div class="phone-frame c1 c1-bg-grid">
+            <!-- Topbar -->
+            <div class="c1-topbar">
+              <div class="c1-res-strip">
+                <div class="c1-res-chip c1-chamfer-sm">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#38BDF8" stroke-width="2.2"><polygon points="12 2 22 9 18 22 6 22 2 9"/></svg>
+                  <span class="num">1 480</span>
+                </div>
+                <div class="c1-res-chip c1-chamfer-sm">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#F59E0B" stroke-width="2.2"><path d="M12 2L3 7v10l9 5 9-5V7z"/></svg>
+                  <span class="num">640</span>
+                </div>
+                <div class="c1-res-chip c1-chamfer-sm">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#9FE83A" stroke-width="2.2"><path d="M6 3h12l4 6-10 13L2 9z"/></svg>
+                  <span class="num">85</span>
+                </div>
+              </div>
+              <div style="display:flex; gap:6px;">
+                <div class="c1-icon-btn">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09c-.66 0-1.25.4-1.51 1z"/></svg>
+                </div>
+              </div>
+            </div>
+
+            <!-- Mode switcher -->
+            <div class="c1-mode-bar">
+              <div class="c1-mode-btn active c1-chamfer-sm">Кампания<span class="c1-mode-sub">04/40</span></div>
+              <div class="c1-mode-btn">Рубеж<span class="c1-mode-sub">В.18</span></div>
+              <div class="c1-mode-btn">Полигон<span class="c1-mode-sub">#07</span></div>
+              <div class="c1-mode-btn">Рейд<span class="c1-mode-sub">ЗАКР</span></div>
+            </div>
+
+            <div class="phone-scroll">
+              <!-- Act Plate -->
+              <div class="c1-act-plate c1-chamfer">
+                <div class="c1-act-tag">АКТ 01 // ОПЕРАТИВНЫЙ ТЕАТР</div>
+                <div class="c1-act-row">
+                  <div class="c1-act-title">Периметр Разлома</div>
+                  <div class="num" style="font-size:12px; font-weight:700; color:#FF5C1C;">42%</div>
+                </div>
+                <div class="c1-progress-track">
+                  <div class="c1-progress-seg filled"></div>
+                  <div class="c1-progress-seg filled"></div>
+                  <div class="c1-progress-seg filled"></div>
+                  <div class="c1-progress-seg filled"></div>
+                  <div class="c1-progress-seg"></div>
+                  <div class="c1-progress-seg"></div>
+                  <div class="c1-progress-seg"></div>
+                  <div class="c1-progress-seg"></div>
+                </div>
+              </div>
+
+              <!-- Sector Header -->
+              <div class="c1-sector-head">
+                <div class="c1-sector-label">Сектор 02 · Орбитальный шлюз</div>
+                <div class="c1-sector-code">АКТИВЕН</div>
+              </div>
+
+              <!-- 4 Missions + Boss -->
+              <div class="c1-missions">
+                <!-- Mission 1 (Done) -->
+                <div class="c1-node-done">
+                  <div class="c1-node-idx">2-1</div>
+                  <div style="flex:1; min-width:0;">
+                    <div class="c1-display" style="font-size:13px; font-weight:700; color:#D8D4CC;">Зачистка дока</div>
+                    <div style="font-size:11px; color:#7E8796;">Волна перехватчиков · Пройдено</div>
+                  </div>
+                  <div style="display:flex; gap:3px;">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="#FF5C1C"><polygon points="12 2 15 9 22 9 16.5 14 18.5 21 12 17 5.5 21 7.5 14 2 9 9 9"/></svg>
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="#FF5C1C"><polygon points="12 2 15 9 22 9 16.5 14 18.5 21 12 17 5.5 21 7.5 14 2 9 9 9"/></svg>
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="#FF5C1C"><polygon points="12 2 15 9 22 9 16.5 14 18.5 21 12 17 5.5 21 7.5 14 2 9 9 9"/></svg>
+                  </div>
+                </div>
+
+                <!-- Mission 2 (ACTIVE - HIGH CONTRAST IVORY!) -->
+                <div class="c1-node-active c1-chamfer">
+                  <div class="c1-node-active-top">
+                    <span class="c1-node-active-tag">ЦЕЛЬ 2-2 // БЛИЦ-ПРОРЫВ</span>
+                    <span class="num" style="font-size:11px; font-weight:700; color:#111317; background:rgba(17,19,23,0.1); padding:2px 6px;">+180 КР</span>
+                  </div>
+                  <div class="c1-node-active-title">Разрушение щитоносцев</div>
+                  <div class="c1-node-active-desc">Прорвите заслон из 3 тяжёлых линий до перегрева ядра.</div>
+                  <button class="c1-cta-btn c1-chamfer-sm">
+                    <span>НАЧАТЬ ВЫЛЕТ</span>
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+                  </button>
+                </div>
+
+                <!-- Mission 3 (Locked) -->
+                <div class="c1-node-locked">
+                  <div class="c1-node-idx" style="color:#656E7C;">2-3</div>
+                  <div style="flex:1;">
+                    <div class="c1-display" style="font-size:13px; font-weight:600; color:#9BA3B4;">Реакторная переборка</div>
+                    <div style="font-size:11px; color:#656E7C;">Откроется после цели 2-2</div>
+                  </div>
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#656E7C" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+                </div>
+
+                <!-- Mission 4: BOSS -->
+                <div class="c1-boss-plate c1-chamfer">
+                  <div class="c1-hazard-stripe"></div>
+                  <div style="display:flex; align-items:center; gap:11px; margin-top:4px;">
+                    <div style="width:40px; height:40px; background:#2D1518; border:1px solid #E5484D; display:flex; align-items:center; justify-content:center; flex-shrink:0;">
+                      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#FF6369" stroke-width="2"><circle cx="12" cy="11" r="7"/><path d="M9 18v3h6v-3"/><circle cx="9.5" cy="10.5" r="1" fill="#FF6369"/><circle cx="14.5" cy="10.5" r="1" fill="#FF6369"/></svg>
+                    </div>
+                    <div style="flex:1; min-width:0;">
+                      <div class="num" style="font-size:10px; font-weight:700; color:#FF6369; letter-spacing:0.08em;">УГРОЗА 2-4 // БОСС СЕКТОРА</div>
+                      <div class="c1-display" style="font-size:14px; font-weight:700; color:#F8ECEC; text-transform:uppercase; margin-top:2px;">Страж Шлюза «Бастион-X»</div>
+                      <div style="font-size:11px; color:#B58D91; margin-top:2px;">Награда: +25 Алмазов · Чертёж пушки</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Bottom Nav -->
+            <nav class="c1-nav">
+              <div class="c1-nav-item active">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#FF5C1C" stroke-width="2.2"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/></svg>
+                <span>Карта</span>
+              </div>
+              <div class="c1-nav-item">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18"/><path d="M5 21V7l7-4 7 4v14"/></svg>
+                <span>База</span>
+              </div>
+              <div class="c1-nav-item">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+                <span>Герой</span>
+              </div>
+              <div class="c1-nav-item">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>
+                <span>Задачи</span>
+              </div>
+            </nav>
+          </div>
+        </div>
+
+        <!-- C1: ГЕРОЙ -->
+        <div class="phone-wrap">
+          <div class="phone-caption">Экран 2 · Герой (390×844)</div>
+          <div class="phone-frame c1 c1-bg-grid">
+            <!-- Topbar -->
+            <div class="c1-topbar">
+              <div class="c1-res-strip">
+                <div class="c1-res-chip c1-chamfer-sm">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#38BDF8" stroke-width="2.2"><polygon points="12 2 22 9 18 22 6 22 2 9"/></svg>
+                  <span class="num">1 480</span>
+                </div>
+                <div class="c1-res-chip c1-chamfer-sm">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#F59E0B" stroke-width="2.2"><path d="M12 2L3 7v10l9 5 9-5V7z"/></svg>
+                  <span class="num">640</span>
+                </div>
+                <div class="c1-res-chip c1-chamfer-sm">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#9FE83A" stroke-width="2.2"><path d="M6 3h12l4 6-10 13L2 9z"/></svg>
+                  <span class="num">85</span>
+                </div>
+              </div>
+              <div class="c1-icon-btn">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09c-.66 0-1.25.4-1.51 1z"/></svg>
+              </div>
+            </div>
+
+            <div class="phone-scroll">
+              <!-- Compact Hero Card -->
+              <div class="c1-hero-card c1-chamfer">
+                <div class="c1-hero-avatar">
+                  <svg width="36" height="36" viewBox="0 0 36 36" fill="none">
+                    <polygon points="18,3 31,11 28,28 18,33 8,28 5,11" fill="#1F2530" stroke="#FF5C1C" stroke-width="1.8"/>
+                    <rect x="11" y="13" width="14" height="4" fill="#9FE83A"/>
+                    <path d="M13 24h10" stroke="#EAE4D7" stroke-width="2"/>
+                  </svg>
+                </div>
+                <div style="flex:1; display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+                  <div>
+                    <div class="num" style="font-size:10px; color:#848E9E; text-transform:uppercase;">Урон / выстр</div>
+                    <div class="num" style="font-size:18px; font-weight:700; color:#F4EFE6;">184</div>
+                  </div>
+                  <div>
+                    <div class="num" style="font-size:10px; color:#848E9E; text-transform:uppercase;">ОЗ Ядра</div>
+                    <div class="num" style="font-size:18px; font-weight:700; color:#9FE83A;">1 420</div>
+                  </div>
+                </div>
+                <div style="padding:7px 9px; background:#0E1014; border:1px solid #323946; font-family:'Tektur',sans-serif; font-size:10px; font-weight:700; color:#EAE4D7;">СВОДКА</div>
+              </div>
+
+              <!-- Subtabs -->
+              <div class="c1-subtabs">
+                <div class="c1-subtab active c1-chamfer-sm">Оружие</div>
+                <div class="c1-subtab">Навыки</div>
+                <div class="c1-subtab">Отряд</div>
+                <div class="c1-subtab">Модули</div>
+                <div class="c1-subtab">Профиль</div>
+              </div>
+
+              <!-- Weapon Card 1 (Equipped) -->
+              <div class="c1-weapon-card equipped c1-chamfer">
+                <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px;">
+                  <div style="display:flex; gap:10px; align-items:center;">
+                    <div style="width:66px; height:44px; background:#0D0F13; border:1px solid #FF5C1C; display:flex; align-items:center; justify-content:center;">
+                      <svg width="52" height="22" viewBox="0 0 60 24" fill="none">
+                        <path d="M4 14h34l8-4h10v4H46l-6 4H12l-4 4H4v-8z" fill="#EAE4D7"/>
+                        <rect x="20" y="7" width="16" height="3" fill="#FF5C1C"/>
+                      </svg>
+                    </div>
+                    <div>
+                      <div class="num" style="font-size:10px; color:#FF5C1C; font-weight:700;">ЭКИПИРОВАНО // УР. 4</div>
+                      <div class="c1-display" style="font-size:14px; font-weight:700; color:#F4EFE6; text-transform:uppercase;">Импульс МК-IV</div>
+                    </div>
+                  </div>
+                  <span class="num" style="font-size:11px; color:#9FE83A; font-weight:700;">184 урн</span>
+                </div>
+                <div style="display:flex; gap:6px; margin-top:10px;">
+                  <span class="num" style="font-size:10px; padding:3px 7px; background:#0E1014; border:1px solid #353D4B; color:#D5D0C7;">БРОНЕБОЙ 30%</span>
+                  <span class="num" style="font-size:10px; padding:3px 7px; background:#0E1014; border:1px solid #353D4B; color:#FF9C72;">ТЕМП 3.4/С</span>
+                </div>
+                <button class="c1-upgrade-btn c1-chamfer-sm">
+                  <span>УЛУЧШИТЬ ДО УР. 5</span>
+                  <span class="num">240 СПЛАВ</span>
+                </button>
+              </div>
+
+              <!-- Weapon Card 2 -->
+              <div class="c1-weapon-card c1-chamfer">
+                <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px;">
+                  <div style="display:flex; gap:10px; align-items:center;">
+                    <div style="width:66px; height:44px; background:#0D0F13; border:1px solid #353D4B; display:flex; align-items:center; justify-content:center;">
+                      <svg width="52" height="22" viewBox="0 0 60 24" fill="none">
+                        <path d="M5 10h28l6-3h16v10H39l-6-3H5v-4z" fill="#8EA0B8"/>
+                        <circle cx="48" cy="12" r="3" fill="#38BDF8"/>
+                      </svg>
+                    </div>
+                    <div>
+                      <div class="num" style="font-size:10px; color:#38BDF8; font-weight:700;">АЛМАЗНЫЙ КЛАСС // УР. 2</div>
+                      <div class="c1-display" style="font-size:14px; font-weight:700; color:#F4EFE6; text-transform:uppercase;">Плазма «Гелиос»</div>
+                    </div>
+                  </div>
+                  <span class="num" style="font-size:11px; color:#38BDF8; font-weight:700;">+18% ДПС</span>
+                </div>
+                <div style="display:flex; gap:6px; margin-top:10px;">
+                  <span class="num" style="font-size:10px; padding:3px 7px; background:#0E1014; border:1px solid #353D4B; color:#38BDF8;">СПЛЕШ 65%</span>
+                  <span class="num" style="font-size:10px; padding:3px 7px; background:#0E1014; border:1px solid #353D4B; color:#D5D0C7;">ГОРЕНИЕ 3С</span>
+                </div>
+                <div style="display:grid; grid-template-columns:1fr 1.3fr; gap:8px; margin-top:10px;">
+                  <button class="c1-upgrade-btn secondary c1-chamfer-sm" style="margin-top:0; justify-content:center;">ВЫБРАТЬ</button>
+                  <button class="c1-upgrade-btn c1-chamfer-sm" style="margin-top:0;">
+                    <span>УР. 3</span>
+                    <span class="num">35 АЛМ</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Bottom Nav -->
+            <nav class="c1-nav">
+              <div class="c1-nav-item">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/></svg>
+                <span>Карта</span>
+              </div>
+              <div class="c1-nav-item">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18"/><path d="M5 21V7l7-4 7 4v14"/></svg>
+                <span>База</span>
+              </div>
+              <div class="c1-nav-item active">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#FF5C1C" stroke-width="2.2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+                <span>Герой</span>
+              </div>
+              <div class="c1-nav-item">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>
+                <span>Задачи</span>
+              </div>
+            </nav>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================
+         CONCEPT 2: «ОРБИТАЛЬНАЯ КЕРАМИКА»
+         ================================================================= -->
+    <section class="concept-section" id="sec-c2">
+      <div class="concept-meta">
+        <div>
+          <span class="concept-badge" style="background: rgba(14,210,190,0.16); color:#2DD4BF; border:1px solid rgba(14,210,190,0.35);">Направление 02 · Clean Orbital Sci-Fi</span>
+          <h2>«Орбитальная Керамика» — Светлый премиальный хай-тек</h2>
+          <p>Радикальный уход от «тёмной админки»: светлый лунный фарфор, мягкие физические тени, глубокий кобальт для акцентов, сочные 3D-кнопки и тёмный драматичный блок босса на контрасте. Читается мгновенно даже на солнце.</p>
+        </div>
+        <div class="concept-pills">
+          <span class="concept-pill">Unbounded + Manrope</span>
+          <span class="concept-pill">Фарфор · Кобальт · Плазменная бирюза</span>
+          <span class="concept-pill">Ощущение: премиум-аркада уровня Apple Design</span>
+        </div>
+      </div>
+
+      <div class="phones-row">
+        <!-- C2: КАРТА -->
+        <div class="phone-wrap">
+          <div class="phone-caption">Экран 1 · Карта (390×844)</div>
+          <div class="phone-frame c2">
+            <!-- Topbar -->
+            <div class="c2-topbar">
+              <div class="c2-res-group">
+                <div class="c2-res-pill">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="#0EA5E9"><polygon points="12 2 22 9 18 22 6 22 2 9"/></svg>
+                  <span class="num">1 480</span>
+                </div>
+                <div class="c2-res-pill">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="#F59E0B"><path d="M12 2L3 7v10l9 5 9-5V7z"/></svg>
+                  <span class="num">640</span>
+                </div>
+                <div class="c2-res-pill">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="#00B8A9"><path d="M6 3h12l4 6-10 13L2 9z"/></svg>
+                  <span class="num">85</span>
+                </div>
+              </div>
+              <div class="c2-icon-circle">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09c-.66 0-1.25.4-1.51 1z"/></svg>
+              </div>
+            </div>
+
+            <!-- Mode switcher -->
+            <div class="c2-mode-rail">
+              <div class="c2-mode-pill active">Кампания</div>
+              <div class="c2-mode-pill">Рубеж</div>
+              <div class="c2-mode-pill">Полигон</div>
+              <div class="c2-mode-pill" style="opacity:0.55;">Рейд</div>
+            </div>
+
+            <div class="phone-scroll">
+              <!-- Dark Cobalt Act Banner -->
+              <div class="c2-act-banner">
+                <div class="c2-act-orb"></div>
+                <div style="display:flex; justify-content:space-between; align-items:center; position:relative;">
+                  <div>
+                    <div style="font-size:10px; font-weight:700; letter-spacing:0.1em; color:#5EEAD4; text-transform:uppercase;">Акт I · 4 из 10 секторов</div>
+                    <div class="c2-display" style="font-size:16px; font-weight:700; margin-top:4px;">Периметр Разлома</div>
+                  </div>
+                  <div class="num" style="font-size:14px; font-weight:700; background:rgba(255,255,255,0.12); padding:5px 10px; border-radius:10px;">42%</div>
+                </div>
+                <div style="margin-top:12px; height:6px; border-radius:999px; background:rgba(255,255,255,0.14); overflow:hidden;">
+                  <div style="width:42%; height:100%; border-radius:999px; background:linear-gradient(90deg,#2DD4BF,#38BDF8);"></div>
+                </div>
+              </div>
+
+              <!-- Sector Header -->
+              <div class="c2-sector-row">
+                <div>
+                  <div style="font-size:11px; font-weight:700; color:#00A594; text-transform:uppercase; letter-spacing:0.06em;">Сектор 2</div>
+                  <div class="c2-display" style="font-size:15px; font-weight:700; color:#0F1D3A;">Орбитальный шлюз</div>
+                </div>
+                <div class="num" style="font-size:11px; font-weight:700; color:#5C6D8A; background:#FFFFFF; padding:4px 9px; border-radius:999px; box-shadow:0 2px 8px rgba(15,29,58,0.06);">1 / 4</div>
+              </div>
+
+              <!-- 4 Missions + Boss -->
+              <div class="c2-missions">
+                <!-- Mission 1 -->
+                <div class="c2-card c2-node-done">
+                  <div style="width:32px; height:32px; border-radius:11px; background:#E6F8F5; color:#00A594; display:flex; align-items:center; justify-content:center; font-weight:800;" class="num">1</div>
+                  <div style="flex:1;">
+                    <div style="font-size:13px; font-weight:700; color:#0F1D3A;">Зачистка дока</div>
+                    <div style="font-size:11px; color:#6B7B96;">Пройдено без потерь</div>
+                  </div>
+                  <div style="display:flex; gap:2px;">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="#F59E0B"><polygon points="12 2 15 9 22 9 16.5 14 18.5 21 12 17 5.5 21 7.5 14 2 9 9 9"/></svg>
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="#F59E0B"><polygon points="12 2 15 9 22 9 16.5 14 18.5 21 12 17 5.5 21 7.5 14 2 9 9 9"/></svg>
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="#F59E0B"><polygon points="12 2 15 9 22 9 16.5 14 18.5 21 12 17 5.5 21 7.5 14 2 9 9 9"/></svg>
+                  </div>
+                </div>
+
+                <!-- Mission 2 (Active) -->
+                <div class="c2-card c2-node-active">
+                  <div style="display:flex; justify-content:space-between; align-items:center;">
+                    <span style="font-size:10px; font-weight:800; color:#00A594; background:#E6F8F5; padding:3px 8px; border-radius:999px; text-transform:uppercase;">Текущая · Блиц 2-2</span>
+                    <span class="num" style="font-size:11px; font-weight:700; color:#0EA5E9;">+180 Кр</span>
+                  </div>
+                  <div class="c2-display" style="font-size:14px; font-weight:700; color:#0F1D3A; margin-top:7px;">Прорыв щитоносцев</div>
+                  <div style="font-size:12px; color:#5A6B88; margin-top:3px;">Уничтожьте эскорт за 90 сек и удержите ядро.</div>
+                  <button class="c2-btn-primary">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+                    <span>В БОЙ</span>
+                  </button>
+                </div>
+
+                <!-- Mission 3 -->
+                <div class="c2-card c2-node-done" style="opacity:0.65;">
+                  <div style="width:32px; height:32px; border-radius:11px; background:#E8EEF6; color:#6B7B96; display:flex; align-items:center; justify-content:center; font-weight:700;" class="num">3</div>
+                  <div style="flex:1;">
+                    <div style="font-size:13px; font-weight:700; color:#334566;">Реакторная переборка</div>
+                    <div style="font-size:11px; color:#7A8BA6;">Доступ после миссии 2-2</div>
+                  </div>
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#8595AF" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+                </div>
+
+                <!-- Boss Card (Deep Dramatic Contrast!) -->
+                <div class="c2-boss-card">
+                  <div style="width:42px; height:42px; border-radius:14px; background:rgba(244,63,94,0.22); border:1px solid rgba(244,63,94,0.5); display:flex; align-items:center; justify-content:center; flex-shrink:0;">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#FDA4AF" stroke-width="2"><path d="M2 4l3 12h14l3-12-6 7-4-7-4 7-6-7zm3 16h14"/></svg>
+                  </div>
+                  <div style="flex:1;">
+                    <div style="font-size:10px; font-weight:700; color:#FDA4AF; text-transform:uppercase; letter-spacing:0.06em;">Босс сектора · 2-4</div>
+                    <div class="c2-display" style="font-size:13px; font-weight:700; margin-top:2px;">Страж «Бастион-X»</div>
+                    <div style="font-size:11px; color:#D8B4C6; margin-top:2px;">+25 Алмазов · Трофейное оружие</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Floating Ceramic Bottom Nav -->
+            <nav class="c2-nav">
+              <div class="c2-nav-item active">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/></svg>
+                <span>Карта</span>
+              </div>
+              <div class="c2-nav-item">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18"/><path d="M5 21V7l7-4 7 4v14"/></svg>
+                <span>База</span>
+              </div>
+              <div class="c2-nav-item">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+                <span>Герой</span>
+              </div>
+              <div class="c2-nav-item">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/><path d="M4 22h16"/></svg>
+                <span>Задачи</span>
+              </div>
+            </nav>
+          </div>
+        </div>
+
+        <!-- C2: ГЕРОЙ -->
+        <div class="phone-wrap">
+          <div class="phone-caption">Экран 2 · Герой (390×844)</div>
+          <div class="phone-frame c2">
+            <div class="c2-topbar">
+              <div class="c2-res-group">
+                <div class="c2-res-pill">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="#0EA5E9"><polygon points="12 2 22 9 18 22 6 22 2 9"/></svg>
+                  <span class="num">1 480</span>
+                </div>
+                <div class="c2-res-pill">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="#F59E0B"><path d="M12 2L3 7v10l9 5 9-5V7z"/></svg>
+                  <span class="num">640</span>
+                </div>
+                <div class="c2-res-pill">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="#00B8A9"><path d="M6 3h12l4 6-10 13L2 9z"/></svg>
+                  <span class="num">85</span>
+                </div>
+              </div>
+              <div class="c2-icon-circle">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09c-.66 0-1.25.4-1.51 1z"/></svg>
+              </div>
+            </div>
+
+            <div class="phone-scroll">
+              <!-- Compact Hero Summary -->
+              <div class="c2-card c2-hero-card">
+                <div class="c2-hero-avatar">
+                  <svg width="34" height="34" viewBox="0 0 36 36" fill="none">
+                    <circle cx="18" cy="18" r="13" fill="#183260" stroke="#2DD4BF" stroke-width="2"/>
+                    <path d="M11 16h14l-2 5H13l-2-5z" fill="#5EEAD4"/>
+                  </svg>
+                </div>
+                <div style="flex:1; display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+                  <div>
+                    <div style="font-size:11px; font-weight:600; color:#6B7B96;">Урон</div>
+                    <div class="num" style="font-size:18px; font-weight:800; color:#0F1D3A;">184</div>
+                  </div>
+                  <div>
+                    <div style="font-size:11px; font-weight:600; color:#6B7B96;">ОЗ Ядра</div>
+                    <div class="num" style="font-size:18px; font-weight:800; color:#00A594;">1 420</div>
+                  </div>
+                </div>
+                <div style="padding:8px 11px; border-radius:12px; background:#EFF3F8; font-size:11px; font-weight:700; color:#0F1D3A;">Детали</div>
+              </div>
+
+              <!-- Subtabs -->
+              <div class="c2-subtabs">
+                <div class="c2-subtab active">Оружие</div>
+                <div class="c2-subtab">Навыки</div>
+                <div class="c2-subtab">Отряд</div>
+                <div class="c2-subtab">Модули</div>
+                <div class="c2-subtab">Профиль</div>
+              </div>
+
+              <!-- Weapon 1 -->
+              <div class="c2-card c2-weapon-card" style="border:2px solid #00B8A9;">
+                <div style="display:flex; align-items:center; justify-content:space-between; gap:10px;">
+                  <div style="display:flex; align-items:center; gap:11px;">
+                    <div style="width:66px; height:46px; border-radius:14px; background:#EEF4FA; display:flex; align-items:center; justify-content:center;">
+                      <svg width="50" height="22" viewBox="0 0 60 24" fill="none">
+                        <path d="M4 14h34l8-4h10v4H46l-6 4H12l-4 4H4v-8z" fill="#101E3A"/>
+                        <rect x="20" y="7" width="16" height="3" fill="#00B8A9"/>
+                      </svg>
+                    </div>
+                    <div>
+                      <span style="font-size:10px; font-weight:800; color:#00A594; text-transform:uppercase;">Экипировано · Ур. 4</span>
+                      <div class="c2-display" style="font-size:13px; font-weight:700; color:#0F1D3A; margin-top:2px;">Импульс МК-IV</div>
+                    </div>
+                  </div>
+                  <span class="num" style="font-size:12px; font-weight:800; color:#0F1D3A;">184</span>
+                </div>
+                <div style="display:flex; gap:6px; margin-top:11px;">
+                  <span style="font-size:11px; font-weight:700; padding:4px 9px; border-radius:999px; background:#E6F8F5; color:#00877A;">Бронебой 30%</span>
+                  <span style="font-size:11px; font-weight:700; padding:4px 9px; border-radius:999px; background:#EEF2FA; color:#334566;">Темп 3.4/с</span>
+                </div>
+                <button class="c2-upgrade-btn teal">
+                  <span>УЛУЧШИТЬ ДО УР. 5</span>
+                  <span class="num">240 Сплав</span>
+                </button>
+              </div>
+
+              <!-- Weapon 2 -->
+              <div class="c2-card c2-weapon-card">
+                <div style="display:flex; align-items:center; justify-content:space-between; gap:10px;">
+                  <div style="display:flex; align-items:center; gap:11px;">
+                    <div style="width:66px; height:46px; border-radius:14px; background:#EFF6FF; display:flex; align-items:center; justify-content:center;">
+                      <svg width="50" height="22" viewBox="0 0 60 24" fill="none">
+                        <path d="M5 10h28l6-3h16v10H39l-6-3H5v-4z" fill="#1D4ED8"/>
+                        <circle cx="48" cy="12" r="3" fill="#38BDF8"/>
+                      </svg>
+                    </div>
+                    <div>
+                      <span style="font-size:10px; font-weight:800; color:#2563EB; text-transform:uppercase;">Алмазное · Ур. 2</span>
+                      <div class="c2-display" style="font-size:13px; font-weight:700; color:#0F1D3A; margin-top:2px;">Плазма «Гелиос»</div>
+                    </div>
+                  </div>
+                  <span class="num" style="font-size:11px; font-weight:800; color:#059669; background:#ECFDF5; padding:3px 7px; border-radius:999px;">+18%</span>
+                </div>
+                <div style="display:flex; gap:6px; margin-top:11px;">
+                  <span style="font-size:11px; font-weight:700; padding:4px 9px; border-radius:999px; background:#EFF6FF; color:#1D4ED8;">Сплеш 65%</span>
+                  <span style="font-size:11px; font-weight:700; padding:4px 9px; border-radius:999px; background:#FFF7ED; color:#C2410C;">Горение 3с</span>
+                </div>
+                <button class="c2-upgrade-btn">
+                  <span>ПРОКАЧАТЬ ДО УР. 3</span>
+                  <span class="num">35 Алм</span>
+                </button>
+              </div>
+            </div>
+
+            <nav class="c2-nav">
+              <div class="c2-nav-item">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/></svg>
+                <span>Карта</span>
+              </div>
+              <div class="c2-nav-item">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18"/><path d="M5 21V7l7-4 7 4v14"/></svg>
+                <span>База</span>
+              </div>
+              <div class="c2-nav-item active">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+                <span>Герой</span>
+              </div>
+              <div class="c2-nav-item">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/><path d="M4 22h16"/></svg>
+                <span>Задачи</span>
+              </div>
+            </nav>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================
+         CONCEPT 3: «ХРОНИКИ РАЗЛОМА»
+         ================================================================= -->
+    <section class="concept-section" id="sec-c3">
+      <div class="concept-meta">
+        <div>
+          <span class="concept-badge" style="background: rgba(229,185,105,0.16); color:#E5B969; border:1px solid rgba(229,185,105,0.35);">Направление 03 · Cinematic Space Opera</span>
+          <h2>«Хроники Разлома» — Кинематографичный космо-эпос</h2>
+          <p>Воздушная, загадочная и «дорогая» подача без коробок вокруг каждого элемента: тёплый обсидиан, антикварное золото, нефритовое свечение Разлома, антиквенные заголовки глав и звёздная траектория миссий.</p>
+        </div>
+        <div class="concept-pills">
+          <span class="concept-pill">Cormorant Garamond + Manrope</span>
+          <span class="concept-pill">Обсидиан · Антикварное золото · Нефрит</span>
+          <span class="concept-pill">Ощущение: атмосферная sci-fi сага</span>
+        </div>
+      </div>
+
+      <div class="phones-row">
+        <!-- C3: КАРТА -->
+        <div class="phone-wrap">
+          <div class="phone-caption">Экран 1 · Карта (390×844)</div>
+          <div class="phone-frame c3">
+            <div class="c3-topbar">
+              <div class="c3-res-row">
+                <div class="c3-res-item">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#32E6B7" stroke-width="2"><polygon points="12 2 22 9 18 22 6 22 2 9"/></svg>
+                  <span class="num">1 480</span>
+                </div>
+                <div class="c3-res-item">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#E5B969" stroke-width="2"><path d="M12 2L3 7v10l9 5 9-5V7z"/></svg>
+                  <span class="num">640</span>
+                </div>
+                <div class="c3-res-item">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#A78BFA" stroke-width="2"><path d="M6 3h12l4 6-10 13L2 9z"/></svg>
+                  <span class="num">85</span>
+                </div>
+              </div>
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#A69BB0" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09c-.66 0-1.25.4-1.51 1z"/></svg>
+            </div>
+
+            <!-- Elegant underline mode switcher -->
+            <div class="c3-mode-strip">
+              <div class="c3-mode-link active">Кампания</div>
+              <div class="c3-mode-link">Рубеж</div>
+              <div class="c3-mode-link">Полигон</div>
+              <div class="c3-mode-link" style="opacity:0.45;">Рейд</div>
+            </div>
+
+            <div class="phone-scroll">
+              <!-- Editorial Act Header -->
+              <div class="c3-act-hero">
+                <div class="c3-act-eyebrow">Акт I · Сектор II · 42%</div>
+                <div class="c3-act-title">Орбитальный Шлюз</div>
+                <div class="c3-ornament">
+                  <div class="c3-ornament-line"></div>
+                  <div class="c3-diamond"></div>
+                  <div class="c3-ornament-line"></div>
+                </div>
+              </div>
+
+              <!-- Star-path progression -->
+              <div class="c3-starpath">
+                <!-- Mission 1 -->
+                <div class="c3-step">
+                  <div class="c3-rhombus">
+                    <span class="num" style="font-size:11px; color:#32E6B7; font-weight:700;">I</span>
+                  </div>
+                  <div style="flex:1;">
+                    <div style="font-size:13px; font-weight:600; color:#DED6C8;">Зачистка дока</div>
+                    <div style="font-size:11px; color:#7E748B;">Пройдено · 3 звезды</div>
+                  </div>
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#32E6B7" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>
+                </div>
+
+                <!-- Mission 2 (Spotlighted without clutter) -->
+                <div class="c3-active-spotlight">
+                  <div style="display:flex; align-items:center; justify-content:space-between;">
+                    <span class="num" style="font-size:10px; letter-spacing:0.12em; color:#32E6B7; text-transform:uppercase;">Глава 2-2 · Блиц</span>
+                    <span class="num" style="font-size:11px; color:#E5B969;">+180 кристаллов</span>
+                  </div>
+                  <div class="c3-serif" style="font-size:23px; font-weight:700; color:#FAF3E3; margin-top:4px; line-height:1.15;">Прорыв щитоносцев</div>
+                  <div style="font-size:12px; color:#ACA2B8; margin-top:5px; line-height:1.45;">Разорвите строй тяжёлого авангарда, пока Разлом не стабилизировался.</div>
+                  <button class="c3-cta-gold">
+                    <span>Вступить в бой</span>
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14"/><path d="M13 5l7 7-7 7"/></svg>
+                  </button>
+                </div>
+
+                <!-- Mission 3 -->
+                <div class="c3-step" style="opacity:0.55;">
+                  <div class="c3-rhombus">
+                    <span class="num" style="font-size:11px; color:#8A8096;">III</span>
+                  </div>
+                  <div style="flex:1;">
+                    <div style="font-size:13px; font-weight:600; color:#B7AEBE;">Реакторная переборка</div>
+                    <div style="font-size:11px; color:#786E84;">Откроется после главы 2-2</div>
+                  </div>
+                </div>
+
+                <!-- Boss -->
+                <div class="c3-step" style="margin-top:4px;">
+                  <div class="c3-rhombus boss">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#FF6B81" stroke-width="2"><path d="M2 4l3 12h14l3-12-6 7-4-7-4 7-6-7z"/></svg>
+                  </div>
+                  <div style="flex:1;">
+                    <div class="num" style="font-size:10px; letter-spacing:0.1em; color:#FF6B81; text-transform:uppercase;">Кульминация · Босс 2-4</div>
+                    <div class="c3-serif" style="font-size:20px; font-weight:700; color:#FCE7EA; line-height:1.15;">Страж Шлюза «Бастион-X»</div>
+                    <div style="font-size:11px; color:#B58A94; margin-top:2px;">+25 Алмазов · Реликвия Арсенала</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <nav class="c3-nav">
+              <div class="c3-nav-item active">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#E5B969" stroke-width="2"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/></svg>
+                <span>Карта</span>
+              </div>
+              <div class="c3-nav-item">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 21h18"/><path d="M5 21V7l7-4 7 4v14"/></svg>
+                <span>База</span>
+              </div>
+              <div class="c3-nav-item">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+                <span>Герой</span>
+              </div>
+              <div class="c3-nav-item">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/><path d="M4 22h16"/></svg>
+                <span>Задачи</span>
+              </div>
+            </nav>
+          </div>
+        </div>
+
+        <!-- C3: ГЕРОЙ -->
+        <div class="phone-wrap">
+          <div class="phone-caption">Экран 2 · Герой (390×844)</div>
+          <div class="phone-frame c3">
+            <div class="c3-topbar">
+              <div class="c3-res-row">
+                <div class="c3-res-item">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#32E6B7" stroke-width="2"><polygon points="12 2 22 9 18 22 6 22 2 9"/></svg>
+                  <span class="num">1 480</span>
+                </div>
+                <div class="c3-res-item">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#E5B969" stroke-width="2"><path d="M12 2L3 7v10l9 5 9-5V7z"/></svg>
+                  <span class="num">640</span>
+                </div>
+                <div class="c3-res-item">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#A78BFA" stroke-width="2"><path d="M6 3h12l4 6-10 13L2 9z"/></svg>
+                  <span class="num">85</span>
+                </div>
+              </div>
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#A69BB0" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09c-.66 0-1.25.4-1.51 1z"/></svg>
+            </div>
+
+            <div class="phone-scroll">
+              <!-- Medallion Hero Header (borderless luxury) -->
+              <div class="c3-hero-header">
+                <div class="c3-hero-medallion">
+                  <svg width="34" height="34" viewBox="0 0 36 36" fill="none">
+                    <polygon points="18,4 29,18 18,32 7,18" fill="#1D162A" stroke="#E5B969" stroke-width="1.6"/>
+                    <circle cx="18" cy="18" r="4" fill="#32E6B7"/>
+                  </svg>
+                </div>
+                <div style="flex:1;">
+                  <div class="c3-serif" style="font-size:21px; font-weight:700; color:#FAF3E3; line-height:1.1;">Страж Бастиона</div>
+                  <div style="display:flex; gap:18px; margin-top:6px;">
+                    <div>
+                      <span style="font-size:10px; color:#8A8096; display:block;">Урон</span>
+                      <span class="num" style="font-size:15px; font-weight:700; color:#E5B969;">184</span>
+                    </div>
+                    <div>
+                      <span style="font-size:10px; color:#8A8096; display:block;">ОЗ Ядра</span>
+                      <span class="num" style="font-size:15px; font-weight:700; color:#32E6B7;">1 420</span>
+                    </div>
+                  </div>
+                </div>
+                <div style="font-size:11px; color:#E5B969; border-bottom:1px solid rgba(229,185,105,0.45); padding-bottom:2px;">Детали</div>
+              </div>
+
+              <!-- Subtabs -->
+              <div class="c3-subtabs">
+                <div class="c3-subtab active">Оружие</div>
+                <div class="c3-subtab">Навыки</div>
+                <div class="c3-subtab">Отряд</div>
+                <div class="c3-subtab">Модули</div>
+                <div class="c3-subtab">Профиль</div>
+              </div>
+
+              <!-- Relic Weapon Card 1 -->
+              <div class="c3-relic-card active">
+                <div style="display:flex; justify-content:space-between; align-items:flex-start;">
+                  <div>
+                    <div class="num" style="font-size:10px; letter-spacing:0.12em; color:#32E6B7; text-transform:uppercase;">Экипировано · Ступень IV</div>
+                    <div class="c3-serif" style="font-size:22px; font-weight:700; color:#FAF3E3; margin-top:2px;">Импульсный карабин</div>
+                  </div>
+                  <div class="num" style="font-size:15px; font-weight:700; color:#32E6B7;">184</div>
+                </div>
+                <div style="margin:10px 0 4px; height:36px; display:flex; align-items:center; justify-content:space-between; padding:0 12px; border-radius:10px; background:rgba(0,0,0,0.28);">
+                  <svg width="68" height="22" viewBox="0 0 60 24" fill="none">
+                    <path d="M4 14h34l8-4h10v4H46l-6 4H12l-4 4H4v-8z" fill="#E5B969"/>
+                    <rect x="20" y="7" width="16" height="3" fill="#32E6B7"/>
+                  </svg>
+                  <span style="font-size:11px; color:#ACA2B8;">Бронебой 30% · 3.4 выстр/с</span>
+                </div>
+                <button class="c3-upgrade-pill">
+                  <span>Усилить до ступени V</span>
+                  <span class="num">240 Сплава</span>
+                </button>
+              </div>
+
+              <!-- Relic Weapon Card 2 -->
+              <div class="c3-relic-card">
+                <div style="display:flex; justify-content:space-between; align-items:flex-start;">
+                  <div>
+                    <div class="num" style="font-size:10px; letter-spacing:0.12em; color:#E5B969; text-transform:uppercase;">Алмазная реликвия · Ступень II</div>
+                    <div class="c3-serif" style="font-size:22px; font-weight:700; color:#FAF3E3; margin-top:2px;">Плазма «Гелиос»</div>
+                  </div>
+                  <div class="num" style="font-size:12px; font-weight:700; color:#32E6B7;">+18% ДПС</div>
+                </div>
+                <div style="margin:10px 0 4px; height:36px; display:flex; align-items:center; justify-content:space-between; padding:0 12px; border-radius:10px; background:rgba(0,0,0,0.28);">
+                  <svg width="68" height="22" viewBox="0 0 60 24" fill="none">
+                    <path d="M5 10h28l6-3h16v10H39l-6-3H5v-4z" fill="#D4C5E8"/>
+                    <circle cx="48" cy="12" r="3" fill="#E5B969"/>
+                  </svg>
+                  <span style="font-size:11px; color:#ACA2B8;">Сплеш 65% · Горение 3с</span>
+                </div>
+                <button class="c3-upgrade-pill gold">
+                  <span>Пробудить ступень III</span>
+                  <span class="num">35 Алмазов</span>
+                </button>
+              </div>
+            </div>
+
+            <nav class="c3-nav">
+              <div class="c3-nav-item">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/></svg>
+                <span>Карта</span>
+              </div>
+              <div class="c3-nav-item">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 21h18"/><path d="M5 21V7l7-4 7 4v14"/></svg>
+                <span>База</span>
+              </div>
+              <div class="c3-nav-item active">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#E5B969" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+                <span>Герой</span>
+              </div>
+              <div class="c3-nav-item">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/><path d="M4 22h16"/></svg>
+                <span>Задачи</span>
+              </div>
+            </nav>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <script>
+    function setView(mode, btn) {
+      document.querySelectorAll('.view-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      document.body.classList.toggle('mode-compare', mode === 'compare');
+      const sections = ['c1', 'c2', 'c3'];
+      sections.forEach(id => {
+        const el = document.getElementById('sec-' + id);
+        if (mode === 'all' || mode === 'compare') {
+          el.classList.remove('hidden');
+        } else {
+          el.classList.toggle('hidden', id !== mode);
+        }
+      });
+    }
+  </script>
+</body>
+</html>
