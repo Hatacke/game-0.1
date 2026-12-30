@@ -58,21 +58,21 @@ export const CloudAccountPanel: React.FC<CloudAccountPanelProps> = ({
 
   if (!isFirebaseConfigured) {
     return (
-      <div className="mt-3 rounded-xl border border-slate-800/90 bg-slate-900/60 p-3">
+      <div className="obs-card mt-3 rounded-2xl p-3">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <CloudOff className="h-4 w-4 text-slate-400" />
-            <span className="font-display text-xs font-semibold text-slate-200">
+            <CloudOff className="h-4 w-4 text-[#9EB5D9]" />
+            <span className="font-display text-xs font-semibold text-[#F8FBFF]">
               Облачный аккаунт
             </span>
           </div>
-          <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[11px] font-semibold text-slate-400">
+          <span className="rounded-lg bg-[#081326] px-2 py-0.5 text-[11px] font-semibold text-[#9EB5D9]">
             Облако не настроено
           </span>
         </div>
-        <p className="mt-1.5 text-[11px] leading-snug text-slate-400">
+        <p className="mt-1.5 text-[11px] leading-snug text-[#C5D6EE]">
           Прогресс надёжно сохраняется локально на этом устройстве. Для облачной синхронизации
-          заполните ключи Firebase в файле <code className="text-slate-300">.env</code>.
+          заполните ключи Firebase в файле <code className="text-[#F8FBFF]">.env</code>.
         </p>
       </div>
     );
@@ -166,29 +166,29 @@ export const CloudAccountPanel: React.FC<CloudAccountPanelProps> = ({
 
   if (userEmail) {
     return (
-      <div className="mt-3 rounded-xl border border-teal-500/30 bg-slate-900/75 p-3">
+      <div className="obs-card mt-3 rounded-2xl border-[#38ECC8]/30 p-3">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
             <div className="flex items-center gap-1.5">
-              <Cloud className="h-4 w-4 shrink-0 text-teal-400" />
-              <span className="font-display text-xs font-semibold text-slate-100">
+              <Cloud className="h-4 w-4 shrink-0 text-[#38ECC8]" />
+              <span className="font-display text-xs font-semibold text-[#F8FBFF]">
                 Облачный аккаунт
               </span>
             </div>
-            <div className="mt-1 flex items-center gap-1.5 truncate text-[11px] text-slate-300">
-              <Mail className="h-3 w-3 shrink-0 text-slate-400" />
+            <div className="mt-1 flex items-center gap-1.5 truncate text-[11px] text-[#C5D6EE]">
+              <Mail className="h-3 w-3 shrink-0 text-[#9EB5D9]" />
               <span className="truncate">{userEmail}</span>
             </div>
           </div>
           <span
-            className={`shrink-0 rounded px-1.5 py-0.5 text-[11px] font-semibold ${
+            className={`shrink-0 rounded-lg px-2 py-0.5 text-[11px] font-semibold ${
               isOffline
-                ? 'bg-slate-800 text-slate-400'
+                ? 'bg-[#081326] text-[#9EB5D9]'
                 : syncStatus === 'error'
-                  ? 'bg-rose-500/15 text-rose-300'
+                  ? 'bg-rose-500/18 text-rose-200'
                   : syncStatus === 'syncing'
-                    ? 'bg-sky-500/15 text-sky-300'
-                    : 'bg-teal-500/15 text-teal-300'
+                    ? 'bg-sky-500/18 text-sky-200'
+                    : 'bg-[#38ECC8]/16 text-[#38ECC8]'
             }`}
           >
             {statusText}
@@ -210,14 +210,14 @@ export const CloudAccountPanel: React.FC<CloudAccountPanelProps> = ({
                 setBusyAction(null);
               }
             }}
-            className="flex items-center justify-center gap-1.5 rounded-lg border border-teal-400/40 bg-teal-500/20 px-2 py-1.5 text-[11px] font-semibold text-teal-200 transition-colors hover:bg-teal-500/30 disabled:cursor-not-allowed disabled:opacity-50"
+            className="obs-btn-jade !min-h-[40px] flex items-center justify-center gap-1.5 rounded-xl px-2 py-1.5 text-[11px] font-bold disabled:cursor-not-allowed disabled:opacity-50"
           >
             {busyAction === 'upload' || (syncStatus === 'syncing' && busyAction !== 'download') ? (
               <RefreshCw className="h-3.5 w-3.5 shrink-0 animate-spin" />
             ) : (
               <CloudUpload className="h-3.5 w-3.5 shrink-0" />
             )}
-            <span className="truncate">Сохранить в облако</span>
+            <span className="truncate">В облако</span>
           </button>
 
           <button
@@ -234,14 +234,14 @@ export const CloudAccountPanel: React.FC<CloudAccountPanelProps> = ({
                 setBusyAction(null);
               }
             }}
-            className="flex items-center justify-center gap-1.5 rounded-lg border border-sky-400/40 bg-sky-500/20 px-2 py-1.5 text-[11px] font-semibold text-sky-200 transition-colors hover:bg-sky-500/30 disabled:cursor-not-allowed disabled:opacity-50"
+            className="obs-btn-secondary !min-h-[40px] flex items-center justify-center gap-1.5 rounded-xl px-2 py-1.5 text-[11px] font-semibold disabled:cursor-not-allowed disabled:opacity-50"
           >
             {busyAction === 'download' ? (
               <RefreshCw className="h-3.5 w-3.5 shrink-0 animate-spin" />
             ) : (
               <CloudDownload className="h-3.5 w-3.5 shrink-0" />
             )}
-            <span className="truncate">Загрузить из облака</span>
+            <span className="truncate">Из облака</span>
           </button>
         </div>
 
@@ -249,7 +249,7 @@ export const CloudAccountPanel: React.FC<CloudAccountPanelProps> = ({
           type="button"
           disabled={busy}
           onClick={handleLogout}
-          className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-lg border border-slate-700/80 bg-slate-950/70 px-2.5 py-1.5 text-[11px] font-semibold text-slate-300 transition-colors hover:border-rose-400/50 hover:text-rose-200 disabled:opacity-50"
+          className="obs-btn-secondary !min-h-[40px] mt-2 flex w-full items-center justify-center gap-1.5 rounded-xl px-2.5 py-1.5 text-[11px] font-semibold disabled:opacity-50"
         >
           <LogOut className="h-3.5 w-3.5" />
           <span>Выйти из аккаунта</span>

@@ -86,22 +86,22 @@ export const AudioSettingsPanel: React.FC<AudioSettingsPanelProps> = ({
 
   return (
     <div
-      className={`rounded-xl border border-slate-800/90 bg-slate-900/75 text-left ${
+      className={`obs-card rounded-2xl text-left ${
         compact ? 'p-3 space-y-3' : 'p-3.5 space-y-3.5'
       }`}
     >
       {/* Header row with master mute switch */}
       <div className="flex items-center justify-between gap-2">
-        <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+        <span className="text-[11px] font-semibold uppercase tracking-wide text-[#C5D6EE]">
           Баланс аудио
         </span>
         <button
           type="button"
           onClick={onToggleMute}
-          className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors whitespace-nowrap ${
+          className={`flex min-h-[40px] items-center gap-1.5 rounded-xl border px-3 py-1.5 text-[11px] font-semibold transition-colors whitespace-nowrap ${
             muted
-              ? 'border-rose-500/45 bg-rose-950/40 text-rose-300 hover:bg-rose-950/60'
-              : 'border-slate-700/80 bg-slate-950/80 text-teal-300 hover:border-teal-400/50'
+              ? 'border-rose-400/50 bg-rose-950/50 text-rose-200 hover:bg-rose-950/70'
+              : 'obs-btn-secondary !min-h-[40px] !text-[#38ECC8]'
           }`}
         >
           {muted ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
@@ -111,21 +111,21 @@ export const AudioSettingsPanel: React.FC<AudioSettingsPanelProps> = ({
 
       {/* Music volume slider */}
       <div className={muted ? 'opacity-50 transition-opacity' : 'transition-opacity'}>
-        <div className="mb-1.5 flex items-center justify-between text-xs">
+        <div className="mb-1 flex items-center justify-between text-xs">
           <button
             type="button"
             onClick={handleToggleMusicChannel}
             aria-label={musicPct > 0 ? 'Выключить музыку' : 'Включить музыку'}
-            className="flex items-center gap-1.5 font-medium text-slate-200 hover:text-teal-300 transition-colors"
+            className="flex min-h-[40px] items-center gap-1.5 font-medium text-[#F8FBFF] hover:text-[#38ECC8] transition-colors"
           >
             <Music
               className={`h-3.5 w-3.5 ${
-                musicPct > 0 && !muted ? 'text-teal-300' : 'text-slate-500'
+                musicPct > 0 && !muted ? 'text-[#38ECC8]' : 'text-[#8399BF]'
               }`}
             />
             <span>Музыка</span>
           </button>
-          <span className="font-mono-num text-[11px] font-semibold text-teal-300">
+          <span className="font-mono-num text-[11px] font-semibold text-[#38ECC8]">
             {musicPct}%
           </span>
         </div>
@@ -137,27 +137,27 @@ export const AudioSettingsPanel: React.FC<AudioSettingsPanelProps> = ({
           value={musicPct}
           onChange={handleMusicInput}
           aria-label="Громкость музыки"
-          className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-slate-800 accent-teal-400"
+          className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-[#081326] accent-teal-400"
         />
       </div>
 
       {/* SFX volume slider */}
       <div className={muted ? 'opacity-50 transition-opacity' : 'transition-opacity'}>
-        <div className="mb-1.5 flex items-center justify-between text-xs">
+        <div className="mb-1 flex items-center justify-between text-xs">
           <button
             type="button"
             onClick={handleToggleSfxChannel}
             aria-label={sfxPct > 0 ? 'Выключить эффекты' : 'Включить эффекты'}
-            className="flex items-center gap-1.5 font-medium text-slate-200 hover:text-amber-300 transition-colors"
+            className="flex min-h-[40px] items-center gap-1.5 font-medium text-[#F8FBFF] hover:text-[#FAE897] transition-colors"
           >
             <Zap
               className={`h-3.5 w-3.5 ${
-                sfxPct > 0 && !muted ? 'text-amber-300' : 'text-slate-500'
+                sfxPct > 0 && !muted ? 'text-[#FAE897]' : 'text-[#8399BF]'
               }`}
             />
             <span>Эффекты (Звук)</span>
           </button>
-          <span className="font-mono-num text-[11px] font-semibold text-amber-300">
+          <span className="font-mono-num text-[11px] font-semibold text-[#FAE897]">
             {sfxPct}%
           </span>
         </div>
@@ -171,15 +171,15 @@ export const AudioSettingsPanel: React.FC<AudioSettingsPanelProps> = ({
           onPointerUp={handleSfxPreview}
           onKeyUp={handleSfxPreview}
           aria-label="Громкость звуковых эффектов"
-          className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-slate-800 accent-amber-400"
+          className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-[#081326] accent-amber-400"
         />
       </div>
 
       {/* Music theme selector */}
       {onChangeMusicTheme && (
         <div className={muted ? 'opacity-50 transition-opacity' : 'transition-opacity'}>
-          <div className="mb-1.5 text-[11px] font-medium text-slate-300">Стиль музыки</div>
-          <div className="grid grid-cols-3 gap-1.5" role="radiogroup" aria-label="Стиль музыки">
+          <div className="mb-1.5 text-[11px] font-medium text-[#C5D6EE]">Стиль музыки</div>
+          <div className="obs-rail grid grid-cols-3 gap-1 rounded-xl p-1" role="radiogroup" aria-label="Стиль музыки">
             {MUSIC_THEME_OPTIONS.map((opt) => {
               const active = musicTheme === opt.id;
               return (
@@ -192,10 +192,10 @@ export const AudioSettingsPanel: React.FC<AudioSettingsPanelProps> = ({
                     onChangeMusicTheme(opt.id);
                     if (!muted) soundEngine.uiTab();
                   }}
-                  className={`min-h-[38px] rounded-lg border px-1.5 py-1.5 text-[11px] font-semibold transition-colors whitespace-nowrap ${
+                  className={`min-h-[40px] rounded-lg px-1.5 py-1.5 text-[11px] font-semibold transition-colors whitespace-nowrap ${
                     active
-                      ? 'border-teal-400/60 bg-teal-400/15 text-teal-200'
-                      : 'border-slate-800 bg-slate-950/75 text-slate-400 hover:border-slate-700 hover:text-slate-200'
+                      ? 'bg-[#E6F0FC] text-[#0E1B36] font-bold shadow-sm'
+                      : 'text-[#C5D6EE] hover:text-white'
                   }`}
                 >
                   {opt.label}
@@ -208,17 +208,17 @@ export const AudioSettingsPanel: React.FC<AudioSettingsPanelProps> = ({
 
       {/* Performance Mode Toggle (dead Haptics toggle removed per audit 10) */}
       {onTogglePerformanceMode && (
-        <div className="border-t border-slate-800/80 pt-2.5">
+        <div className="border-t border-[#E2EEFF]/12 pt-2.5">
           <button
             type="button"
             onClick={() => {
               soundEngine.uiClick();
               onTogglePerformanceMode();
             }}
-            className={`flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-lg border px-2.5 py-2 text-[11px] font-semibold transition-colors whitespace-nowrap ${
+            className={`obs-btn-secondary !min-h-[40px] flex w-full items-center justify-center gap-1.5 rounded-xl px-2.5 py-2 text-[11px] font-semibold whitespace-nowrap ${
               performanceMode === 'high_fps'
-                ? 'border-amber-400/55 bg-amber-400/12 text-amber-200'
-                : 'border-slate-800 bg-slate-950/75 text-slate-300'
+                ? '!border-[#FAE897]/55 !bg-[#FAE897]/14 !text-[#FAE897]'
+                : ''
             }`}
           >
             <Gauge className="h-3.5 w-3.5 shrink-0" />

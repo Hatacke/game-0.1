@@ -101,16 +101,14 @@ export const DiamondWeaponUpgradePanel: React.FC<DiamondWeaponUpgradePanelProps>
 
   return (
     <div
-      className={`mt-2.5 rounded-lg border p-2.5 ${
-        isNextLv5
-          ? 'border-amber-400/40 bg-gradient-to-b from-amber-950/25 to-slate-950/85'
-          : 'border-sky-400/25 bg-slate-950/75'
+      className={`obs-pedestal mt-2.5 rounded-xl p-2.5 ${
+        isNextLv5 ? 'border-[#FAE897]/45' : 'border-sky-300/30'
       }`}
     >
       {/* Top header & 5-pip progress bar */}
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <span className="text-[11px] font-bold text-slate-100">
+          <span className="text-[11px] font-bold text-[#F5F8FF]">
             Прокачка Ур. {level} → {cost.targetLevel}
           </span>
           <div className="flex items-center gap-1" aria-label={`Уровень ${level} из 5`}>
@@ -119,43 +117,43 @@ export const DiamondWeaponUpgradePanel: React.FC<DiamondWeaponUpgradePanelProps>
                 key={step}
                 className={`h-1.5 w-3 rounded-sm transition-colors ${
                   step <= level
-                    ? 'bg-sky-400 shadow-[0_0_6px_rgba(56,189,248,0.65)]'
+                    ? 'bg-sky-300'
                     : step === cost.targetLevel
                       ? isNextLv5
-                        ? 'bg-amber-400/60 animate-pulse'
-                        : 'bg-sky-400/45 animate-pulse'
-                      : 'bg-slate-800'
+                        ? 'bg-[#FAE897]/75 animate-pulse'
+                        : 'bg-sky-300/55 animate-pulse'
+                      : 'bg-[#1B2B4B]'
                 }`}
               />
             ))}
           </div>
         </div>
-        <span className="text-[11px] font-medium text-emerald-300/90">Мгновенно</span>
+        <span className="text-[11px] font-medium text-[#38ECC8]">Мгновенно</span>
       </div>
 
       {/* Stat gain preview */}
-      <div className="mt-1.5 font-mono-num text-[11px] font-semibold text-emerald-300">
+      <div className="mt-1.5 font-mono-num text-[11px] font-semibold text-[#38ECC8]">
         След. уровень: {nextDelta}
       </div>
 
       {/* Lv. 5 unique perk preview */}
       {isNextLv5 ? (
-        <div className="mt-1.5 flex items-start gap-1.5 rounded-md border border-amber-400/35 bg-amber-500/10 px-2 py-1.5 text-[11px] leading-snug text-amber-100">
-          <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-300" />
+        <div className="mt-1.5 flex items-start gap-1.5 rounded-lg border border-[#FAE897]/35 bg-[#FAE897]/10 px-2 py-1.5 text-[11px] leading-snug text-amber-100">
+          <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#FAE897]" />
           <div>
-            <span className="font-bold text-amber-300">Перк Ур. 5 «{perk.title}»:</span>{' '}
+            <span className="font-bold text-[#FAE897]">Перк Ур. 5 «{perk.title}»:</span>{' '}
             <span>{perk.shortDesc}</span>
           </div>
         </div>
       ) : (
-        <div className="mt-1 text-[11px] leading-snug text-slate-400">
-          <span className="font-semibold text-amber-300/90">На Ур. 5:</span> «{perk.title}» —{' '}
+        <div className="mt-1 text-[11px] leading-snug text-[#9CB2D4]">
+          <span className="font-semibold text-[#FAE897]">На Ур. 5:</span> «{perk.title}» —{' '}
           {perk.shortDesc}
         </div>
       )}
 
       {/* Costs & Upgrade CTA */}
-      <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-slate-800/80 pt-2">
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-[#E2EEFF]/12 pt-2">
         <div className="flex flex-wrap items-center gap-2.5 font-mono-num text-[11px] font-bold tabular-nums">
           <span
             className={`inline-flex items-center gap-1 ${
@@ -185,12 +183,8 @@ export const DiamondWeaponUpgradePanel: React.FC<DiamondWeaponUpgradePanelProps>
             soundEngine.craftForge();
             onUpgrade(weaponId);
           }}
-          className={`inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-bold whitespace-nowrap transition-all ${
-            canAfford
-              ? isNextLv5
-                ? 'bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-400 text-slate-950 shadow-[0_0_16px_-4px_rgba(251,191,36,0.75)] hover:brightness-105 active:scale-95'
-                : 'bg-gradient-to-r from-sky-400 to-teal-300 text-slate-950 hover:brightness-105 active:scale-95'
-              : 'cursor-not-allowed border border-slate-800 bg-slate-900 text-slate-500'
+          className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold whitespace-nowrap ${
+            canAfford ? 'obs-btn-diamond' : 'obs-btn-disabled'
           }`}
         >
           <ArrowUpCircle className="h-3.5 w-3.5" />

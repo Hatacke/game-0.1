@@ -299,23 +299,23 @@ export const ReflexPolygonView: React.FC<ReflexPolygonViewProps> = ({
     <div className="flex-1 overflow-y-auto px-3 py-2.5 pb-6">
       <div className="mx-auto flex max-w-md flex-col gap-2.5">
         {/* Hero Card: Reflex Polygon */}
-        <section className="relative overflow-hidden rounded-2xl border border-cyan-400/35 bg-gradient-to-br from-[#0d1c33] via-[#0b1528] to-[#111930] p-3.5 shadow-[0_10px_28px_rgba(2,6,23,0.45)]">
+        <section className="obs-card relative overflow-hidden rounded-2xl p-3.5">
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-1.5">
-                <span className="rounded-md border border-slate-700 bg-slate-900/90 px-1.5 py-0.5 font-mono-num text-[11px] font-semibold text-cyan-200">
+                <span className="obs-pedestal rounded-lg px-2 py-0.5 font-mono-num text-[11px] font-semibold text-[#38ECC8]">
                   {levelConfig.laneCount} линий
                 </span>
-                <span className="rounded-md border border-indigo-400/35 bg-indigo-500/15 px-1.5 py-0.5 text-[11px] font-semibold text-indigo-200">
+                <span className="rounded-lg border border-indigo-300/35 bg-indigo-500/15 px-2 py-0.5 text-[11px] font-semibold text-indigo-200">
                   {levelConfig.trialFormatLabel}
                 </span>
               </div>
-              <h2 className="font-display mt-1 truncate text-lg font-bold tracking-tight text-white">
+              <h2 className="font-display mt-1 truncate text-lg font-bold tracking-tight text-[#F5F8FF]">
                 {levelConfig.isBossLevel && levelConfig.bossConfig
                   ? `Босс ${activeLevel}: ${levelConfig.bossConfig.name}`
                   : `Испытание ${activeLevel}`}
               </h2>
-              <p className="text-[11px] text-slate-400">
+              <p className="text-[11px] text-[#C6D5EE]">
                 {levelConfig.isBossLevel && levelConfig.bossConfig ? (
                   <>
                     {levelConfig.bossConfig.subtitle} ·{' '}
@@ -324,7 +324,7 @@ export const ReflexPolygonView: React.FC<ReflexPolygonViewProps> = ({
                     </span>
                   </>
                 ) : (
-                  <span className="font-mono-num font-medium text-slate-300">
+                  <span className="font-mono-num font-medium text-[#C6D5EE]">
                     {levelConfig.totalWaves}{' '}
                     {pluralize(levelConfig.totalWaves, ['волна', 'волны', 'волн'])} · ~
                     {levelConfig.targetKills}{' '}
@@ -334,19 +334,19 @@ export const ReflexPolygonView: React.FC<ReflexPolygonViewProps> = ({
               </p>
               {levelRecord && (
                 <div className="mt-1 flex items-center gap-2 text-[11px]">
-                  <span className="inline-flex items-center gap-0.5 text-amber-300">
+                  <span className="inline-flex items-center gap-0.5 text-[#FAE897]">
                     {[1, 2, 3].map((s) => (
                       <Star
                         key={s}
                         className={`h-3 w-3 ${
                           s <= levelRecord.bestStars
-                            ? 'fill-amber-400 text-amber-300'
-                            : 'text-slate-700'
+                            ? 'fill-[#FAE897] text-[#FAE897]'
+                            : 'text-[#E2EEFF]/20'
                         }`}
                       />
                     ))}
                   </span>
-                  <span className="font-mono-num text-slate-300">
+                  <span className="font-mono-num text-[#C6D5EE]">
                     {levelRecord.bestScore.toLocaleString('ru-RU')} · {levelRecord.bestTime.toFixed(1)}с
                   </span>
                 </div>
@@ -354,15 +354,15 @@ export const ReflexPolygonView: React.FC<ReflexPolygonViewProps> = ({
             </div>
 
             {levelConfig.isDiamondMilestone ? (
-              <div className="flex shrink-0 flex-col items-end rounded-xl border border-sky-300/60 bg-sky-500/20 px-2.5 py-1.5 text-right">
+              <div className="obs-pedestal flex shrink-0 flex-col items-end rounded-xl border-sky-300/55 px-2.5 py-1.5 text-right">
                 <span className="text-[11px] font-bold text-sky-200">Рубеж</span>
                 <span className="inline-flex items-center gap-1 font-mono-num text-sm font-extrabold text-white tabular-nums">
                   <ResourceIcon type="diamonds" size={14} />+{levelConfig.reward.diamonds}
                 </span>
               </div>
             ) : (
-              <div className="flex shrink-0 flex-col items-end rounded-xl border border-slate-700/80 bg-slate-900/80 px-2 py-1 text-right">
-                <span className="text-[11px] text-slate-400">Ур. {nextMilestone.level}</span>
+              <div className="obs-pedestal flex shrink-0 flex-col items-end rounded-xl px-2 py-1 text-right">
+                <span className="text-[11px] text-[#9CB2D4]">Ур. {nextMilestone.level}</span>
                 <span className="inline-flex items-center gap-1 font-mono-num text-xs font-bold text-sky-300 tabular-nums">
                   <ResourceIcon type="diamonds" size={12} />+{nextMilestone.diamonds}
                 </span>
@@ -371,30 +371,30 @@ export const ReflexPolygonView: React.FC<ReflexPolygonViewProps> = ({
           </div>
 
           {/* Compact Rules Chips (single row, scannable) */}
-          <div className="mt-2.5 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-300">
-            <span className="inline-flex items-center gap-1 rounded-md border border-slate-800 bg-slate-900/75 px-2 py-1">
+          <div className="mt-2.5 flex flex-wrap items-center gap-1.5 text-[11px] text-[#E6F0FC]">
+            <span className="obs-pedestal inline-flex items-center gap-1 rounded-lg px-2 py-1">
               <Heart className="h-3 w-3 shrink-0 text-rose-400" />
               <span>
                 {levelConfig.maxLives}{' '}
                 {pluralize(levelConfig.maxLives, ['жизнь', 'жизни', 'жизней'])}
               </span>
             </span>
-            <span className="inline-flex items-center gap-1 rounded-md border border-slate-800 bg-slate-900/75 px-2 py-1">
-              <Crosshair className="h-3 w-3 shrink-0 text-cyan-400" />
+            <span className="obs-pedestal inline-flex items-center gap-1 rounded-lg px-2 py-1">
+              <Crosshair className="h-3 w-3 shrink-0 text-[#38ECC8]" />
               <span>Парирование ×3</span>
             </span>
-            <span className="rounded-md border border-slate-800 bg-slate-900/75 px-2 py-1 text-slate-300">
+            <span className="obs-pedestal rounded-lg px-2 py-1 text-[#C6D5EE]">
               Свайп ↓ — кувырок
             </span>
           </div>
 
           {/* Reward Preview */}
-          <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800/90 bg-slate-950/70 px-2.5 py-2">
-            <div className={isCompleted ? 'opacity-60' : ''}>
+          <div className="obs-pedestal mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl px-2.5 py-2">
+            <div className={isCompleted ? 'opacity-65' : ''}>
               <RewardChips reward={levelConfig.reward} compact />
             </div>
             {isCompleted && (
-              <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-semibold text-emerald-300">
+              <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-semibold text-[#38ECC8]">
                 <CheckCircle2 className="h-3 w-3" />
                 Пройдено
               </span>
@@ -413,7 +413,7 @@ export const ReflexPolygonView: React.FC<ReflexPolygonViewProps> = ({
             </div>
           )}
 
-          {/* Primary Launch Button */}
+          {/* Primary Launch Button (.obs-btn-gold) */}
           <button
             type="button"
             data-story-target="reflex-start-btn"
@@ -421,13 +421,13 @@ export const ReflexPolygonView: React.FC<ReflexPolygonViewProps> = ({
               soundEngine.uiClick();
               onStartTrial(activeLevel);
             }}
-            className="mt-2.5 flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-cyan-400 to-teal-400 px-4 py-3 text-sm font-extrabold text-slate-950 shadow-[0_6px_20px_rgba(34,211,238,0.28)] transition-transform active:scale-[0.98]"
+            className="obs-btn-gold font-display mt-3 flex w-full items-center justify-center gap-2 rounded-xl px-4 py-3 text-xs font-bold tracking-wide"
           >
-            <Play className="h-4 w-4 fill-slate-950" />
+            <Play className="h-4 w-4 fill-current" />
             <span>
               {isCompleted
-                ? `Тренировка · Испытание ${activeLevel}`
-                : `Начать Испытание ${activeLevel}`}
+                ? `ТРЕНИРОВКА · ИСПЫТАНИЕ ${activeLevel}`
+                : `НАЧАТЬ ИСПЫТАНИЕ ${activeLevel}`}
             </span>
           </button>
         </section>
@@ -436,23 +436,23 @@ export const ReflexPolygonView: React.FC<ReflexPolygonViewProps> = ({
         {onStartSpecialTrial && (
           <section className="grid grid-cols-2 gap-2">
             {/* Daily Sprint */}
-            <div className="flex min-w-0 flex-col justify-between rounded-xl border border-amber-400/35 bg-gradient-to-br from-amber-950/30 to-slate-950/90 p-2.5">
+            <div className="obs-card flex min-w-0 flex-col justify-between rounded-2xl border-[#FAE897]/35 p-2.5">
               <div className="min-w-0">
                 <div className="flex items-center justify-between gap-1">
-                  <span className="inline-flex min-w-0 items-center gap-1 truncate text-[11px] font-bold text-amber-300">
+                  <span className="inline-flex min-w-0 items-center gap-1 truncate text-[11px] font-bold text-[#FAE897]">
                     <Calendar className="h-3 w-3 shrink-0" />
                     <span className="truncate">Реакция дня</span>
                   </span>
                   {playedDailyToday && dailyState?.bestRank && (
-                    <span className="shrink-0 rounded bg-amber-400/20 px-1.5 py-0.5 font-mono-num text-[11px] font-extrabold text-amber-200">
+                    <span className="shrink-0 rounded bg-[#FAE897]/20 px-1.5 py-0.5 font-mono-num text-[11px] font-extrabold text-[#FAE897]">
                       {dailyState.bestRank}
                     </span>
                   )}
                 </div>
-                <div className="mt-1 truncate text-[11px] font-semibold text-white">
+                <div className="mt-1 truncate text-[11px] font-semibold text-[#F5F8FF]">
                   {dailyConfig.dailyModifierLabel}
                 </div>
-                <div className="mt-0.5 text-[11px] text-slate-400">
+                <div className="mt-0.5 text-[11px] text-[#9CB2D4]">
                   60с · Серия {dailyState?.streak ?? 0} дн.
                 </div>
               </div>
@@ -462,15 +462,15 @@ export const ReflexPolygonView: React.FC<ReflexPolygonViewProps> = ({
                   soundEngine.uiClick();
                   onStartSpecialTrial(dailyConfig);
                 }}
-                className="mt-2 flex min-h-[40px] w-full items-center justify-center gap-1 rounded-lg border border-amber-400/50 bg-amber-500/20 px-2 py-1.5 text-[11px] font-bold text-amber-100 transition-transform active:scale-[0.98]"
+                className="obs-btn-secondary mt-2 flex !min-h-[40px] w-full items-center justify-center gap-1 rounded-xl border-[#FAE897]/40 px-2 py-1.5 text-[11px] font-bold text-[#FAE897]"
               >
-                <Play className="h-3 w-3 fill-amber-200" />
+                <Play className="h-3 w-3 fill-current" />
                 <span>{playedDailyToday ? 'Улучшить' : 'Спринт 60с'}</span>
               </button>
             </div>
 
             {/* Expert 8L */}
-            <div className="flex min-w-0 flex-col justify-between rounded-xl border border-fuchsia-400/35 bg-gradient-to-br from-fuchsia-950/30 to-slate-950/90 p-2.5">
+            <div className="obs-card flex min-w-0 flex-col justify-between rounded-2xl border-fuchsia-400/35 p-2.5">
               <div className="min-w-0">
                 <div className="flex items-center justify-between gap-1">
                   <span className="inline-flex min-w-0 items-center gap-1 truncate text-[11px] font-bold text-fuchsia-300">
@@ -478,10 +478,10 @@ export const ReflexPolygonView: React.FC<ReflexPolygonViewProps> = ({
                     <span className="truncate">Перегрузка 8Л</span>
                   </span>
                 </div>
-                <div className="mt-1 text-[11px] font-semibold text-white leading-tight">
+                <div className="mt-1 text-[11px] font-semibold leading-tight text-[#F5F8FF]">
                   Хардкор · 8 линий
                 </div>
-                <div className="mt-0.5 text-[11px] text-slate-400">
+                <div className="mt-0.5 text-[11px] text-[#9CB2D4]">
                   Побед: {reflexState.expert8LClears ?? 0}
                 </div>
               </div>
@@ -491,9 +491,9 @@ export const ReflexPolygonView: React.FC<ReflexPolygonViewProps> = ({
                   soundEngine.uiClick();
                   onStartSpecialTrial(expert8LConfig);
                 }}
-                className="mt-2 flex min-h-[40px] w-full items-center justify-center gap-1 rounded-lg border border-fuchsia-400/50 bg-fuchsia-500/20 px-2 py-1.5 text-[11px] font-bold text-fuchsia-100 transition-transform active:scale-[0.98]"
+                className="obs-btn-secondary mt-2 flex !min-h-[40px] w-full items-center justify-center gap-1 rounded-xl border-fuchsia-400/40 px-2 py-1.5 text-[11px] font-bold text-fuchsia-200"
               >
-                <Play className="h-3 w-3 fill-fuchsia-200" />
+                <Play className="h-3 w-3 fill-current" />
                 <span>Запуск 8Л</span>
               </button>
             </div>
@@ -501,16 +501,16 @@ export const ReflexPolygonView: React.FC<ReflexPolygonViewProps> = ({
         )}
 
         {/* Trial Ladder with Decade Tabs (1-10 ... 91-100) */}
-        <section className="rounded-xl border border-slate-800/90 bg-slate-900/60 p-3">
+        <section className="obs-card rounded-2xl p-3">
           <div className="mb-2 flex items-center justify-between gap-2">
             <div className="min-w-0">
-              <h3 className="text-xs font-bold text-slate-200">
+              <h3 className="text-xs font-bold text-[#F5F8FF]">
                 Лестница испытаний
               </h3>
-              <div className="mt-0.5 flex items-center gap-2 font-mono-num text-[11px] text-slate-400">
-                <span className="text-cyan-300">{reflexState.highestCompletedLevel}/100</span>
-                <span className="inline-flex items-center gap-0.5 text-amber-300">
-                  <Star className="h-3 w-3 fill-amber-400 text-amber-300" />
+              <div className="mt-0.5 flex items-center gap-2 font-mono-num text-[11px] text-[#9CB2D4]">
+                <span className="text-[#38ECC8]">{reflexState.highestCompletedLevel}/100</span>
+                <span className="inline-flex items-center gap-0.5 text-[#FAE897]">
+                  <Star className="h-3 w-3 fill-[#FAE897] text-[#FAE897]" />
                   {totalStars}
                 </span>
               </div>
@@ -523,7 +523,7 @@ export const ReflexPolygonView: React.FC<ReflexPolygonViewProps> = ({
                   setSelectedLevel(realUnlockedLevel);
                   setActiveDecadeIdx(Math.min(9, Math.floor((realUnlockedLevel - 1) / 10)));
                 }}
-                className="flex min-h-[38px] shrink-0 items-center rounded-lg border border-cyan-400/35 bg-cyan-500/10 px-2.5 text-[11px] font-semibold text-cyan-300 hover:text-cyan-200"
+                className="obs-btn-secondary flex !min-h-[40px] shrink-0 items-center rounded-xl px-2.5 text-[11px] font-semibold text-[#38ECC8]"
               >
                 К текущему ({realUnlockedLevel})
               </button>
@@ -531,7 +531,7 @@ export const ReflexPolygonView: React.FC<ReflexPolygonViewProps> = ({
           </div>
 
           {/* Decade Selector Tabs */}
-          <div className="mb-2.5 flex gap-1 overflow-x-auto pb-1">
+          <div className="obs-rail mb-2.5 flex gap-1 overflow-x-auto rounded-xl p-1 scrollbar-none">
             {DECADE_TABS.map((tab) => {
               const isSelectedTab = tab.idx === activeDecadeIdx;
               const unlockedInDecade = currentUnlockedLevel >= tab.start;
@@ -543,12 +543,12 @@ export const ReflexPolygonView: React.FC<ReflexPolygonViewProps> = ({
                     soundEngine.uiClick();
                     setActiveDecadeIdx(tab.idx);
                   }}
-                  className={`shrink-0 rounded-lg border px-2 py-1.5 font-mono-num text-[11px] font-bold transition-colors ${
+                  className={`min-h-[40px] shrink-0 rounded-lg px-2 py-1 font-mono-num text-[11px] font-bold transition-colors ${
                     isSelectedTab
-                      ? 'border-cyan-400 bg-cyan-500/20 text-cyan-100'
+                      ? 'bg-[#E2EEFF]/[0.18] text-[#F5F8FF] ring-1 ring-[#38ECC8]/50'
                       : unlockedInDecade
-                        ? 'border-slate-700/80 bg-slate-950/70 text-slate-300 hover:border-slate-600'
-                        : 'border-slate-800/70 bg-slate-950/40 text-slate-500'
+                        ? 'text-[#C6D5EE] hover:text-white'
+                        : 'text-[#7C92B8]'
                   }`}
                 >
                   {tab.label}
@@ -576,21 +576,21 @@ export const ReflexPolygonView: React.FC<ReflexPolygonViewProps> = ({
                     soundEngine.uiClick();
                     setSelectedLevel(lv);
                   }}
-                  className={`relative flex min-h-[48px] flex-col items-center justify-center rounded-xl border py-1.5 transition-all ${
+                  className={`relative flex min-h-[48px] flex-col items-center justify-center rounded-xl py-1.5 transition-all ${
                     locked
-                      ? 'cursor-not-allowed border-slate-800/80 bg-slate-950/50 text-slate-600'
+                      ? 'obs-card-locked cursor-not-allowed'
                       : selected
-                        ? 'border-cyan-300 bg-cyan-500/20 text-white shadow-[0_0_12px_rgba(34,211,238,0.22)]'
+                        ? 'obs-pedestal border-[#38ECC8] text-white ring-1 ring-[#38ECC8]/50'
                         : isCurrent
-                          ? 'border-teal-400/50 bg-teal-500/15 text-teal-200'
-                          : 'border-slate-700/80 bg-slate-900/90 text-slate-300 hover:border-slate-600'
+                          ? 'obs-pedestal border-[#FAE897]/55 text-[#FAE897]'
+                          : 'obs-pedestal text-[#E6F0FC] hover:border-[#E2EEFF]/35'
                   }`}
                 >
                   <span className="font-mono-num text-xs font-bold">{lv}</span>
                   {cfg.isDiamondMilestone ? (
                     <span
                       className={`mt-0.5 inline-flex items-center gap-0.5 font-mono-num text-[11px] font-bold tabular-nums ${
-                        cleared ? 'text-emerald-300' : 'text-sky-300'
+                        cleared ? 'text-[#38ECC8]' : 'text-sky-300'
                       }`}
                     >
                       {cleared ? (
@@ -605,24 +605,24 @@ export const ReflexPolygonView: React.FC<ReflexPolygonViewProps> = ({
                       )}
                     </span>
                   ) : cleared ? (
-                    <span className="mt-0.5 inline-flex items-center gap-0.5 text-amber-300">
+                    <span className="mt-0.5 inline-flex items-center gap-0.5 text-[#FAE897]">
                       {stars > 0 ? (
                         [1, 2, 3].map((s) => (
                           <Star
                             key={s}
                             className={`h-2.5 w-2.5 ${
-                              s <= stars ? 'fill-amber-400 text-amber-300' : 'text-slate-700'
+                              s <= stars ? 'fill-[#FAE897] text-[#FAE897]' : 'text-[#E2EEFF]/20'
                             }`}
                           />
                         ))
                       ) : (
-                        <Check className="h-3 w-3 text-emerald-400" />
+                        <Check className="h-3 w-3 text-[#38ECC8]" />
                       )}
                     </span>
                   ) : locked ? (
-                    <Lock className="mt-0.5 h-2.5 w-2.5 text-slate-600" />
+                    <Lock className="mt-0.5 h-2.5 w-2.5 text-[#7C92B8]" />
                   ) : (
-                    <span className="mt-0.5 font-mono-num text-[11px] text-cyan-300">
+                    <span className="mt-0.5 font-mono-num text-[11px] text-[#38ECC8]">
                       {cfg.laneCount}л
                     </span>
                   )}
@@ -632,20 +632,20 @@ export const ReflexPolygonView: React.FC<ReflexPolygonViewProps> = ({
           </div>
         </section>
 
-        {/* Collapsible Enemy & Bonus Intel (closed by default to reduce clutter) */}
-        <section className="rounded-xl border border-slate-800/90 bg-slate-900/50">
+        {/* Collapsible Enemy & Bonus Intel */}
+        <section className="obs-card rounded-2xl">
           <button
             type="button"
             onClick={() => {
               soundEngine.uiClick();
               setIntelExpanded((v) => !v);
             }}
-            className="flex min-h-[44px] w-full items-center justify-between gap-2 px-3 py-2 text-left"
+            className="flex min-h-[44px] w-full items-center justify-between gap-2 px-3.5 py-2 text-left"
           >
-            <span className="text-xs font-semibold text-slate-300">
+            <span className="text-xs font-semibold text-[#F5F8FF]">
               Справочник целей ({INTEL_ITEMS.length})
             </span>
-            <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-semibold text-cyan-300">
+            <span className="obs-btn-secondary inline-flex !min-h-[40px] shrink-0 items-center gap-1 rounded-xl px-2.5 text-[11px] font-semibold text-[#38ECC8]">
               <span>{intelExpanded ? 'Свернуть' : 'Открыть'}</span>
               {intelExpanded ? (
                 <ChevronUp className="h-3.5 w-3.5" />
@@ -655,16 +655,16 @@ export const ReflexPolygonView: React.FC<ReflexPolygonViewProps> = ({
             </span>
           </button>
           {intelExpanded && (
-            <div className="grid grid-cols-1 gap-1.5 border-t border-slate-800/80 p-2.5 text-[11px] leading-snug text-slate-300">
+            <div className="grid grid-cols-1 gap-1.5 border-t border-[#E2EEFF]/12 p-2.5 text-[11px] leading-snug text-[#C6D5EE]">
               {INTEL_ITEMS.map((item) => (
                 <div
                   key={item.kind}
-                  className="flex items-center gap-2.5 rounded-lg border border-slate-800/80 bg-slate-950/60 px-2.5 py-1.5"
+                  className="obs-pedestal flex items-center gap-2.5 rounded-xl px-2.5 py-1.5"
                 >
                   <ReflexTargetSvg kind={item.kind} />
                   <div className="min-w-0">
                     <div className={`font-bold ${item.accent}`}>{item.name}</div>
-                    <div className="text-slate-400">{item.desc}</div>
+                    <div className="text-[#9CB2D4]">{item.desc}</div>
                   </div>
                 </div>
               ))}

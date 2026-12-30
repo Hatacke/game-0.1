@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { Check, Flame, Hammer, Sparkles, Trophy, X } from 'lucide-react';
 import { soundEngine } from '../audio/soundEngine';
 import { getWeaponById, getWeaponPowerStats } from '../data/campaign';
@@ -37,18 +37,29 @@ export const WeaponUnlockModal: React.FC<WeaponUnlockModalProps> = ({
         ? `Трофей Босса: ${weapon.unlockBossName}`
         : weapon.unlockLabel);
 
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
+
   return (
     <div
-      className="absolute inset-0 z-50 flex items-center justify-center bg-slate-950/86 p-4 backdrop-blur-xs"
+      role="dialog"
+      aria-modal="true"
+      aria-label={`Новое оружие: ${weapon.name}`}
+      className="absolute inset-0 z-50 flex items-center justify-center bg-[#060C1A]/86 p-4 backdrop-blur-xs"
       onClick={() => {
         soundEngine.uiClick();
         onClose();
       }}
     >
       <div
-        className="relative w-full max-w-[376px] overflow-hidden rounded-2xl border bg-[#0B1222] p-4 shadow-[0_0_50px_rgba(0,0,0,0.9)]"
+        className="obs-chrome-nav relative w-full max-w-[376px] overflow-hidden rounded-2xl border p-4 shadow-[0_0_50px_rgba(4,10,24,0.9)]"
         style={{
-          borderColor: `${weapon.projectileColor}77`,
+          borderColor: `${weapon.projectileColor}88`,
           boxShadow: `0 0 42px -12px ${weapon.projectileColor}88`,
         }}
         onClick={(e) => e.stopPropagation()}
@@ -64,15 +75,15 @@ export const WeaponUnlockModal: React.FC<WeaponUnlockModalProps> = ({
         {/* Header */}
         <div className="relative flex items-start justify-between gap-2">
           <div className="min-w-0">
-            <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-amber-300">
+            <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#FAE897]">
               {isBossTrophy ? (
-                <Trophy className="h-3.5 w-3.5 shrink-0 text-amber-300" />
+                <Trophy className="h-3.5 w-3.5 shrink-0 text-[#FAE897]" />
               ) : (
                 <Hammer className="h-3.5 w-3.5 shrink-0 text-orange-300" />
               )}
               <span>Новое оружие открыто!</span>
             </div>
-            <div className="mt-0.5 text-[11px] font-medium text-slate-300">{resolvedSubtitle}</div>
+            <div className="mt-0.5 text-[11px] font-medium text-[#C5D6EE]">{resolvedSubtitle}</div>
           </div>
           <button
             type="button"
@@ -81,7 +92,7 @@ export const WeaponUnlockModal: React.FC<WeaponUnlockModalProps> = ({
               onClose();
             }}
             aria-label="Закрыть окно награды"
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-slate-800 bg-slate-900/90 text-slate-300 hover:text-slate-100"
+            className="obs-btn-secondary !min-h-[40px] flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
           >
             <X className="h-5 w-5" />
           </button>
@@ -89,25 +100,25 @@ export const WeaponUnlockModal: React.FC<WeaponUnlockModalProps> = ({
 
         {/* Clean meta strip above SVG frame (no overlap on artwork) */}
         <div className="mt-3 flex items-center justify-between gap-2 font-mono-num text-micro">
-          <div className="flex items-center gap-1.5 font-semibold text-slate-400">
+          <div className="flex items-center gap-1.5 font-semibold text-[#C5D6EE]">
             <span>Тир {stats.tier}</span>
             {weapon.isExotic && (
               <>
                 <span aria-hidden="true">·</span>
-                <span className="inline-flex items-center gap-0.5 text-amber-300">
+                <span className="inline-flex items-center gap-0.5 text-[#FAE897]">
                   <Sparkles className="h-2.5 w-2.5" />
                   Экзотика
                 </span>
               </>
             )}
           </div>
-          <div className="font-bold text-teal-300">Мощь {stats.powerPct}%</div>
+          <div className="font-bold text-[#38ECC8]">Мощь {stats.powerPct}%</div>
         </div>
 
         {/* Large Weapon Showcase */}
         <div
-          className="relative mt-1.5 overflow-hidden rounded-xl border bg-[#060B16] p-2"
-          style={{ borderColor: `${weapon.projectileColor}44` }}
+          className="obs-pedestal relative mt-1.5 overflow-hidden rounded-xl p-2"
+          style={{ borderColor: `${weapon.projectileColor}55` }}
         >
           <div className="h-[112px] w-full">
             <WeaponArtwork
@@ -121,34 +132,34 @@ export const WeaponUnlockModal: React.FC<WeaponUnlockModalProps> = ({
         {/* Weapon Name & Description */}
         <div className="mt-3">
           <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
-            <h3 className="font-display text-base font-bold text-slate-100">{weapon.name}</h3>
+            <h3 className="font-display text-base font-bold text-[#F8FBFF]">{weapon.name}</h3>
             <span className="text-[11px] font-semibold" style={{ color: weapon.projectileColor }}>
               {weapon.tagline}
             </span>
           </div>
-          <p className="mt-1 text-xs leading-relaxed text-slate-300">{weapon.description}</p>
+          <p className="mt-1 text-xs leading-relaxed text-[#C5D6EE]">{weapon.description}</p>
         </div>
 
         {/* Combat Stats Strip */}
-        <div className="mt-3 grid grid-cols-3 gap-1.5 rounded-xl border border-slate-800 bg-slate-950/75 p-2 text-center font-mono-num">
+        <div className="obs-pedestal mt-3 grid grid-cols-3 gap-1.5 rounded-xl p-2 text-center font-mono-num">
           <div>
-            <div className="text-[11px] text-slate-400">Урон</div>
-            <div className="text-xs font-bold text-slate-100">
+            <div className="text-[11px] text-[#9EB5D9]">Урон</div>
+            <div className="text-xs font-bold text-[#F8FBFF]">
               ×{weapon.damageMult.toFixed(2)}
               {effectiveDmg !== null && (
-                <span className="ml-0.5 text-[11px] font-normal text-slate-400">
+                <span className="ml-0.5 text-[11px] font-normal text-[#C5D6EE]">
                   ({effectiveDmg})
                 </span>
               )}
             </div>
           </div>
-          <div className="border-x border-slate-800/90">
-            <div className="text-[11px] text-slate-400">Темп</div>
-            <div className="text-xs font-bold text-slate-100">{effectiveRate}/с</div>
+          <div className="border-x border-[#E2EEFF]/12">
+            <div className="text-[11px] text-[#9EB5D9]">Темп</div>
+            <div className="text-xs font-bold text-[#F8FBFF]">{effectiveRate}/с</div>
           </div>
           <div>
-            <div className="text-[11px] text-slate-400">1 цель / 3 цели</div>
-            <div className="text-xs font-bold text-teal-300">
+            <div className="text-[11px] text-[#9EB5D9]">1 цель / 3 цели</div>
+            <div className="text-xs font-bold text-[#38ECC8]">
               {stats.singleTargetPct}% / {stats.groupTargetPct}%
             </div>
           </div>
@@ -243,7 +254,7 @@ export const WeaponUnlockModal: React.FC<WeaponUnlockModalProps> = ({
               soundEngine.uiClick();
               onClose();
             }}
-            className="min-h-[44px] flex-1 rounded-xl border border-slate-700 bg-slate-900 py-2.5 text-xs font-semibold text-slate-300 whitespace-nowrap transition-colors hover:bg-slate-800"
+            className="obs-btn-secondary flex-1 rounded-xl py-2.5 text-xs font-semibold whitespace-nowrap"
           >
             В Арсенал
           </button>
@@ -255,10 +266,10 @@ export const WeaponUnlockModal: React.FC<WeaponUnlockModalProps> = ({
               onEquipNow(weapon.id);
               onClose();
             }}
-            className={`flex min-h-[44px] flex-[1.5] items-center justify-center gap-1.5 rounded-xl py-2.5 text-xs font-bold whitespace-nowrap transition-transform active:scale-[0.98] ${
+            className={`flex flex-[1.5] items-center justify-center gap-1.5 rounded-xl py-2.5 text-xs font-bold whitespace-nowrap ${
               isEquipped
-                ? 'border border-emerald-500/50 bg-emerald-500/15 text-emerald-300 cursor-default'
-                : 'bg-teal-400 text-slate-950 hover:bg-teal-300'
+                ? 'obs-btn-disabled !text-[#38ECC8] cursor-default'
+                : 'obs-btn-jade'
             }`}
           >
             {isEquipped ? (

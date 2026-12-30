@@ -96,22 +96,35 @@ export const DiamondShopModal: React.FC<DiamondShopModalProps> = ({
   const [tab, setTab] = useState<'weapons' | 'skins'>('weapons');
   const diamonds = progress.diamonds || 0;
 
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 p-3 backdrop-blur-sm">
-      <div className="flex max-h-[92dvh] w-full max-w-[430px] flex-col overflow-hidden rounded-2xl border border-sky-400/40 bg-[#0A1020] shadow-[0_0_40px_rgba(56,189,248,0.18)]">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Алмазный магазин"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#060C1A]/85 p-3 backdrop-blur-sm"
+    >
+      <div className="obs-chrome-nav flex max-h-[92dvh] w-full max-w-[430px] flex-col overflow-hidden rounded-2xl border border-[#7DD3FC]/40 shadow-[0_0_40px_rgba(56,189,248,0.18)]">
         {/* Header */}
-        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-800/90 bg-gradient-to-r from-sky-950/60 via-violet-950/40 to-slate-950 px-4 py-3">
+        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[#E2EEFF]/14 bg-[#0A1328]/80 px-4 py-3">
           <div>
-            <h2 className="font-display flex items-center gap-1.5 text-sm font-bold text-slate-50">
+            <h2 className="font-display flex items-center gap-1.5 text-sm font-bold text-[#F4F8FF]">
               <ResourceIcon type="diamonds" size={16} />
               <span>Алмазный магазин</span>
             </h2>
-            <p className="mt-0.5 text-[11px] text-slate-400">
+            <p className="mt-0.5 text-[11px] text-[#9BB0D4]">
               Элитное оружие и уникальные экзокостюмы за Алмазы
             </p>
           </div>
           <div className="flex items-center gap-2">
-            <div className="flex items-center gap-1 rounded-lg border border-sky-400/40 bg-sky-950/50 px-2.5 py-1 font-mono-num text-xs font-bold text-sky-200 tabular-nums">
+            <div className="flex items-center gap-1 rounded-lg border border-[#7DD3FC]/45 bg-[#38BDF8]/15 px-2.5 py-1 font-mono-num text-xs font-bold text-[#E0F2FE] tabular-nums">
               <ResourceIcon type="diamonds" size={13} />
               <span>{diamonds.toLocaleString('ru-RU')}</span>
             </div>
@@ -119,7 +132,7 @@ export const DiamondShopModal: React.FC<DiamondShopModalProps> = ({
               type="button"
               onClick={onClose}
               aria-label="Закрыть магазин"
-              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-slate-800 bg-slate-900 text-slate-300 hover:text-white"
+              className="obs-btn-secondary !min-h-[40px] flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
             >
               <X className="h-5 w-5" />
             </button>
@@ -127,8 +140,8 @@ export const DiamondShopModal: React.FC<DiamondShopModalProps> = ({
         </div>
 
         {/* Sub-tabs */}
-        <div className="shrink-0 border-b border-slate-800/80 px-4 py-2.5">
-          <div className="grid grid-cols-2 gap-1.5 rounded-xl border border-slate-800 bg-slate-950/80 p-1">
+        <div className="shrink-0 border-b border-[#E2EEFF]/12 px-4 py-2.5">
+          <div className="obs-rail grid grid-cols-2 gap-1.5 rounded-xl p-1">
             <button
               type="button"
               onClick={() => {
@@ -137,8 +150,8 @@ export const DiamondShopModal: React.FC<DiamondShopModalProps> = ({
               }}
               className={`flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-bold transition-colors ${
                 tab === 'weapons'
-                  ? 'bg-gradient-to-r from-sky-500/25 to-violet-500/25 text-sky-200'
-                  : 'text-slate-400 hover:text-slate-200'
+                  ? 'bg-[#E6F0FC] text-[#0E1B36] shadow-sm'
+                  : 'text-[#A8BCE0] hover:text-[#F4F8FF]'
               }`}
             >
               <Crosshair className="h-3.5 w-3.5" />
@@ -152,8 +165,8 @@ export const DiamondShopModal: React.FC<DiamondShopModalProps> = ({
               }}
               className={`flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-bold transition-colors ${
                 tab === 'skins'
-                  ? 'bg-gradient-to-r from-violet-500/25 to-fuchsia-500/25 text-fuchsia-200'
-                  : 'text-slate-400 hover:text-slate-200'
+                  ? 'bg-[#E6F0FC] text-[#0E1B36] shadow-sm'
+                  : 'text-[#A8BCE0] hover:text-[#F4F8FF]'
               }`}
             >
               <Shield className="h-3.5 w-3.5" />
@@ -161,8 +174,10 @@ export const DiamondShopModal: React.FC<DiamondShopModalProps> = ({
             </button>
           </div>
           {tab === 'weapons' && (
-            <div className="mt-2 flex items-center justify-between gap-2 rounded-lg border border-slate-800/80 bg-slate-950/60 px-2.5 py-1.5 text-[11px]">
-              <span className="text-slate-400">Ресурсы для прокачки Ур. 1–5:</span>
+            <div className="obs-pedestal mt-2 flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-[11px]">
+              <span className="text-[#C5D6EE]">
+                Прокачка <span className="whitespace-nowrap">Ур. 1–5:</span>
+              </span>
               <div className="flex items-center gap-3 font-mono-num font-bold tabular-nums">
                 <span className="inline-flex items-center gap-1 text-amber-300" title="Сплав">
                   <ResourceIcon type="alloy" size={12} />
@@ -197,26 +212,26 @@ export const DiamondShopModal: React.FC<DiamondShopModalProps> = ({
               return (
                 <div
                   key={w.id}
-                  className="rounded-xl border border-slate-800/90 bg-slate-900/65 p-3"
+                  className="obs-card rounded-2xl p-3"
                   style={{
                     borderColor: equipped
-                      ? `${w.projectileColor}88`
+                      ? `${w.projectileColor}99`
                       : owned
-                        ? `${w.projectileColor}40`
+                        ? `${w.projectileColor}45`
                         : undefined,
                   }}
                 >
                   <div className="mb-1.5 flex items-center justify-between gap-2 font-mono-num text-micro">
-                    <span className="font-semibold text-slate-400">Тир {stats.tier}</span>
-                    <span className="font-bold text-teal-300">Мощь {stats.powerPct}%</span>
+                    <span className="font-semibold text-[#9BB0D4]">Тир {stats.tier}</span>
+                    <span className="font-bold text-[#2CE6C0]">Мощь {stats.powerPct}%</span>
                   </div>
-                  <div className="h-[74px] w-full overflow-hidden rounded-lg">
+                  <div className="obs-pedestal h-[74px] w-full overflow-hidden rounded-xl">
                     <WeaponArtwork weaponId={w.id} accentColor={w.projectileColor} />
                   </div>
                   <div className="mt-2.5 flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <h3 className="text-sm font-bold text-slate-100">{w.name}</h3>
+                        <h3 className="text-sm font-bold text-[#F4F8FF]">{w.name}</h3>
                         {owned && <DiamondWeaponLevelBadge level={diamondLv} />}
                       </div>
                       <p
@@ -227,7 +242,7 @@ export const DiamondShopModal: React.FC<DiamondShopModalProps> = ({
                       </p>
                     </div>
                     {equipped ? (
-                      <span className="inline-flex min-h-[40px] shrink-0 items-center gap-1 rounded-lg border border-emerald-400/40 bg-emerald-500/15 px-3 py-1.5 text-xs font-bold text-emerald-300">
+                      <span className="inline-flex min-h-[40px] shrink-0 items-center gap-1 rounded-xl border border-[#2CE6C0]/45 bg-[#2CE6C0]/15 px-3 py-1.5 text-xs font-bold text-[#2CE6C0]">
                         <Check className="h-3.5 w-3.5" />
                         В руках
                       </span>
@@ -238,7 +253,7 @@ export const DiamondShopModal: React.FC<DiamondShopModalProps> = ({
                           soundEngine.uiClick();
                           onEquipWeapon(w.id);
                         }}
-                        className="min-h-[44px] shrink-0 rounded-lg bg-teal-400 px-3.5 py-2 text-xs font-bold text-slate-950 active:scale-95"
+                        className="obs-btn-jade shrink-0 rounded-xl px-3.5 py-2 text-xs font-bold"
                       >
                         Выбрать
                       </button>
@@ -250,10 +265,8 @@ export const DiamondShopModal: React.FC<DiamondShopModalProps> = ({
                           soundEngine.purchaseConfirm();
                           onBuyWeapon(w.id);
                         }}
-                        className={`inline-flex min-h-[44px] shrink-0 items-center gap-1 rounded-lg px-3.5 py-2 font-mono-num text-xs font-bold whitespace-nowrap tabular-nums transition-transform ${
-                          canAfford
-                            ? 'bg-gradient-to-r from-sky-400 to-violet-400 text-slate-950 active:scale-95'
-                            : 'cursor-not-allowed bg-slate-800 text-slate-500'
+                        className={`inline-flex shrink-0 items-center gap-1 rounded-xl px-3.5 py-2 font-mono-num text-xs font-bold whitespace-nowrap tabular-nums ${
+                          canAfford ? 'obs-btn-diamond' : 'obs-btn-disabled'
                         }`}
                       >
                         <ResourceIcon type="diamonds" size={12} />
@@ -350,19 +363,19 @@ export const DiamondShopModal: React.FC<DiamondShopModalProps> = ({
               return (
                 <div
                   key={skin.id}
-                  className="rounded-xl border border-slate-800/90 bg-slate-900/65 p-3"
+                  className="obs-card rounded-2xl p-3"
                   style={{
                     borderColor: equipped
-                      ? `${skin.primaryColor}88`
+                      ? `${skin.primaryColor}99`
                       : owned
-                        ? `${skin.primaryColor}40`
+                        ? `${skin.primaryColor}45`
                         : undefined,
                   }}
                 >
                   <div className="flex items-start gap-3">
                     <SkinCanvasPreview skin={skin} weaponId={progress.selectedWeapon} />
                     <div className="min-w-0 flex-1">
-                      <h3 className="break-words text-sm font-bold leading-snug text-slate-100">
+                      <h3 className="break-words text-sm font-bold leading-snug text-[#F4F8FF]">
                         {skin.name}
                       </h3>
                       <p
@@ -371,14 +384,14 @@ export const DiamondShopModal: React.FC<DiamondShopModalProps> = ({
                       >
                         {skin.tagline}
                       </p>
-                      <p className="mt-1.5 break-words text-micro leading-relaxed text-slate-400">
+                      <p className="mt-1.5 break-words text-micro leading-relaxed text-[#9BB0D4]">
                         {skin.description}
                       </p>
                     </div>
                   </div>
-                  <div className="mt-2.5 flex items-center justify-end border-t border-slate-800/70 pt-2">
+                  <div className="mt-2.5 flex items-center justify-end border-t border-[#E2EEFF]/12 pt-2">
                     {equipped ? (
-                      <span className="inline-flex min-h-[40px] items-center gap-1 rounded-lg border border-emerald-400/40 bg-emerald-500/15 px-3 py-1.5 text-xs font-bold text-emerald-300">
+                      <span className="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-[#2CE6C0]/45 bg-[#2CE6C0]/15 px-3 py-1.5 text-xs font-bold text-[#2CE6C0]">
                         <Check className="h-3.5 w-3.5" />
                         Надет
                       </span>
@@ -389,7 +402,7 @@ export const DiamondShopModal: React.FC<DiamondShopModalProps> = ({
                           soundEngine.skinEquip();
                           onEquipSkin(skin.id);
                         }}
-                        className="min-h-[44px] rounded-lg bg-teal-400 px-4 py-2 text-xs font-bold text-slate-950 active:scale-95"
+                        className="obs-btn-jade rounded-xl px-4 py-2 text-xs font-bold"
                       >
                         Надеть
                       </button>
@@ -401,10 +414,8 @@ export const DiamondShopModal: React.FC<DiamondShopModalProps> = ({
                           soundEngine.purchaseConfirm();
                           onBuySkin(skin.id);
                         }}
-                        className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-lg px-4 py-2 font-mono-num text-xs font-bold whitespace-nowrap tabular-nums transition-transform ${
-                          canAfford
-                            ? 'bg-gradient-to-r from-sky-400 to-violet-400 text-slate-950 active:scale-95'
-                            : 'cursor-not-allowed bg-slate-800 text-slate-500'
+                        className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 font-mono-num text-xs font-bold whitespace-nowrap tabular-nums ${
+                          canAfford ? 'obs-btn-diamond' : 'obs-btn-disabled'
                         }`}
                       >
                         <ResourceIcon type="diamonds" size={13} />
@@ -418,8 +429,8 @@ export const DiamondShopModal: React.FC<DiamondShopModalProps> = ({
         </div>
 
         {/* Footer hint */}
-        <div className="shrink-0 border-t border-slate-800/80 bg-slate-950/90 px-4 py-2 text-center text-[11px] text-slate-400">
-          <Sparkles className="mr-1 inline h-3 w-3 text-sky-400" />
+        <div className="shrink-0 border-t border-[#E2EEFF]/12 bg-[#0A1328]/90 px-4 py-2 text-center text-[11px] text-[#9BB0D4]">
+          <Sparkles className="mr-1 inline h-3 w-3 text-[#7DD3FC]" />
           Алмазы добываются за первую победу над Боссами и в Шахте алмазов на Базе.
         </div>
       </div>

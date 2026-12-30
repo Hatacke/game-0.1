@@ -318,29 +318,29 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
       )}
 
       {/* Top Codex Summary Strip */}
-      <div className="mb-3 grid grid-cols-3 gap-1.5 rounded-xl border border-slate-800/90 bg-slate-900/70 p-2 text-center">
+      <div className="obs-card mb-3 grid grid-cols-3 gap-1.5 rounded-2xl p-2.5 text-center">
         <div>
-          <div className="font-mono-num text-xs font-bold text-teal-300">
+          <div className="font-mono-num text-xs font-bold text-[#38ECC8]">
             {discoveredRegular + discoveredBosses}/{ENEMY_ARCHIVE.length}
           </div>
-          <div className="text-[11px] text-slate-400">Записей Кодекса</div>
+          <div className="text-[11px] text-[#C5D6EE]">Записей Кодекса</div>
         </div>
-        <div className="border-x border-slate-800">
+        <div className="border-x border-[#E2EEFF]/14">
           <div className="font-mono-num text-xs font-bold text-rose-300">
             {progress.stats?.totalBossesDefeated || 0}
           </div>
-          <div className="text-[11px] text-slate-400">Побед над Боссами</div>
+          <div className="text-[11px] text-[#C5D6EE]">Побед над Боссами</div>
         </div>
         <div>
-          <div className="font-mono-num text-xs font-bold text-amber-300">
+          <div className="font-mono-num text-xs font-bold text-[#FAE897]">
             {unlockedTitles.length}/{COMMANDER_TITLES_CATALOG.length}
           </div>
-          <div className="text-[11px] text-slate-400">Редких титулов</div>
+          <div className="text-[11px] text-[#C5D6EE]">Редких титулов</div>
         </div>
       </div>
 
       {/* 5-Tab Codex Navigation */}
-      <div className="mb-3 grid grid-cols-5 gap-1 rounded-xl border border-slate-800 bg-slate-900/90 p-1">
+      <div className="obs-rail mb-3 grid grid-cols-5 gap-1 rounded-2xl p-1">
         {(
           [
             { id: 'enemies', label: 'Враги', count: `${discoveredRegular}/${regularEntries.length}` },
@@ -361,14 +361,14 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
               setInspectElite(false);
               setInspectBossPhase(1);
             }}
-            className={`flex flex-col items-center justify-center rounded-lg py-1.5 text-[11px] font-semibold transition-colors ${
+            className={`flex min-h-[40px] flex-col items-center justify-center rounded-xl py-1.5 text-[11px] font-semibold transition-colors ${
               tab === item.id
-                ? 'bg-slate-800 text-teal-300 shadow-sm'
-                : 'text-slate-400 hover:text-slate-200'
+                ? 'bg-[#E6F0FC] text-[#0E1B36] font-bold shadow-sm'
+                : 'text-[#C5D6EE] hover:text-white'
             }`}
           >
             <span className="truncate">{item.label}</span>
-            <span className="font-mono-num text-[11px] text-slate-500">{item.count}</span>
+            <span className={`font-mono-num text-[10px] ${tab === item.id ? 'text-[#263B61]' : 'text-[#8399BF]'}`}>{item.count}</span>
           </button>
         ))}
       </div>
@@ -381,7 +381,7 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
             const discovered = discoveredSet.has(activeRegularEntry.type);
             const kills = killsByType[activeRegularEntry.type] || 0;
             return (
-              <div className="rounded-xl border border-slate-700/80 bg-gradient-to-br from-slate-900/95 via-slate-900/85 to-[#0B1220] p-3">
+              <div className="obs-card rounded-2xl p-3">
                 <div className="flex items-start gap-3">
                   <LiveUnitCanvas
                     entry={activeRegularEntry}
@@ -394,14 +394,14 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
                   />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center justify-between gap-1.5">
-                      <h3 className="font-display truncate text-sm font-bold text-slate-100">
+                      <h3 className="font-display truncate text-sm font-bold text-[#F8FBFF]">
                         {discovered ? activeRegularEntry.name : 'Неизвестная цель'}
                       </h3>
-                      <span className="font-mono-num shrink-0 rounded-md border border-slate-700 bg-slate-950/90 px-1.5 py-0.5 text-[11px] font-bold text-teal-300">
+                      <span className="obs-pedestal font-mono-num shrink-0 rounded-lg px-1.5 py-0.5 text-[11px] font-bold text-[#38ECC8]">
                         Побед: {kills}
                       </span>
                     </div>
-                    <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-400">
+                    <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-[#C5D6EE]">
                       {discovered && activeRegularEntry.role && (
                         <span>{activeRegularEntry.role}</span>
                       )}
@@ -425,10 +425,10 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
                         <button
                           type="button"
                           onClick={() => setInspectDamaged(false)}
-                          className={`rounded-md border px-2 py-0.5 text-[11px] font-semibold transition-colors ${
+                          className={`min-h-[40px] rounded-xl border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
                             !inspectDamaged
-                              ? 'border-teal-400/70 bg-teal-500/15 text-teal-200'
-                              : 'border-slate-700 bg-slate-950/60 text-slate-400'
+                              ? 'border-[#38ECC8]/60 bg-[#38ECC8]/18 text-[#9FFAE6]'
+                              : 'obs-btn-secondary !min-h-[40px]'
                           }`}
                         >
                           Целый 100%
@@ -436,10 +436,10 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
                         <button
                           type="button"
                           onClick={() => setInspectDamaged(true)}
-                          className={`rounded-md border px-2 py-0.5 text-[11px] font-semibold transition-colors ${
+                          className={`min-h-[40px] rounded-xl border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
                             inspectDamaged
-                              ? 'border-orange-400/70 bg-orange-500/15 text-orange-200'
-                              : 'border-slate-700 bg-slate-950/60 text-slate-400'
+                              ? 'border-orange-400/65 bg-orange-500/20 text-orange-200'
+                              : 'obs-btn-secondary !min-h-[40px]'
                           }`}
                         >
                           Повреждён 35%
@@ -447,10 +447,10 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
                         <button
                           type="button"
                           onClick={() => setInspectElite((v) => !v)}
-                          className={`rounded-md border px-2 py-0.5 text-[11px] font-semibold transition-colors ${
+                          className={`min-h-[40px] rounded-xl border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
                             inspectElite
-                              ? 'border-amber-400/70 bg-amber-500/15 text-amber-200'
-                              : 'border-slate-700 bg-slate-950/60 text-slate-400'
+                              ? 'border-[#FAE897]/65 bg-[#FAE897]/20 text-[#FAE897]'
+                              : 'obs-btn-secondary !min-h-[40px]'
                           }`}
                         >
                           Элита
@@ -569,10 +569,10 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
                   <button
                     type="button"
                     onClick={() => setInspectDamaged(false)}
-                    className={`rounded-md border px-2 py-0.5 text-[11px] font-semibold ${
+                    className={`min-h-[40px] rounded-xl border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
                       !inspectDamaged
-                        ? 'border-teal-400/70 bg-teal-500/15 text-teal-200'
-                        : 'border-slate-700 bg-slate-950/60 text-slate-400'
+                        ? 'border-[#38ECC8]/60 bg-[#38ECC8]/18 text-[#9FFAE6]'
+                        : 'obs-btn-secondary !min-h-[40px]'
                     }`}
                   >
                     Целый 100%
@@ -580,10 +580,10 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
                   <button
                     type="button"
                     onClick={() => setInspectDamaged(true)}
-                    className={`rounded-md border px-2 py-0.5 text-[11px] font-semibold ${
+                    className={`min-h-[40px] rounded-xl border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
                       inspectDamaged
-                        ? 'border-orange-400/70 bg-orange-500/15 text-orange-200'
-                        : 'border-slate-700 bg-slate-950/60 text-slate-400'
+                        ? 'border-orange-400/65 bg-orange-500/20 text-orange-200'
+                        : 'obs-btn-secondary !min-h-[40px]'
                     }`}
                   >
                     Пробой брони 35%
@@ -699,16 +699,16 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
                       </span>
                     </div>
                     {discovered && (
-                      <div className="mt-2 flex gap-1">
+                      <div className="mt-2 flex flex-wrap gap-1.5">
                         {([1, 2, 3] as const).map((ph) => (
                           <button
                             key={ph}
                             type="button"
                             onClick={() => setInspectBossPhase(ph)}
-                            className={`rounded-md border px-2 py-0.5 text-[11px] font-semibold transition-colors ${
+                            className={`min-h-[40px] rounded-xl border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
                               inspectBossPhase === ph
-                                ? 'border-rose-400/80 bg-rose-500/20 text-rose-100'
-                                : 'border-slate-700 bg-slate-950/60 text-slate-400'
+                                ? 'border-rose-400/75 bg-rose-500/22 text-rose-100'
+                                : 'obs-btn-secondary !min-h-[40px]'
                             }`}
                           >
                             Фаза {ph}

@@ -178,9 +178,9 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
   return (
     <div className="flex flex-1 flex-col overflow-hidden">
       {/* Compact Top Strip (Login Streak + Progress Summary) + 4 Sub-tabs */}
-      <div className="shrink-0 border-b border-slate-800/80 px-3 pb-2 pt-2">
-        <div className="mb-2 overflow-hidden rounded-xl border border-slate-800/90 bg-slate-900/75">
-          <div className="flex items-center justify-between gap-2 px-2 py-1">
+      <div className="shrink-0 border-b border-[#E2EEFF]/12 px-3 pb-2 pt-2">
+        <div className="obs-card mb-2 overflow-hidden rounded-2xl">
+          <div className="flex items-center justify-between gap-2 px-2.5 py-1.5">
             {/* Compact Login Streak Pill */}
             <button
               type="button"
@@ -188,27 +188,27 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
                 soundEngine.uiClick();
                 onOpenLoginStreak();
               }}
-              className={`flex min-h-[40px] min-w-0 items-center gap-1.5 rounded-lg border px-2 py-1 text-left transition-colors active:scale-[0.98] ${
+              className={`obs-btn-secondary flex !min-h-[40px] min-w-0 items-center gap-1.5 rounded-xl px-2.5 py-1 text-left ${
                 streakStatus.hasAnyUnclaimed
-                  ? 'border-amber-400/55 bg-amber-500/15 hover:border-amber-300/75'
-                  : 'border-slate-800 bg-slate-950/70 hover:border-slate-700'
+                  ? 'border-[#FAE897]/55 bg-[#FAE897]/15'
+                  : ''
               }`}
             >
-              <span className="relative flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-amber-400/35 bg-amber-500/15">
+              <span className="relative flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-[#FAE897]/35 bg-[#FAE897]/15">
                 <StreakIcon size={13} />
                 {streakStatus.hasAnyUnclaimed && (
                   <span
                     aria-hidden="true"
-                    className="absolute -right-1 -top-1 h-2 w-2 rounded-full border border-slate-950 bg-rose-500"
+                    className="absolute -right-1 -top-1 h-2 w-2 rounded-full border border-[#0F1930] bg-rose-500"
                   />
                 )}
               </span>
-              <span className="truncate font-mono-num text-[11px] font-semibold tabular-nums text-amber-300">
+              <span className="truncate font-mono-num text-[11px] font-semibold tabular-nums text-[#FAE897]">
                 {streakStatus.effectiveDisplayStreak}{' '}
                 {formatDaysRussian(streakStatus.effectiveDisplayStreak)}
               </span>
               {streakStatus.hasAnyUnclaimed && (
-                <span className="shrink-0 text-[11px] font-bold text-amber-200">→</span>
+                <span className="shrink-0 text-[11px] font-bold text-[#FAE897]">→</span>
               )}
             </button>
 
@@ -216,71 +216,71 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
             <div className="min-w-0 text-right font-mono-num text-[11px] tabular-nums">
               {mainTab === 'missions' && (
                 <div className="flex flex-wrap items-center justify-end gap-x-2 gap-y-0.5">
-                  <span className="text-slate-400 whitespace-nowrap">
+                  <span className="text-[#9CB2D4] whitespace-nowrap">
                     Вып.{' '}
-                    <strong className="text-emerald-300">
+                    <strong className="text-[#38ECC8]">
                       {completedMissionsCount}/{missionStatuses.length}
                     </strong>
                   </span>
-                  <span className="text-slate-400 whitespace-nowrap">
-                    Забр. <strong className="text-slate-200">{claimedMissionsCount}</strong>
+                  <span className="text-[#9CB2D4] whitespace-nowrap">
+                    Забр. <strong className="text-[#F5F8FF]">{claimedMissionsCount}</strong>
                   </span>
                 </div>
               )}
               {mainTab === 'achievements' && (
                 <div className="flex flex-wrap items-center justify-end gap-x-2 gap-y-0.5">
-                  <span className="text-slate-400 whitespace-nowrap">
+                  <span className="text-[#9CB2D4] whitespace-nowrap">
                     Откр.{' '}
-                    <strong className="text-teal-300">
+                    <strong className="text-[#38ECC8]">
                       {unlockedCount}/{statuses.length}
                     </strong>
                   </span>
-                  <span className="text-slate-400 whitespace-nowrap">
-                    Забр. <strong className="text-slate-200">{claimedCount}</strong>
+                  <span className="text-[#9CB2D4] whitespace-nowrap">
+                    Забр. <strong className="text-[#F5F8FF]">{claimedCount}</strong>
                   </span>
                 </div>
               )}
               {mainTab === 'daily' && (
-                <span className="text-slate-400 whitespace-nowrap">
+                <span className="text-[#9CB2D4] whitespace-nowrap">
                   Контракты{' '}
-                  <strong className="text-amber-300">{dailySummary.completedCount}/3</strong>
+                  <strong className="text-[#FAE897]">{dailySummary.completedCount}/3</strong>
                 </span>
               )}
               {mainTab === 'archive' && (
-                <span className="text-slate-400 whitespace-nowrap">
+                <span className="text-[#9CB2D4] whitespace-nowrap">
                   Цели{' '}
-                  <strong className="text-cyan-300">
+                  <strong className="text-[#38ECC8]">
                     {unlockedCount}/{statuses.length}
                   </strong>
                 </span>
               )}
             </div>
           </div>
-          <div className="h-1 w-full bg-slate-950/90">
+          <div className="h-1 w-full bg-[#081326]/90">
             <div
-              className="h-full bg-gradient-to-r from-emerald-400 via-teal-400 to-cyan-400 transition-all duration-300"
+              className="h-full bg-gradient-to-r from-[#05A994] to-[#38ECC8] transition-all duration-300"
               style={{ width: `${activeProgressPct}%` }}
             />
           </div>
         </div>
 
-        <div className="grid grid-cols-4 gap-0.5 rounded-xl border border-slate-800 bg-slate-950/75 p-1">
+        <div className="obs-rail grid grid-cols-4 gap-0.5 rounded-2xl p-1">
           <button
             type="button"
             onClick={() => {
               soundEngine.uiTab();
               setMainTab('missions');
             }}
-            className={`flex min-h-[40px] min-w-0 items-center justify-center gap-0.5 rounded-lg px-1 py-2 text-[11px] font-semibold whitespace-nowrap transition-colors ${
+            className={`flex min-h-[40px] min-w-0 items-center justify-center gap-0.5 rounded-xl px-1 py-2 text-[11px] font-semibold whitespace-nowrap transition-colors ${
               mainTab === 'missions'
-                ? 'bg-slate-800 text-emerald-300'
-                : 'text-slate-400 hover:text-slate-200'
+                ? 'bg-[#E2EEFF]/[0.18] text-[#F5F8FF] ring-1 ring-[#FAE897]/45'
+                : 'text-[#B6C9E8] hover:text-white'
             }`}
           >
             <ListChecks className="h-3 w-3 shrink-0 hidden min-[375px]:block" />
             <span>Миссии</span>
             {unclaimedMissionsCount > 0 && (
-              <span className="font-mono-num text-[11px] text-amber-300">
+              <span className="font-mono-num text-[11px] font-bold text-[#FAE897]">
                 {unclaimedMissionsCount}
               </span>
             )}
@@ -292,16 +292,16 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
               soundEngine.uiTab();
               setMainTab('achievements');
             }}
-            className={`flex min-h-[40px] min-w-0 items-center justify-center gap-0.5 rounded-lg px-1 py-2 text-[11px] font-semibold whitespace-nowrap transition-colors ${
+            className={`flex min-h-[40px] min-w-0 items-center justify-center gap-0.5 rounded-xl px-1 py-2 text-[11px] font-semibold whitespace-nowrap transition-colors ${
               mainTab === 'achievements'
-                ? 'bg-slate-800 text-teal-300'
-                : 'text-slate-400 hover:text-slate-200'
+                ? 'bg-[#E2EEFF]/[0.18] text-[#F5F8FF] ring-1 ring-[#38ECC8]/45'
+                : 'text-[#B6C9E8] hover:text-white'
             }`}
           >
             <Trophy className="h-3 w-3 shrink-0 hidden min-[375px]:block" />
             <span>Цели</span>
             {unclaimedCount > 0 && (
-              <span className="font-mono-num text-[11px] text-amber-300">{unclaimedCount}</span>
+              <span className="font-mono-num text-[11px] font-bold text-[#FAE897]">{unclaimedCount}</span>
             )}
           </button>
 
@@ -311,16 +311,16 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
               soundEngine.uiTab();
               setMainTab('daily');
             }}
-            className={`flex min-h-[40px] min-w-0 items-center justify-center gap-0.5 rounded-lg px-1 py-2 text-[11px] font-semibold whitespace-nowrap transition-colors ${
+            className={`flex min-h-[40px] min-w-0 items-center justify-center gap-0.5 rounded-xl px-1 py-2 text-[11px] font-semibold whitespace-nowrap transition-colors ${
               mainTab === 'daily'
-                ? 'bg-slate-800 text-amber-300'
-                : 'text-slate-400 hover:text-slate-200'
+                ? 'bg-[#E2EEFF]/[0.18] text-[#F5F8FF] ring-1 ring-[#FAE897]/45'
+                : 'text-[#B6C9E8] hover:text-white'
             }`}
           >
             <CalendarCheck className="h-3 w-3 shrink-0 hidden min-[375px]:block" />
             <span>День</span>
             {dailySummary.unclaimedCount > 0 && (
-              <span className="font-mono-num text-[11px] text-amber-300">
+              <span className="font-mono-num text-[11px] font-bold text-[#FAE897]">
                 {dailySummary.unclaimedCount}
               </span>
             )}
@@ -332,10 +332,10 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
               soundEngine.uiTab();
               setMainTab('archive');
             }}
-            className={`flex min-h-[40px] min-w-0 items-center justify-center gap-0.5 rounded-lg px-1 py-2 text-[11px] font-semibold whitespace-nowrap transition-colors ${
+            className={`flex min-h-[40px] min-w-0 items-center justify-center gap-0.5 rounded-xl px-1 py-2 text-[11px] font-semibold whitespace-nowrap transition-colors ${
               mainTab === 'archive'
-                ? 'bg-slate-800 text-cyan-300'
-                : 'text-slate-400 hover:text-slate-200'
+                ? 'bg-[#E2EEFF]/[0.18] text-[#F5F8FF] ring-1 ring-[#38ECC8]/45'
+                : 'text-[#B6C9E8] hover:text-white'
             }`}
           >
             <BookOpen className="h-3 w-3 shrink-0 hidden min-[375px]:block" />
@@ -353,14 +353,14 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
                 soundEngine.rewardClaim();
                 onClaimAllMissions100();
               }}
-              className="mb-2.5 flex min-h-[40px] w-full items-center justify-center rounded-xl bg-amber-400 px-3 py-2 text-xs font-bold text-slate-950 shadow-sm shadow-amber-500/20 whitespace-nowrap transition-transform active:scale-[0.98]"
+              className="obs-btn-gold font-display mb-2.5 flex w-full items-center justify-center rounded-xl px-3 py-2 text-xs font-bold whitespace-nowrap"
             >
               Забрать все ({unclaimedMissionsCount})
             </button>
           )}
 
           {/* Category Filter Tabs */}
-          <HorizontalScrollStrip className="mb-3.5 flex gap-1.5 pb-1 pr-3">
+          <HorizontalScrollStrip className="scroll-fade-r mb-3 flex gap-1.5 pb-1 pr-6">
             {MISSION100_CATEGORIES.map((cat) => {
               const catUnclaimed =
                 cat.id === 'all'
@@ -377,15 +377,15 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
                     soundEngine.uiTab();
                     setMissionFilter(cat.id);
                   }}
-                  className={`min-h-[40px] shrink-0 rounded-lg border px-2.5 py-2 text-xs font-semibold whitespace-nowrap transition-colors ${
+                  className={`min-h-[40px] shrink-0 rounded-xl border px-3 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors ${
                     isSelected
-                      ? 'border-emerald-400/70 bg-slate-800 text-emerald-300'
-                      : 'border-slate-800 bg-slate-950/70 text-slate-400 hover:text-slate-200'
+                      ? 'border-[#38ECC8]/55 bg-[#E2EEFF]/[0.16] text-[#F5F8FF]'
+                      : 'border-[#E2EEFF]/12 bg-[#0B1326]/55 text-[#9CB2D4] hover:text-white'
                   }`}
                 >
                   {cat.label}
                   {catUnclaimed > 0 && (
-                    <span className="ml-1 font-mono-num text-[11px] text-amber-300">
+                    <span className="ml-1 font-mono-num text-[11px] font-bold text-[#FAE897]">
                       +{catUnclaimed}
                     </span>
                   )}
@@ -402,22 +402,19 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
               return (
                 <div
                   key={def.id}
-                  className={`rounded-xl border p-3 transition-colors ${
-                    ready
-                      ? 'border-amber-400/60 bg-amber-950/20 shadow-[0_0_16px_rgba(251,191,36,0.08)]'
-                      : claimed
-                        ? 'border-slate-800/60 bg-slate-950/45 opacity-65'
-                        : 'border-slate-800/90 bg-slate-900/60'
+                  className={`rounded-2xl p-3 transition-colors ${
+                    claimed ? 'obs-card-locked' : 'obs-card'
                   }`}
+                  style={ready ? { borderColor: 'rgba(250, 232, 151, 0.55)' } : undefined}
                 >
                   <div className="flex items-start gap-2.5">
                     <div
-                      className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border ${
+                      className={`obs-pedestal mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
                         ready
-                          ? 'border-amber-400/60 bg-amber-500/15 text-amber-300'
+                          ? 'border-[#FAE897]/55 text-[#FAE897]'
                           : claimed
-                            ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-300'
-                            : 'border-slate-700/80 bg-slate-950/80 text-slate-400'
+                            ? 'border-[#38ECC8]/35 text-[#38ECC8]'
+                            : 'text-[#9CB2D4]'
                       }`}
                     >
                       {claimed ? (
@@ -429,7 +426,7 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
 
                     <div className="min-w-0 flex-1">
                       <div className="flex items-start justify-between gap-2">
-                        <h3 className="text-xs font-semibold text-slate-100 leading-snug">
+                        <h3 className={`text-xs font-semibold leading-snug ${claimed ? 'text-[#9CB2D4]' : 'text-[#F5F8FF]'}`}>
                           {def.title}
                         </h3>
                         {ready ? (
@@ -437,31 +434,33 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
                             type="button"
                             data-story-target="quest-claim-first"
                             onClick={() => onClaimMission100(def.id)}
-                            className="min-h-[40px] shrink-0 rounded-lg bg-amber-400 px-3 py-1.5 text-xs font-bold text-slate-950 transition-transform active:scale-95"
+                            className="obs-btn-jade !min-h-[40px] shrink-0 rounded-xl px-3 py-1.5 text-xs font-bold whitespace-nowrap"
                           >
                             Забрать
                           </button>
                         ) : claimed ? (
-                          <span className="shrink-0 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-semibold text-emerald-300">
+                          <span className="shrink-0 rounded-full border border-[#38ECC8]/35 bg-[#38ECC8]/12 px-2 py-0.5 text-[11px] font-semibold text-[#38ECC8]">
                             Получено
                           </span>
                         ) : (
-                          <span className="shrink-0 font-mono-num text-[11px] font-semibold text-slate-400">
+                          <span className="shrink-0 font-mono-num text-[11px] font-semibold text-[#9CB2D4]">
                             {current.toLocaleString('ru-RU')}/{def.target.toLocaleString('ru-RU')}
                           </span>
                         )}
                       </div>
 
-                      <p className="mt-1 text-[11px] leading-relaxed text-slate-400">
+                      <p className="mt-1 text-[11px] leading-relaxed text-[#C6D5EE]">
                         {def.description}
                       </p>
 
                       {/* Progress bar */}
                       {!claimed && (
-                        <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-950">
+                        <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[#081326]/90">
                           <div
                             className={`h-full rounded-full transition-all duration-300 ${
-                              ready ? 'bg-amber-400' : 'bg-emerald-400/80'
+                              ready
+                                ? 'bg-gradient-to-r from-[#D69B3A] to-[#FAE897]'
+                                : 'bg-gradient-to-r from-[#05A994] to-[#38ECC8]'
                             }`}
                             style={{ width: `${pct}%` }}
                           />
@@ -524,21 +523,21 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
                 soundEngine.rewardClaim();
                 onClaimAllAchievements();
               }}
-              className="mb-2.5 flex min-h-[40px] w-full items-center justify-center rounded-xl bg-amber-400 px-3 py-2 text-xs font-bold text-slate-950 whitespace-nowrap transition-transform active:scale-[0.98]"
+              className="obs-btn-gold font-display mb-2.5 flex w-full items-center justify-center rounded-xl px-3 py-2 text-xs font-bold whitespace-nowrap"
             >
               Забрать всё ({unclaimedCount})
             </button>
           )}
 
           {/* 10 Category Filter Tabs */}
-          <HorizontalScrollStrip className="mb-3 flex gap-1.5 pb-1 pr-3">
+          <HorizontalScrollStrip className="scroll-fade-r mb-3 flex gap-1.5 pb-1 pr-6">
             <button
               type="button"
               onClick={() => setCategoryFilter('all')}
-              className={`min-h-[40px] shrink-0 rounded-lg border px-2.5 py-2 text-xs font-semibold whitespace-nowrap ${
+              className={`min-h-[40px] shrink-0 rounded-xl border px-3 py-1.5 text-xs font-semibold whitespace-nowrap ${
                 categoryFilter === 'all'
-                  ? 'border-teal-400/70 bg-slate-800 text-teal-300'
-                  : 'border-slate-800 bg-slate-950/70 text-slate-400 hover:text-slate-200'
+                  ? 'border-[#38ECC8]/55 bg-[#E2EEFF]/[0.16] text-[#F5F8FF]'
+                  : 'border-[#E2EEFF]/12 bg-[#0B1326]/55 text-[#9CB2D4] hover:text-white'
               }`}
             >
               Все ({statuses.length})
@@ -552,15 +551,15 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
                   key={cat.id}
                   type="button"
                   onClick={() => setCategoryFilter(cat.id)}
-                  className={`min-h-[40px] shrink-0 rounded-lg border px-2.5 py-2 text-xs font-semibold whitespace-nowrap ${
+                  className={`min-h-[40px] shrink-0 rounded-xl border px-3 py-1.5 text-xs font-semibold whitespace-nowrap ${
                     categoryFilter === cat.id
-                      ? 'border-teal-400/70 bg-slate-800 text-teal-300'
-                      : 'border-slate-800 bg-slate-950/70 text-slate-400 hover:text-slate-200'
+                      ? 'border-[#38ECC8]/55 bg-[#E2EEFF]/[0.16] text-[#F5F8FF]'
+                      : 'border-[#E2EEFF]/12 bg-[#0B1326]/55 text-[#9CB2D4] hover:text-white'
                   }`}
                 >
                   {cat.label}
                   {catUnclaimed > 0 && (
-                    <span className="ml-1 font-mono-num text-[11px] text-amber-300">
+                    <span className="ml-1 font-mono-num text-[11px] font-bold text-[#FAE897]">
                       +{catUnclaimed}
                     </span>
                   )}
@@ -576,21 +575,17 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
               return (
                 <article
                   key={def.id}
-                  className={`rounded-xl border p-3.5 transition-colors ${
-                    ready
-                      ? 'border-amber-400/55 bg-amber-500/8'
-                      : claimed
-                        ? 'border-teal-500/25 bg-slate-900/50'
-                        : 'border-slate-800/90 bg-slate-900/45'
+                  className={`rounded-2xl p-3.5 transition-colors ${
+                    claimed ? 'obs-card-locked' : 'obs-card'
                   }`}
+                  style={ready ? { borderColor: 'rgba(250, 232, 151, 0.55)' } : undefined}
                 >
                   <div className="flex items-start gap-3">
                     <div
-                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border"
+                      className="obs-pedestal flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
                       style={{
-                        borderColor: unlocked ? `${def.accentColor}66` : 'rgba(51,65,85,0.7)',
-                        backgroundColor: unlocked ? `${def.accentColor}1A` : '#0B1120',
-                        color: unlocked ? def.accentColor : '#64748B',
+                        borderColor: unlocked ? `${def.accentColor}66` : undefined,
+                        color: unlocked ? def.accentColor : '#7C92B8',
                       }}
                     >
                       {renderIcon(def.icon, 'h-4 w-4')}
@@ -598,40 +593,37 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
 
                     <div className="min-w-0 flex-1">
                       <div className="flex items-start justify-between gap-2">
-                        <h3 className="text-xs font-semibold leading-snug text-slate-100">
+                        <h3 className={`text-xs font-semibold leading-snug ${claimed ? 'text-[#9CB2D4]' : 'text-[#F5F8FF]'}`}>
                           {def.title}
                         </h3>
                         {claimed && (
-                          <span className="flex shrink-0 items-center gap-1 text-[11px] font-semibold text-teal-300">
+                          <span className="flex shrink-0 items-center gap-1 text-[11px] font-semibold text-[#38ECC8]">
                             <Check className="h-3.5 w-3.5" />
                             <span>Получено</span>
                           </span>
                         )}
                       </div>
 
-                      <p className="mt-1 text-[11px] leading-relaxed text-slate-400">
+                      <p className="mt-1 text-[11px] leading-relaxed text-[#C6D5EE]">
                         {def.description}
                       </p>
 
                       {/* Progress Bar */}
                       <div className="mt-2 flex items-center gap-2">
-                        <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-800/90">
+                        <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-[#081326]/90">
                           <div
-                            className="h-full transition-all duration-300"
-                            style={{
-                              width: `${Math.round(ratio * 100)}%`,
-                              backgroundColor: unlocked ? def.accentColor : '#64748B',
-                            }}
+                            className="h-full rounded-full bg-gradient-to-r from-[#05A994] to-[#38ECC8] transition-all duration-300"
+                            style={{ width: `${Math.round(ratio * 100)}%` }}
                           />
                         </div>
-                        <span className="font-mono-num text-[11px] font-semibold text-slate-300">
+                        <span className="font-mono-num text-[11px] font-semibold text-[#C6D5EE]">
                           {current}/{target}
                         </span>
                       </div>
 
                       {/* Unboxed Rewards + Claim */}
                       <div className="mt-2 flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-2.5 font-mono-num text-[11px] text-slate-300 tabular-nums">
+                        <div className="flex items-center gap-2.5 font-mono-num text-[11px] text-[#C6D5EE] tabular-nums">
                           {def.rewards.crystals > 0 && (
                             <span className="flex items-center gap-1 text-cyan-300">
                               <ResourceIcon type="crystals" size={12} />+{def.rewards.crystals}
@@ -653,7 +645,7 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
                           <button
                             type="button"
                             onClick={() => onClaimAchievement(def.id)}
-                            className="min-h-[40px] shrink-0 rounded-lg bg-amber-400 px-3 py-1.5 text-xs font-bold text-slate-950 whitespace-nowrap transition-transform active:scale-95"
+                            className="obs-btn-jade !min-h-[40px] shrink-0 rounded-xl px-3 py-1.5 text-xs font-bold whitespace-nowrap"
                           >
                             Забрать
                           </button>
@@ -669,14 +661,14 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
       )}
 
       {mainTab === 'daily' && (
-        <div className="flex-1 overflow-y-auto custom-scroll px-4 pb-6 pt-3 space-y-3">
-          <div className="rounded-xl border border-slate-800 bg-slate-900/65 p-3.5">
+        <div className="flex-1 overflow-y-auto custom-scroll space-y-3 px-4 pb-6 pt-3">
+          <div className="obs-card rounded-2xl p-3.5">
             <div className="flex items-center justify-between gap-2">
               <div>
-                <div className="text-xs font-semibold text-amber-300">
+                <div className="text-xs font-semibold text-[#FAE897]">
                   Ежедневные контракты (обновление в 00:00)
                 </div>
-                <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-400">
+                <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-[#C6D5EE]">
                   <span>Выполнено {dailySummary.completedCount}/3 · Сундук:</span>
                   <span className="inline-flex items-center gap-0.5 font-mono-num text-cyan-300">
                     <ResourceIcon type="crystals" size={11} />+{DAILY_ALL_CLEAR_BONUS}
@@ -690,7 +682,7 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
                 </div>
               </div>
               {progress.dailyQuests.bonusClaimed ? (
-                <span className="flex items-center gap-1 text-xs font-semibold text-teal-300">
+                <span className="flex items-center gap-1 text-xs font-semibold text-[#38ECC8]">
                   <Check className="h-4 w-4" />
                   Получен
                 </span>
@@ -699,15 +691,11 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
                   type="button"
                   disabled={!dailySummary.bonusReady}
                   onClick={onClaimDailyBonus}
-                  className={`inline-flex min-h-[40px] items-center gap-1 rounded-lg px-2.5 py-2 font-mono-num text-[11px] font-bold whitespace-nowrap ${
-                    dailySummary.bonusReady
-                      ? 'bg-gradient-to-r from-amber-400 to-cyan-300 text-slate-950 active:scale-95'
-                      : 'bg-slate-800 text-slate-500 cursor-not-allowed'
+                  className={`inline-flex !min-h-[40px] items-center justify-center rounded-xl px-3.5 py-2 text-xs font-bold whitespace-nowrap ${
+                    dailySummary.bonusReady ? 'obs-btn-gold' : 'obs-btn-disabled'
                   }`}
                 >
-                  <ResourceIcon type="crystals" size={11} />+{DAILY_ALL_CLEAR_BONUS}
-                  <ResourceIcon type="alloy" size={11} />+150
-                  <ResourceIcon type="diamonds" size={11} />+{DAILY_ALL_CLEAR_DIAMONDS}
+                  Забрать
                 </button>
               )}
             </div>
@@ -722,42 +710,39 @@ export const QuestsView: React.FC<QuestsViewProps> = ({
             return (
               <div
                 key={item.questId}
-                className={`rounded-xl border p-3.5 ${
-                  done && !item.claimed
-                    ? 'border-amber-400/55 bg-amber-500/8'
-                    : 'border-slate-800/90 bg-slate-900/50'
-                }`}
+                className={`rounded-2xl p-3.5 ${item.claimed ? 'obs-card-locked' : 'obs-card'}`}
+                style={done && !item.claimed ? { borderColor: 'rgba(250, 232, 151, 0.55)' } : undefined}
               >
                 <div className="flex items-start justify-between gap-2">
                   <div>
-                    <h4 className="text-sm font-semibold text-slate-100">{def.title}</h4>
-                    <p className="mt-0.5 text-xs text-slate-400">{def.description}</p>
+                    <h4 className="text-sm font-semibold text-[#F5F8FF]">{def.title}</h4>
+                    <p className="mt-0.5 text-xs text-[#C6D5EE]">{def.description}</p>
                   </div>
-                  <span className="flex shrink-0 items-center gap-1 font-mono-num text-xs font-semibold text-cyan-300 tabular-nums">
+                  <span className="flex shrink-0 items-center gap-1 font-mono-num text-xs font-semibold text-cyan-200 tabular-nums">
                     <ResourceIcon type="crystals" size={14} />+{def.crystalReward}
                   </span>
                 </div>
                 <div className="mt-2.5 flex items-center gap-2.5">
-                  <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-800">
+                  <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-[#081326]/90">
                     <div
-                      className="h-full bg-teal-400 transition-all"
+                      className="h-full rounded-full bg-gradient-to-r from-[#05A994] to-[#38ECC8] transition-all"
                       style={{ width: `${pct}%` }}
                     />
                   </div>
-                  <span className="font-mono-num text-xs text-slate-300">
+                  <span className="font-mono-num text-xs text-[#C6D5EE]">
                     {current}/{def.target}
                   </span>
                   {done && !item.claimed && (
                     <button
                       type="button"
                       onClick={() => onClaimDailyQuest(item.questId)}
-                      className="min-h-[40px] rounded-lg bg-amber-400 px-3 py-1.5 text-xs font-bold text-slate-950 whitespace-nowrap"
+                      className="obs-btn-jade !min-h-[40px] rounded-xl px-3 py-1.5 text-xs font-bold whitespace-nowrap"
                     >
                       Забрать
                     </button>
                   )}
                   {item.claimed && (
-                    <Check className="h-4 w-4 shrink-0 text-teal-300" />
+                    <Check className="h-4 w-4 shrink-0 text-[#38ECC8]" />
                   )}
                 </div>
               </div>

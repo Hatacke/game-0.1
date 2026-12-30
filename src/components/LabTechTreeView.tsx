@@ -133,14 +133,14 @@ export const LabTechTreeView: React.FC<LabTechTreeViewProps> = ({
   return (
     <div className="space-y-3">
       {/* Lab Header & Active Q/W/E Combat Loadout */}
-      <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-3">
+      <div className="obs-card rounded-2xl p-3">
         <div className="mb-2 flex items-center justify-between text-xs">
-          <span className="font-semibold text-violet-300">
+          <span className="font-semibold text-violet-200">
             {labLv > 0
               ? `Лаборатория ур.${labLv} · Доступен Тир ${labTier}`
               : 'Лаборатория не построена · Построй её на сетке'}
           </span>
-          <span className="font-mono-num text-[11px] text-slate-400">
+          <span className="font-mono-num text-[11px] text-[#C5D6EE]">
             Слот {SLOT_NUMS[activeSlotIndex]}
           </span>
         </div>

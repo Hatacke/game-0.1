@@ -171,8 +171,8 @@ const SEEN_TAB_CC_KEY = 'rubezh_base_seen_tab_cc_v1';
 
 function getAutoZoomForStage(stage: number): number {
   const bounds = getUnlockedBounds(stage);
-  const raw = WORLD_PX / ((bounds.size + 1.2) * CELL_PX);
-  return Math.max(0.88, Math.min(1.75, Number(raw.toFixed(2))));
+  const raw = WORLD_PX / ((bounds.size + 0.4) * CELL_PX);
+  return Math.max(0.95, Math.min(2.05, Number(raw.toFixed(2))));
 }
 
 const PRIORITY_LABELS: Record<TurretFirePriority, string> = {
@@ -411,14 +411,14 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
   }>({
     zoom: initialZoom,
     panX: 0,
-    panY: 0,
+    panY: -36,
     vx: 0,
     vy: 0,
     targetAnim: {
       active: false,
       targetZoom: initialZoom,
       targetPanX: 0,
-      targetPanY: 0,
+      targetPanY: -36,
     },
   });
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -2177,15 +2177,15 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
     return (
       <div className="pointer-events-none absolute inset-x-0 bottom-0 z-30 flex justify-center px-2 pb-2">
         <div
-          className="pointer-events-auto flex max-h-[66dvh] w-full flex-col overflow-hidden rounded-2xl border bg-slate-900/95 shadow-[0_-14px_40px_rgba(2,6,23,0.92)] backdrop-blur-md"
+          className="obs-chrome-nav pointer-events-auto flex max-h-[66dvh] w-full flex-col overflow-hidden rounded-2xl border shadow-[0_-14px_40px_rgba(4,10,24,0.92)]"
           style={{
             borderColor: underConstruction
-              ? 'rgba(250, 204, 21, 0.55)'
+              ? 'rgba(250, 232, 151, 0.6)'
               : `${selectedDef.accent}66`,
           }}
         >
           {/* Compact Sticky Header: Icon + Name + Level + Category/Size + Close */}
-          <div className="sticky top-0 z-10 shrink-0 border-b border-white/10 bg-slate-900/95 px-3 pb-2 pt-1.5">
+          <div className="sticky top-0 z-10 shrink-0 border-b border-[#E2EEFF]/14 bg-[#0D1830]/96 px-3 pb-2 pt-1.5">
             <div className="mb-1.5 flex justify-center">
               <div className="h-1 w-8 rounded-full bg-white/20" />
             </div>
@@ -3845,13 +3845,13 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
             </div>
           )}
           {mode === 'place' && placingDefId === 'energy_wall' && (
-            <div className="pointer-events-auto flex items-center justify-between gap-2 rounded-xl border border-cyan-400/50 bg-slate-900/90 px-3 py-2 shadow-xl backdrop-blur-md">
+            <div className="pointer-events-auto flex items-center justify-between gap-2 rounded-xl border border-cyan-400/50 bg-[#0F1930]/92 px-3 py-2 shadow-xl">
               <div className="min-w-0">
                 <div className="text-xs font-bold text-cyan-300">
                   Линия стен ({countsByDef.energy_wall || 0}/
                   {getStructureMaxCount('energy_wall', ccLevel, expansionStage)})
                 </div>
-                <div className="text-[11px] text-slate-400">
+                <div className="text-[11px] text-[#C5D6EE]">
                   Тапайте или проведите по свободным клеткам
                 </div>
               </div>
@@ -3861,7 +3861,7 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                   soundEngine.uiClick();
                   cancelPlacementMode();
                 }}
-                className="shrink-0 rounded-lg bg-cyan-400 px-3 py-1.5 text-xs font-bold text-slate-950 whitespace-nowrap"
+                className="obs-btn-jade !min-h-[40px] shrink-0 rounded-xl px-3 py-1.5 text-xs font-bold whitespace-nowrap"
               >
                 Готово
               </button>
@@ -3869,12 +3869,12 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
           )}
 
           {mode === 'place' && ghostPlace && (
-            <div className="pointer-events-auto flex items-center justify-between gap-2 rounded-xl border border-emerald-400/50 bg-slate-900/90 px-3 py-2 shadow-xl backdrop-blur-md">
+            <div className="pointer-events-auto flex items-center justify-between gap-2 rounded-xl border border-[#38ECC8]/50 bg-[#0F1930]/92 px-3 py-2 shadow-xl">
               <div className="min-w-0">
-                <div className="truncate text-xs font-bold text-emerald-300">
+                <div className="truncate text-xs font-bold text-[#38ECC8]">
                   {getGridStructureById(ghostPlace.defId).name}
                 </div>
-                <div className="text-[11px] text-slate-400">
+                <div className="text-[11px] text-[#C5D6EE]">
                   Тяните призрак или двигайте карту вокруг него
                 </div>
               </div>
@@ -3882,12 +3882,12 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
           )}
 
           {mode === 'move' && selectedDef && (
-            <div className="pointer-events-auto flex items-center justify-between gap-2 rounded-xl border border-sky-400/50 bg-slate-900/90 px-3 py-2 shadow-xl backdrop-blur-md">
+            <div className="pointer-events-auto flex items-center justify-between gap-2 rounded-xl border border-sky-400/50 bg-[#0F1930]/92 px-3 py-2 shadow-xl">
               <div className="min-w-0">
                 <div className="text-xs font-bold text-sky-300">
                   Перемещение: {selectedDef.name}
                 </div>
-                <div className="text-[11px] text-slate-400">
+                <div className="text-[11px] text-[#C5D6EE]">
                   Тапните по свободной клетке сектора {currentStageDef.label}
                 </div>
               </div>
@@ -3898,7 +3898,7 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                   setMode('inspect');
                   setHoverCell(null);
                 }}
-                className="shrink-0 rounded-lg border border-white/15 bg-slate-950/80 px-2.5 py-1 text-[11px] font-semibold text-slate-200"
+                className="obs-btn-secondary !min-h-[40px] shrink-0 rounded-xl px-2.5 py-1 text-[11px] font-semibold"
               >
                 Отмена
               </button>
@@ -3906,22 +3906,22 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
           )}
 
           {draggingUid && (
-            <div className="pointer-events-auto rounded-xl border border-emerald-400/50 bg-emerald-950/85 px-3 py-1.5 text-center text-[11px] font-semibold text-emerald-200 backdrop-blur-md">
+            <div className="pointer-events-auto rounded-xl border border-[#38ECC8]/50 bg-[#0F1930]/92 px-3 py-1.5 text-center text-[11px] font-semibold text-[#9FFAE6]">
               Отпустите здание на зелёной зоне для установки
             </div>
           )}
 
           {mode === 'inspect' && !draggingUid && !bottomSheetVisible && activeOnboarding && !storyBuildTarget && (
-            <div className="pointer-events-auto flex items-center justify-between gap-2 rounded-xl border border-teal-400/40 bg-slate-950/90 px-2.5 py-2 shadow-lg backdrop-blur-md">
+            <div className="pointer-events-auto flex items-center justify-between gap-2 rounded-xl border border-[#38ECC8]/45 bg-[#0F1930]/92 px-2.5 py-2 shadow-lg">
               <div className="min-w-0 flex-1">
-                <div className="text-micro font-bold leading-snug text-teal-300">
+                <div className="text-micro font-bold leading-snug text-[#38ECC8]">
                   <span className="font-mono-num tabular-nums whitespace-nowrap">
                     Задача {activeOnboarding.task.step}/4 ({claimedOnboardingCount}/4)
                   </span>
-                  <span className="mx-1 text-slate-500">·</span>
-                  <span className="text-slate-100">{activeOnboarding.task.title}</span>
+                  <span className="mx-1 text-[#8399BF]">·</span>
+                  <span className="text-[#F8FBFF]">{activeOnboarding.task.title}</span>
                 </div>
-                <p className="mt-0.5 line-clamp-2 text-micro leading-snug text-slate-300">
+                <p className="mt-0.5 line-clamp-2 text-micro leading-snug text-[#C5D6EE]">
                   {activeOnboarding.task.hint}
                 </p>
               </div>
@@ -3932,7 +3932,7 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                     soundEngine.victory();
                     onClaimOnboarding(activeOnboarding.task.id);
                   }}
-                  className="flex min-h-[40px] shrink-0 items-center gap-1 rounded-lg bg-emerald-400 px-3 py-1.5 font-mono-num text-micro font-bold text-slate-950 whitespace-nowrap active:scale-95"
+                  className="obs-btn-jade !min-h-[40px] flex shrink-0 items-center gap-1 rounded-xl px-3 py-1.5 font-mono-num text-micro font-bold whitespace-nowrap"
                 >
                   <CheckCircle2 className="h-3.5 w-3.5" />
                   <span>+{activeOnboarding.task.alloyReward}</span>
@@ -3959,7 +3959,7 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                     }
                     setBuildModalOpen(true);
                   }}
-                  className="flex min-h-[40px] shrink-0 items-center justify-center rounded-lg border border-teal-400/50 bg-teal-400/15 px-3 py-1.5 text-micro font-semibold text-teal-200 whitespace-nowrap active:scale-95"
+                  className="obs-btn-secondary !min-h-[40px] flex shrink-0 items-center justify-center rounded-xl px-3 py-1.5 text-micro font-semibold whitespace-nowrap"
                 >
                   К цели
                 </button>
@@ -3971,7 +3971,7 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
         {/* FLOATING RIGHT-EDGE COMPACT VERTICAL CAMERA & UTILITY CAPSULE */}
         {!bottomSheetVisible && (
           <div className="absolute right-2 top-1/2 z-10 -translate-y-1/2">
-            <div className="flex flex-col items-center gap-1.5 rounded-2xl border border-white/15 bg-slate-950/85 p-1.5 shadow-[0_8px_24px_rgba(2,6,23,0.75)] backdrop-blur-md">
+            <div className="flex flex-col items-center gap-1.5 rounded-2xl border border-[#E2EEFF]/18 bg-[#0F1930]/92 p-1.5 shadow-[0_8px_24px_rgba(4,10,24,0.75)]">
               <button
                 type="button"
                 onClick={() => {
@@ -4082,16 +4082,14 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                   top: `${topPx}px`,
                   transform: 'translateX(-50%)',
                 }}
-                className="pointer-events-auto absolute z-20 flex max-w-[calc(100%-16px)] items-center gap-1.5 rounded-xl border border-white/15 bg-slate-900/95 p-1 shadow-[0_10px_28px_rgba(2,6,23,0.92)] backdrop-blur-md"
+                className="pointer-events-auto absolute z-20 flex max-w-[calc(100%-16px)] items-center gap-1.5 rounded-xl border border-[#D6E8FF]/20 bg-[#0F1930]/94 p-1 shadow-[0_10px_28px_rgba(4,10,24,0.92)]"
               >
                 <button
                   type="button"
                   disabled={!gValid}
                   onClick={() => confirmGhostPlacement()}
-                  className={`flex min-h-[40px] items-center gap-1 rounded-lg px-3 py-1.5 text-label font-bold whitespace-nowrap ${
-                    gValid
-                      ? 'bg-emerald-400 text-slate-950 active:scale-95'
-                      : 'bg-slate-800 text-slate-500 cursor-not-allowed'
+                  className={`flex !min-h-[40px] items-center gap-1 rounded-lg px-3 py-1.5 text-label font-bold whitespace-nowrap ${
+                    gValid ? 'obs-btn-jade' : 'obs-btn-disabled'
                   }`}
                 >
                   <Check className="h-3.5 w-3.5 shrink-0" />
@@ -4128,23 +4126,21 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                   soundEngine.upgradePick();
                   onCollectAllResources();
                 }}
-                className={`pointer-events-auto flex min-h-[40px] items-center gap-1.5 rounded-full px-4 py-1.5 font-mono-num text-label font-bold text-slate-950 transition-transform active:scale-95 ${
-                  hasAnyFullCollector
-                    ? 'border-2 border-yellow-200 bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-500 shadow-[0_0_24px_rgba(250,204,21,0.72)] ring-2 ring-amber-400/50'
-                    : 'border border-amber-300/60 bg-amber-400 shadow-[0_6px_22px_rgba(245,158,11,0.45)]'
+                className={`obs-btn-gold pointer-events-auto flex !min-h-[42px] items-center gap-1.5 rounded-full px-4 py-1.5 font-mono-num text-label font-bold ${
+                  hasAnyFullCollector ? 'ring-2 ring-[#FCEAA8]/70' : ''
                 }`}
               >
                 <Sparkles className="h-3.5 w-3.5" />
                 <span>Собрать всё (+{totalPending.toLocaleString('ru-RU')})</span>
                 {hasAnyFullCollector && (
-                  <span className="rounded bg-red-600 px-1.5 py-0.5 text-micro font-extrabold tracking-wide text-amber-50">
+                  <span className="rounded bg-rose-600 px-1.5 py-0.5 text-micro font-extrabold tracking-wide text-amber-50">
                     МАКС.
                   </span>
                 )}
               </button>
             )}
 
-            <div className="pointer-events-auto grid w-full grid-cols-2 gap-2 rounded-2xl border border-white/10 bg-slate-900/80 p-1.5 shadow-[0_10px_30px_rgba(2,6,23,0.85)] backdrop-blur-md">
+            <div className="obs-chrome-nav pointer-events-auto grid w-full grid-cols-2 gap-2 rounded-2xl p-1.5 shadow-[0_10px_30px_rgba(4,10,24,0.85)]">
               <button
                 type="button"
                 data-tutorial-target="base-build-btn"
@@ -4154,12 +4150,12 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                   cancelPlacementMode();
                   setBuildModalOpen(true);
                 }}
-                className="relative flex h-11 items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-teal-400 via-cyan-400 to-teal-300 px-3 text-xs font-bold text-slate-950 whitespace-nowrap shadow-[0_4px_16px_rgba(45,212,191,0.3)] transition-transform hover:brightness-105 active:scale-[0.97]"
+                className="obs-btn-jade relative flex !min-h-[44px] items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-bold whitespace-nowrap"
               >
                 <Plus className="h-4 w-4 shrink-0" />
                 <span>Строить</span>
                 {totalUnlockBadges > 0 && (
-                  <span className="inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-emerald-950 px-1.5 font-mono-num text-[11px] font-extrabold tabular-nums text-emerald-300 ring-1 ring-emerald-400/60">
+                  <span className="inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-[#062825] px-1.5 font-mono-num text-[11px] font-extrabold tabular-nums text-[#38ECC8] ring-1 ring-[#38ECC8]/60">
                     +{totalUnlockBadges}
                   </span>
                 )}
@@ -4171,15 +4167,15 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                   soundEngine.uiClick();
                   onStartBaseSiege?.();
                 }}
-                className={`flex h-11 items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-bold whitespace-nowrap transition-transform active:scale-[0.97] ${
+                className={`flex !min-h-[44px] items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-bold whitespace-nowrap transition-transform active:translate-y-[1px] ${
                   citadelDefenseUnlocked
-                    ? 'bg-gradient-to-r from-rose-500 via-rose-500 to-orange-500 text-white shadow-[0_4px_16px_rgba(244,63,94,0.35)] hover:brightness-105'
-                    : 'border border-white/10 bg-slate-800/90 text-slate-400'
+                    ? 'obs-boss-card text-[#FFE4E8] hover:brightness-110'
+                    : 'obs-btn-disabled'
                 }`}
                 title={!citadelDefenseUnlocked ? citadelDefenseLockBadge : 'Запустить Оборону базы'}
               >
                 {citadelDefenseUnlocked ? (
-                  <Shield className="h-4 w-4 shrink-0" />
+                  <Shield className="h-4 w-4 shrink-0 text-rose-300" />
                 ) : (
                   <Lock className="h-3.5 w-3.5 shrink-0" />
                 )}
@@ -4286,26 +4282,26 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
       {/* 2-COLUMN 4-TAB BUILD CATALOG MODAL («Строить») */}
       {buildModalOpen && (
         <div
-          className="fixed inset-0 z-40 flex items-end justify-center bg-slate-950/80 backdrop-blur-xs"
+          className="fixed inset-0 z-40 flex items-end justify-center bg-[#060C1A]/80 backdrop-blur-xs"
           onClick={() => {
             markTabSeen(buildTab, ccLevel);
             setBuildModalOpen(false);
           }}
         >
           <div
-            className="flex max-h-[84dvh] w-full max-w-[430px] flex-col rounded-t-2xl border-t border-white/15 bg-slate-900/95 px-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] pt-2 shadow-2xl backdrop-blur-md"
+            className="obs-chrome-nav flex max-h-[84dvh] w-full max-w-[430px] flex-col rounded-t-2xl border-t border-[#E2EEFF]/20 px-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] pt-2 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Drag handle */}
             <div className="mb-2 flex justify-center">
-              <div className="h-1 w-10 rounded-full bg-white/20" />
+              <div className="h-1 w-10 rounded-full bg-[#E2EEFF]/25" />
             </div>
             <div className="mb-2.5 flex items-center justify-between">
               <div>
-                <h3 className="font-display text-sm font-bold text-slate-100">
+                <h3 className="font-display text-sm font-bold text-[#F4F8FF]">
                   Строительство базы
                 </h3>
-                <p className="text-micro text-slate-400">
+                <p className="text-micro text-[#9BB0D4]">
                   Сектор {currentStageDef.label} · выберите объект для размещения
                 </p>
               </div>
@@ -4316,14 +4312,14 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                   setBuildModalOpen(false);
                 }}
                 aria-label="Закрыть каталог"
-                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-slate-950 text-slate-400 hover:text-slate-100"
+                className="obs-btn-secondary !min-h-[40px] flex h-10 w-10 shrink-0 items-center justify-center rounded-lg"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
             {/* 4 Clean Category Tabs with Green Unlock Badges */}
-            <div className="mb-3 grid grid-cols-2 gap-1 rounded-xl border border-white/10 bg-slate-950/80 p-1">
+            <div className="obs-rail mb-3 grid grid-cols-2 gap-1 rounded-xl p-1">
               {BUILD_CATALOG_TABS.map((tab) => {
                 const badge = badgeCountByTab[tab.id] || 0;
                 const active = buildTab === tab.id;
@@ -4339,13 +4335,13 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                     }}
                     className={`flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-micro font-semibold whitespace-nowrap transition-colors ${
                       active
-                        ? 'bg-teal-400/20 text-teal-200 ring-1 ring-teal-400/40'
-                        : 'text-slate-400 hover:text-slate-200'
+                        ? 'bg-[#E6F0FC] text-[#0E1B36] font-bold shadow-sm'
+                        : 'text-[#A8BCE0] hover:text-[#F4F8FF]'
                     }`}
                   >
                     <span className="truncate">{tab.label}</span>
                     {badge > 0 && (
-                      <span className="inline-flex h-4 min-w-[16px] shrink-0 items-center justify-center rounded-full bg-emerald-400 px-1 font-mono-num text-[11px] font-extrabold text-slate-950">
+                      <span className="inline-flex h-4 min-w-[16px] shrink-0 items-center justify-center rounded-full bg-[#2CE6C0] px-1 font-mono-num text-[11px] font-extrabold text-[#062825]">
                         +{badge}
                       </span>
                     )}

@@ -502,12 +502,12 @@ export const BaseView: React.FC<BaseViewProps> = ({
     energyState === 'deficit' ? '#FB7185' : energyState === 'warn' ? '#FBBF24' : '#34D399';
 
   return (
-    <div className="relative flex flex-1 min-h-0 flex-col overflow-hidden bg-[#060A13]">
+    <div className="relative flex flex-1 min-h-0 flex-col overflow-hidden bg-[#0A1328]">
       {/* Compact Glassmorphic Tactical Top HUD */}
-      <div className="relative z-20 shrink-0 border-b border-white/10 bg-slate-900/90 px-2 pb-1.5 pt-1 shadow-[0_6px_24px_rgba(2,6,23,0.45)] backdrop-blur-md">
+      <div className="obs-chrome-top relative z-20 shrink-0 px-2 pb-1.5 pt-1">
         {/* Row 1: HQ Level on left; muted Builders & Bonuses pills on right (40px tap targets, zero overlap on 360px+) */}
         <div className="flex items-center justify-between gap-1.5">
-          <span className="font-display shrink-0 text-label font-semibold tracking-tight text-slate-100 whitespace-nowrap">
+          <span className="font-display shrink-0 text-label font-semibold tracking-tight text-[#F4F8FF] whitespace-nowrap">
             Штаб Ур. {ccLv}
           </span>
 
@@ -524,14 +524,14 @@ export const BaseView: React.FC<BaseViewProps> = ({
               <span
                 className={`flex h-7 items-center gap-1 rounded-full border px-2 font-mono-num text-micro font-semibold tabular-nums whitespace-nowrap ${
                   activeHintId === 'builders'
-                    ? 'border-cyan-400/60 bg-cyan-500/20 text-cyan-200'
+                    ? 'border-[#38BDF8]/65 bg-[#38BDF8]/20 text-[#E0F2FE]'
                     : freeBuilders === 0
-                      ? 'border-amber-400/40 bg-amber-500/10 text-amber-300'
-                      : 'border-white/10 bg-slate-950/75 text-slate-200 hover:bg-slate-800/80'
+                      ? 'border-[#F7D774]/45 bg-[#F7D774]/12 text-[#FCEAA8]'
+                      : 'border-[#E2EEFF]/18 bg-[#081326]/85 text-[#E8F1FF] hover:bg-[#172544]'
                 }`}
               >
-                <Wrench className="h-3.5 w-3.5 shrink-0 text-cyan-300" />
-                <span className="hidden min-[390px]:inline font-sans font-medium text-slate-300">
+                <Wrench className="h-3.5 w-3.5 shrink-0 text-[#38BDF8]" />
+                <span className="hidden min-[390px]:inline font-sans font-medium text-[#B8CAE8]">
                   Строители
                 </span>
                 <span className="whitespace-nowrap">
@@ -553,13 +553,13 @@ export const BaseView: React.FC<BaseViewProps> = ({
               <span
                 className={`flex h-7 items-center gap-1 rounded-full border px-2 font-mono-num text-micro font-semibold tabular-nums whitespace-nowrap ${
                   masteryBonuses.unlockedCount > 0
-                    ? 'border-amber-400/40 bg-amber-500/12 text-amber-200 hover:bg-amber-500/20'
-                    : 'border-white/10 bg-slate-950/75 text-slate-300 hover:bg-slate-800/80'
+                    ? 'border-[#F7D774]/45 bg-[#F7D774]/14 text-[#FCEAA8] hover:bg-[#F7D774]/20'
+                    : 'border-[#E2EEFF]/18 bg-[#081326]/85 text-[#CBD9F2] hover:bg-[#172544]'
                 }`}
               >
-                <Sparkles className="h-3.5 w-3.5 shrink-0 text-amber-300/90" />
+                <Sparkles className="h-3.5 w-3.5 shrink-0 text-[#F7D774]" />
                 <span className="font-sans">Бонусы</span>
-                <span className="text-amber-300/90">({masteryBonuses.unlockedCount})</span>
+                <span className="text-[#F7D774]">({masteryBonuses.unlockedCount})</span>
               </span>
             </button>
           </div>
@@ -578,17 +578,17 @@ export const BaseView: React.FC<BaseViewProps> = ({
               title={`Плазма: ${progress.plasma || 0}`}
               className={`flex min-h-[40px] flex-col justify-center rounded-xl border px-2 py-1 text-left transition-all active:scale-[0.97] ${
                 activeHintId === 'plasma'
-                  ? 'border-purple-400/60 bg-purple-500/15 shadow-[0_0_12px_rgba(192,132,252,0.18)]'
-                  : 'border-white/10 bg-slate-950/80 hover:bg-slate-800/70'
+                  ? 'border-purple-400/65 bg-purple-500/18'
+                  : 'border-[#E2EEFF]/16 bg-[#081326]/88 hover:bg-[#111E3A]'
               }`}
             >
               <div className="flex items-center justify-between gap-1 whitespace-nowrap">
                 <ResourceIcon type="plasma" size={12} />
-                <span className="font-mono-num truncate text-micro font-bold tabular-nums text-slate-100">
+                <span className="font-mono-num truncate text-micro font-bold tabular-nums text-[#F4F8FF]">
                   {progress.plasma || 0}
                 </span>
               </div>
-              <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-slate-800/90">
+              <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-[#182747]">
                 <div
                   className="h-full rounded-full transition-all"
                   style={{
@@ -609,22 +609,22 @@ export const BaseView: React.FC<BaseViewProps> = ({
               title={`Наниты: ${progress.nanites || 0}`}
               className={`flex min-h-[40px] flex-col justify-center rounded-xl border px-2 py-1 text-left transition-all active:scale-[0.97] ${
                 activeHintId === 'nanites'
-                  ? 'border-emerald-400/60 bg-emerald-500/15 shadow-[0_0_12px_rgba(52,211,153,0.18)]'
-                  : 'border-white/10 bg-slate-950/80 hover:bg-slate-800/70'
+                  ? 'border-[#2CE6C0]/65 bg-[#2CE6C0]/16'
+                  : 'border-[#E2EEFF]/16 bg-[#081326]/88 hover:bg-[#111E3A]'
               }`}
             >
               <div className="flex items-center justify-between gap-1 whitespace-nowrap">
                 <ResourceIcon type="nanites" size={12} />
-                <span className="font-mono-num truncate text-micro font-bold tabular-nums text-slate-100">
+                <span className="font-mono-num truncate text-micro font-bold tabular-nums text-[#F4F8FF]">
                   {progress.nanites || 0}
                 </span>
               </div>
-              <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-slate-800/90">
+              <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-[#182747]">
                 <div
                   className="h-full rounded-full transition-all"
                   style={{
                     width: `${Math.max(4, Math.round(naniteRatio * 100))}%`,
-                    backgroundColor: naniteRatio >= 0.92 ? '#FB7185' : '#34D399',
+                    backgroundColor: naniteRatio >= 0.92 ? '#FB7185' : '#2CE6C0',
                   }}
                 />
               </div>
@@ -640,19 +640,19 @@ export const BaseView: React.FC<BaseViewProps> = ({
               title={`Энергия: ${energyStats.used} / ${energyStats.produced} МВт`}
               className={`flex min-h-[40px] flex-col justify-center rounded-xl border px-2 py-1 text-left transition-all active:scale-[0.97] ${
                 activeHintId === 'energy'
-                  ? 'border-cyan-400/60 bg-cyan-500/15 shadow-[0_0_12px_rgba(34,211,238,0.18)]'
+                  ? 'border-[#38BDF8]/65 bg-[#38BDF8]/18'
                   : energyState === 'deficit'
-                    ? 'border-rose-500/50 bg-rose-950/40'
-                    : 'border-white/10 bg-slate-950/80 hover:bg-slate-800/70'
+                    ? 'border-rose-400/55 bg-rose-950/45'
+                    : 'border-[#E2EEFF]/16 bg-[#081326]/88 hover:bg-[#111E3A]'
               }`}
             >
               <div className="flex items-center justify-between gap-0.5 whitespace-nowrap">
-                <span className="text-micro font-bold normal-case text-slate-400">МВт</span>
+                <span className="text-micro font-bold normal-case text-[#9BB0D4]">МВт</span>
                 <span className={`font-mono-num truncate text-micro font-bold tabular-nums ${energyTextClass}`}>
                   {energyStats.used}/{energyStats.produced}
                 </span>
               </div>
-              <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-slate-800/90">
+              <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-[#182747]">
                 <div
                   className="h-full rounded-full transition-all"
                   style={{
@@ -666,7 +666,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
         )}
 
         {/* Row 3: Modern Segmented Control (Сетка | Синтез | Дроны | Оборона) — 40px+ touch targets */}
-        <div className="mt-1.5 grid grid-cols-4 gap-1 rounded-xl border border-white/10 bg-slate-950/85 p-0.5 shadow-inner">
+        <div className="obs-rail mt-1.5 grid grid-cols-4 gap-1 rounded-xl p-0.5">
           <button
             type="button"
             onClick={() => {
@@ -676,8 +676,8 @@ export const BaseView: React.FC<BaseViewProps> = ({
             data-tutorial-target="base-tab-grid"
             className={`flex min-h-[40px] items-center justify-center gap-1 rounded-lg px-1 text-micro font-semibold whitespace-nowrap transition-all active:scale-[0.97] ${
               subTab === 'grid'
-                ? 'bg-gradient-to-r from-cyan-500/25 via-sky-500/20 to-teal-500/25 text-cyan-100 ring-1 ring-cyan-400/45 shadow-sm'
-                : 'text-slate-400 hover:text-slate-200'
+                ? 'bg-[#E6F0FC] text-[#0E1B36] shadow-sm font-bold'
+                : 'text-[#A8BCE0] hover:text-[#F4F8FF]'
             }`}
           >
             <LayoutGrid className="h-3.5 w-3.5 shrink-0" />
@@ -697,10 +697,10 @@ export const BaseView: React.FC<BaseViewProps> = ({
             }}
             className={`flex min-h-[40px] items-center justify-center gap-1 rounded-lg px-1 text-micro font-semibold whitespace-nowrap transition-all active:scale-[0.97] ${
               !unlocks.labCraftExpeditionsUnlocked
-                ? 'text-slate-500 opacity-75'
+                ? 'text-[#7C92B8] opacity-70'
                 : subTab === 'lab'
-                  ? 'bg-gradient-to-r from-cyan-500/25 via-sky-500/20 to-teal-500/25 text-cyan-100 ring-1 ring-cyan-400/45 shadow-sm'
-                  : 'text-slate-400 hover:text-slate-200'
+                  ? 'bg-[#E6F0FC] text-[#0E1B36] shadow-sm font-bold'
+                  : 'text-[#A8BCE0] hover:text-[#F4F8FF]'
             }`}
             title={!unlocks.labCraftExpeditionsUnlocked ? UNLOCK_BADGES.labCraftExpeditions : undefined}
           >
@@ -724,10 +724,10 @@ export const BaseView: React.FC<BaseViewProps> = ({
             }}
             className={`flex min-h-[40px] items-center justify-center gap-1 rounded-lg px-1 text-micro font-semibold whitespace-nowrap transition-all active:scale-[0.97] ${
               !unlocks.labCraftExpeditionsUnlocked
-                ? 'text-slate-500 opacity-75'
+                ? 'text-[#7C92B8] opacity-70'
                 : subTab === 'ops'
-                  ? 'bg-gradient-to-r from-cyan-500/25 via-sky-500/20 to-teal-500/25 text-cyan-100 ring-1 ring-cyan-400/45 shadow-sm'
-                  : 'text-slate-400 hover:text-slate-200'
+                  ? 'bg-[#E6F0FC] text-[#0E1B36] shadow-sm font-bold'
+                  : 'text-[#A8BCE0] hover:text-[#F4F8FF]'
             }`}
             title={!unlocks.labCraftExpeditionsUnlocked ? UNLOCK_BADGES.labCraftExpeditions : undefined}
           >
@@ -738,7 +738,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
             )}
             <span>Дроны</span>
             {unlocks.labCraftExpeditionsUnlocked && readyExpeditionsCount > 0 && (
-              <span className="rounded-full bg-amber-400 px-1 font-mono-num text-[11px] font-extrabold tabular-nums text-slate-950">
+              <span className="rounded-full bg-[#F7D774] px-1 font-mono-num text-[11px] font-extrabold tabular-nums text-[#0E1B36]">
                 {readyExpeditionsCount}
               </span>
             )}
@@ -757,10 +757,10 @@ export const BaseView: React.FC<BaseViewProps> = ({
             }}
             className={`flex min-h-[40px] items-center justify-center gap-1 rounded-lg px-1 text-micro font-semibold whitespace-nowrap transition-all active:scale-[0.97] ${
               !unlocks.citadelDefenseUnlocked
-                ? 'text-slate-500 opacity-75'
+                ? 'text-[#7C92B8] opacity-70'
                 : subTab === 'siege'
-                  ? 'bg-gradient-to-r from-cyan-500/25 via-sky-500/20 to-teal-500/25 text-cyan-100 ring-1 ring-cyan-400/45 shadow-sm'
-                  : 'text-slate-400 hover:text-slate-200'
+                  ? 'bg-[#E6F0FC] text-[#0E1B36] shadow-sm font-bold'
+                  : 'text-[#A8BCE0] hover:text-[#F4F8FF]'
             }`}
             title={!unlocks.citadelDefenseUnlocked ? UNLOCK_BADGES.citadelDefense : undefined}
           >
@@ -775,24 +775,24 @@ export const BaseView: React.FC<BaseViewProps> = ({
 
         {/* Floating Interactive Builders Tooltip */}
         {activeHintId === 'builders' && (
-          <div className="absolute left-2.5 right-2.5 top-full z-30 mt-1.5 rounded-xl border border-cyan-400/45 bg-slate-900/95 px-3 py-2.5 text-[11px] shadow-2xl backdrop-blur-md">
+          <div className="obs-chrome-nav absolute left-2.5 right-2.5 top-full z-30 mt-1.5 rounded-2xl border border-[#38BDF8]/45 px-3 py-2.5 text-[11px] shadow-2xl">
             <div className="flex items-center justify-between">
-              <span className="font-display text-xs font-bold text-cyan-300">
+              <span className="font-display text-xs font-bold text-[#7DD3FC]">
                 Дроны-строители ({freeBuilders}/{maxBuilders})
               </span>
               <button
                 type="button"
                 onClick={() => setActiveHintId(null)}
-                className="text-[11px] font-semibold text-slate-400 hover:text-slate-100"
+                className="text-[11px] font-semibold text-[#A8BCE0] hover:text-[#F4F8FF]"
               >
                 Закрыть
               </button>
             </div>
-            <div className="mt-1 text-slate-300">
-              Свободно: <span className="font-mono-num font-bold text-cyan-200">{freeBuilders}</span> • В работе:{' '}
-              <span className="font-mono-num font-bold text-amber-300">{activeBuilders}</span>. Стены и ловушки возводятся мгновенно без строителей.
+            <div className="mt-1 text-[#D8E6FA]">
+              Свободно: <span className="font-mono-num font-bold text-[#7DD3FC]">{freeBuilders}</span> • В работе:{' '}
+              <span className="font-mono-num font-bold text-[#F7D774]">{activeBuilders}</span>. Стены и ловушки возводятся мгновенно без строителей.
             </div>
-            <div className="mt-1 text-slate-400">
+            <div className="mt-1 text-[#9BB0D4]">
               {maxBuilders < 3
                 ? 'Улучшите Командный Центр до Ур. 5, чтобы открыть 3-го строителя (4-й на Ур. 10).'
                 : maxBuilders < 4
@@ -805,7 +805,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
         {/* Floating Interactive Resource Tooltip Overlay (never shrinks canvas) */}
         {activeHint && (
           <div
-            className="absolute left-2.5 right-2.5 top-full z-30 mt-1.5 rounded-xl border bg-slate-900/95 px-3 py-2.5 text-[11px] shadow-2xl backdrop-blur-md"
+            className="obs-chrome-nav absolute left-2.5 right-2.5 top-full z-30 mt-1.5 rounded-2xl border px-3 py-2.5 text-[11px] shadow-2xl"
             style={{ borderColor: `${activeHint.accent}66` }}
           >
             <div className="flex items-center justify-between">
@@ -815,16 +815,16 @@ export const BaseView: React.FC<BaseViewProps> = ({
               <button
                 type="button"
                 onClick={() => setActiveHintId(null)}
-                className="text-[11px] font-semibold text-slate-400 hover:text-slate-100"
+                className="text-[11px] font-semibold text-[#A8BCE0] hover:text-[#F4F8FF]"
               >
                 Закрыть
               </button>
             </div>
-            <div className="mt-1 text-slate-300">
-              <span className="text-slate-400">Где добыть:</span> {activeHint.source}
+            <div className="mt-1 text-[#D8E6FA]">
+              <span className="text-[#9BB0D4]">Где добыть:</span> {activeHint.source}
             </div>
-            <div className="mt-0.5 text-slate-300">
-              <span className="text-slate-400">Зачем нужен:</span> {activeHint.usage}
+            <div className="mt-0.5 text-[#D8E6FA]">
+              <span className="text-[#9BB0D4]">Зачем нужен:</span> {activeHint.usage}
             </div>
             {renderHintMetrics()}
           </div>
@@ -901,7 +901,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
 
       {/* TABS 2-4: SCROLLABLE PANEL CONTENT */}
       {subTab !== 'grid' && (
-        <div className="flex-1 min-h-0 overflow-y-auto custom-scroll px-3.5 pb-6 pt-3">
+        <div className="obs-bg flex-1 min-h-0 overflow-y-auto custom-scroll px-3.5 pb-6 pt-3">
           {/* TAB 2: COMPACT SYNTHESIS HUB (Переработка | Протоколы | Гарнизон | Навыки) */}
           {subTab === 'lab' && (() => {
             const techBonuses = getTechProtocolBonuses(progress.techProtocols);
@@ -909,14 +909,14 @@ export const BaseView: React.FC<BaseViewProps> = ({
             return (
               <div className="space-y-3">
                 {/* Compact Sub-Tabs + Rare Resources (TechData & SwarmCores) */}
-                <div className="rounded-2xl border border-white/10 bg-slate-900/80 p-2.5 shadow-lg backdrop-blur-md">
-                  <div className="grid grid-cols-4 gap-1 rounded-xl border border-white/10 bg-slate-950/85 p-1">
+                <div className="obs-card rounded-2xl p-2.5">
+                  <div className="obs-rail grid grid-cols-4 gap-1 rounded-xl p-1">
                     {(
                       [
-                        { id: 'convert', label: 'Обмен', activeClass: 'bg-gradient-to-r from-sky-500/25 to-cyan-500/20 text-sky-100 border-sky-400/45 shadow-sm' },
-                        { id: 'protocols', label: 'Протоколы', activeClass: 'bg-gradient-to-r from-sky-500/25 to-emerald-500/20 text-cyan-100 border-cyan-400/45 shadow-sm' },
-                        { id: 'garrison', label: 'Гарнизон', activeClass: 'bg-gradient-to-r from-amber-500/25 to-orange-500/20 text-amber-100 border-amber-400/45 shadow-sm' },
-                        { id: 'skills', label: 'Навыки', activeClass: 'bg-gradient-to-r from-teal-500/25 to-emerald-500/20 text-teal-100 border-teal-400/45 shadow-sm' },
+                        { id: 'convert', label: 'Обмен' },
+                        { id: 'protocols', label: 'Протоколы' },
+                        { id: 'garrison', label: 'Гарнизон' },
+                        { id: 'skills', label: 'Навыки' },
                       ] as const
                     ).map((t) => (
                       <button
@@ -927,10 +927,10 @@ export const BaseView: React.FC<BaseViewProps> = ({
                           soundEngine.uiClick();
                           setLabSection(t.id);
                         }}
-                        className={`flex min-h-[40px] items-center justify-center rounded-lg border px-1 text-micro font-semibold transition-all whitespace-nowrap active:scale-[0.97] ${
+                        className={`flex min-h-[40px] items-center justify-center rounded-lg px-1 text-micro font-semibold transition-all whitespace-nowrap active:scale-[0.97] ${
                           labSection === t.id
-                            ? t.activeClass
-                            : 'border-transparent text-slate-400 hover:text-slate-200'
+                            ? 'bg-[#E6F0FC] text-[#0E1B36] font-bold shadow-sm'
+                            : 'text-[#A8BCE0] hover:text-[#F4F8FF]'
                         }`}
                       >
                         <span>{t.label}</span>
@@ -938,11 +938,11 @@ export const BaseView: React.FC<BaseViewProps> = ({
                     ))}
                   </div>
                   <div className="mt-2 flex items-center justify-end gap-1.5 font-mono-num text-micro font-semibold tabular-nums">
-                    <span className="inline-flex items-center gap-1 rounded-full border border-violet-400/30 bg-violet-500/15 px-2 py-0.5 text-violet-200 whitespace-nowrap" title="Техноданные">
+                    <span className="inline-flex items-center gap-1 rounded-full border border-violet-400/35 bg-violet-500/15 px-2 py-0.5 text-violet-200 whitespace-nowrap" title="Техноданные">
                       <ResourceIcon type="techData" size={12} />
                       {progress.techData.toLocaleString('ru-RU')}
                     </span>
-                    <span className="inline-flex items-center gap-1 rounded-full border border-rose-400/25 bg-rose-500/15 px-2 py-0.5 text-rose-200 whitespace-nowrap" title="Ядра Роя">
+                    <span className="inline-flex items-center gap-1 rounded-full border border-rose-400/30 bg-rose-500/15 px-2 py-0.5 text-rose-200 whitespace-nowrap" title="Ядра Роя">
                       <ResourceIcon type="swarmCores" size={12} />
                       {(progress.swarmCores || 0).toLocaleString('ru-RU')}
                     </span>
@@ -951,36 +951,36 @@ export const BaseView: React.FC<BaseViewProps> = ({
 
                 {/* SUBTAB 1: ОБМЕН РЕСУРСОВ */}
                 {labSection === 'convert' && onConvertSurplus && (
-                  <section className="rounded-2xl border border-white/10 bg-slate-900/80 p-3 shadow-lg backdrop-blur-md">
+                  <section className="obs-card rounded-2xl p-3">
                     <div className="flex items-center justify-between gap-2">
-                      <h3 className="font-display text-sm font-semibold tracking-tight text-slate-100">
+                      <h3 className="font-display text-sm font-semibold tracking-tight text-[#F4F8FF]">
                         Обмен ресурсов
                       </h3>
-                      <Zap className="h-4 w-4 shrink-0 text-sky-300" />
+                      <Zap className="h-4 w-4 shrink-0 text-[#38BDF8]" />
                     </div>
 
                     {/* Collapsible 1-line resource guide for newcomers */}
-                    <div className="mt-2.5 rounded-xl border border-white/10 bg-slate-950/70">
+                    <div className="obs-pedestal mt-2.5 rounded-xl">
                       <button
                         type="button"
                         onClick={() => {
                           soundEngine.uiClick();
                           setResourceGuideOpen((v) => !v);
                         }}
-                        className="flex min-h-[40px] w-full items-center justify-between gap-2 px-3 py-1.5 text-left text-[11px] font-semibold text-cyan-200"
+                        className="flex min-h-[40px] w-full items-center justify-between gap-2 px-3 py-1.5 text-left text-[11px] font-semibold text-[#7DD3FC]"
                       >
                         <span className="inline-flex items-center gap-1.5">
-                          <HelpCircle className="h-3.5 w-3.5 shrink-0 text-cyan-300" />
+                          <HelpCircle className="h-3.5 w-3.5 shrink-0 text-[#38BDF8]" />
                           <span>Зачем нужен каждый ресурс?</span>
                         </span>
                         {resourceGuideOpen ? (
-                          <ChevronUp className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                          <ChevronUp className="h-3.5 w-3.5 shrink-0 text-[#9BB0D4]" />
                         ) : (
-                          <ChevronDown className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                          <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[#9BB0D4]" />
                         )}
                       </button>
                       {resourceGuideOpen && (
-                        <div className="space-y-1.5 border-t border-white/10 px-3 py-2 text-[11px] leading-snug text-slate-300">
+                        <div className="space-y-1.5 border-t border-[#E2EEFF]/12 px-3 py-2 text-[11px] leading-snug text-[#CBD9F2]">
                           <div className="flex items-start gap-1.5">
                             <ResourceIcon type="plasma" size={12} className="mt-0.5 shrink-0" />
                             <span><b className="text-purple-300">Плазма:</b> ускорение стройки, расширение сектора, высокие уровни зданий.</span>
@@ -1018,22 +1018,20 @@ export const BaseView: React.FC<BaseViewProps> = ({
                         return (
                           <div
                             key={rec.id}
-                            className={`flex items-center justify-between gap-2 rounded-xl border p-3 shadow-inner transition-colors ${
-                              isNaniteRecipe
-                                ? 'border-emerald-400/30 bg-gradient-to-r from-emerald-950/35 via-slate-950/75 to-slate-950/75'
-                                : 'border-white/10 bg-slate-950/75'
+                            className={`obs-pedestal flex items-center justify-between gap-2 rounded-xl p-3 transition-colors ${
+                              isNaniteRecipe ? 'border-[#2CE6C0]/30' : ''
                             }`}
                           >
                             {/* Title + Exchange flow: [Cost] -> [RewardIcon + Reward] */}
                             <div className="min-w-0 flex-1">
-                              <div className="mb-1 text-[11px] font-semibold text-slate-200">
+                              <div className="mb-1 text-[11px] font-semibold text-[#F4F8FF]">
                                 {rec.title}
                               </div>
                               <div className="flex flex-wrap items-center gap-1.5 font-mono-num text-[11px] tabular-nums">
                                 <div className="flex flex-wrap items-center gap-1.5">
                                   {rec.costAlloy > 0 && (
                                     <span
-                                      className={`inline-flex items-center gap-1 rounded-md bg-slate-900/90 px-1.5 py-0.5 font-semibold ${
+                                      className={`inline-flex items-center gap-1 rounded-md bg-[#111E3A] px-1.5 py-0.5 font-semibold ${
                                         progress.alloy >= rec.costAlloy
                                           ? 'text-amber-300'
                                           : 'text-rose-400 ring-1 ring-rose-500/40'
@@ -1045,7 +1043,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
                                   )}
                                   {rec.costPlasma > 0 && (
                                     <span
-                                      className={`inline-flex items-center gap-1 rounded-md bg-slate-900/90 px-1.5 py-0.5 font-semibold ${
+                                      className={`inline-flex items-center gap-1 rounded-md bg-[#111E3A] px-1.5 py-0.5 font-semibold ${
                                         (progress.plasma || 0) >= rec.costPlasma
                                           ? 'text-purple-300'
                                           : 'text-rose-400 ring-1 ring-rose-500/40'
@@ -1057,7 +1055,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
                                   )}
                                   {rec.costTechData > 0 && (
                                     <span
-                                      className={`inline-flex items-center gap-1 rounded-md bg-slate-900/90 px-1.5 py-0.5 font-semibold ${
+                                      className={`inline-flex items-center gap-1 rounded-md bg-[#111E3A] px-1.5 py-0.5 font-semibold ${
                                         progress.techData >= rec.costTechData
                                           ? 'text-violet-300'
                                           : 'text-rose-400 ring-1 ring-rose-500/40'
@@ -1069,7 +1067,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
                                   )}
                                   {rec.costNanites > 0 && (
                                     <span
-                                      className={`inline-flex items-center gap-1 rounded-md bg-slate-900/90 px-1.5 py-0.5 font-semibold ${
+                                      className={`inline-flex items-center gap-1 rounded-md bg-[#111E3A] px-1.5 py-0.5 font-semibold ${
                                         nanitesBal >= rec.costNanites
                                           ? 'text-emerald-300'
                                           : 'text-rose-400 ring-1 ring-rose-500/40'
@@ -1081,10 +1079,10 @@ export const BaseView: React.FC<BaseViewProps> = ({
                                   )}
                                 </div>
 
-                                <ArrowRight className="h-3.5 w-3.5 shrink-0 text-slate-500" />
+                                <ArrowRight className="h-3.5 w-3.5 shrink-0 text-[#7C92B8]" />
 
                                 <span
-                                  className="inline-flex items-center gap-1 rounded-md bg-slate-900/90 px-2 py-0.5 text-xs font-bold"
+                                  className="inline-flex items-center gap-1 rounded-md bg-[#111E3A] px-2 py-0.5 text-xs font-bold"
                                   style={{ color: rec.accent }}
                                 >
                                   <ResourceIcon type={rec.rewardKind} size={13} />
@@ -1101,12 +1099,8 @@ export const BaseView: React.FC<BaseViewProps> = ({
                                   soundEngine.upgradePick();
                                   onConvertSurplus(rec.id, 1);
                                 }}
-                                className={`min-h-[44px] min-w-[44px] rounded-lg px-2.5 font-mono-num text-label font-bold tabular-nums transition-transform ${
-                                  can1
-                                    ? isNaniteRecipe
-                                      ? 'bg-gradient-to-r from-emerald-400 to-teal-300 text-slate-950 shadow-sm active:scale-[0.97]'
-                                      : 'bg-gradient-to-r from-teal-400 to-cyan-300 text-slate-950 shadow-sm active:scale-[0.97]'
-                                    : 'cursor-not-allowed border border-white/5 bg-slate-800/80 text-slate-500'
+                                className={`min-w-[44px] rounded-xl px-2.5 font-mono-num text-label font-bold tabular-nums ${
+                                  can1 ? 'obs-btn-jade' : 'obs-btn-disabled'
                                 }`}
                               >
                                 ×1
@@ -1118,10 +1112,8 @@ export const BaseView: React.FC<BaseViewProps> = ({
                                   soundEngine.victory();
                                   onConvertSurplus(rec.id, 5);
                                 }}
-                                className={`min-h-[44px] min-w-[44px] rounded-lg px-2.5 font-mono-num text-label font-bold tabular-nums transition-transform ${
-                                  can5
-                                    ? 'bg-gradient-to-r from-amber-400 to-yellow-300 text-slate-950 shadow-sm active:scale-[0.97]'
-                                    : 'cursor-not-allowed border border-white/5 bg-slate-800/80 text-slate-500'
+                                className={`min-w-[44px] rounded-xl px-2.5 font-mono-num text-label font-bold tabular-nums ${
+                                  can5 ? 'obs-btn-secondary !text-[#F7D774] !border-[#F7D774]/40' : 'obs-btn-disabled'
                                 }`}
                               >
                                 ×5
@@ -1151,10 +1143,8 @@ export const BaseView: React.FC<BaseViewProps> = ({
                     return (
                       <div
                         key={proto.id}
-                        className={`rounded-xl border border-l-[3px] p-3 shadow-inner ${
-                          isNano
-                            ? 'border-white/10 border-l-emerald-400 bg-gradient-to-r from-emerald-950/35 via-slate-950/80 to-slate-950/80'
-                            : 'border-white/10 border-l-sky-400 bg-gradient-to-r from-sky-950/35 via-slate-950/80 to-slate-950/80'
+                        className={`obs-pedestal rounded-xl border-l-[3px] p-3 ${
+                          isNano ? 'border-l-[#2CE6C0]' : 'border-l-[#38BDF8]'
                         }`}
                       >
                         <div className="flex items-start justify-between gap-2.5">
@@ -1169,8 +1159,8 @@ export const BaseView: React.FC<BaseViewProps> = ({
                             <div
                               className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border ${
                                 isNano
-                                  ? 'border-emerald-400/35 bg-emerald-500/15 text-emerald-300'
-                                  : 'border-sky-400/35 bg-sky-500/15 text-sky-300'
+                                  ? 'border-[#2CE6C0]/35 bg-[#2CE6C0]/15 text-[#2CE6C0]'
+                                  : 'border-[#38BDF8]/35 bg-[#38BDF8]/15 text-[#7DD3FC]'
                               }`}
                             >
                               {isNano ? <Shield className="h-4 w-4" /> : <Cpu className="h-4 w-4" />}
@@ -1183,16 +1173,16 @@ export const BaseView: React.FC<BaseViewProps> = ({
                                 >
                                   {proto.title}
                                 </span>
-                                <span className="rounded-md border border-white/10 bg-slate-900 px-1.5 py-0.5 font-mono-num text-[11px] font-bold tabular-nums text-slate-200">
+                                <span className="rounded-md border border-[#E2EEFF]/15 bg-[#111E3A] px-1.5 py-0.5 font-mono-num text-[11px] font-bold tabular-nums text-[#E8F1FF]">
                                   Ур. {lv}/{proto.maxLevel}
                                 </span>
                               </div>
                               <div className="mt-1 flex flex-wrap items-center gap-1.5 font-mono-num text-[11px] tabular-nums">
-                                <span className="rounded-md bg-slate-900/90 px-1.5 py-0.5 font-semibold text-emerald-300">
+                                <span className="rounded-md bg-[#111E3A] px-1.5 py-0.5 font-semibold text-[#2CE6C0]">
                                   {proto.formatEffect(lv)}
                                   {!isMax && (
-                                    <span className="text-slate-400">
-                                      {' '}→ <span className="text-cyan-300">{proto.formatEffect(lv + 1)}</span>
+                                    <span className="text-[#8DA5CF]">
+                                      {' '}→ <span className="text-[#7DD3FC]">{proto.formatEffect(lv + 1)}</span>
                                     </span>
                                   )}
                                 </span>
@@ -1218,7 +1208,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
                                 )}
                               </div>
                               {isExpanded && (
-                                <p className="mt-1.5 text-[11px] leading-snug text-slate-300">
+                                <p className="mt-1.5 text-[11px] leading-snug text-[#CBD9F2]">
                                   {proto.description}
                                 </p>
                               )}
@@ -1232,21 +1222,19 @@ export const BaseView: React.FC<BaseViewProps> = ({
                               soundEngine.upgradePick();
                               onUpgradeTechProtocol(proto.id);
                             }}
-                            className={`min-h-[42px] shrink-0 rounded-xl px-3 py-1.5 text-xs font-bold whitespace-nowrap transition-transform ${
+                            className={`!min-h-[42px] shrink-0 rounded-xl px-3 py-1.5 text-xs font-bold whitespace-nowrap ${
                               isMax
-                                ? 'cursor-default border border-white/10 bg-slate-800/80 text-slate-500'
+                                ? 'obs-btn-disabled cursor-default'
                                 : canAfford
-                                  ? isNano
-                                    ? 'bg-gradient-to-r from-emerald-400 to-teal-300 text-slate-950 shadow-sm active:scale-[0.97]'
-                                    : 'bg-gradient-to-r from-sky-400 to-cyan-300 text-slate-950 shadow-sm active:scale-[0.97]'
-                                  : 'cursor-not-allowed border border-white/5 bg-slate-800/80 text-slate-500'
+                                  ? 'obs-btn-jade'
+                                  : 'obs-btn-disabled'
                             }`}
                           >
                             {isMax ? 'Макс.' : 'Улучшить'}
                           </button>
                         </div>
 
-                        <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-800/90">
+                        <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-[#182747]">
                           <div
                             className="h-full rounded-full transition-all duration-300"
                             style={{ width: `${pct}%`, backgroundColor: proto.accent }}
@@ -1258,24 +1246,24 @@ export const BaseView: React.FC<BaseViewProps> = ({
 
                   return (
                     <div className="space-y-3">
-                      <section className="rounded-2xl border border-emerald-400/25 bg-slate-900/80 p-3 shadow-lg backdrop-blur-md">
+                      <section className="obs-card rounded-2xl border-[#2CE6C0]/25 p-3">
                         <div className="flex items-center justify-between gap-2">
-                          <h3 className="font-display text-sm font-semibold tracking-tight text-emerald-200">
+                          <h3 className="font-display text-sm font-semibold tracking-tight text-[#A7F3D0]">
                             Нано-протоколы
                           </h3>
-                          <Shield className="h-4 w-4 shrink-0 text-emerald-300" />
+                          <Shield className="h-4 w-4 shrink-0 text-[#2CE6C0]" />
                         </div>
                         <div className="mt-2.5 space-y-2">
                           {naniteProtos.map(renderProtoCard)}
                         </div>
                       </section>
 
-                      <section className="rounded-2xl border border-sky-400/25 bg-slate-900/80 p-3 shadow-lg backdrop-blur-md">
+                      <section className="obs-card rounded-2xl border-[#38BDF8]/25 p-3">
                         <div className="flex items-center justify-between gap-2">
-                          <h3 className="font-display text-sm font-semibold tracking-tight text-sky-200">
+                          <h3 className="font-display text-sm font-semibold tracking-tight text-[#BAE6FD]">
                             Технологические протоколы
                           </h3>
-                          <Cpu className="h-4 w-4 shrink-0 text-sky-300" />
+                          <Cpu className="h-4 w-4 shrink-0 text-[#38BDF8]" />
                         </div>
                         <div className="mt-2.5 space-y-2">
                           {techDataProtos.map(renderProtoCard)}
@@ -1287,20 +1275,20 @@ export const BaseView: React.FC<BaseViewProps> = ({
 
                 {/* SUBTAB 3: УСИЛЕНИЕ ГАРНИЗОНА (4 ВЕТКИ ДО 50 УР.) */}
                 {labSection === 'garrison' && onUpgradeGarrison && (
-                  <section className="rounded-2xl border border-amber-400/25 bg-slate-900/80 p-3.5 shadow-lg backdrop-blur-md">
+                  <section className="obs-card rounded-2xl border-[#F7D774]/25 p-3.5">
                     <div className="flex items-start justify-between gap-2">
                       <div>
-                        <h3 className="font-display text-sm font-semibold tracking-tight text-slate-100">
+                        <h3 className="font-display text-sm font-semibold tracking-tight text-[#F4F8FF]">
                           Усиление Гарнизона
                         </h3>
-                        <p className="mt-0.5 font-mono-num text-[11px] font-semibold tabular-nums text-amber-300">
+                        <p className="mt-0.5 font-mono-num text-[11px] font-semibold tabular-nums text-[#F7D774]">
                           Урон +{gb.defenseDamagePct}% · Броня +{gb.fortificationHpPct}% · ИИ +{gb.defenseAttackSpeedPct}%
                         </p>
-                        <p className="mt-0.5 font-mono-num text-micro font-semibold tabular-nums text-emerald-300">
-                          <span className="font-sans text-slate-400">ОЗ</span> Героев +{gb.defenseHeroHpPct}% · Снижение урона -{gb.damageReductionPct}%
+                        <p className="mt-0.5 font-mono-num text-micro font-semibold tabular-nums text-[#2CE6C0]">
+                          <span className="font-sans text-[#9BB0D4]">ОЗ</span> Героев +{gb.defenseHeroHpPct}% · Снижение урона -{gb.damageReductionPct}%
                         </p>
                       </div>
-                      <Shield className="h-4 w-4 shrink-0 text-amber-300" />
+                      <Shield className="h-4 w-4 shrink-0 text-[#F7D774]" />
                     </div>
 
                     <div className="mt-3 space-y-2.5">
@@ -1343,19 +1331,17 @@ export const BaseView: React.FC<BaseViewProps> = ({
                         return (
                           <div
                             key={branch}
-                            className={`rounded-xl border p-3 shadow-inner ${
-                              branch === 'nano_armor'
-                                ? 'border-emerald-400/30 bg-gradient-to-r from-emerald-950/35 via-slate-950/80 to-slate-950/80'
-                                : 'border-white/10 bg-slate-950/75'
+                            className={`obs-pedestal rounded-xl p-3 ${
+                              branch === 'nano_armor' ? 'border-[#2CE6C0]/30' : ''
                             }`}
                           >
                             <div className="flex items-center justify-between gap-2.5">
                               <div className="flex min-w-0 items-center gap-2.5">
                                 <div
-                                  className="flex h-11 w-11 shrink-0 flex-col items-center justify-center rounded-xl border border-white/10 bg-slate-900 font-mono-num tabular-nums"
+                                  className="flex h-11 w-11 shrink-0 flex-col items-center justify-center rounded-xl border bg-[#111E3A] font-mono-num tabular-nums"
                                   style={{ borderColor: `${meta.accent}55` }}
                                 >
-                                  <span className="text-[11px] leading-none text-slate-400">Ур</span>
+                                  <span className="text-[11px] leading-none text-[#9BB0D4]">Ур</span>
                                   <span className="mt-0.5 text-xs font-extrabold leading-none" style={{ color: meta.accent }}>
                                     {lv}
                                   </span>
@@ -1368,11 +1354,11 @@ export const BaseView: React.FC<BaseViewProps> = ({
                                     >
                                       {meta.title}
                                     </span>
-                                    <span className="rounded-md bg-slate-900 px-1.5 py-0.5 font-mono-num text-[11px] font-semibold tabular-nums text-emerald-300">
+                                    <span className="rounded-md bg-[#111E3A] px-1.5 py-0.5 font-mono-num text-[11px] font-semibold tabular-nums text-[#2CE6C0]">
                                       {activeBonusText}
                                     </span>
                                   </div>
-                                  <p className="mt-0.5 text-[11px] text-slate-400">
+                                  <p className="mt-0.5 text-[11px] text-[#9BB0D4]">
                                     {meta.perLevelLabel}
                                   </p>
                                 </div>
@@ -1384,23 +1370,19 @@ export const BaseView: React.FC<BaseViewProps> = ({
                                   soundEngine.upgradePick();
                                   onUpgradeGarrison(branch);
                                 }}
-                                className={`min-h-[42px] shrink-0 rounded-xl px-3 py-1.5 text-xs font-bold whitespace-nowrap transition-transform ${
+                                className={`!min-h-[42px] shrink-0 rounded-xl px-3 py-1.5 text-xs font-bold whitespace-nowrap ${
                                   isMax
-                                    ? 'cursor-default border border-white/10 bg-slate-800/80 text-slate-500'
+                                    ? 'obs-btn-disabled cursor-default'
                                     : canAfford
-                                      ? branch === 'nano_armor'
-                                        ? 'bg-gradient-to-r from-emerald-400 to-teal-300 text-slate-950 shadow-sm active:scale-[0.97]'
-                                        : branch === 'tactical_ai'
-                                          ? 'bg-gradient-to-r from-violet-400 to-fuchsia-300 text-slate-950 shadow-sm active:scale-[0.97]'
-                                          : 'bg-gradient-to-r from-amber-400 to-yellow-300 text-slate-950 shadow-sm active:scale-[0.97]'
-                                      : 'cursor-not-allowed border border-white/5 bg-slate-800/80 text-slate-500'
+                                      ? 'obs-btn-jade'
+                                      : 'obs-btn-disabled'
                                 }`}
                               >
                                 {isMax ? 'Макс.' : 'Улучшить'}
                               </button>
                             </div>
 
-                            <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-800/90">
+                            <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[#182747]">
                               <div
                                 className="h-full rounded-full transition-all duration-300"
                                 style={{ width: `${pct}%`, backgroundColor: meta.accent }}
@@ -1529,31 +1511,31 @@ export const BaseView: React.FC<BaseViewProps> = ({
         return (
           <div className="space-y-4">
             {/* Expedition Hangar Section */}
-            <section className="rounded-2xl border border-white/10 bg-slate-900/80 p-3.5 shadow-lg backdrop-blur-md">
+            <section className="obs-card rounded-2xl p-3.5">
               {/* Header */}
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
-                    <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-emerald-400/35 bg-emerald-500/15 text-emerald-300">
+                    <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-[#2CE6C0]/35 bg-[#2CE6C0]/15 text-[#2CE6C0]">
                       <Radar className="h-4 w-4" />
                     </div>
-                    <h3 className="font-display text-sm font-semibold tracking-tight text-slate-100">
+                    <h3 className="font-display text-sm font-semibold tracking-tight text-[#F4F8FF]">
                       Ангар Экспедиций
                     </h3>
                     {hangarLv > 0 && (
-                      <span className="rounded-md border border-emerald-400/30 bg-emerald-500/15 px-1.5 py-0.5 font-mono-num text-[11px] font-semibold tabular-nums text-emerald-300">
+                      <span className="rounded-md border border-[#2CE6C0]/30 bg-[#2CE6C0]/15 px-1.5 py-0.5 font-mono-num text-[11px] font-semibold tabular-nums text-[#2CE6C0]">
                         Ур. {hangarLv}/{EXPEDITION_HANGAR_MAX_LEVEL}
                       </span>
                     )}
                   </div>
-                  <p className="mt-1 text-xs text-slate-400">
+                  <p className="mt-1 text-xs text-[#9BB0D4]">
                     {hangarLv > 0 ? (
                       <>
-                        <span className="font-semibold text-slate-200 tabular-nums">
+                        <span className="font-semibold text-[#E8F1FF] tabular-nums">
                           Активные дроны: {activeExpeditions.length} / {expeditionSlots}
                         </span>
                         {normalExpRewardMult > 1.01 && (
-                          <span className="ml-2 text-emerald-300 tabular-nums">
+                          <span className="ml-2 text-[#2CE6C0] tabular-nums">
                             · Добыча +{Math.round((normalExpRewardMult - 1) * 100)}%
                           </span>
                         )}
@@ -1571,7 +1553,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
                       soundEngine.victory();
                       onClaimAllExpeditions();
                     }}
-                    className="min-h-[42px] shrink-0 rounded-xl bg-gradient-to-r from-emerald-400 via-teal-300 to-emerald-400 px-3 py-1.5 text-xs font-bold text-slate-950 shadow-[0_4px_14px_rgba(52,211,153,0.3)] transition-transform active:scale-[0.97]"
+                    className="obs-btn-gold !min-h-[42px] shrink-0 rounded-xl px-3.5 py-1.5 text-xs font-bold"
                   >
                     Забрать всё ({readyExpeditionsCount})
                   </button>
@@ -1586,7 +1568,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
                     setLocalFocusStructureDefId('expedition_hangar');
                     setSubTab('grid');
                   }}
-                  className="mt-3 flex min-h-[44px] w-full items-center justify-center rounded-xl bg-gradient-to-r from-emerald-400 to-teal-300 px-4 py-2.5 text-label font-bold text-slate-950 shadow-[0_4px_16px_rgba(52,211,153,0.28)] transition-transform active:scale-[0.97]"
+                  className="obs-btn-jade mt-3 flex w-full items-center justify-center rounded-xl px-4 py-2.5 text-label font-bold"
                 >
                   Перейти к постройке на сетке
                 </button>
@@ -1594,9 +1576,9 @@ export const BaseView: React.FC<BaseViewProps> = ({
                 <div className="mt-3.5 space-y-4">
                   {/* Top Block: 4 Drone Slots */}
                   <div>
-                    <div className="mb-2 flex items-center justify-between text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+                    <div className="mb-2 flex items-center justify-between text-[11px] font-semibold uppercase tracking-wide text-[#9BB0D4]">
                       <span>Слоты дронов</span>
-                      <span className="font-mono-num tabular-nums text-slate-300">
+                      <span className="font-mono-num tabular-nums text-[#D8E6FA]">
                         Открыто {expeditionSlots} / {EXPEDITION_SLOT_UNLOCK_LEVELS.length}
                       </span>
                     </div>
@@ -1609,17 +1591,17 @@ export const BaseView: React.FC<BaseViewProps> = ({
                           return (
                             <div
                               key={idx}
-                              className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-slate-950/50 px-3 py-2.5 opacity-65"
+                              className="obs-card-locked flex items-center justify-between gap-2 rounded-xl px-3 py-2.5"
                             >
                               <div className="flex min-w-0 items-center gap-2">
-                                <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-slate-900 text-slate-500">
+                                <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#081326] text-[#7C92B8]">
                                   <Lock className="h-3.5 w-3.5" />
                                 </div>
                                 <div className="min-w-0">
-                                  <div className="text-xs font-semibold text-slate-400">
+                                  <div className="text-xs font-semibold text-[#9BB0D4]">
                                     Слот {idx + 1} · Закрыт
                                   </div>
-                                  <div className="text-[11px] text-slate-500">
+                                  <div className="text-[11px] text-[#7C92B8]">
                                     Откроется на Ур. {unlockLv} Ангара
                                   </div>
                                 </div>
@@ -1632,12 +1614,12 @@ export const BaseView: React.FC<BaseViewProps> = ({
                           return (
                             <div
                               key={idx}
-                              className="flex items-center justify-between gap-2 rounded-xl border border-dashed border-cyan-400/30 bg-slate-950/45 px-3 py-2"
+                              className="obs-pedestal flex items-center justify-between gap-2 rounded-xl border-dashed border-[#38BDF8]/35 px-3 py-2.5"
                             >
-                              <div className="text-xs font-semibold text-slate-200">
+                              <div className="text-xs font-semibold text-[#E8F1FF]">
                                 Свободный дрон #{idx + 1}
                               </div>
-                              <span className="shrink-0 rounded-full border border-emerald-400/30 bg-emerald-500/15 px-2 py-0.5 text-[11px] font-semibold text-emerald-300">
+                              <span className="shrink-0 rounded-full border border-[#2CE6C0]/35 bg-[#2CE6C0]/15 px-2 py-0.5 text-[11px] font-semibold text-[#2CE6C0]">
                                 Готов
                               </span>
                             </div>
@@ -1663,21 +1645,21 @@ export const BaseView: React.FC<BaseViewProps> = ({
                         return (
                           <div
                             key={act.uid}
-                            className={`rounded-xl border p-3 shadow-inner transition-colors ${
+                            className={`obs-pedestal rounded-xl p-3 transition-colors ${
                               isDiamond
-                                ? 'border-amber-300/55 bg-gradient-to-br from-sky-950/55 via-slate-950/90 to-amber-950/35 shadow-[0_0_18px_rgba(56,189,248,0.18)]'
+                                ? 'border-[#7DD3FC]/50'
                                 : done
-                                  ? 'border-emerald-400/55 bg-gradient-to-br from-emerald-950/35 to-slate-950/85'
-                                  : 'border-white/10 bg-slate-950/80'
+                                  ? 'border-[#2CE6C0]/55'
+                                  : ''
                             }`}
                           >
                             <div className="flex items-start justify-between gap-2">
                               <div className="min-w-0">
                                 <div className="flex items-center gap-1.5">
-                                  <span className="rounded-md bg-slate-800/90 px-1.5 py-0.5 font-mono-num text-[11px] font-semibold tabular-nums text-slate-400">
+                                  <span className="rounded-md bg-[#111E3A] px-1.5 py-0.5 font-mono-num text-[11px] font-semibold tabular-nums text-[#9BB0D4]">
                                     #{idx + 1}
                                   </span>
-                                  <span className="inline-flex min-w-0 items-center gap-1 truncate text-xs font-semibold text-slate-100">
+                                  <span className="inline-flex min-w-0 items-center gap-1 truncate text-xs font-semibold text-[#F4F8FF]">
                                     {isDiamond && <ResourceIcon type="diamonds" size={12} />}
                                     <span className="truncate">{def.name}</span>
                                   </span>
@@ -1686,55 +1668,55 @@ export const BaseView: React.FC<BaseViewProps> = ({
                                   <Clock
                                     className={`h-3 w-3 shrink-0 ${
                                       done
-                                        ? 'text-emerald-300'
+                                        ? 'text-[#2CE6C0]'
                                         : isDiamond
-                                          ? 'text-amber-300'
-                                          : 'text-slate-400'
+                                          ? 'text-[#7DD3FC]'
+                                          : 'text-[#9BB0D4]'
                                     }`}
                                   />
                                   <span
                                     className={
                                       done
-                                        ? 'font-semibold text-emerald-300'
+                                        ? 'font-semibold text-[#2CE6C0]'
                                         : isDiamond
-                                          ? 'text-sky-200'
-                                          : 'text-slate-300'
+                                          ? 'text-[#BAE6FD]'
+                                          : 'text-[#D8E6FA]'
                                     }
                                   >
                                     {done ? 'Дрон вернулся!' : formatDurationShort(remSec)}
                                   </span>
                                   {(def.rewards.diamonds || 0) > 0 && (
-                                    <span title="Алмазы" className="inline-flex items-center gap-1 rounded-md border border-amber-300/40 bg-sky-500/20 px-1.5 py-0.5 text-[11px] font-bold text-sky-200">
+                                    <span title="Алмазы" className="inline-flex items-center gap-1 rounded-md border border-[#7DD3FC]/40 bg-[#38BDF8]/20 px-1.5 py-0.5 text-[11px] font-bold text-[#E0F2FE]">
                                       <ResourceIcon type="diamonds" size={10} />+{def.rewards.diamonds}
                                     </span>
                                   )}
                                   {slotCrystals > 0 && (
-                                    <span title="Кристаллы" className="inline-flex items-center gap-1 rounded-md bg-cyan-500/15 px-1.5 py-0.5 text-[11px] font-semibold text-cyan-300">
+                                    <span title="Кристаллы" className="inline-flex items-center gap-1 rounded-md bg-cyan-500/15 px-1.5 py-0.5 text-[11px] font-semibold text-cyan-200">
                                       <ResourceIcon type="crystals" size={10} />+{slotCrystals}
                                     </span>
                                   )}
                                   {slotAlloy > 0 && (
-                                    <span title="Сплав" className="inline-flex items-center gap-1 rounded-md bg-amber-500/12 px-1.5 py-0.5 text-[11px] text-amber-300">
+                                    <span title="Сплав" className="inline-flex items-center gap-1 rounded-md bg-amber-500/12 px-1.5 py-0.5 text-[11px] text-amber-200">
                                       <ResourceIcon type="alloy" size={10} />+{slotAlloy}
                                     </span>
                                   )}
                                   {slotPlasma > 0 && (
-                                    <span title="Плазма" className="inline-flex items-center gap-1 rounded-md bg-purple-500/12 px-1.5 py-0.5 text-[11px] text-purple-300">
+                                    <span title="Плазма" className="inline-flex items-center gap-1 rounded-md bg-purple-500/12 px-1.5 py-0.5 text-[11px] text-purple-200">
                                       <ResourceIcon type="plasma" size={10} />+{slotPlasma}
                                     </span>
                                   )}
                                   {slotNanites > 0 && (
-                                    <span title="Наниты" className="inline-flex items-center gap-1 rounded-md bg-emerald-500/12 px-1.5 py-0.5 text-[11px] text-emerald-300">
+                                    <span title="Наниты" className="inline-flex items-center gap-1 rounded-md bg-emerald-500/12 px-1.5 py-0.5 text-[11px] text-emerald-200">
                                       <ResourceIcon type="nanites" size={10} />+{slotNanites}
                                     </span>
                                   )}
                                   {slotTech > 0 && (
-                                    <span title="Техноданные" className="inline-flex items-center gap-1 rounded-md bg-violet-500/12 px-1.5 py-0.5 text-[11px] text-violet-300">
+                                    <span title="Техноданные" className="inline-flex items-center gap-1 rounded-md bg-violet-500/12 px-1.5 py-0.5 text-[11px] text-violet-200">
                                       <ResourceIcon type="techData" size={10} />+{slotTech}
                                     </span>
                                   )}
                                   {slotCores > 0 && (
-                                    <span title="Ядра Роя" className="inline-flex items-center gap-1 rounded-md bg-rose-500/15 px-1.5 py-0.5 text-[11px] text-rose-300">
+                                    <span title="Ядра Роя" className="inline-flex items-center gap-1 rounded-md bg-rose-500/15 px-1.5 py-0.5 text-[11px] text-rose-200">
                                       <ResourceIcon type="swarmCores" size={10} />+{slotCores}
                                     </span>
                                   )}
@@ -1748,12 +1730,12 @@ export const BaseView: React.FC<BaseViewProps> = ({
                                   soundEngine.victory();
                                   onClaimExpedition(act.uid);
                                 }}
-                                className={`min-h-[42px] shrink-0 rounded-xl px-3 py-1.5 text-xs font-bold whitespace-nowrap transition-transform ${
+                                className={`!min-h-[42px] shrink-0 rounded-xl px-3 py-1.5 text-xs font-bold whitespace-nowrap ${
                                   done
                                     ? isDiamond
-                                      ? 'bg-gradient-to-r from-sky-400 via-cyan-300 to-amber-300 text-slate-950 shadow-sm active:scale-[0.97]'
-                                      : 'bg-gradient-to-r from-emerald-400 to-teal-300 text-slate-950 shadow-sm active:scale-[0.97]'
-                                    : 'cursor-not-allowed border border-white/5 bg-slate-800/80 text-slate-500'
+                                      ? 'obs-btn-diamond'
+                                      : 'obs-btn-jade'
+                                    : 'obs-btn-disabled'
                                 }`}
                               >
                                 {done ? 'Забрать' : 'В пути'}
@@ -1761,14 +1743,14 @@ export const BaseView: React.FC<BaseViewProps> = ({
                             </div>
 
                             {/* Progress Bar */}
-                            <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-800/90">
+                            <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-[#182747]">
                               <div
                                 className={`h-full rounded-full transition-all duration-500 ${
                                   done
-                                    ? 'bg-emerald-400'
+                                    ? 'bg-[#2CE6C0]'
                                     : isDiamond
-                                      ? 'bg-gradient-to-r from-sky-400 via-cyan-300 to-amber-300'
-                                      : 'bg-gradient-to-r from-cyan-400 to-emerald-400'
+                                      ? 'bg-gradient-to-r from-[#7DD3FC] to-[#F7D774]'
+                                      : 'bg-gradient-to-r from-[#38BDF8] to-[#2CE6C0]'
                                 }`}
                                 style={{ width: `${progressPct}%` }}
                               />
@@ -1781,7 +1763,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
 
                   {/* Bottom Block: Routes Catalog */}
                   <div>
-                    <div className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+                    <div className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-[#9BB0D4]">
                       Маршруты экспедиций
                     </div>
                     <div className="space-y-2.5">
@@ -1822,10 +1804,12 @@ export const BaseView: React.FC<BaseViewProps> = ({
                         return (
                           <div
                             key={ex.id}
-                            className={`rounded-xl border p-3 shadow-inner transition-colors ${
-                              isDiamond
-                                ? 'border-amber-300/55 bg-gradient-to-br from-sky-950/55 via-slate-900/90 to-amber-950/35 shadow-[0_0_20px_rgba(56,189,248,0.16)]'
-                                : 'border-white/10 bg-slate-950/70'
+                            className={`rounded-xl p-3 transition-colors ${
+                              locked
+                                ? 'obs-card-locked'
+                                : isDiamond
+                                  ? 'obs-pedestal border-[#7DD3FC]/45'
+                                  : 'obs-pedestal'
                             }`}
                           >
                             {/* Clean Route Header: Title + Real Duration Pill + Send Button */}
@@ -1835,7 +1819,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
                                   {isDiamond && <ResourceIcon type="diamonds" size={13} />}
                                   <span
                                     className={`text-xs font-semibold tracking-tight ${
-                                      isDiamond ? 'text-amber-100' : 'text-slate-100'
+                                      isDiamond ? 'text-[#BAE6FD]' : 'text-[#F4F8FF]'
                                     }`}
                                   >
                                     {ex.name}
@@ -1843,24 +1827,24 @@ export const BaseView: React.FC<BaseViewProps> = ({
                                   <span
                                     className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-mono-num text-[11px] font-semibold tabular-nums ${
                                       isDiamond
-                                        ? 'border border-amber-300/40 bg-sky-500/20 text-amber-200'
-                                        : 'border border-white/10 bg-slate-900 text-slate-300'
+                                        ? 'border border-[#7DD3FC]/40 bg-[#38BDF8]/18 text-[#E0F2FE]'
+                                        : 'border border-[#E2EEFF]/15 bg-[#111E3A] text-[#CBD9F2]'
                                     }`}
                                   >
                                     <Clock className="h-3 w-3" />
                                     {formatDurationShort(realDurationSec)}
                                   </span>
                                   {isDiamond && (
-                                    <span className="rounded-full border border-sky-400/35 bg-sky-500/15 px-1.5 py-0.5 text-[11px] font-bold text-sky-200">
+                                    <span className="rounded-full border border-[#7DD3FC]/35 bg-[#38BDF8]/15 px-1.5 py-0.5 text-[11px] font-bold text-[#BAE6FD]">
                                       Макс. 1
                                     </span>
                                   )}
                                 </div>
-                                <p className="mt-1 text-[11px] leading-snug text-slate-400">
+                                <p className="mt-1 text-[11px] leading-snug text-[#9BB0D4]">
                                   {ex.description}
                                 </p>
                                 {perHourHint && (
-                                  <div className="mt-1 font-mono-num text-[11px] font-semibold text-teal-300/90">
+                                  <div className="mt-1 font-mono-num text-[11px] font-semibold text-[#2CE6C0]">
                                     {perHourHint}
                                   </div>
                                 )}
@@ -1873,12 +1857,12 @@ export const BaseView: React.FC<BaseViewProps> = ({
                                   soundEngine.uiClick();
                                   onStartExpedition(ex.id);
                                 }}
-                                className={`inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1 rounded-xl px-3 py-1.5 text-xs font-bold whitespace-nowrap transition-transform ${
+                                className={`inline-flex shrink-0 items-center justify-center gap-1 rounded-xl px-3 py-1.5 text-xs font-bold whitespace-nowrap ${
                                   canStart
                                     ? isDiamond
-                                      ? 'bg-gradient-to-r from-sky-400 via-cyan-300 to-amber-300 text-slate-950 shadow-sm active:scale-[0.97]'
-                                      : 'bg-gradient-to-r from-teal-400 to-cyan-300 text-slate-950 shadow-sm active:scale-[0.97]'
-                                    : 'cursor-not-allowed border border-white/5 bg-slate-800/80 text-slate-400'
+                                      ? 'obs-btn-diamond'
+                                      : 'obs-btn-jade'
+                                    : 'obs-btn-disabled'
                                 }`}
                               >
                                 {locked && <Lock className="h-3 w-3 shrink-0" />}
@@ -1977,12 +1961,12 @@ export const BaseView: React.FC<BaseViewProps> = ({
 
         return (
           <div className="space-y-3">
-            <div className="rounded-2xl border border-rose-400/30 bg-gradient-to-br from-rose-950/35 via-slate-900/85 to-slate-900/90 p-3.5 shadow-xl backdrop-blur-md">
+            <div className="obs-boss-card rounded-2xl p-3.5">
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
                   {/* Siege level selector ← Осада N → */}
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <div className="inline-flex items-center rounded-xl border border-rose-400/35 bg-rose-500/15">
+                    <div className="inline-flex items-center rounded-xl border border-rose-400/40 bg-rose-500/18">
                       <button
                         type="button"
                         aria-label="Предыдущий уровень осады"
@@ -2011,31 +1995,31 @@ export const BaseView: React.FC<BaseViewProps> = ({
                         <ChevronRight className="h-4 w-4" />
                       </button>
                     </div>
-                    <span className="rounded-full border border-white/10 bg-slate-950/75 px-2 py-0.5 font-mono-num text-[11px] font-semibold tabular-nums text-slate-300">
+                    <span className="rounded-full border border-[#E2EEFF]/15 bg-[#081326]/80 px-2 py-0.5 font-mono-num text-[11px] font-semibold tabular-nums text-[#CBD9F2]">
                       {perimeterLabel}
                     </span>
                   </div>
-                  <h3 className="font-display mt-1.5 text-base font-semibold tracking-tight text-slate-100">
+                  <h3 className="font-display mt-1.5 text-base font-semibold tracking-tight text-[#F4F8FF]">
                     Оборона Цитадели
                   </h3>
                 </div>
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-rose-400/35 bg-rose-500/15 text-rose-300 shadow-inner">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-rose-400/40 bg-rose-500/18 text-rose-300 shadow-inner">
                   <Shield className="h-5 w-5" />
                 </div>
               </div>
 
               {/* Wave & Threat Intel Card */}
-              <div className="mt-2.5 rounded-xl border border-white/10 bg-slate-950/70 px-3 py-2 text-[11px]">
+              <div className="obs-pedestal mt-2.5 rounded-xl px-3 py-2 text-[11px]">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-semibold text-slate-200">
-                    Разведка угроз · <span className="font-mono-num text-cyan-300">{totalWaves} {pluralizeRu(totalWaves, ['волна', 'волны', 'волн'])}</span>
+                  <span className="font-semibold text-[#E8F1FF]">
+                    Разведка угроз · <span className="font-mono-num text-[#7DD3FC]">{totalWaves} {pluralizeRu(totalWaves, ['волна', 'волны', 'волн'])}</span>
                   </span>
                   {bossInfo ? (
                     <span className="rounded-full border border-rose-400/45 bg-rose-500/20 px-2 py-0.5 font-bold text-rose-200">
                       Босс: {bossInfo.def.name}
                     </span>
                   ) : (
-                    <span className="rounded-full border border-white/10 bg-slate-900 px-2 py-0.5 text-slate-400">
+                    <span className="rounded-full border border-[#E2EEFF]/12 bg-[#111E3A] px-2 py-0.5 text-[#9BB0D4]">
                       Без босса
                     </span>
                   )}
@@ -2045,7 +2029,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
                     {enemyTypes.map((label) => (
                       <span
                         key={label}
-                        className="rounded-md border border-white/10 bg-slate-900/90 px-1.5 py-0.5 text-[11px] text-slate-300"
+                        className="rounded-md border border-[#E2EEFF]/12 bg-[#111E3A] px-1.5 py-0.5 text-[11px] text-[#CBD9F2]"
                       >
                         {label}
                       </span>
@@ -2055,45 +2039,45 @@ export const BaseView: React.FC<BaseViewProps> = ({
               </div>
 
               {/* Base Rating vs Recommended Rating (compact 1-block + CTA ABOVE the fold!) */}
-              <div className="mt-2.5 rounded-xl border border-white/10 bg-slate-950/75 p-2.5">
+              <div className="obs-pedestal mt-2.5 rounded-xl p-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-1.5">
-                  <span className="text-[11px] font-medium text-slate-400">Оценка обороны</span>
+                  <span className="text-[11px] font-medium text-[#9BB0D4]">Оценка обороны</span>
                   <span className={`rounded-full border px-2 py-0.5 text-[11px] font-bold whitespace-nowrap ${readinessClass}`}>
                     {readinessLabel}
                   </span>
                 </div>
                 <div className="mt-2 grid grid-cols-2 gap-2 font-mono-num tabular-nums">
-                  <div className="rounded-lg border border-white/10 bg-slate-900/80 px-2.5 py-1.5">
-                    <div className="font-sans text-[11px] text-slate-400">Рейтинг Базы</div>
-                    <div className="mt-0.5 text-sm font-bold text-cyan-300">
+                  <div className="rounded-lg border border-[#E2EEFF]/12 bg-[#111E3A]/90 px-2.5 py-1.5">
+                    <div className="font-sans text-[11px] text-[#9BB0D4]">Рейтинг Базы</div>
+                    <div className="mt-0.5 text-sm font-bold text-[#7DD3FC]">
                       {basePowerRating.toLocaleString('ru-RU')}
                     </div>
                   </div>
-                  <div className="rounded-lg border border-white/10 bg-slate-900/80 px-2.5 py-1.5">
-                    <div className="font-sans text-[11px] text-slate-400">Рекомендуемый</div>
-                    <div className="mt-0.5 text-sm font-bold text-amber-300">
+                  <div className="rounded-lg border border-[#E2EEFF]/12 bg-[#111E3A]/90 px-2.5 py-1.5">
+                    <div className="font-sans text-[11px] text-[#9BB0D4]">Рекомендуемый</div>
+                    <div className="mt-0.5 text-sm font-bold text-[#F7D774]">
                       {recommendedRating.toLocaleString('ru-RU')}
                     </div>
                   </div>
                 </div>
 
                 {/* Real Grid Defense Metrics */}
-                <div className="mt-2 grid grid-cols-3 divide-x divide-white/10 border-t border-white/10 pt-2 text-center font-mono-num tabular-nums">
+                <div className="mt-2 grid grid-cols-3 divide-x divide-[#E2EEFF]/12 border-t border-[#E2EEFF]/12 pt-2 text-center font-mono-num tabular-nums">
                   <div>
                     <div className="text-xs font-bold text-rose-300">{defenseStats.turrets}</div>
-                    <div className="font-sans text-[11px] text-slate-400">Башен</div>
+                    <div className="font-sans text-[11px] text-[#9BB0D4]">Башен</div>
                   </div>
                   <div>
-                    <div className="text-xs font-bold text-cyan-300">
+                    <div className="text-xs font-bold text-[#7DD3FC]">
                       {defenseStats.walls} / {defenseStats.traps}
                     </div>
-                    <div className="font-sans text-[11px] text-slate-400">Стен / Лов.</div>
+                    <div className="font-sans text-[11px] text-[#9BB0D4]">Стен / Лов.</div>
                   </div>
                   <div>
-                    <div className="text-xs font-bold text-amber-300">
+                    <div className="text-xs font-bold text-[#F7D774]">
                       {defenseStats.totalHp.toLocaleString('ru-RU')}
                     </div>
-                    <div className="font-sans text-[11px] whitespace-nowrap text-slate-400">ОЗ базы</div>
+                    <div className="font-sans text-[11px] whitespace-nowrap text-[#9BB0D4]">ОЗ базы</div>
                   </div>
                 </div>
               </div>
@@ -2107,16 +2091,16 @@ export const BaseView: React.FC<BaseViewProps> = ({
                   soundEngine.uiClick();
                   onStartBaseSiege(effectiveSiegeLevel);
                 }}
-                className="mt-3 flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-rose-500 via-rose-500 to-orange-500 px-4 text-sm font-bold text-white whitespace-nowrap shadow-[0_6px_22px_rgba(244,63,94,0.4)] transition-transform hover:brightness-105 active:scale-[0.97]"
+                className="obs-btn-gold mt-3 flex h-12 w-full items-center justify-center gap-2 rounded-xl px-4 text-sm font-bold whitespace-nowrap"
               >
                 <Play className="h-4 w-4 fill-current" />
                 <span>Начать Оборону (Осада {effectiveSiegeLevel})</span>
               </button>
 
               {/* Quick Jump to Grid + 3 Base Layout Preset Slots */}
-              <div className="mt-2.5 rounded-xl border border-white/10 bg-slate-950/70 p-2.5">
+              <div className="obs-pedestal mt-2.5 rounded-xl p-2.5">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-semibold text-slate-300">
+                  <span className="text-[11px] font-semibold text-[#CBD9F2]">
                     Схемы расстановки
                   </span>
                   <button
@@ -2125,7 +2109,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
                       soundEngine.uiClick();
                       setSubTab('grid');
                     }}
-                    className="inline-flex min-h-[40px] items-center gap-1 rounded-lg border border-cyan-400/35 bg-cyan-500/12 px-2.5 py-1 text-[11px] font-semibold text-cyan-200 hover:bg-cyan-500/20 active:scale-95"
+                    className="obs-btn-secondary !min-h-[40px] inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold"
                   >
                     <LayoutGrid className="h-3.5 w-3.5" />
                     <span>Изменить расстановку</span>
@@ -2137,7 +2121,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
                     return (
                       <div
                         key={slot}
-                        className="flex flex-col gap-1 rounded-lg border border-white/10 bg-slate-900/75 p-1.5"
+                        className="flex flex-col gap-1 rounded-lg border border-[#E2EEFF]/12 bg-[#111E3A]/80 p-1.5"
                       >
                         <button
                           type="button"
@@ -2150,10 +2134,8 @@ export const BaseView: React.FC<BaseViewProps> = ({
                               ok ? `Схема ${slot} загружена` : `Схема ${slot}: конфликт клеток`
                             );
                           }}
-                          className={`min-h-[40px] rounded-md px-1.5 py-1 text-[11px] font-bold transition-colors ${
-                            preset
-                              ? 'bg-teal-500/20 text-teal-200 hover:bg-teal-500/30 active:scale-95'
-                              : 'bg-slate-950/60 text-slate-500 cursor-not-allowed'
+                          className={`!min-h-[40px] rounded-md px-1.5 py-1 text-[11px] font-bold ${
+                            preset ? 'obs-btn-secondary !text-[#2CE6C0]' : 'obs-btn-disabled'
                           }`}
                         >
                           Схема {slot}
@@ -2175,7 +2157,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
                             soundEngine.upgradePick();
                             setPresetNotice(`Схема ${slot} сохранена`);
                           }}
-                          className="inline-flex min-h-[40px] items-center justify-center gap-1 rounded-md border border-white/10 bg-slate-950/80 px-1.5 py-1 text-[11px] text-slate-300 hover:text-slate-100 active:scale-95"
+                          className="obs-btn-secondary !min-h-[40px] inline-flex items-center justify-center gap-1 rounded-md px-1.5 py-1 text-[11px]"
                         >
                           <Save className="h-3 w-3" />
                           <span>Сохр.</span>
@@ -2185,7 +2167,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
                   })}
                 </div>
                 {presetNotice && (
-                  <div className="mt-1.5 text-center text-[11px] font-semibold text-emerald-300">
+                  <div className="mt-1.5 text-center text-[11px] font-semibold text-[#2CE6C0]">
                     {presetNotice}
                   </div>
                 )}
@@ -2203,31 +2185,31 @@ export const BaseView: React.FC<BaseViewProps> = ({
 
               {/* Guaranteed Rewards Chips */}
               <div className="mt-3">
-                <div className="mb-1.5 text-micro font-semibold uppercase tracking-wide text-slate-400">
+                <div className="mb-1.5 text-micro font-semibold uppercase tracking-wide text-[#9BB0D4]">
                   Гарантированные награды
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5 font-mono-num text-micro font-semibold tabular-nums">
                   <span
                     title={`Сплав: +${expectedAlloy}`}
-                    className="inline-flex items-center gap-1 rounded-full border border-amber-400/25 bg-amber-500/15 px-2.5 py-0.5 whitespace-nowrap text-amber-300"
+                    className="inline-flex items-center gap-1 rounded-full border border-amber-400/25 bg-amber-500/15 px-2.5 py-0.5 whitespace-nowrap text-amber-200"
                   >
                     <ResourceIcon type="alloy" size={12} />+{expectedAlloy}
                   </span>
                   <span
                     title={`Техноданные: +${expectedTech}`}
-                    className="inline-flex items-center gap-1 rounded-full border border-violet-400/25 bg-violet-500/15 px-2.5 py-0.5 whitespace-nowrap text-violet-300"
+                    className="inline-flex items-center gap-1 rounded-full border border-violet-400/25 bg-violet-500/15 px-2.5 py-0.5 whitespace-nowrap text-violet-200"
                   >
                     <ResourceIcon type="techData" size={12} />+{expectedTech}
                   </span>
                   <span
                     title={`Наниты: +${expectedNanites}`}
-                    className="inline-flex items-center gap-1 rounded-full border border-emerald-400/25 bg-emerald-500/15 px-2.5 py-0.5 whitespace-nowrap text-emerald-300"
+                    className="inline-flex items-center gap-1 rounded-full border border-emerald-400/25 bg-emerald-500/15 px-2.5 py-0.5 whitespace-nowrap text-emerald-200"
                   >
                     <ResourceIcon type="nanites" size={12} />+{expectedNanites}
                   </span>
                   <span
                     title={`Кристаллы: +${expectedCrystals}`}
-                    className="inline-flex items-center gap-1 rounded-full border border-cyan-400/25 bg-cyan-500/15 px-2.5 py-0.5 whitespace-nowrap text-cyan-300"
+                    className="inline-flex items-center gap-1 rounded-full border border-cyan-400/25 bg-cyan-500/15 px-2.5 py-0.5 whitespace-nowrap text-cyan-200"
                   >
                     <ResourceIcon type="crystals" size={12} />+{expectedCrystals}
                   </span>
@@ -2243,7 +2225,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
                 const effectivePower = Math.round(activeUlt.powerIndexPct * omega.powerMult);
 
                 return (
-                  <div className="mt-3 rounded-xl border border-purple-400/35 bg-purple-950/25 p-2.5">
+                  <div className="obs-pedestal mt-3 rounded-xl border-purple-400/35 p-2.5">
                     <div className="flex items-start justify-between gap-2">
                       <div className="flex min-w-0 flex-1 items-start gap-2">
                         <div
@@ -2261,11 +2243,11 @@ export const BaseView: React.FC<BaseViewProps> = ({
                             <span className="text-[11px] font-bold uppercase tracking-wide text-purple-300">
                               Ульта Героя
                             </span>
-                            <span className="rounded bg-slate-900 px-1.5 py-0.5 font-mono-num text-[11px] font-bold text-slate-300">
+                            <span className="rounded bg-[#111E3A] px-1.5 py-0.5 font-mono-num text-[11px] font-bold text-[#CBD9F2]">
                               {effectivePower}%
                             </span>
                           </div>
-                          <div className="mt-0.5 line-clamp-2 break-words text-xs font-extrabold leading-tight text-slate-100">
+                          <div className="mt-0.5 line-clamp-2 break-words text-xs font-extrabold leading-tight text-[#F4F8FF]">
                             {activeUlt.name}
                           </div>
                         </div>
@@ -2278,7 +2260,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
                             setLocalFocusStructureDefId('consumables_workshop');
                             setSubTab('grid');
                           }}
-                          className="flex min-h-[42px] shrink-0 items-center justify-center rounded-lg border border-slate-700 bg-slate-900/90 px-2.5 py-1.5 text-[11px] font-semibold text-slate-200 hover:border-purple-400/50 active:scale-95"
+                          className="obs-btn-secondary !min-h-[42px] shrink-0 rounded-lg px-2.5 py-1.5 text-[11px] font-semibold"
                         >
                           Базовая · Построить
                         </button>
@@ -2289,13 +2271,13 @@ export const BaseView: React.FC<BaseViewProps> = ({
                             soundEngine.uiClick();
                             setSiegeUltPickerOpen(true);
                           }}
-                          className="flex min-h-[42px] shrink-0 items-center justify-center rounded-lg border border-purple-400/50 bg-purple-500/20 px-3 py-1.5 font-mono-num text-micro font-bold tabular-nums whitespace-nowrap text-purple-100 hover:bg-purple-500/30 active:scale-95"
+                          className="obs-btn-secondary !min-h-[42px] shrink-0 rounded-lg !border-purple-400/50 px-3 py-1.5 font-mono-num text-micro font-bold tabular-nums whitespace-nowrap !text-purple-100"
                         >
                           Сменить ({unlockedCount}/10)
                         </button>
                       )}
                     </div>
-                    <p className="mt-1 text-[11px] leading-snug text-slate-300">
+                    <p className="mt-1 text-[11px] leading-snug text-[#CBD9F2]">
                       {workshopLv <= 0
                         ? 'Базовая · Лаб. не построена. Постройте Лабораторию Ульт, чтобы открывать Ульты 2–10.'
                         : activeUlt.summary}
@@ -2320,14 +2302,14 @@ export const BaseView: React.FC<BaseViewProps> = ({
             {/* Clean overlay modal for Ult selection so "Начать Оборону" stays unobstructed */}
             {siegeUltPickerOpen && (
               <div
-                className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/80 p-2.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] backdrop-blur-sm sm:items-center sm:p-3"
+                className="fixed inset-0 z-50 flex items-end justify-center bg-[#060C1A]/80 p-2.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] backdrop-blur-sm sm:items-center sm:p-3"
                 onClick={() => setSiegeUltPickerOpen(false)}
               >
                 <div
-                  className="flex max-h-[86dvh] w-full max-w-[440px] flex-col overflow-hidden rounded-2xl border border-purple-400/45 bg-slate-900/95 shadow-2xl"
+                  className="obs-chrome-nav flex max-h-[86dvh] w-full max-w-[440px] flex-col overflow-hidden rounded-2xl border border-purple-400/45 shadow-2xl"
                   onClick={(e) => e.stopPropagation()}
                 >
-                  <div className="flex items-center justify-between border-b border-white/10 bg-slate-950/80 px-4 py-3">
+                  <div className="flex items-center justify-between border-b border-[#E2EEFF]/14 bg-[#0A1328]/85 px-4 py-3">
                     <div className="flex items-center gap-2">
                       <Sparkles className="h-4 w-4 text-purple-300" />
                       <span className="font-display text-sm font-bold text-purple-100">
@@ -2341,7 +2323,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
                         setSiegeUltPickerOpen(false);
                       }}
                       aria-label="Закрыть выбор Ульты"
-                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-slate-900 text-slate-400 hover:text-slate-100"
+                      className="obs-btn-secondary !min-h-[40px] flex h-10 w-10 shrink-0 items-center justify-center rounded-lg"
                     >
                       <X className="h-4 w-4" />
                     </button>
@@ -2375,24 +2357,24 @@ export const BaseView: React.FC<BaseViewProps> = ({
       {/* SUMMARY MODAL: Бонусы базы (Mastery Lv.10 & Lv.15) */}
       {masteryModalOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/80 p-2.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] backdrop-blur-sm sm:items-center sm:p-3"
+          className="fixed inset-0 z-50 flex items-end justify-center bg-[#060C1A]/80 p-2.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] backdrop-blur-sm sm:items-center sm:p-3"
           onClick={() => setMasteryModalOpen(false)}
         >
           <div
-            className="flex max-h-[84dvh] w-full max-w-[430px] flex-col overflow-hidden rounded-2xl border border-amber-400/35 bg-slate-900/92 shadow-[0_20px_50px_rgba(2,6,23,0.9)] backdrop-blur-md"
+            className="obs-chrome-nav flex max-h-[84dvh] w-full max-w-[430px] flex-col overflow-hidden rounded-2xl border border-[#F7D774]/40 shadow-[0_20px_50px_rgba(2,6,23,0.9)]"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Drag handle */}
-            <div className="flex justify-center pt-2 pb-0.5 bg-slate-950/75">
-              <div className="h-1 w-10 rounded-full bg-white/20" />
+            <div className="flex justify-center pt-2 pb-0.5 bg-[#0A1328]/80">
+              <div className="h-1 w-10 rounded-full bg-[#E2EEFF]/25" />
             </div>
-            <div className="flex items-center justify-between border-b border-white/10 bg-slate-950/75 px-4 pb-3 pt-1.5">
+            <div className="flex items-center justify-between border-b border-[#E2EEFF]/14 bg-[#0A1328]/80 px-4 pb-3 pt-1.5">
               <div>
-                <div className="flex items-center gap-2 font-display text-sm font-semibold tracking-tight text-amber-200">
-                  <Sparkles className="h-4 w-4 text-amber-300" />
+                <div className="flex items-center gap-2 font-display text-sm font-semibold tracking-tight text-[#FCEAA8]">
+                  <Sparkles className="h-4 w-4 text-[#F7D774]" />
                   <span>Бонусы базы</span>
                 </div>
-                <div className="mt-0.5 font-mono-num text-[11px] tabular-nums text-slate-400">
+                <div className="mt-0.5 font-mono-num text-[11px] tabular-nums text-[#9BB0D4]">
                   Активировано модулей: {masteryBonuses.unlockedCount} /{' '}
                   {BUILDING_MASTERY_CATALOG.length * 2} (Ур.10: {masteryBonuses.lv10Count} · Ур.15:{' '}
                   {masteryBonuses.lv15Count})
@@ -2405,7 +2387,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
                   setMasteryModalOpen(false);
                 }}
                 aria-label="Закрыть сводку бонусов"
-                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-slate-900/80 text-slate-400 transition-transform hover:text-slate-100 active:scale-[0.95]"
+                className="obs-btn-secondary !min-h-[40px] flex h-10 w-10 shrink-0 items-center justify-center rounded-lg"
               >
                 <X className="h-4 w-4" />
               </button>

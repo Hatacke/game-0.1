@@ -17,17 +17,66 @@
     --text-title: 15px;
 
     /* Единая sci-fi палитра: 3 уровня глубины без визуального шума */
-    --bg-space: #050811;
-    --bg-chrome: rgba(7, 11, 22, 0.92);
-    --surface-1: rgba(14, 21, 37, 0.78);
-    --surface-1-hover: rgba(19, 28, 48, 0.88);
-    --surface-2: rgba(18, 28, 49, 0.94);
-    --surface-sunken: rgba(5, 9, 18, 0.72);
-    --hairline-subtle: rgba(148, 163, 184, 0.11);
-    --hairline-top: rgba(255, 255, 255, 0.075);
-    --accent-teal: #2dd4bf;
-    --accent-amber: #fbbf24;
+    --bg-space: #111a30;
+    --bg-chrome: rgba(15, 25, 48, 0.90);
+    --surface-1: rgba(23, 37, 68, 0.84);
+    --surface-1-hover: rgba(28, 45, 82, 0.90);
+    --surface-2: rgba(20, 34, 64, 0.94);
+    --surface-sunken: rgba(9, 16, 33, 0.68);
+    --hairline-subtle: rgba(226, 238, 255, 0.14);
+    --hairline-top: rgba(244, 249, 255, 0.20);
+    --accent-teal: #38ecc8;
+    --accent-amber: #fae897;
     --accent-rose: #fb7185;
+
+    /* ===== ПРОДАКШЕН-ТОКЕНЫ «ЗВЁЗДНАЯ ОБСЕРВАТОРИЯ» ===== */
+    --obs-bg-top: #131d35;
+    --obs-bg-mid: #1b2b4b;
+    --obs-bg-bot: #111a30;
+    --obs-nebula-jade: rgba(56, 232, 198, 0.15);
+    --obs-nebula-lunar: rgba(139, 124, 246, 0.13);
+    --obs-nebula-gold: rgba(250, 232, 151, 0.08);
+
+    --obs-chrome-bg: rgba(15, 25, 48, 0.90);
+    --obs-chrome-nav-bg: rgba(15, 25, 48, 0.92);
+    --obs-chrome-border: rgba(226, 238, 255, 0.16);
+
+    --obs-card-top: rgba(15, 27, 54, 0.90);
+    --obs-card-bot: rgba(11, 20, 42, 0.88);
+    --obs-card-border: rgba(214, 232, 255, 0.20);
+    --obs-card-specular: rgba(244, 249, 255, 0.24);
+
+    --obs-ceramic-top: #e6f0fc;
+    --obs-ceramic-bot: #cedff5;
+    --obs-ceramic-border: rgba(250, 224, 151, 0.72);
+    --obs-ceramic-ink: #0e1b36;
+    --obs-ceramic-sub: #263b61;
+
+    --obs-pedestal-bg: #081326;
+    --obs-boss-1: #1e1230;
+    --obs-boss-2: #361329;
+    --obs-boss-border: rgba(251, 113, 133, 0.62);
+
+    --obs-locked-bg: rgba(11, 19, 38, 0.64);
+    --obs-locked-border: rgba(148, 174, 214, 0.14);
+    --obs-locked-text: #8399bf;
+
+    --obs-gold-top: #fae897;
+    --obs-gold-bot: #d69b3a;
+    --obs-gold-lip: #8d6016;
+    --obs-gold-stroke: rgba(141, 96, 22, 0.45);
+
+    --obs-jade-top: #38ecc8;
+    --obs-jade-bot: #05a994;
+    --obs-jade-lip: #04685e;
+
+    --obs-diamond-top: #7dd3fc;
+    --obs-diamond-bot: #0284c7;
+    --obs-diamond-lip: #075985;
+
+    --obs-text-primary: #f8fbff;
+    --obs-text-secondary: #c5d6ee;
+    --obs-text-muted: #9eb5d9;
   }
 
   * {
@@ -517,88 +566,174 @@
   line-height: 1.3;
 }
 
-/* ===== ЕДИНАЯ ДИЗАЙН-СИСТЕМА «РУБЕЖ» (3 УРОВНЯ ГЛУБИНЫ + ТАКТИЛЬНЫЕ КНОПКИ) ===== */
-.game-chrome-top {
-  background: linear-gradient(180deg, rgba(8, 13, 25, 0.96) 0%, rgba(6, 10, 20, 0.9) 100%);
-  border-bottom: 1px solid var(--hairline-subtle);
+/* ===== «ЗВЁЗДНАЯ ОБСЕРВАТОРИЯ» — ПРОДАКШЕН-ПОВЕРХНОСТИ И КНОПКИ (60 FPS Android WebView) ===== */
+
+/* Фон приложения: звёздный сапфир + мягкая туманность + лёгкая звёздная пыль (GPU-friendly) */
+.obs-bg {
+  background-color: var(--obs-bg-bot);
+  background-image:
+    radial-gradient(1.5px 1.5px at 14% 12%, rgba(255, 255, 255, 0.45) 0%, transparent 100%),
+    radial-gradient(1.5px 1.5px at 84% 18%, rgba(56, 236, 200, 0.45) 0%, transparent 100%),
+    radial-gradient(1px 1px at 68% 36%, rgba(250, 232, 151, 0.4) 0%, transparent 100%),
+    radial-gradient(1.5px 1.5px at 22% 62%, rgba(226, 238, 255, 0.35) 0%, transparent 100%),
+    radial-gradient(1.5px 1.5px at 88% 76%, rgba(250, 232, 151, 0.38) 0%, transparent 100%),
+    radial-gradient(ellipse 95% 42% at 50% -4%, var(--obs-nebula-jade) 0%, transparent 66%),
+    radial-gradient(ellipse 75% 40% at 8% 48%, var(--obs-nebula-lunar) 0%, transparent 62%),
+    radial-gradient(ellipse 70% 34% at 92% 86%, var(--obs-nebula-gold) 0%, transparent 60%),
+    linear-gradient(180deg, var(--obs-bg-top) 0%, var(--obs-bg-mid) 52%, var(--obs-bg-bot) 100%);
+}
+
+/* Фиксированный HUD (допустим backdrop-filter: blur(14px), т.к. элементы не скроллятся) */
+.obs-chrome-top {
+  background: linear-gradient(180deg, rgba(15, 25, 48, 0.92) 0%, rgba(15, 25, 48, 0.86) 100%);
+  border-bottom: 1px solid var(--obs-chrome-border);
+  box-shadow: 0 6px 18px -10px rgba(4, 10, 24, 0.72);
   backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
 }
 
-.game-chrome-bottom {
-  background: linear-gradient(180deg, rgba(8, 13, 25, 0.92) 0%, rgba(5, 8, 17, 0.98) 100%);
-  border-top: 1px solid var(--hairline-subtle);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
-  backdrop-filter: blur(16px);
-}
-
-/* Уровень 1: спокойная матовая карточка с едва заметным верхним бликом */
-.game-surface {
-  background-color: var(--surface-1);
-  border: 1px solid var(--hairline-subtle);
+.obs-chrome-nav {
+  background: linear-gradient(180deg, rgba(21, 35, 66, 0.90) 0%, var(--obs-chrome-nav-bg) 100%);
+  border: 1px solid var(--obs-chrome-border);
   box-shadow:
-    inset 0 1px 0 var(--hairline-top),
-    0 8px 24px -12px rgba(2, 6, 23, 0.72);
+    inset 0 1px 0 rgba(244, 249, 255, 0.18),
+    0 10px 24px -10px rgba(4, 10, 24, 0.78);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
 }
 
-/* Уровень 2: фокусная карточка главного действия */
-.game-surface-focus {
-  background: linear-gradient(155deg, rgba(20, 35, 58, 0.96) 0%, rgba(11, 18, 33, 0.96) 100%);
-  border: 1px solid rgba(45, 212, 191, 0.36);
+/* Скроллящиеся карточки — СТРОГО БЕЗ backdrop-filter, макс. 2 слоя box-shadow */
+.obs-card {
+  background: linear-gradient(180deg, var(--obs-card-top) 0%, var(--obs-card-bot) 100%);
+  border: 1px solid var(--obs-card-border);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.14),
-    0 12px 28px -12px rgba(20, 184, 166, 0.34);
+    inset 0 1px 0 var(--obs-card-specular),
+    0 8px 18px -10px rgba(4, 10, 24, 0.7);
 }
 
-/* Уровень 2 (Босс / Кульминация) */
-.game-surface-boss {
-  background: linear-gradient(155deg, rgba(46, 26, 18, 0.9) 0%, rgba(15, 19, 34, 0.95) 68%);
-  border: 1px solid rgba(251, 191, 36, 0.38);
+/* Заблокированные миссии / недоступные элементы — чётко слабее пройденных */
+.obs-card-locked {
+  background: var(--obs-locked-bg);
+  border: 1px solid var(--obs-locked-border);
+  color: var(--obs-locked-text);
+}
+
+/* Смягчённая лунная керамика — не более 1 блока на экране (только главный фокус) */
+.obs-ceramic {
+  background: linear-gradient(160deg, var(--obs-ceramic-top) 0%, var(--obs-ceramic-bot) 100%);
+  border: 1.5px solid var(--obs-ceramic-border);
+  border-radius: 14px;
+  color: var(--obs-ceramic-ink);
   box-shadow:
-    inset 0 1px 0 rgba(254, 240, 138, 0.16),
-    0 12px 28px -12px rgba(245, 158, 11, 0.26);
+    inset 0 1px 0 rgba(255, 255, 255, 0.85),
+    0 12px 24px -10px rgba(4, 10, 24, 0.68);
 }
 
-/* Вдавленный рельс для сегментного переключателя */
-.game-rail {
-  background-color: var(--surface-sunken);
-  border: 1px solid rgba(148, 163, 184, 0.09);
-  box-shadow: inset 0 2px 6px rgba(2, 6, 23, 0.65);
+/* Глубокая витрина (оружие / превью) */
+.obs-pedestal {
+  background-color: var(--obs-pedestal-bg);
+  border: 1px solid rgba(226, 238, 255, 0.16);
+  box-shadow: inset 0 3px 10px rgba(2, 6, 18, 0.72);
 }
 
-/* Тактильная главная игровая кнопка «В бой» */
-.btn-game-primary {
-  background: linear-gradient(180deg, #5eead4 0%, #14b8a6 100%);
-  color: #031519;
+/* Карточка Босса сектора */
+.obs-boss-card {
+  background: linear-gradient(135deg, var(--obs-boss-1) 0%, var(--obs-boss-2) 100%);
+  border: 1px solid var(--obs-boss-border);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.55),
-    0 4px 14px -2px rgba(20, 184, 166, 0.45),
-    0 2px 0 rgba(13, 148, 136, 0.85);
-  transition: transform 140ms cubic-bezier(0.16, 1, 0.3, 1), filter 140ms ease;
-}
-.btn-game-primary:hover {
-  filter: brightness(1.06);
-}
-.btn-game-primary:active {
-  transform: scale(0.98) translateY(1px);
-  filter: brightness(0.98);
+    inset 0 1px 0 rgba(255, 212, 220, 0.18),
+    0 10px 22px -10px rgba(24, 6, 20, 0.75);
 }
 
-/* Тактильная акцентная кнопка (Разлом дня / Босс) */
-.btn-game-amber {
-  background: linear-gradient(180deg, #fde047 0%, #f59e0b 100%);
-  color: #1c1002;
+/* Сапфировый рельс переключателей (режимы / акты) */
+.obs-rail {
+  background: rgba(9, 16, 33, 0.62);
+  border: 1px solid rgba(226, 238, 255, 0.14);
+  box-shadow: inset 0 2px 5px rgba(4, 10, 24, 0.52);
+}
+
+/* Единая матрица кнопок (min-height: 44px, active:translate-y-[1px]) */
+.obs-btn-gold {
+  min-height: 44px;
+  background: linear-gradient(180deg, var(--obs-gold-top) 0%, var(--obs-gold-bot) 100%);
+  color: #1a1003;
+  border: 1px solid var(--obs-gold-stroke);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.58),
-    0 4px 14px -2px rgba(245, 158, 11, 0.44),
-    0 2px 0 rgba(180, 83, 9, 0.85);
-  transition: transform 140ms cubic-bezier(0.16, 1, 0.3, 1), filter 140ms ease;
+    inset 0 1px 0 rgba(255, 253, 242, 0.75),
+    0 3px 0 var(--obs-gold-lip);
+  transition: transform 110ms ease, filter 120ms ease;
 }
-.btn-game-amber:hover {
-  filter: brightness(1.06);
+.obs-btn-gold:hover {
+  filter: brightness(1.05);
 }
-.btn-game-amber:active {
-  transform: scale(0.98) translateY(1px);
-  filter: brightness(0.98);
+.obs-btn-gold:active {
+  transform: translateY(1px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 253, 242, 0.7),
+    0 2px 0 var(--obs-gold-lip);
+}
+
+.obs-btn-jade {
+  min-height: 44px;
+  background: linear-gradient(180deg, var(--obs-jade-top) 0%, var(--obs-jade-bot) 100%);
+  color: #03211e;
+  border: 1px solid rgba(4, 104, 94, 0.48);
+  box-shadow:
+    inset 0 1px 0 rgba(226, 255, 249, 0.72),
+    0 3px 0 var(--obs-jade-lip);
+  transition: transform 110ms ease, filter 120ms ease;
+}
+.obs-btn-jade:hover {
+  filter: brightness(1.05);
+}
+.obs-btn-jade:active {
+  transform: translateY(1px);
+  box-shadow:
+    inset 0 1px 0 rgba(226, 255, 249, 0.65),
+    0 2px 0 var(--obs-jade-lip);
+}
+
+.obs-btn-diamond {
+  min-height: 44px;
+  background: linear-gradient(180deg, var(--obs-diamond-top) 0%, var(--obs-diamond-bot) 100%);
+  color: #041929;
+  border: 1px solid rgba(7, 89, 133, 0.5);
+  box-shadow:
+    inset 0 1px 0 rgba(224, 242, 254, 0.72),
+    0 3px 0 var(--obs-diamond-lip);
+  transition: transform 110ms ease, filter 120ms ease;
+}
+.obs-btn-diamond:hover {
+  filter: brightness(1.05);
+}
+.obs-btn-diamond:active {
+  transform: translateY(1px);
+  box-shadow:
+    inset 0 1px 0 rgba(224, 242, 254, 0.65),
+    0 2px 0 var(--obs-diamond-lip);
+}
+
+.obs-btn-secondary {
+  min-height: 44px;
+  background: rgba(226, 238, 255, 0.10);
+  color: var(--obs-text-primary);
+  border: 1px solid rgba(226, 238, 255, 0.22);
+  transition: transform 110ms ease, background-color 140ms ease;
+}
+.obs-btn-secondary:hover {
+  background: rgba(226, 238, 255, 0.16);
+}
+.obs-btn-secondary:active {
+  transform: translateY(1px);
+}
+
+.obs-btn-disabled {
+  min-height: 44px;
+  background: rgba(30, 44, 74, 0.72);
+  color: #7a90b5;
+  border: 1px solid rgba(148, 174, 214, 0.14);
+  box-shadow: none;
+  cursor: not-allowed;
 }
 
 /* Desktop keyboard hints (Q/W/E): hidden on touch/mobile devices */

@@ -753,10 +753,10 @@ export const SkillSelector: React.FC<SkillSelectorProps> = ({
   return (
     <div className="space-y-2.5">
       {/* Compact Active 3-Slot Selector (Слот 1 / Слот 2 / Слот 3) */}
-      <div className="rounded-xl border border-slate-800 bg-slate-900/65 p-2.5">
+      <div className="obs-card rounded-2xl p-2.5">
         <div className="mb-1.5 flex items-center justify-between gap-2 text-xs">
-          <span className="font-semibold text-slate-200">Активные слоты</span>
-          <span className="font-mono-num text-[11px] text-teal-300">
+          <span className="font-semibold text-[#F5F8FF]">Активные слоты</span>
+          <span className="font-mono-num text-[11px] font-semibold text-[#38ECC8]">
             Слот {SLOT_NUMBERS[activeSlotIndex]}
           </span>
         </div>
@@ -776,35 +776,26 @@ export const SkillSelector: React.FC<SkillSelectorProps> = ({
                   soundEngine.uiClick();
                   setActiveSlotIndex(slotIdx as 0 | 1 | 2);
                 }}
-                className={`flex min-w-0 flex-col items-start overflow-hidden rounded-lg border p-1.5 text-left transition-all ${
-                  isSlotSelected
-                    ? 'bg-slate-800/95'
-                    : 'border-slate-800 bg-slate-950/75 hover:border-slate-600'
+                className={`obs-pedestal flex min-w-0 flex-col items-start overflow-hidden rounded-xl p-2 text-left transition-all ${
+                  isSlotSelected ? 'ring-1 ring-[#FAE897]/55' : 'hover:border-[#E2EEFF]/30'
                 }`}
-                style={
-                  isSlotSelected
-                    ? {
-                        borderColor: def.accent,
-                        boxShadow: `0 0 10px -5px ${def.accent}`,
-                      }
-                    : undefined
-                }
+                style={isSlotSelected ? { borderColor: def.accent } : undefined}
               >
                 <div className="flex w-full items-center justify-between gap-1">
                   <SkillEmblem skill={def} size={20} />
                   <span
                     className="font-mono-num text-[11px] font-bold"
-                    style={{ color: isSlotSelected ? def.accent : '#94A3B8' }}
+                    style={{ color: isSlotSelected ? def.accent : '#9CB2D4' }}
                   >
                     Слот {SLOT_NUMBERS[slotIdx]}
                   </span>
                 </div>
-                <div className="mt-1 truncate w-full text-[11px] font-semibold leading-tight text-slate-100">
+                <div className="mt-1 w-full truncate text-[11px] font-semibold leading-tight text-[#F5F8FF]">
                   {def.name}
                 </div>
-                <div className="mt-0.5 flex w-full items-center justify-between gap-1 font-mono-num text-[11px] leading-none text-slate-400">
+                <div className="mt-0.5 flex w-full items-center justify-between gap-1 font-mono-num text-[11px] leading-none text-[#9CB2D4]">
                   <span>Ур.{lv}</span>
-                  <span className="font-bold text-teal-300">{rating.powerPct}%</span>
+                  <span className="font-bold text-[#38ECC8]">{rating.powerPct}%</span>
                 </div>
               </button>
             );
@@ -813,18 +804,18 @@ export const SkillSelector: React.FC<SkillSelectorProps> = ({
       </div>
 
       {/* Single-Row Branch Filter + Sort Toggle */}
-      <div className="flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-900/55 p-1.5">
-        <HorizontalScrollStrip className="flex min-w-0 flex-1 gap-1">
+      <div className="obs-rail flex items-center gap-1.5 rounded-2xl p-1.5">
+        <HorizontalScrollStrip className="scroll-fade-r flex min-w-0 flex-1 gap-1 pr-6">
           <button
             type="button"
             onClick={() => {
               soundEngine.uiTab();
               setBranchFilter('all');
             }}
-            className={`min-h-[34px] shrink-0 rounded-lg px-2.5 text-[11px] font-semibold whitespace-nowrap transition-colors ${
+            className={`min-h-[38px] shrink-0 rounded-xl px-2.5 text-[11.5px] font-semibold whitespace-nowrap transition-colors ${
               branchFilter === 'all'
-                ? 'bg-slate-800 text-teal-300'
-                : 'text-slate-400 hover:text-slate-200'
+                ? 'bg-[#E2EEFF]/[0.18] text-[#F5F8FF] ring-1 ring-[#FAE897]/45'
+                : 'text-[#9CB2D4] hover:text-white'
             }`}
           >
             Все
@@ -837,10 +828,10 @@ export const SkillSelector: React.FC<SkillSelectorProps> = ({
                 soundEngine.uiTab();
                 setBranchFilter(b.id);
               }}
-              className={`min-h-[34px] shrink-0 rounded-lg px-2.5 text-[11px] font-semibold whitespace-nowrap transition-colors ${
+              className={`min-h-[38px] shrink-0 rounded-xl px-2.5 text-[11.5px] font-semibold whitespace-nowrap transition-colors ${
                 branchFilter === b.id
-                  ? 'bg-slate-800 text-slate-100'
-                  : 'text-slate-400 hover:text-slate-200'
+                  ? 'bg-[#E2EEFF]/[0.18] text-[#F5F8FF] ring-1 ring-[#E2EEFF]/35'
+                  : 'text-[#9CB2D4] hover:text-white'
               }`}
               style={branchFilter === b.id ? { color: b.accent } : undefined}
             >
@@ -856,10 +847,8 @@ export const SkillSelector: React.FC<SkillSelectorProps> = ({
             setSortMode((prev) => (prev === 'branch' ? 'power' : 'branch'));
           }}
           title={sortMode === 'power' ? 'Сортировка: по мощи' : 'Сортировка: по веткам'}
-          className={`flex min-h-[34px] shrink-0 items-center gap-1 rounded-lg border px-2 text-[11px] font-semibold whitespace-nowrap transition-colors ${
-            sortMode === 'power'
-              ? 'border-amber-400/50 bg-amber-500/15 text-amber-300'
-              : 'border-slate-700/80 bg-slate-950/80 text-slate-300 hover:border-slate-600'
+          className={`obs-btn-secondary flex !min-h-[38px] shrink-0 items-center gap-1 rounded-xl px-2.5 text-[11px] font-semibold whitespace-nowrap ${
+            sortMode === 'power' ? 'border-[#FAE897]/50 bg-[#FAE897]/15 text-[#FAE897]' : ''
           }`}
         >
           <ArrowDownWideNarrow className="h-3.5 w-3.5" />
@@ -894,26 +883,19 @@ export const SkillSelector: React.FC<SkillSelectorProps> = ({
           return (
             <div
               key={def.id}
-              className={`rounded-xl border p-3 transition-all ${
-                isEquipped
-                  ? 'bg-slate-900/90'
-                  : unlocked
-                    ? 'border-slate-800/90 bg-slate-900/50'
-                    : 'border-slate-800/60 bg-slate-950/55'
+              className={`rounded-2xl p-3 transition-all ${
+                unlocked ? 'obs-card' : 'obs-card-locked'
               }`}
-              style={
-                isEquipped
-                  ? {
-                      borderColor: def.accent,
-                      boxShadow: `0 0 14px -7px ${def.accent}`,
-                    }
-                  : undefined
-              }
+              style={isEquipped ? { borderColor: def.accent } : undefined}
             >
-              {/* Compact Front Face: Emblem + Name/Tier/Level + Power % + 1-line summary */}
+              {/* Compact Front Face: Emblem inside .obs-pedestal + Name/Tier/Level + Power % */}
               <div className="flex items-start gap-2.5">
-                <div className={!unlocked ? 'opacity-60' : undefined}>
-                  <SkillEmblem skill={def} size={36} level={unlocked ? level : undefined} locked={!unlocked} />
+                <div
+                  className={`obs-pedestal flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${
+                    !unlocked ? 'opacity-65' : ''
+                  }`}
+                >
+                  <SkillEmblem skill={def} size={34} level={unlocked ? level : undefined} locked={!unlocked} />
                 </div>
 
                 <div className="min-w-0 flex-1">
@@ -925,24 +907,31 @@ export const SkillSelector: React.FC<SkillSelectorProps> = ({
                         >
                           {tierMeta.shortLabel}
                         </span>
-                        <h3 className="truncate text-sm font-semibold text-slate-100">{def.name}</h3>
+                        <h3 className={`truncate text-sm font-semibold ${unlocked ? 'text-[#F5F8FF]' : 'text-[#9CB2D4]'}`}>
+                          {def.name}
+                        </h3>
+                        {isEquipped && (
+                          <span className="rounded-full border border-[#38ECC8]/40 bg-[#38ECC8]/14 px-1.5 py-px text-[10px] font-bold text-[#38ECC8]">
+                            Слот {SLOT_NUMBERS[equippedSlotIdx]}
+                          </span>
+                        )}
                       </div>
                       <div
                         className="mt-0.5 truncate text-[11px] font-medium"
-                        style={{ color: def.accent }}
+                        style={{ color: unlocked ? def.accent : '#7C92B8' }}
                       >
                         {def.shortHint}
                       </div>
                     </div>
 
                     <div className="shrink-0 text-right font-mono-num leading-tight">
-                      <div className="text-xs font-bold text-teal-300">
+                      <div className="text-xs font-bold text-[#38ECC8]">
                         Мощь {rating.powerPct}%
                       </div>
-                      <div className="text-[11px] text-slate-400">
+                      <div className="text-[11px] text-[#9CB2D4]">
                         {unlocked ? `Ур.${level}/${def.maxLevel}` : `${cooldownSec}с`}
                         {!isEquipped && deltaWeakest > 0 && (
-                          <span className="ml-1 text-emerald-400">+{deltaWeakest}%</span>
+                          <span className="ml-1 text-emerald-300">+{deltaWeakest}%</span>
                         )}
                       </div>
                     </div>
@@ -952,7 +941,7 @@ export const SkillSelector: React.FC<SkillSelectorProps> = ({
 
               {/* Action Row + Details Toggle */}
               {unlocked ? (
-                <div className="mt-2.5 flex flex-wrap items-center justify-between gap-1.5 border-t border-slate-800/70 pt-2">
+                <div className="mt-2.5 flex flex-wrap items-center justify-between gap-1.5 border-t border-[#E2EEFF]/12 pt-2.5">
                   <div className="flex items-center gap-1.5">
                     <button
                       type="button"
@@ -961,12 +950,10 @@ export const SkillSelector: React.FC<SkillSelectorProps> = ({
                         soundEngine.uiClick();
                         onEquipSkill(def.id, activeSlotIndex);
                       }}
-                      className={`flex min-h-[36px] items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap transition-all ${
+                      className={`flex items-center gap-1 rounded-xl px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap ${
                         isInActiveSlot
-                          ? 'cursor-default border-slate-700 bg-slate-800 text-teal-300'
-                          : isEquipped
-                            ? 'border-slate-700 bg-slate-900 text-slate-200 hover:border-slate-500 active:scale-95'
-                            : 'border-slate-700 bg-slate-900 text-slate-100 hover:border-teal-400/70 active:scale-95'
+                          ? 'min-h-[40px] cursor-default border border-[#38ECC8]/45 bg-[#38ECC8]/14 text-[#9FFAE6]'
+                          : 'obs-btn-secondary !min-h-[40px]'
                       }`}
                     >
                       {isInActiveSlot ? (
@@ -987,10 +974,8 @@ export const SkillSelector: React.FC<SkillSelectorProps> = ({
                       type="button"
                       onClick={() => toggleSkillDetails(def.id)}
                       aria-expanded={detailsExpanded}
-                      className={`inline-flex min-h-[36px] items-center gap-0.5 rounded-lg border px-2 py-1 text-[11px] font-semibold transition-colors ${
-                        detailsExpanded
-                          ? 'border-teal-400/50 bg-teal-500/10 text-teal-200'
-                          : 'border-slate-800 bg-slate-950/70 text-slate-400 hover:border-slate-700 hover:text-slate-200'
+                      className={`obs-btn-secondary inline-flex !min-h-[40px] items-center gap-0.5 rounded-xl px-2.5 py-1 text-[11px] font-semibold ${
+                        detailsExpanded ? 'border-[#38ECC8]/50 bg-[#38ECC8]/14 text-[#9FFAE6]' : ''
                       }`}
                     >
                       <span>Детали</span>
@@ -1007,12 +992,8 @@ export const SkillSelector: React.FC<SkillSelectorProps> = ({
                       type="button"
                       disabled={!canUpgrade}
                       onClick={() => onUpgradeSkill(def.id)}
-                      className={`flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap transition-all ${
-                        isMax
-                          ? 'cursor-default bg-slate-800/80 text-slate-500'
-                          : canUpgrade
-                            ? 'bg-teal-400 text-slate-950 hover:bg-teal-300 active:scale-95'
-                            : 'cursor-not-allowed bg-slate-800/70 text-slate-500'
+                      className={`flex shrink-0 items-center gap-1.5 rounded-xl px-3 py-1 text-[11px] font-bold whitespace-nowrap ${
+                        isMax || !canUpgrade ? 'obs-btn-disabled !min-h-[40px]' : 'obs-btn-jade !min-h-[40px]'
                       }`}
                     >
                       {isMax ? (
@@ -1037,16 +1018,14 @@ export const SkillSelector: React.FC<SkillSelectorProps> = ({
                 </div>
               ) : (
                 def.synthesis && (
-                  <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-slate-800/70 pt-2">
+                  <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-[#E2EEFF]/12 pt-2.5">
                     <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1 text-[11px]">
                       <button
                         type="button"
                         onClick={() => toggleSkillDetails(def.id)}
                         aria-expanded={detailsExpanded}
-                        className={`inline-flex min-h-[34px] items-center gap-0.5 rounded-lg border px-2 py-1 text-[11px] font-semibold transition-colors ${
-                          detailsExpanded
-                            ? 'border-teal-400/50 bg-teal-500/10 text-teal-200'
-                            : 'border-slate-800 bg-slate-950/70 text-slate-400 hover:border-slate-700 hover:text-slate-200'
+                        className={`obs-btn-secondary inline-flex !min-h-[40px] items-center gap-0.5 rounded-xl px-2.5 py-1 text-[11px] font-semibold ${
+                          detailsExpanded ? 'border-[#38ECC8]/50 bg-[#38ECC8]/14 text-[#9FFAE6]' : ''
                         }`}
                       >
                         <span>Детали</span>
@@ -1083,10 +1062,8 @@ export const SkillSelector: React.FC<SkillSelectorProps> = ({
                           soundEngine.upgradePick();
                           onSynthesizeSkill(def.id);
                         }}
-                        className={`flex min-h-[36px] shrink-0 items-center justify-center gap-1 rounded-lg px-3 py-1 text-xs font-semibold whitespace-nowrap transition-all ${
-                          synth.canSynthesize
-                            ? 'bg-violet-400 text-slate-950 hover:bg-violet-300 active:scale-95'
-                            : 'cursor-not-allowed bg-slate-800 text-slate-500'
+                        className={`flex shrink-0 items-center justify-center gap-1 rounded-xl px-3 py-1 text-xs font-bold whitespace-nowrap ${
+                          synth.canSynthesize ? 'obs-btn-jade !min-h-[40px]' : 'obs-btn-disabled !min-h-[40px]'
                         }`}
                       >
                         {!synth.canSynthesize && <Lock className="h-3 w-3" />}
@@ -1099,8 +1076,8 @@ export const SkillSelector: React.FC<SkillSelectorProps> = ({
 
               {/* Expandable Skill Details Drawer */}
               {detailsExpanded && (
-                <div className="mt-2.5 space-y-2 border-t border-slate-800/80 pt-2 text-[11px]">
-                  <p className="leading-relaxed text-slate-300">{def.description}</p>
+                <div className="mt-2.5 space-y-2 border-t border-[#E2EEFF]/12 pt-2 text-[11px]">
+                  <p className="leading-relaxed text-[#C6D5EE]">{def.description}</p>
 
                   {(() => {
                     const inspectorRows = getSkillInspectorNumbers(def, unlocked ? level : 1);

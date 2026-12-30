@@ -213,28 +213,30 @@ export const HeroUpgrades: React.FC<HeroUpgradesProps> = ({
 
   return (
     <div className="flex-1 overflow-y-auto custom-scroll px-3.5 pb-6 pt-2.5">
-      {/* Compact Hero Summary Card (~72px collapsed) */}
-      <div className="mb-2.5 rounded-xl border border-slate-800 bg-slate-900/65 p-2.5">
+      {/* Compact Hero Summary Card */}
+      <div className="obs-card mb-2.5 rounded-2xl p-2.5">
         <div className="flex items-center gap-2.5">
-          <GuardianCanvasPreview skin={activeSkin} weaponId={progress.selectedWeapon} size={52} />
+          <div className="obs-pedestal shrink-0 overflow-hidden rounded-xl border-[#FAE897]/40 p-0.5">
+            <GuardianCanvasPreview skin={activeSkin} weaponId={progress.selectedWeapon} size={50} />
+          </div>
 
           {/* 2 Primary Stats: Damage & Core HP */}
           <div className="grid min-w-0 flex-1 grid-cols-2 gap-2">
             <div className="min-w-0">
-              <div className="text-[11px] leading-tight text-slate-400">Урон</div>
-              <div className="font-mono-num truncate text-sm font-bold tabular-nums text-slate-100">
+              <div className="text-[11px] font-semibold leading-tight text-[#9CB2D4]">Урон</div>
+              <div className="font-mono-num truncate text-[15px] font-bold tabular-nums text-[#FAE897]">
                 {weaponShotDmg}
               </div>
             </div>
             <div className="min-w-0">
-              <div className="text-[11px] leading-tight text-slate-400">ОЗ Ядра</div>
-              <div className="font-mono-num truncate text-sm font-bold tabular-nums text-slate-100">
+              <div className="text-[11px] font-semibold leading-tight text-[#9CB2D4]">ОЗ Ядра</div>
+              <div className="font-mono-num truncate text-[15px] font-bold tabular-nums text-[#38ECC8]">
                 {bastionHp}
               </div>
             </div>
           </div>
 
-          {/* Right Controls: Diamond Shop icon button + Details toggle */}
+          {/* Right Controls: Diamond Shop button + Details button (>=40px) */}
           <div className="flex shrink-0 items-center gap-1.5">
             {onOpenDiamondShop && (
               <button
@@ -245,7 +247,7 @@ export const HeroUpgrades: React.FC<HeroUpgradesProps> = ({
                 }}
                 title={`Алмазный магазин (${(progress.diamonds || 0).toLocaleString('ru-RU')})`}
                 aria-label="Алмазный магазин"
-                className="flex h-[38px] w-[38px] items-center justify-center rounded-lg border border-sky-400/45 bg-sky-950/65 text-sky-200 transition-colors hover:border-sky-300/70 active:scale-95"
+                className="obs-btn-diamond flex !min-h-[40px] h-10 w-10 items-center justify-center rounded-xl p-0"
               >
                 <ResourceIcon type="diamonds" size={16} />
               </button>
@@ -257,10 +259,8 @@ export const HeroUpgrades: React.FC<HeroUpgradesProps> = ({
                 setDetailsOpen((v) => !v);
               }}
               aria-expanded={detailsOpen}
-              className={`flex min-h-[38px] items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
-                detailsOpen
-                  ? 'border-teal-400/50 bg-teal-500/15 text-teal-200'
-                  : 'border-slate-700/90 bg-slate-950/80 text-slate-300 hover:border-slate-600'
+              className={`obs-btn-secondary flex !min-h-[40px] items-center gap-1 rounded-xl px-2.5 py-1 text-[11.5px] font-semibold ${
+                detailsOpen ? 'border-[#38ECC8]/55 bg-[#38ECC8]/15 text-[#9FFAE6]' : ''
               }`}
             >
               <span>Детали</span>
@@ -275,21 +275,21 @@ export const HeroUpgrades: React.FC<HeroUpgradesProps> = ({
 
         {/* Collapsible Details: Secondary Stats, Formulas, Resources & Loadout Presets */}
         {detailsOpen && (
-          <div className="mt-2.5 space-y-2.5 border-t border-slate-800/80 pt-2.5">
+          <div className="mt-2.5 space-y-2.5 border-t border-[#E2EEFF]/12 pt-2.5">
             {/* Secondary stats + secondary resources */}
             <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                <span className="text-slate-400">
+                <span className="text-[#9CB2D4]">
                   Темп:{' '}
-                  <strong className="font-mono-num text-slate-200">{weaponFireRate}/с</strong>
+                  <strong className="font-mono-num text-[#F5F8FF]">{weaponFireRate}/с</strong>
                 </span>
-                <span className="text-slate-400">
+                <span className="text-[#9CB2D4]">
                   Золото:{' '}
-                  <strong className="font-mono-num text-amber-300">+{goldBonusPct}%</strong>
+                  <strong className="font-mono-num text-[#FAE897]">+{goldBonusPct}%</strong>
                 </span>
-                <span className="text-slate-400">
+                <span className="text-[#9CB2D4]">
                   Навыки:{' '}
-                  <strong className="font-mono-num text-teal-300">+{skillPowerPct}%</strong>
+                  <strong className="font-mono-num text-[#38ECC8]">+{skillPowerPct}%</strong>
                 </span>
               </div>
               {(progress.techData > 0 || (progress.swarmCores || 0) > 0) && (
@@ -311,22 +311,22 @@ export const HeroUpgrades: React.FC<HeroUpgradesProps> = ({
             </div>
 
             {/* Real combat breakdown (matches combatEngine) */}
-            <div className="space-y-0.5 rounded-lg border border-slate-800/80 bg-slate-950/65 px-2.5 py-1.5 text-[11px] text-slate-400">
+            <div className="obs-pedestal space-y-0.5 rounded-xl px-2.5 py-2 text-[11px] text-[#C6D5EE]">
               <div>
-                Урон: База <span className="font-mono-num text-slate-200">18</span>
+                Урон: База <span className="font-mono-num font-semibold text-[#F5F8FF]">18</span>
                 {progress.metaUpgrades.attack > 0 && ` · Модули ${pctLabel(moduleAttackMult)}`}
                 {garrison.campaignDamageMult > 1 && ` · Гарнизон ${pctLabel(garrison.campaignDamageMult)}`}
                 {mastery.campaignAllDamageMult > 1 && ` · База ${pctLabel(mastery.campaignAllDamageMult)}`}
               </div>
               <div>
-                Ядро: Штаб <span className="font-mono-num text-slate-200">{pctLabel(ccHpMult)}</span>
+                Ядро: Штаб <span className="font-mono-num font-semibold text-[#F5F8FF]">{pctLabel(ccHpMult)}</span>
                 {progress.metaUpgrades.bastionHp > 0 && ` · Модули ${pctLabel(moduleHpMult)}`}
                 {garrison.fortificationHpMult > 1 && ` · Гарнизон ${pctLabel(garrison.fortificationHpMult)}`}
               </div>
             </div>
 
             {/* 3 Quick Loadout Presets (Босс / Толпа / Фарм / Сохранить) */}
-            <div className="flex items-center gap-1 rounded-lg border border-slate-800 bg-slate-950/75 p-1">
+            <div className="obs-rail flex items-center gap-1 rounded-xl p-1">
               {(['boss', 'crowd', 'farm'] as const).map((pid) => {
                 const saved = Boolean(presets[pid]);
                 const isCurrent = activePresetId === pid;
@@ -340,16 +340,16 @@ export const HeroUpgrades: React.FC<HeroUpgradesProps> = ({
                         ? `Загрузить сборку «${LOADOUT_PRESET_LABELS[pid]}»`
                         : `Выбрать слот «${LOADOUT_PRESET_LABELS[pid]}» и сохранить текущую сборку`
                     }
-                    className={`flex min-h-[36px] flex-1 items-center justify-center gap-1 rounded-md px-2 text-[11px] font-semibold whitespace-nowrap transition-colors ${
+                    className={`flex min-h-[40px] flex-1 items-center justify-center gap-1 rounded-lg px-2 text-[11px] font-semibold whitespace-nowrap transition-colors ${
                       isCurrent
-                        ? 'bg-slate-800 text-teal-300'
+                        ? 'bg-[#E2EEFF]/[0.18] text-[#F5F8FF] ring-1 ring-[#FAE897]/45'
                         : saved
-                          ? 'text-slate-300 hover:bg-slate-900'
-                          : 'text-slate-500 hover:text-slate-300'
+                          ? 'text-[#C6D5EE] hover:bg-[#E2EEFF]/[0.08]'
+                          : 'text-[#8CA4CC] hover:text-[#E6F0FC]'
                     }`}
                   >
                     <span>{LOADOUT_PRESET_LABELS[pid]}</span>
-                    {saved && <span className="h-1.5 w-1.5 rounded-full bg-teal-400" />}
+                    {saved && <span className="h-1.5 w-1.5 rounded-full bg-[#38ECC8]" />}
                   </button>
                 );
               })}
@@ -357,7 +357,7 @@ export const HeroUpgrades: React.FC<HeroUpgradesProps> = ({
                 type="button"
                 onClick={saveCurrentPreset}
                 title={`Сохранить текущее оружие, 3 навыка и напарника в пресет «${LOADOUT_PRESET_LABELS[activePresetId]}»`}
-                className="flex min-h-[36px] shrink-0 items-center gap-1 rounded-md border border-teal-500/40 bg-teal-500/15 px-2 text-[11px] font-semibold text-teal-200 whitespace-nowrap transition-colors hover:bg-teal-500/25 active:scale-95"
+                className="obs-btn-secondary flex !min-h-[40px] shrink-0 items-center gap-1 rounded-lg border-[#38ECC8]/40 bg-[#38ECC8]/15 px-2.5 text-[11px] font-semibold text-[#9FFAE6] whitespace-nowrap"
               >
                 <Save className="h-3 w-3 shrink-0" />
                 <span>Сохранить</span>
@@ -367,8 +367,8 @@ export const HeroUpgrades: React.FC<HeroUpgradesProps> = ({
         )}
       </div>
 
-      {/* Single-Row Horizontal Scrollable Sub-tab Strip (soft right fade, no scrollbar) */}
-      <HorizontalScrollStrip className="mb-2.5 flex gap-1 rounded-xl border border-slate-800 bg-slate-950/75 p-1">
+      {/* Single-Row Horizontal Scrollable Sub-tab Strip (overflow-x-auto, unified active capsule) */}
+      <HorizontalScrollStrip className="obs-rail scroll-fade-r mb-2.5 flex gap-1 rounded-2xl p-1 pr-6">
         <button
           type="button"
           data-tutorial-target="hero-tab-arsenal"
@@ -376,10 +376,10 @@ export const HeroUpgrades: React.FC<HeroUpgradesProps> = ({
             soundEngine.uiTab();
             setSubTab('arsenal');
           }}
-          className={`flex min-h-[38px] shrink-0 items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
+          className={`flex min-h-[40px] shrink-0 items-center justify-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition-all whitespace-nowrap active:translate-y-[1px] ${
             subTab === 'arsenal'
-              ? 'bg-slate-800 text-teal-300'
-              : 'text-slate-400 hover:text-slate-200'
+              ? 'bg-[#E2EEFF]/[0.18] text-[#F5F8FF] ring-1 ring-[#FAE897]/50 shadow-[inset_0_1px_0_rgba(255,255,255,0.28)]'
+              : 'text-[#B6C9E8] hover:text-white'
           }`}
         >
           <Crosshair className="h-3.5 w-3.5 shrink-0" />
@@ -402,12 +402,12 @@ export const HeroUpgrades: React.FC<HeroUpgradesProps> = ({
               ? 'Навыки'
               : `Откроется после ${UNLOCK_BADGES.labCraftExpeditions}`
           }
-          className={`flex min-h-[38px] shrink-0 items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
+          className={`flex min-h-[40px] shrink-0 items-center justify-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition-all whitespace-nowrap active:translate-y-[1px] ${
             !skillsUnlocked
-              ? 'text-slate-400 opacity-75'
+              ? 'text-[#7C92B8]'
               : subTab === 'skills'
-                ? 'bg-slate-800 text-teal-300'
-                : 'text-slate-400 hover:text-slate-200'
+                ? 'bg-[#E2EEFF]/[0.18] text-[#F5F8FF] ring-1 ring-[#FAE897]/50 shadow-[inset_0_1px_0_rgba(255,255,255,0.28)]'
+                : 'text-[#B6C9E8] hover:text-white'
           }`}
         >
           {skillsUnlocked ? (
@@ -423,10 +423,10 @@ export const HeroUpgrades: React.FC<HeroUpgradesProps> = ({
             soundEngine.uiTab();
             setSubTab('squad');
           }}
-          className={`flex min-h-[38px] shrink-0 items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
+          className={`flex min-h-[40px] shrink-0 items-center justify-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition-all whitespace-nowrap active:translate-y-[1px] ${
             subTab === 'squad'
-              ? 'bg-slate-800 text-emerald-300'
-              : 'text-slate-400 hover:text-slate-200'
+              ? 'bg-[#E2EEFF]/[0.18] text-[#F5F8FF] ring-1 ring-[#38ECC8]/50 shadow-[inset_0_1px_0_rgba(255,255,255,0.28)]'
+              : 'text-[#B6C9E8] hover:text-white'
           }`}
         >
           <Users className="h-3.5 w-3.5 shrink-0" />
@@ -439,10 +439,10 @@ export const HeroUpgrades: React.FC<HeroUpgradesProps> = ({
             soundEngine.uiTab();
             setSubTab('modules');
           }}
-          className={`flex min-h-[38px] shrink-0 items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
+          className={`flex min-h-[40px] shrink-0 items-center justify-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition-all whitespace-nowrap active:translate-y-[1px] ${
             subTab === 'modules'
-              ? 'bg-slate-800 text-teal-300'
-              : 'text-slate-400 hover:text-slate-200'
+              ? 'bg-[#E2EEFF]/[0.18] text-[#F5F8FF] ring-1 ring-[#38ECC8]/50 shadow-[inset_0_1px_0_rgba(255,255,255,0.28)]'
+              : 'text-[#B6C9E8] hover:text-white'
           }`}
         >
           <Wrench className="h-3.5 w-3.5 shrink-0" />
@@ -455,10 +455,10 @@ export const HeroUpgrades: React.FC<HeroUpgradesProps> = ({
             setSubTab('codex');
           }}
           title="Справочник отряда (герои обороны)"
-          className={`flex min-h-[38px] shrink-0 items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
+          className={`flex min-h-[40px] shrink-0 items-center justify-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition-all whitespace-nowrap active:translate-y-[1px] ${
             subTab === 'codex'
-              ? 'bg-slate-800 text-amber-300'
-              : 'text-slate-400 hover:text-slate-200'
+              ? 'bg-[#E2EEFF]/[0.18] text-[#F5F8FF] ring-1 ring-[#FAE897]/50 shadow-[inset_0_1px_0_rgba(255,255,255,0.28)]'
+              : 'text-[#B6C9E8] hover:text-white'
           }`}
         >
           <BookOpen className="h-3.5 w-3.5 shrink-0" />
@@ -470,10 +470,10 @@ export const HeroUpgrades: React.FC<HeroUpgradesProps> = ({
             soundEngine.uiTab();
             setSubTab('profile');
           }}
-          className={`flex min-h-[38px] shrink-0 items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
+          className={`flex min-h-[40px] shrink-0 items-center justify-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition-all whitespace-nowrap active:translate-y-[1px] ${
             subTab === 'profile'
-              ? 'bg-slate-800 text-fuchsia-300'
-              : 'text-slate-400 hover:text-slate-200'
+              ? 'bg-[#E2EEFF]/[0.18] text-[#F5F8FF] ring-1 ring-[#FAE897]/50 shadow-[inset_0_1px_0_rgba(255,255,255,0.28)]'
+              : 'text-[#B6C9E8] hover:text-white'
           }`}
         >
           <User className="h-3.5 w-3.5 shrink-0" />
@@ -504,13 +504,13 @@ export const HeroUpgrades: React.FC<HeroUpgradesProps> = ({
       ) : subTab === 'squad' ? (
         <div className="space-y-3">
           {/* Squad Synergies Card */}
-          <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-3.5">
+          <div className="obs-card rounded-2xl p-3.5">
             <div className="mb-2 flex items-center justify-between gap-2">
-              <span className="flex items-center gap-1.5 text-xs font-semibold text-slate-100">
-                <Sparkles className="h-3.5 w-3.5 text-cyan-300" />
+              <span className="flex items-center gap-1.5 text-xs font-semibold text-[#F5F8FF]">
+                <Sparkles className="h-3.5 w-3.5 text-[#38ECC8]" />
                 Синергии отряда рядом (3–4 кл.)
               </span>
-              <span className="font-mono-num text-[11px] text-slate-400">
+              <span className="font-mono-num text-[11px] text-[#9CB2D4]">
                 Постов: {builtHeroPosts.length}/3
               </span>
             </div>
@@ -532,10 +532,10 @@ export const HeroUpgrades: React.FC<HeroUpgradesProps> = ({
                 return (
                   <div
                     key={syn.id}
-                    className={`rounded-lg border px-2.5 py-2 text-[11px] ${
+                    className={`rounded-xl px-2.5 py-2 text-[11px] ${
                       unlocked
-                        ? 'border-cyan-500/40 bg-cyan-950/20 text-slate-200'
-                        : 'border-slate-800/80 bg-slate-950/60 text-slate-400'
+                        ? 'obs-pedestal border-[#38ECC8]/40 text-[#E6F0FC]'
+                        : 'obs-card-locked'
                     }`}
                   >
                     <div className="flex flex-wrap items-center justify-between gap-1.5">
@@ -546,22 +546,22 @@ export const HeroUpgrades: React.FC<HeroUpgradesProps> = ({
                         </div>
                         <span
                           className="break-words font-semibold"
-                          style={{ color: unlocked ? syn.colorA : undefined }}
+                          style={{ color: unlocked ? syn.colorA : '#C6D5EE' }}
                         >
                           {syn.title}
                         </span>
                       </div>
                       <span
-                        className={`rounded-md px-1.5 py-0.5 font-mono-num text-[11px] font-semibold ${
+                        className={`rounded-full px-2 py-0.5 font-mono-num text-[11px] font-semibold ${
                           unlocked
-                            ? 'bg-emerald-500/20 text-emerald-300'
-                            : 'bg-slate-800 text-slate-400'
+                            ? 'border border-[#38ECC8]/35 bg-[#38ECC8]/15 text-[#38ECC8]'
+                            : 'border border-[#E2EEFF]/12 bg-[#0B1326]/70 text-[#9CB2D4]'
                         }`}
                       >
                         {unlocked ? 'Активна' : missingLabel}
                       </span>
                     </div>
-                    <p className="mt-1 text-[11px] leading-snug text-slate-400">
+                    <p className="mt-1 text-[11px] leading-snug text-[#C6D5EE]">
                       {syn.effectText.replace(/\s*\(3\.5 кл\.\)/g, ' (когда герои стоят рядом)')}
                     </p>
                   </div>
@@ -593,13 +593,13 @@ export const HeroUpgrades: React.FC<HeroUpgradesProps> = ({
             return (
               <div
                 key={kind}
-                className="rounded-xl border bg-slate-900/65 p-3.5"
-                style={{
-                  borderColor: isSelected ? `${def.accent}AA` : '#1E293B',
-                }}
+                className="obs-card rounded-2xl p-3.5"
+                style={isSelected ? { borderColor: `${def.accent}AA` } : undefined}
               >
                 <div className="flex items-start gap-3">
-                  <DefenseHeroCanvasPreview kind={kind} size={68} />
+                  <div className="obs-pedestal shrink-0 overflow-hidden rounded-xl p-1">
+                    <DefenseHeroCanvasPreview kind={kind} size={64} />
+                  </div>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center justify-between gap-2">
                       <h3
@@ -609,32 +609,32 @@ export const HeroUpgrades: React.FC<HeroUpgradesProps> = ({
                         <RoleIcon className="h-3.5 w-3.5 shrink-0" />
                         <span>{info.heroName}</span>
                       </h3>
-                      <span className="font-mono-num text-[11px] font-semibold text-slate-300">
+                      <span className="font-mono-num text-[11px] font-semibold text-[#C6D5EE]">
                         {built ? `Пост ур. ${lv}` : 'Не построен'}
                       </span>
                     </div>
-                    <div className="text-[11px] font-medium text-slate-300">
+                    <div className="text-[11px] font-medium text-[#E6F0FC]">
                       {info.roleTitle} · {def.name}
                     </div>
-                    <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 font-mono-num text-micro text-slate-300">
+                    <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 font-mono-num text-micro text-[#E6F0FC]">
                       <span className="inline-flex items-center gap-1 whitespace-nowrap">
-                        <Heart className="h-3 w-3 text-emerald-400" />
+                        <Heart className="h-3 w-3 text-[#38ECC8]" />
                         <span>{estHp}</span>
-                        <span className="font-sans text-slate-400">ОЗ</span>
+                        <span className="font-sans text-[#9CB2D4]">ОЗ</span>
                       </span>
                       <span className="inline-flex items-center gap-1 whitespace-nowrap">
-                        <Zap className="h-3 w-3 text-amber-300" />
+                        <Zap className="h-3 w-3 text-[#FAE897]" />
                         <span>{estDmg}</span>
-                        <span className="font-sans text-slate-400">урон</span>
+                        <span className="font-sans text-[#9CB2D4]">урон</span>
                       </span>
                       <span className="inline-flex items-center gap-1 whitespace-nowrap">
                         <Timer className="h-3 w-3 text-sky-300" />
                         <span>{info.skillCooldown}с</span>
-                        <span className="font-sans text-slate-400">· {info.attackRange} кл.</span>
+                        <span className="font-sans text-[#9CB2D4]">· {info.attackRange} кл.</span>
                       </span>
                     </div>
-                    <p className="mt-1 text-[11px] leading-snug text-slate-400">
-                      <span className="font-semibold text-teal-300">Поддержка (1/1 · 7с):</span>{' '}
+                    <p className="mt-1 text-[11px] leading-snug text-[#C6D5EE]">
+                      <span className="font-semibold text-[#38ECC8]">Поддержка (1/1 · 7с):</span>{' '}
                       {info.campaignSupportSummary}
                     </p>
                   </div>
@@ -642,14 +642,14 @@ export const HeroUpgrades: React.FC<HeroUpgradesProps> = ({
 
                 {/* Lv 3 / 6 / 10 Perks */}
                 {info.perks && info.perks.length > 0 && (
-                  <div className="mt-3 space-y-1 border-t border-slate-800/80 pt-2.5">
+                  <div className="mt-3 space-y-1 border-t border-[#E2EEFF]/12 pt-2.5">
                     {info.perks.map((perk) => {
                       const unlocked = lv >= perk.level;
                       return (
                         <div
                           key={perk.level}
-                          className={`flex items-start gap-2 rounded-lg px-2 py-1 text-[11px] ${
-                            unlocked ? 'bg-slate-950/75 text-slate-200' : 'bg-slate-950/35 text-slate-500'
+                          className={`flex items-start gap-2 rounded-lg px-2 py-1.5 text-[11px] ${
+                            unlocked ? 'obs-pedestal text-[#E6F0FC]' : 'obs-card-locked'
                           }`}
                         >
                           {unlocked ? (
@@ -658,12 +658,12 @@ export const HeroUpgrades: React.FC<HeroUpgradesProps> = ({
                               style={{ color: def.accent }}
                             />
                           ) : (
-                            <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-600" />
+                            <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#7C92B8]" />
                           )}
                           <div className="min-w-0 flex-1">
                             <span className="font-mono-num font-bold">Ур.{perk.level}</span>{' '}
                             <span className="font-semibold">{perk.name}:</span>{' '}
-                            <span className={unlocked ? 'text-slate-300' : 'text-slate-500'}>
+                            <span className={unlocked ? 'text-[#C6D5EE]' : 'text-[#7C92B8]'}>
                               {perk.description}
                             </span>
                           </div>
@@ -680,10 +680,10 @@ export const HeroUpgrades: React.FC<HeroUpgradesProps> = ({
                       soundEngine.uiClick();
                       setSubTab('codex');
                     }}
-                    className="inline-flex min-h-[40px] items-center gap-1 text-micro font-semibold text-amber-300 hover:text-amber-200"
+                    className="obs-btn-secondary inline-flex !min-h-[40px] items-center gap-1.5 rounded-xl px-3 text-micro font-semibold text-[#FAE897]"
                   >
                     <BookOpen className="h-3.5 w-3.5 shrink-0" />
-                    <span>Подробнее в Справочнике</span>
+                    <span>В Справочнике</span>
                   </button>
                   <button
                     type="button"
@@ -692,12 +692,12 @@ export const HeroUpgrades: React.FC<HeroUpgradesProps> = ({
                       soundEngine.uiClick();
                       onSelectSupportHero(kind);
                     }}
-                    className={`min-h-[44px] shrink-0 rounded-lg px-3.5 py-1.5 text-label font-bold whitespace-nowrap transition-all ${
+                    className={`shrink-0 rounded-xl px-3.5 py-2 text-label font-bold whitespace-nowrap ${
                       !built
-                        ? 'bg-slate-800/70 text-slate-500 cursor-not-allowed'
+                        ? 'obs-btn-disabled'
                         : isSelected
-                          ? 'bg-emerald-500/20 border border-emerald-400/60 text-emerald-200 cursor-default'
-                          : 'bg-teal-400 text-slate-950 hover:bg-teal-300 active:scale-95'
+                          ? 'min-h-[44px] cursor-default border border-[#38ECC8]/55 bg-[#38ECC8]/15 text-[#9FFAE6]'
+                          : 'obs-btn-jade'
                     }`}
                   >
                     {!built ? 'Закрыто' : isSelected ? 'Выбран напарником' : 'Выбрать напарником'}
@@ -750,48 +750,48 @@ export const HeroUpgrades: React.FC<HeroUpgradesProps> = ({
             return (
               <div
                 key={def.key}
-                className="rounded-xl border border-slate-800/90 bg-slate-900/50 p-3.5"
+                className="obs-card rounded-2xl p-3.5"
               >
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex items-start gap-2.5">
-                    <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-950/80 border border-slate-800">
+                    <div className="obs-pedestal mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl">
                       {ICONS[def.key]}
                     </div>
                     <div>
                       <div className="flex items-center gap-2">
-                        <h3 className="text-sm font-semibold text-slate-100">{def.name}</h3>
-                        <span className="font-mono-num text-xs text-slate-400">
+                        <h3 className="text-sm font-semibold text-[#F5F8FF]">{def.name}</h3>
+                        <span className="font-mono-num text-xs text-[#9CB2D4]">
                           Ур. {level}/{def.maxLevel}
                         </span>
                       </div>
-                      <p className="mt-0.5 text-xs leading-relaxed text-slate-400">
+                      <p className="mt-0.5 text-xs leading-relaxed text-[#C6D5EE]">
                         {def.description}
                       </p>
                     </div>
                   </div>
                 </div>
 
-                {/* Current -> Next bonus summary + progress bar */}
+                {/* Current -> Next bonus summary + sapphire-jade progress bar */}
                 <div className="mt-2.5">
                   <div className="mb-1.5 flex flex-wrap items-center justify-between gap-1 text-micro">
-                    <span className="font-mono-num font-semibold text-teal-300">
+                    <span className="font-mono-num font-semibold text-[#38ECC8]">
                       {isMax
                         ? `Сейчас: +${curBonusPct}% (МАКС.)`
                         : `Сейчас: +${curBonusPct}% → След.: +${nextBonusPct}%`}
                     </span>
-                    <span className="font-mono-num text-slate-500">
+                    <span className="font-mono-num text-[#9CB2D4]">
                       {def.effectPerLevelLabel} · {Math.round((level / def.maxLevel) * 100)}%
                     </span>
                   </div>
-                  <div className="relative h-2 w-full overflow-hidden rounded-full bg-slate-800/90">
+                  <div className="relative h-2 w-full overflow-hidden rounded-full bg-[#081326]/90">
                     <div
-                      className="h-full rounded-full bg-gradient-to-r from-teal-500 to-cyan-300 transition-all duration-200"
+                      className="h-full rounded-full bg-gradient-to-r from-[#05A994] to-[#38ECC8] transition-all duration-200"
                       style={{ width: `${Math.min(100, (level / def.maxLevel) * 100)}%` }}
                     />
                     {[10, 20, 30].map((mark) => (
                       <span
                         key={mark}
-                        className="pointer-events-none absolute inset-y-0 w-px bg-slate-950/80"
+                        className="pointer-events-none absolute inset-y-0 w-px bg-[#081326]/90"
                         style={{ left: `${(mark / def.maxLevel) * 100}%` }}
                       />
                     ))}
@@ -799,14 +799,14 @@ export const HeroUpgrades: React.FC<HeroUpgradesProps> = ({
                 </div>
 
                 {/* Upgrade & x5 quick-buy buttons (>=44px) */}
-                <div className="mt-2.5 flex items-center justify-end gap-2">
+                <div className="mt-3 flex items-center justify-end gap-2">
                   {!isMax && bulkCount >= 2 && (
                     <button
                       type="button"
                       onClick={() => {
                         for (let i = 0; i < bulkCount; i++) onBuyUpgrade(def.key);
                       }}
-                      className="flex min-h-[44px] shrink-0 items-center gap-1 rounded-lg border border-teal-400/50 bg-teal-500/15 px-3 py-2 font-mono-num text-xs font-bold text-teal-200 whitespace-nowrap transition-all hover:bg-teal-500/25 active:scale-95"
+                      className="obs-btn-secondary flex shrink-0 items-center gap-1 rounded-xl px-3 py-2 font-mono-num text-xs font-bold text-[#9FFAE6] whitespace-nowrap"
                     >
                       <span>×{bulkCount}</span>
                       <ResourceIcon type="crystals" size={12} />
@@ -819,12 +819,8 @@ export const HeroUpgrades: React.FC<HeroUpgradesProps> = ({
                     data-story-target={`hero-upgrade-${def.key}`}
                     disabled={!canAfford}
                     onClick={() => onBuyUpgrade(def.key)}
-                    className={`flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold whitespace-nowrap transition-all duration-150 ${
-                      isMax
-                        ? 'bg-slate-800/80 text-slate-500 cursor-default'
-                        : canAfford
-                          ? 'bg-teal-400 text-slate-950 hover:bg-teal-300 active:scale-95'
-                          : 'bg-slate-800/70 text-slate-500 cursor-not-allowed'
+                    className={`flex shrink-0 items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold whitespace-nowrap ${
+                      isMax || !canAfford ? 'obs-btn-disabled' : 'obs-btn-jade'
                     }`}
                   >
                     {isMax ? (
@@ -833,11 +829,7 @@ export const HeroUpgrades: React.FC<HeroUpgradesProps> = ({
                       <>
                         <span>Улучшить</span>
                         <span className="flex items-center gap-0.5 font-mono-num tabular-nums">
-                          <ResourceIcon
-                            type="crystals"
-                            size={12}
-                            className={canAfford ? 'text-slate-950' : ''}
-                          />
+                          <ResourceIcon type="crystals" size={12} />
                           {cost}
                         </span>
                       </>

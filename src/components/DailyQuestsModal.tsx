@@ -76,27 +76,30 @@ export const DailyQuestsModal: React.FC<DailyQuestsModalProps> = ({
 
   return (
     <div
-      className="absolute inset-0 z-40 flex items-center justify-center bg-slate-950/82 p-4 backdrop-blur-xs"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Ежедневные задачи"
+      className="absolute inset-0 z-40 flex items-center justify-center bg-[#060C1A]/82 p-4 backdrop-blur-xs"
       onClick={() => {
         soundEngine.uiClick();
         onClose();
       }}
     >
       <div
-        className="flex max-h-[86dvh] w-full max-w-[385px] flex-col overflow-hidden rounded-2xl border border-slate-700/80 bg-[#0C1322] shadow-2xl"
+        className="obs-chrome-nav flex max-h-[86dvh] w-full max-w-[385px] flex-col overflow-hidden rounded-2xl border border-[#E2EEFF]/20 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="flex items-start justify-between gap-3 border-b border-slate-800/90 bg-slate-900/60 px-4 py-3.5">
+        <div className="flex items-start justify-between gap-3 border-b border-[#E2EEFF]/14 bg-[#0A1328]/80 px-4 py-3.5">
           <div>
             <div className="flex items-center gap-1.5">
-              <CalendarCheck className="h-4 w-4 text-teal-300" />
-              <h3 className="font-display text-sm font-semibold text-slate-100">
+              <CalendarCheck className="h-4 w-4 text-[#38ECC8]" />
+              <h3 className="font-display text-sm font-semibold text-[#F8FBFF]">
                 Ежедневные задачи
               </h3>
             </div>
-            <div className="mt-1 flex items-center gap-1.5 text-[11px] text-slate-400">
-              <Clock className="h-3 w-3 text-slate-500" />
+            <div className="mt-1 flex items-center gap-1.5 text-[11px] text-[#C5D6EE]">
+              <Clock className="h-3 w-3 text-[#38ECC8]" />
               <span>Обновление через {countdownLabel}</span>
             </div>
           </div>
@@ -107,7 +110,7 @@ export const DailyQuestsModal: React.FC<DailyQuestsModalProps> = ({
               onClose();
             }}
             aria-label="Закрыть ежедневные задачи"
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-slate-800 bg-slate-900 text-slate-400 hover:text-slate-100"
+            className="obs-btn-secondary !min-h-[40px] flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
           >
             <X className="h-4 w-4" />
           </button>
@@ -127,13 +130,10 @@ export const DailyQuestsModal: React.FC<DailyQuestsModalProps> = ({
             return (
               <article
                 key={def.id}
-                className={`rounded-xl border p-3 transition-colors ${
-                  readyToClaim
-                    ? 'border-amber-400/55 bg-amber-500/8'
-                    : item.claimed
-                      ? 'border-teal-500/30 bg-slate-900/55'
-                      : 'border-slate-800/90 bg-slate-900/50'
+                className={`rounded-2xl p-3 transition-colors ${
+                  item.claimed ? 'obs-card-locked' : 'obs-card'
                 }`}
+                style={readyToClaim ? { borderColor: 'rgba(250, 232, 151, 0.6)' } : undefined}
               >
                 <div className="flex items-start gap-3">
                   <div

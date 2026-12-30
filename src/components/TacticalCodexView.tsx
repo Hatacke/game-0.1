@@ -529,23 +529,23 @@ export const TacticalCodexView: React.FC<TacticalCodexViewProps> = ({ progress }
   return (
     <div className="space-y-4">
       {/* Codex Header */}
-      <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-3.5">
+      <div className="obs-card rounded-2xl p-3.5">
         <div className="flex items-start justify-between gap-2">
           <div>
-            <h3 className="font-display text-sm font-semibold text-slate-100">
+            <h3 className="font-display text-sm font-semibold text-[#F8FBFF]">
               Справочник отряда
             </h3>
-            <p className="mt-0.5 text-xs text-slate-400">
+            <p className="mt-0.5 text-xs text-[#C5D6EE]">
               Герои обороны: характеристики, радиусы атак и алгоритмы ИИ в «Обороне Цитадели»
             </p>
           </div>
-          <span className="shrink-0 font-mono-num text-[11px] font-semibold text-teal-300">
+          <span className="shrink-0 font-mono-num text-[11px] font-semibold text-[#38ECC8]">
             3 героя
           </span>
         </div>
 
         {/* Hero Filter Switcher */}
-        <div className="mt-3 grid grid-cols-4 gap-1 rounded-xl border border-slate-800 bg-slate-950/80 p-1">
+        <div className="obs-rail mt-3 grid grid-cols-4 gap-1 rounded-xl p-1">
           {[
             { id: 'all' as HeroFilter, label: 'Все (3)' },
             { id: 'titan' as HeroFilter, label: 'Титан' },
@@ -559,10 +559,10 @@ export const TacticalCodexView: React.FC<TacticalCodexViewProps> = ({ progress }
                 soundEngine.uiClick();
                 setHeroFilter(tab.id);
               }}
-              className={`rounded-lg py-1.5 text-[11px] font-semibold transition-colors whitespace-nowrap ${
+              className={`min-h-[40px] rounded-lg py-1.5 text-[11px] font-semibold transition-colors whitespace-nowrap ${
                 heroFilter === tab.id
-                  ? 'bg-slate-800 text-teal-300'
-                  : 'text-slate-400 hover:text-slate-200'
+                  ? 'bg-[#E6F0FC] text-[#0E1B36] font-bold shadow-sm'
+                  : 'text-[#C5D6EE] hover:text-white'
               }`}
             >
               {tab.label}
@@ -571,9 +571,9 @@ export const TacticalCodexView: React.FC<TacticalCodexViewProps> = ({ progress }
         </div>
 
         {/* Level & Specialization Simulation Controls */}
-        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-slate-800/80 pt-2.5">
-          <div className="flex items-center gap-1">
-            <span className="mr-1 text-[11px] text-slate-400">Уровень:</span>
+        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-[#E2EEFF]/12 pt-2.5">
+          <div className="flex flex-wrap items-center gap-1">
+            <span className="mr-1 text-[11px] text-[#C5D6EE]">Уровень:</span>
             {(
               [
                 { id: 'current', label: 'База' },
@@ -589,10 +589,10 @@ export const TacticalCodexView: React.FC<TacticalCodexViewProps> = ({ progress }
                   soundEngine.uiClick();
                   setLevelMode(opt.id);
                 }}
-                className={`rounded-md border px-2 py-1 font-mono-num text-[11px] font-semibold transition-colors whitespace-nowrap ${
+                className={`min-h-[40px] min-w-[38px] rounded-xl border px-2.5 py-1 font-mono-num text-[11px] font-semibold transition-colors whitespace-nowrap ${
                   levelMode === opt.id
-                    ? 'border-teal-400/60 bg-teal-400/15 text-teal-300'
-                    : 'border-slate-800 bg-slate-950/70 text-slate-400 hover:text-slate-200'
+                    ? 'border-[#38ECC8]/60 bg-[#38ECC8]/18 text-[#9FFAE6]'
+                    : 'obs-btn-secondary !min-h-[40px]'
                 }`}
               >
                 {opt.label}
@@ -600,8 +600,8 @@ export const TacticalCodexView: React.FC<TacticalCodexViewProps> = ({ progress }
             ))}
           </div>
 
-          <div className="flex items-center gap-1">
-            <span className="mr-0.5 text-[11px] text-slate-400">Спец:</span>
+          <div className="flex flex-wrap items-center gap-1">
+            <span className="mr-0.5 text-[11px] text-[#C5D6EE]">Спец:</span>
             {(
               [
                 { id: 'auto', label: 'Авто' },
@@ -617,10 +617,10 @@ export const TacticalCodexView: React.FC<TacticalCodexViewProps> = ({ progress }
                   soundEngine.uiClick();
                   setSpecOverride(opt.id);
                 }}
-                className={`rounded-md border px-2 py-1 font-mono-num text-[11px] font-semibold transition-colors whitespace-nowrap ${
+                className={`min-h-[40px] min-w-[38px] rounded-xl border px-2.5 py-1 font-mono-num text-[11px] font-semibold transition-colors whitespace-nowrap ${
                   specOverride === opt.id
-                    ? 'border-amber-400/60 bg-amber-400/15 text-amber-300'
-                    : 'border-slate-800 bg-slate-950/70 text-slate-400 hover:text-slate-200'
+                    ? 'border-[#FAE897]/60 bg-[#FAE897]/18 text-[#FAE897]'
+                    : 'obs-btn-secondary !min-h-[40px]'
                 }`}
               >
                 {opt.label}
@@ -633,10 +633,10 @@ export const TacticalCodexView: React.FC<TacticalCodexViewProps> = ({ progress }
                 soundEngine.uiClick();
                 setOverdriveOn((v) => !v);
               }}
-              className={`ml-1 flex items-center gap-1 rounded-md border px-2 py-1 font-mono-num text-[11px] font-semibold transition-colors whitespace-nowrap ${
+              className={`ml-0.5 flex min-h-[40px] items-center gap-1 rounded-xl border px-2.5 py-1 font-mono-num text-[11px] font-semibold transition-colors whitespace-nowrap ${
                 overdriveOn
-                  ? 'border-yellow-400/70 bg-yellow-400/15 text-yellow-300'
-                  : 'border-slate-800 bg-slate-950/70 text-slate-400 hover:text-slate-200'
+                  ? 'border-[#FAE897]/70 bg-[#FAE897]/20 text-[#FAE897]'
+                  : 'obs-btn-secondary !min-h-[40px]'
               }`}
               title="Симуляция Форсажа Цитадели (+45% к скорости атаки героев)"
             >
@@ -646,7 +646,7 @@ export const TacticalCodexView: React.FC<TacticalCodexViewProps> = ({ progress }
           </div>
         </div>
 
-        <div className="mt-2 text-[11px] leading-snug text-slate-500">
+        <div className="mt-2 text-[11px] leading-snug text-[#9EB5D9]">
           {levelMode === 'current'
             ? `Режим «База» учитывает уровни ваших постов и вклад модулей в Обороне Цитадели (+${bastionLv * 5}% ОЗ и +${attackLv * 6}% урона; в Кампании модули дают +${bastionLv * 18}% ОЗ и +${attackLv * 14}% урона).`
             : `Чистые базовые характеристики для поста ${levelMode} ур. без мета-модулей.`}
@@ -655,15 +655,15 @@ export const TacticalCodexView: React.FC<TacticalCodexViewProps> = ({ progress }
 
       {/* Quick Side-by-Side Matrix when viewing all 3 */}
       {heroFilter === 'all' && (
-        <div className="rounded-xl border border-slate-800 bg-slate-900/55 p-3">
-          <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-slate-200">
-            <Swords className="h-3.5 w-3.5 text-teal-300" />
+        <div className="obs-card rounded-2xl p-3">
+          <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-[#F5F8FF]">
+            <Swords className="h-3.5 w-3.5 text-[#38ECC8]" />
             <span>Сравнительная сводка героев</span>
           </div>
           <HorizontalScrollStrip>
             <table className="w-full text-left font-mono-num text-[11px]">
               <thead>
-                <tr className="border-b border-slate-800 text-[11px] text-slate-400">
+                <tr className="border-b border-[#E2EEFF]/12 text-[11px] text-[#9CB2D4]">
                   <th className="pb-1.5 pr-2 font-medium">Герой</th>
                   <th className="pb-1.5 px-1.5 font-medium">ОЗ</th>
                   <th className="pb-1.5 px-1.5 font-medium">ДПС</th>
@@ -672,7 +672,7 @@ export const TacticalCodexView: React.FC<TacticalCodexViewProps> = ({ progress }
                   <th className="pb-1.5 pl-1.5 text-right font-medium">Откат</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-800/60">
+              <tbody className="divide-y divide-[#E2EEFF]/10">
                 {computedHeroes.map((h) => (
                   <tr
                     key={h.spec.kind}
@@ -680,16 +680,16 @@ export const TacticalCodexView: React.FC<TacticalCodexViewProps> = ({ progress }
                       soundEngine.uiClick();
                       setHeroFilter(h.spec.kind);
                     }}
-                    className="cursor-pointer transition-colors hover:bg-slate-800/40"
+                    className="cursor-pointer transition-colors hover:bg-[#E2EEFF]/[0.06]"
                   >
                     <td className="py-2 pr-2 font-sans font-semibold" style={{ color: h.def.accent }}>
                       {h.info.heroName}
                     </td>
-                    <td className="px-1.5 py-2 text-slate-200">{h.maxHp}</td>
-                    <td className="px-1.5 py-2 text-slate-200">{h.avgDps}</td>
-                    <td className="px-1.5 py-2 text-slate-200">{h.info.attackRange} кл.</td>
-                    <td className="px-1.5 py-2 text-slate-300">{(h.spec.moveSpeedPx / BD_CELL).toFixed(1)} кл/с</td>
-                    <td className="py-2 pl-1.5 text-right text-slate-300">{h.info.skillCooldown}с</td>
+                    <td className="px-1.5 py-2 text-[#F5F8FF]">{h.maxHp}</td>
+                    <td className="px-1.5 py-2 text-[#F5F8FF]">{h.avgDps}</td>
+                    <td className="px-1.5 py-2 text-[#F5F8FF]">{h.info.attackRange} кл.</td>
+                    <td className="px-1.5 py-2 text-[#C6D5EE]">{(h.spec.moveSpeedPx / BD_CELL).toFixed(1)} кл/с</td>
+                    <td className="py-2 pl-1.5 text-right text-[#C6D5EE]">{h.info.skillCooldown}с</td>
                   </tr>
                 ))}
               </tbody>
@@ -722,11 +722,11 @@ export const TacticalCodexView: React.FC<TacticalCodexViewProps> = ({ progress }
         return (
           <section
             key={spec.kind}
-            className="rounded-xl border border-slate-800 bg-slate-900/65 p-3.5"
-            style={{ borderTopColor: `${def.accent}66`, borderTopWidth: '2px' }}
+            className="obs-card rounded-2xl p-3.5"
+            style={{ borderTopColor: `${def.accent}88`, borderTopWidth: '2px' }}
           >
             {/* Dossier Header */}
-            <div className="flex items-start gap-3 border-b border-slate-800/80 pb-3">
+            <div className="flex items-start gap-3 border-b border-[#E2EEFF]/12 pb-3">
               <HeroUnitCanvasPreview kind={spec.kind} accent={def.accent} size={56} />
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -736,7 +736,7 @@ export const TacticalCodexView: React.FC<TacticalCodexViewProps> = ({ progress }
                   >
                     {info.heroName}
                   </h4>
-                  <span className="font-mono-num text-[11px] font-semibold text-slate-300">
+                  <span className="font-mono-num text-[11px] font-semibold text-[#C6D5EE]">
                     {builtItem
                       ? `На базе: Ур. ${builtItem.level}${
                           builtItem.specId ? ` · Спец. ${builtItem.specId.toUpperCase()}` : ''
@@ -744,10 +744,10 @@ export const TacticalCodexView: React.FC<TacticalCodexViewProps> = ({ progress }
                       : 'Не построен на базе'}
                   </span>
                 </div>
-                <div className="mt-0.5 text-xs font-medium text-slate-200">
+                <div className="mt-0.5 text-xs font-medium text-[#F5F8FF]">
                   {info.roleTitle} · {def.name} ({def.size}×{def.size})
                 </div>
-                <div className="mt-1 font-mono-num text-[11px] text-slate-400">
+                <div className="mt-1 font-mono-num text-[11px] text-[#9CB2D4]">
                   Расчёт для: Ур. {effectiveLevel}
                   {effectiveSpec ? ` · Спец. ${effectiveSpec.toUpperCase()}` : ' · Без спец.'}
                   {overdriveOn ? ' · Форсаж ×1.45' : ''}
@@ -757,49 +757,49 @@ export const TacticalCodexView: React.FC<TacticalCodexViewProps> = ({ progress }
 
             {/* 1. Core Combat Stats Matrix */}
             <div className="mt-3">
-              <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-slate-200">
+              <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-[#F5F8FF]">
                 <Shield className="h-3.5 w-3.5 text-sky-300" />
                 <span>Боевые характеристики</span>
               </div>
               <div className="grid grid-cols-3 gap-2 font-mono-num text-xs">
-                <div className="rounded-lg bg-slate-950/75 p-2">
-                  <div className="font-sans text-[11px] text-slate-400">Прочность</div>
-                  <div className="mt-0.5 font-bold text-slate-100">{maxHp} ОЗ</div>
-                  <div className="font-sans text-[11px] text-slate-500">
+                <div className="obs-pedestal rounded-xl p-2">
+                  <div className="font-sans text-[11px] text-[#9CB2D4]">Прочность</div>
+                  <div className="mt-0.5 font-bold text-[#F5F8FF]">{maxHp} ОЗ</div>
+                  <div className="font-sans text-[11px] text-[#7C92B8]">
                     +{info.hpPerLevel}/ур. базы
                   </div>
                 </div>
-                <div className="rounded-lg bg-slate-950/75 p-2">
-                  <div className="font-sans text-[11px] text-slate-400">Урон · ДПС</div>
-                  <div className="mt-0.5 font-bold text-slate-100">
+                <div className="obs-pedestal rounded-xl p-2">
+                  <div className="font-sans text-[11px] text-[#9CB2D4]">Урон · ДПС</div>
+                  <div className="mt-0.5 font-bold text-[#F5F8FF]">
                     {baseDamage}{' '}
-                    <span className="text-[11px] font-medium text-teal-300">({avgDps}/с)</span>
+                    <span className="text-[11px] font-medium text-[#38ECC8]">({avgDps}/с)</span>
                   </div>
-                  <div className="font-sans text-[11px] text-slate-500">+25%/ур. поста</div>
+                  <div className="font-sans text-[11px] text-[#7C92B8]">+25%/ур. поста</div>
                 </div>
-                <div className="rounded-lg bg-slate-950/75 p-2">
-                  <div className="font-sans text-[11px] text-slate-400">Темп атаки</div>
-                  <div className="mt-0.5 font-bold text-slate-100">
+                <div className="obs-pedestal rounded-xl p-2">
+                  <div className="font-sans text-[11px] text-[#9CB2D4]">Темп атаки</div>
+                  <div className="mt-0.5 font-bold text-[#F5F8FF]">
                     {effectiveRate.toFixed(2)}/с
                   </div>
-                  <div className="font-sans text-[11px] text-slate-500">пауза {shotInterval}с</div>
+                  <div className="font-sans text-[11px] text-[#7C92B8]">пауза {shotInterval}с</div>
                 </div>
-                <div className="rounded-lg bg-slate-950/75 p-2">
-                  <div className="font-sans text-[11px] text-slate-400">Крит-удар</div>
-                  <div className="mt-0.5 font-bold text-amber-300">
+                <div className="obs-pedestal rounded-xl p-2">
+                  <div className="font-sans text-[11px] text-[#9CB2D4]">Крит-удар</div>
+                  <div className="mt-0.5 font-bold text-[#FAE897]">
                     {Math.round(critChance * 100)}% · ×{spec.critMult.toFixed(2)}
                   </div>
-                  <div className="font-sans text-[11px] text-slate-500">шанс и множ.</div>
+                  <div className="font-sans text-[11px] text-[#7C92B8]">шанс и множ.</div>
                 </div>
-                <div className="rounded-lg bg-slate-950/75 p-2">
-                  <div className="font-sans text-[11px] text-slate-400">Скорость</div>
-                  <div className="mt-0.5 font-bold text-slate-100">{speedCells} кл./с</div>
-                  <div className="font-sans text-[11px] text-slate-500">перемещение</div>
+                <div className="obs-pedestal rounded-xl p-2">
+                  <div className="font-sans text-[11px] text-[#9CB2D4]">Скорость</div>
+                  <div className="mt-0.5 font-bold text-[#F5F8FF]">{speedCells} кл./с</div>
+                  <div className="font-sans text-[11px] text-[#7C92B8]">перемещение</div>
                 </div>
-                <div className="rounded-lg bg-slate-950/75 p-2">
-                  <div className="font-sans text-[11px] text-slate-400">Возрождение</div>
-                  <div className="mt-0.5 font-bold text-emerald-300">15.0 с</div>
-                  <div className="font-sans text-[11px] text-slate-500">
+                <div className="obs-pedestal rounded-xl p-2">
+                  <div className="font-sans text-[11px] text-[#9CB2D4]">Возрождение</div>
+                  <div className="mt-0.5 font-bold text-[#38ECC8]">15.0 с</div>
+                  <div className="font-sans text-[11px] text-[#7C92B8]">
                     {spec.projectileSpeedPx ? 'дальний бой' : 'ближний/средний'}
                   </div>
                 </div>

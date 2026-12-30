@@ -153,13 +153,15 @@ export const CommanderProfileView: React.FC<CommanderProfileViewProps> = ({
   return (
     <div className="space-y-4">
       {/* Commander Identity & Rank Card */}
-      <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4">
+      <div className="obs-card rounded-2xl p-4">
         <div className="flex items-center gap-3.5">
-          <GuardianCanvasPreview skin={activeSkin} weaponId={progress.selectedWeapon} size={64} />
+          <div className="obs-pedestal shrink-0 overflow-hidden rounded-2xl border-[#FAE897]/45 p-1">
+            <GuardianCanvasPreview skin={activeSkin} weaponId={progress.selectedWeapon} size={60} />
+          </div>
           <div className="min-w-0 flex-1">
             {!editingName ? (
               <div className="flex items-center gap-2">
-                <h3 className="font-display truncate text-base font-bold text-slate-100">
+                <h3 className="font-display truncate text-base font-bold text-[#F5F8FF]">
                   {progress.commanderName || 'Командир'}
                 </h3>
                 <button
@@ -169,7 +171,7 @@ export const CommanderProfileView: React.FC<CommanderProfileViewProps> = ({
                     setEditingName(true);
                   }}
                   aria-label="Изменить позывной"
-                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-slate-700 bg-slate-950 text-slate-300 hover:border-teal-400/60 hover:text-slate-100"
+                  className="obs-btn-secondary flex !min-h-[40px] h-10 w-10 shrink-0 items-center justify-center rounded-xl p-0"
                 >
                   <Edit3 className="h-4 w-4" />
                 </button>
@@ -182,12 +184,12 @@ export const CommanderProfileView: React.FC<CommanderProfileViewProps> = ({
                   value={draftName}
                   onChange={(e) => setDraftName(e.target.value)}
                   onKeyDown={(e) => e.key === 'Enter' && handleSaveName()}
-                  className="min-h-[40px] w-full rounded-lg border border-teal-400/60 bg-slate-950 px-2.5 py-1.5 text-xs font-semibold text-slate-100 outline-none"
+                  className="obs-pedestal min-h-[40px] w-full rounded-xl px-2.5 py-1.5 text-xs font-semibold text-[#F5F8FF] outline-none focus:border-[#38ECC8]"
                 />
                 <button
                   type="button"
                   onClick={handleSaveName}
-                  className="min-h-[40px] rounded-lg bg-teal-400 px-3 py-1.5 text-xs font-bold text-slate-950 whitespace-nowrap"
+                  className="obs-btn-jade !min-h-[40px] rounded-xl px-3 py-1.5 text-xs font-bold whitespace-nowrap"
                 >
                   ОК
                 </button>
@@ -205,12 +207,12 @@ export const CommanderProfileView: React.FC<CommanderProfileViewProps> = ({
               >
                 {activeTitle.name}
               </span>
-              <span className="text-slate-600">·</span>
-              <span className="font-mono-num font-bold text-slate-200">Ранг {rank.level}/50</span>
+              <span className="text-[#7C92B8]">·</span>
+              <span className="font-mono-num font-bold text-[#E6F0FC]">Ранг {rank.level}/50</span>
             </div>
 
             <div className="mt-2">
-              <div className="mb-1 flex items-center justify-between font-mono-num text-[11px] text-slate-400">
+              <div className="mb-1 flex items-center justify-between font-mono-num text-[11px] text-[#9CB2D4]">
                 <span>Опыт командира</span>
                 <span>
                   {rank.level >= 50
@@ -218,7 +220,7 @@ export const CommanderProfileView: React.FC<CommanderProfileViewProps> = ({
                     : `${rank.currentLevelXp} / ${rank.nextLevelXp} опыта`}
                 </span>
               </div>
-              <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
+              <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#081326]/90">
                 <div
                   className="h-full rounded-full transition-all duration-300"
                   style={{ width: `${rank.progressPct}%`, backgroundColor: rank.accent }}
@@ -229,27 +231,25 @@ export const CommanderProfileView: React.FC<CommanderProfileViewProps> = ({
         </div>
 
         {/* Campaign Acts Completion Strip (All 10 Acts) */}
-        <div className="mt-3.5 grid grid-cols-5 gap-1.5 border-t border-slate-800/80 pt-3">
+        <div className="mt-3.5 grid grid-cols-5 gap-1.5 border-t border-[#E2EEFF]/12 pt-3">
           {CAMPAIGN_ACTS.map((act) => {
             const done = progress.clearedSectors.includes(act.sectorEnd);
             return (
               <div
                 key={act.id}
-                className={`min-w-0 rounded-lg border px-1 py-1.5 text-center ${
-                  done
-                    ? 'border-slate-700 bg-slate-950/90'
-                    : 'border-slate-800/60 bg-slate-950/40 opacity-70'
+                className={`min-w-0 rounded-xl px-1 py-1.5 text-center ${
+                  done ? 'obs-pedestal' : 'obs-card-locked'
                 }`}
                 style={done ? { borderColor: `${act.accentColor}66` } : undefined}
               >
                 <div
                   className="flex items-center justify-center gap-0.5 text-[11px] font-bold whitespace-nowrap"
-                  style={{ color: done ? act.accentColor : '#94A3B8' }}
+                  style={{ color: done ? act.accentColor : '#9CB2D4' }}
                 >
                   {done ? <Crown className="h-2.5 w-2.5 shrink-0" /> : <Shield className="h-2.5 w-2.5 shrink-0" />}
                   <span>{act.shortLabel}</span>
                 </div>
-                <div className="font-mono-num text-[11px] text-slate-500">
+                <div className="font-mono-num text-[11px] text-[#7C92B8]">
                   {act.sectorStart}–{act.sectorEnd}
                 </div>
               </div>
@@ -259,13 +259,13 @@ export const CommanderProfileView: React.FC<CommanderProfileViewProps> = ({
       </div>
 
       {/* Rare Commander Titles Selector */}
-      <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-3.5">
+      <div className="obs-card rounded-2xl p-3.5">
         <div className="mb-2.5 flex items-center justify-between">
-          <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-100">
-            <Award className="h-3.5 w-3.5 text-amber-300" />
+          <div className="flex items-center gap-1.5 text-xs font-semibold text-[#F5F8FF]">
+            <Award className="h-3.5 w-3.5 text-[#FAE897]" />
             <span>Редкие титулы Командира</span>
           </div>
-          <span className="font-mono-num text-[11px] text-slate-400">
+          <span className="font-mono-num text-[11px] text-[#9CB2D4]">
             {unlockedTitleIds.length}/{COMMANDER_TITLES_CATALOG.length}
           </span>
         </div>
@@ -286,44 +286,33 @@ export const CommanderProfileView: React.FC<CommanderProfileViewProps> = ({
                   soundEngine.uiClick();
                   onSelectTitle(tDef.id);
                 }}
-                className={`flex h-full min-w-0 flex-col rounded-xl border p-2.5 text-left transition-all ${
-                  selected
-                    ? 'bg-slate-800/95'
-                    : unlocked
-                      ? 'border-slate-800/75 bg-slate-950/65 hover:border-slate-600 active:scale-[0.98]'
-                      : 'border-slate-800/45 bg-slate-950/35 opacity-70 cursor-not-allowed'
+                className={`flex h-full min-w-0 flex-col rounded-xl p-2.5 text-left transition-all ${
+                  unlocked ? 'obs-pedestal hover:border-[#E2EEFF]/35 active:translate-y-[1px]' : 'obs-card-locked cursor-not-allowed'
                 }`}
-                style={
-                  selected
-                    ? {
-                        borderColor: tDef.accentColor,
-                        boxShadow: `0 0 12px -6px ${tDef.accentColor}`,
-                      }
-                    : undefined
-                }
+                style={selected ? { borderColor: tDef.accentColor } : undefined}
               >
                 <div className="flex w-full min-w-0 items-start justify-between gap-1">
                   <span
                     className="min-w-0 truncate text-[11px] font-bold leading-tight"
-                    style={{ color: unlocked ? tDef.accentColor : '#94A3B8' }}
+                    style={{ color: unlocked ? tDef.accentColor : '#9CB2D4' }}
                   >
                     {tDef.name}
                   </span>
-                  {!unlocked && <Lock className="mt-0.5 h-3 w-3 shrink-0 text-slate-500" />}
+                  {!unlocked && <Lock className="mt-0.5 h-3 w-3 shrink-0 text-[#7C92B8]" />}
                 </div>
-                <div className="mt-0.5 flex items-center justify-between gap-1 text-[11px] text-slate-400">
+                <div className="mt-0.5 flex items-center justify-between gap-1 text-[11px] text-[#9CB2D4]">
                   <span className="truncate">{tDef.sourceLabel}</span>
                   {progLabel && (
-                    <span className="shrink-0 font-mono-num font-semibold text-amber-300/90">
+                    <span className="shrink-0 font-mono-num font-semibold text-[#FAE897]">
                       {progLabel}
                     </span>
                   )}
                 </div>
-                <p className="mt-1 line-clamp-2 break-words text-[11px] leading-snug text-slate-500">
+                <p className="mt-1 line-clamp-2 break-words text-[11px] leading-snug text-[#7C92B8]">
                   {tDef.requirementLabel}
                 </p>
                 {selected && (
-                  <span className="mt-auto inline-flex items-center gap-1 pt-1.5 text-[11px] font-semibold text-teal-300">
+                  <span className="mt-auto inline-flex items-center gap-1 pt-1.5 text-[11px] font-semibold text-[#38ECC8]">
                     <Check className="h-3 w-3" /> Активен
                   </span>
                 )}
@@ -333,14 +322,14 @@ export const CommanderProfileView: React.FC<CommanderProfileViewProps> = ({
         </div>
       </div>
 
-      {/* Hero Skins Gallery (All 19 skins via live GuardianCanvasPreview, zero overflow) */}
-      <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-3.5">
+      {/* Hero Skins Gallery (All skins via live GuardianCanvasPreview, uniform card heights) */}
+      <div className="obs-card rounded-2xl p-3.5">
         <div className="mb-2.5 flex items-center justify-between">
-          <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-100">
-            <Sparkles className="h-3.5 w-3.5 text-teal-300" />
+          <div className="flex items-center gap-1.5 text-xs font-semibold text-[#F5F8FF]">
+            <Sparkles className="h-3.5 w-3.5 text-[#38ECC8]" />
             <span>Облики Стража «Бастиона»</span>
           </div>
-          <span className="font-mono-num text-[11px] text-slate-400">
+          <span className="font-mono-num text-[11px] text-[#9CB2D4]">
             {effectiveUnlockedSkins.length}/{HERO_SKINS.length}
           </span>
         </div>
@@ -359,23 +348,12 @@ export const CommanderProfileView: React.FC<CommanderProfileViewProps> = ({
                   soundEngine.uiClick();
                   onSelectSkin(skin.id);
                 }}
-                className={`relative flex h-full min-w-0 flex-col items-start rounded-xl border p-2.5 text-left transition-all ${
-                  selected
-                    ? 'bg-slate-800/95'
-                    : unlocked
-                      ? 'border-slate-800/75 bg-slate-950/65 hover:border-slate-600 active:scale-[0.98]'
-                      : 'border-slate-800/45 bg-slate-950/35 opacity-70 cursor-not-allowed'
+                className={`relative flex h-full min-w-0 flex-col items-start rounded-xl p-2.5 text-left transition-all ${
+                  unlocked ? 'obs-card hover:brightness-105 active:translate-y-[1px]' : 'obs-card-locked cursor-not-allowed'
                 }`}
-                style={
-                  selected
-                    ? {
-                        borderColor: skin.primaryColor,
-                        boxShadow: `0 0 14px -6px ${skin.primaryColor}`,
-                      }
-                    : undefined
-                }
+                style={selected ? { borderColor: skin.primaryColor } : undefined}
               >
-                <div className="mb-2 flex w-full justify-center">
+                <div className="obs-pedestal mb-2 flex w-full justify-center rounded-xl py-1.5">
                   <GuardianCanvasPreview
                     skin={skin}
                     weaponId={progress.selectedWeapon}
@@ -383,7 +361,7 @@ export const CommanderProfileView: React.FC<CommanderProfileViewProps> = ({
                   />
                 </div>
                 <div className="w-full min-w-0">
-                  <div className="truncate text-label font-semibold leading-tight text-slate-100">
+                  <div className="truncate text-label font-semibold leading-tight text-[#F5F8FF]">
                     {skin.name}
                   </div>
                   <div
@@ -393,22 +371,22 @@ export const CommanderProfileView: React.FC<CommanderProfileViewProps> = ({
                     {skin.tagline}
                   </div>
                 </div>
-                <p className="mt-1.5 line-clamp-2 w-full min-w-0 break-words text-micro leading-snug text-slate-400">
+                <p className="mt-1.5 line-clamp-2 w-full min-w-0 break-words text-micro leading-snug text-[#C6D5EE]">
                   {unlocked ? skin.description : skin.unlockLabel}
                 </p>
                 <div className="mt-auto w-full pt-2">
                   {selected ? (
-                    <span className="inline-flex items-center gap-1 text-micro font-semibold text-teal-300">
+                    <span className="inline-flex items-center gap-1 text-micro font-bold text-[#38ECC8]">
                       <Check className="h-3 w-3" /> Активен
                     </span>
                   ) : unlocked ? (
-                    <span className="text-micro text-slate-500">Выбрать</span>
+                    <span className="text-micro font-semibold text-[#9CB2D4]">Выбрать</span>
                   ) : (
-                    <span className="text-micro text-slate-600">Закрыт</span>
+                    <span className="text-micro text-[#7C92B8]">Закрыт</span>
                   )}
                 </div>
                 {!unlocked && (
-                  <span className="absolute right-2 top-2 text-slate-500">
+                  <span className="absolute right-2 top-2 text-[#7C92B8]">
                     <Lock className="h-3.5 w-3.5" />
                   </span>
                 )}
@@ -419,63 +397,63 @@ export const CommanderProfileView: React.FC<CommanderProfileViewProps> = ({
       </div>
 
       {/* Combat Telemetry Stats */}
-      <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-3.5">
-        <div className="mb-2.5 flex items-center gap-1.5 text-xs font-semibold text-slate-100">
-          <Swords className="h-3.5 w-3.5 text-amber-300" />
+      <div className="obs-card rounded-2xl p-3.5">
+        <div className="mb-2.5 flex items-center gap-1.5 text-xs font-semibold text-[#F5F8FF]">
+          <Swords className="h-3.5 w-3.5 text-[#FAE897]" />
           <span>Боевая сводка</span>
         </div>
         <div className="grid grid-cols-2 gap-2 font-mono-num text-xs">
-          <div className="rounded-lg bg-slate-950/70 p-2.5">
-            <div className="text-[11px] text-slate-400">Звёзды кампании</div>
-            <div className="mt-0.5 flex items-center gap-1 font-bold text-amber-300">
-              <Star className="h-3.5 w-3.5 fill-amber-400" />
+          <div className="obs-pedestal rounded-xl p-2.5">
+            <div className="font-sans text-[11px] text-[#9CB2D4]">Звёзды кампании</div>
+            <div className="mt-0.5 flex items-center gap-1 font-bold text-[#FAE897]">
+              <Star className="h-3.5 w-3.5 fill-[#FAE897]" />
               {totalStars}/{maxStars}
             </div>
           </div>
-          <div className="rounded-lg bg-slate-950/70 p-2.5">
-            <div className="text-[11px] text-slate-400">Уничтожено врагов</div>
-            <div className="mt-0.5 font-bold text-slate-100">
+          <div className="obs-pedestal rounded-xl p-2.5">
+            <div className="font-sans text-[11px] text-[#9CB2D4]">Уничтожено врагов</div>
+            <div className="mt-0.5 font-bold text-[#F5F8FF]">
               {progress.stats.totalEnemiesDefeated.toLocaleString('ru-RU')}
             </div>
           </div>
-          <div className="rounded-lg bg-slate-950/70 p-2.5">
-            <div className="text-[11px] text-slate-400">Повержено боссов</div>
+          <div className="obs-pedestal rounded-xl p-2.5">
+            <div className="font-sans text-[11px] text-[#9CB2D4]">Повержено боссов</div>
             <div className="mt-0.5 font-bold text-rose-300">
               {progress.stats.totalBossesDefeated}
             </div>
           </div>
-          <div className="rounded-lg bg-slate-950/70 p-2.5">
-            <div className="text-[11px] text-slate-400">Убийств «Перехватом»</div>
-            <div className="mt-0.5 font-bold text-teal-300">
+          <div className="obs-pedestal rounded-xl p-2.5">
+            <div className="font-sans text-[11px] text-[#9CB2D4]">Убийств «Перехватом»</div>
+            <div className="mt-0.5 font-bold text-[#38ECC8]">
               {progress.stats.totalInterceptKills}
             </div>
           </div>
-          <div className="rounded-lg bg-slate-950/70 p-2.5">
-            <div className="text-[11px] text-slate-400">Глубокий Рейд (макс.)</div>
+          <div className="obs-pedestal rounded-xl p-2.5">
+            <div className="font-sans text-[11px] text-[#9CB2D4]">Глубокий Рейд (макс.)</div>
             <div className="mt-0.5 font-bold text-fuchsia-300">
               Угроза {progress.deepRaid?.bestDepth || 0} · {progress.deepRaid?.totalRating || 0}
             </div>
           </div>
-          <div className="rounded-lg bg-slate-950/70 p-2.5">
-            <div className="text-[11px] text-slate-400">Бесконечный рубеж</div>
+          <div className="obs-pedestal rounded-xl p-2.5">
+            <div className="font-sans text-[11px] text-[#9CB2D4]">Бесконечный рубеж</div>
             <div className="mt-0.5 font-bold text-cyan-300">Волна {endlessBestWave}</div>
           </div>
         </div>
       </div>
 
       {/* Save Backup Export / Import */}
-      <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-3.5">
-        <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-slate-100">
-          <Award className="h-3.5 w-3.5 text-cyan-300" />
+      <div className="obs-card rounded-2xl p-3.5">
+        <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-[#F5F8FF]">
+          <Award className="h-3.5 w-3.5 text-[#38ECC8]" />
           <span>Резервная копия сохранения</span>
         </div>
         <div className="grid grid-cols-2 gap-2">
           <button
             type="button"
             onClick={handleCopyExport}
-            className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs font-semibold text-slate-200 hover:border-teal-400/60 hover:text-teal-300 whitespace-nowrap"
+            className="obs-btn-secondary flex items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold whitespace-nowrap"
           >
-            {copied ? <Check className="h-3.5 w-3.5 text-teal-300" /> : <Copy className="h-3.5 w-3.5" />}
+            {copied ? <Check className="h-3.5 w-3.5 text-[#38ECC8]" /> : <Copy className="h-3.5 w-3.5" />}
             <span>{copied ? 'Скопировано!' : 'Экспорт кода'}</span>
           </button>
           <button
@@ -486,7 +464,7 @@ export const CommanderProfileView: React.FC<CommanderProfileViewProps> = ({
               setConfirmImport(false);
               setImportStatus('idle');
             }}
-            className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs font-semibold text-slate-200 hover:border-amber-400/60 hover:text-amber-300 whitespace-nowrap"
+            className="obs-btn-secondary flex items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold whitespace-nowrap"
           >
             <Upload className="h-3.5 w-3.5" />
             <span>Импорт кода</span>
@@ -503,11 +481,11 @@ export const CommanderProfileView: React.FC<CommanderProfileViewProps> = ({
                 setConfirmImport(false);
               }}
               placeholder="Вставьте код сохранения..."
-              className="w-full rounded-lg border border-slate-700 bg-slate-950 p-2 font-mono text-[11px] text-slate-200 outline-none focus:border-teal-400"
+              className="obs-pedestal w-full rounded-xl p-2 font-mono text-[11px] text-[#F5F8FF] outline-none focus:border-[#38ECC8]"
             />
             {confirmImport ? (
-              <div className="rounded-lg border border-amber-500/50 bg-amber-950/35 p-2.5">
-                <p className="text-label font-semibold text-amber-200">
+              <div className="rounded-xl border border-[#FAE897]/50 bg-[#1E1230]/85 p-2.5">
+                <p className="text-label font-semibold text-[#FAE897]">
                   Внимание: текущий прогресс будет полностью перезаписан!
                 </p>
                 <div className="mt-2 flex items-center justify-end gap-2">
@@ -517,14 +495,14 @@ export const CommanderProfileView: React.FC<CommanderProfileViewProps> = ({
                       soundEngine.uiClick();
                       setConfirmImport(false);
                     }}
-                    className="min-h-[40px] rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-semibold text-slate-300"
+                    className="obs-btn-secondary !min-h-[40px] rounded-xl px-3 py-1.5 text-xs font-semibold"
                   >
                     Отмена
                   </button>
                   <button
                     type="button"
                     onClick={handleApplyImport}
-                    className="flex min-h-[40px] items-center gap-1 rounded-lg bg-amber-400 px-3 py-1.5 text-xs font-bold text-slate-950"
+                    className="obs-btn-gold flex !min-h-[40px] items-center gap-1 rounded-xl px-3 py-1.5 text-xs font-bold"
                   >
                     <Download className="h-3.5 w-3.5" />
                     <span>Подтвердить импорт</span>
@@ -535,7 +513,7 @@ export const CommanderProfileView: React.FC<CommanderProfileViewProps> = ({
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[11px]">
                   {importStatus === 'ok' && (
-                    <span className="text-teal-300">Сохранение успешно восстановлено!</span>
+                    <span className="text-[#38ECC8]">Сохранение успешно восстановлено!</span>
                   )}
                   {importStatus === 'err' && (
                     <span className="text-rose-400">Некорректный формат кода сохранения.</span>
@@ -548,7 +526,9 @@ export const CommanderProfileView: React.FC<CommanderProfileViewProps> = ({
                     setConfirmImport(true);
                   }}
                   disabled={!importText.trim()}
-                  className="flex min-h-[44px] items-center gap-1 rounded-lg bg-teal-400 px-3.5 py-2 text-xs font-bold text-slate-950 disabled:opacity-50"
+                  className={`flex items-center gap-1 rounded-xl px-3.5 py-2 text-xs font-bold ${
+                    importText.trim() ? 'obs-btn-jade' : 'obs-btn-disabled'
+                  }`}
                 >
                   <Download className="h-3.5 w-3.5" />
                   <span>Загрузить</span>

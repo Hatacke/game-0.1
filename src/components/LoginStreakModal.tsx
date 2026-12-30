@@ -176,22 +176,22 @@ export const LoginStreakModal: React.FC<LoginStreakModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 p-3 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#060C1A]/85 p-3 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
       aria-label="Серия входов"
     >
-      <div className="flex max-h-[90dvh] w-full max-w-[396px] flex-col overflow-hidden rounded-2xl border border-amber-400/35 bg-gradient-to-b from-[#0E172A] via-[#0B1222] to-[#080D18] shadow-[0_0_48px_rgba(245,158,11,0.16)]">
+      <div className="obs-chrome-nav flex max-h-[90dvh] w-full max-w-[396px] flex-col overflow-hidden rounded-2xl border border-[#F7D774]/40 shadow-[0_0_48px_rgba(247,215,116,0.16)]">
         {/* ==================== HEADER ==================== */}
-        <div className="shrink-0 border-b border-slate-800/90 bg-[#0D1628]/95 px-4 py-3">
+        <div className="shrink-0 border-b border-[#E2EEFF]/14 bg-[#0A1328]/85 px-4 py-3">
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2">
-                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-amber-400/40 bg-amber-500/15 text-amber-300">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#F7D774]/45 bg-[#F7D774]/15 text-[#F7D774]">
                   <StreakIcon size={18} />
                 </div>
                 <div className="min-w-0">
-                  <h2 className="font-display text-sm font-bold leading-snug text-slate-50">
+                  <h2 className="font-display text-sm font-bold leading-snug text-[#F4F8FF]">
                     {status.effectiveDisplayStreak > 0 ? (
                       <>
                         {status.effectiveDisplayStreak}{' '}
@@ -201,12 +201,12 @@ export const LoginStreakModal: React.FC<LoginStreakModalProps> = ({
                       'Серия входов'
                     )}
                   </h2>
-                  <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-400">
-                    <span className="font-mono-num tabular-nums text-slate-300">
+                  <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-[#9BB0D4]">
+                    <span className="font-mono-num tabular-nums text-[#D8E6FA]">
                       Рекорд: {status.maxStreak} дн.
                     </span>
                     <span aria-hidden="true">·</span>
-                    <span className="inline-flex items-center gap-1 font-mono-num tabular-nums text-cyan-300">
+                    <span className="inline-flex items-center gap-1 font-mono-num tabular-nums text-[#7DD3FC]">
                       <Clock className="h-3 w-3 shrink-0" />
                       До обновления: {countdownText}
                     </span>
@@ -215,7 +215,7 @@ export const LoginStreakModal: React.FC<LoginStreakModalProps> = ({
               </div>
 
               {status.streakBroken && (
-                <p className="mt-2 text-[11px] leading-snug text-amber-300/90">
+                <p className="mt-2 text-[11px] leading-snug text-[#FCEAA8]">
                   Предыдущая серия прервалась после пропуска дня — заберите подарок, чтобы начать с 1-го дня.
                 </p>
               )}
@@ -228,7 +228,7 @@ export const LoginStreakModal: React.FC<LoginStreakModalProps> = ({
                 onClose();
               }}
               aria-label="Закрыть окно серии входов"
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-800 bg-slate-900/90 text-slate-300 transition-colors hover:border-slate-700 hover:text-white active:scale-95"
+              className="obs-btn-secondary !min-h-[40px] flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
             >
               <X className="h-4 w-4" />
             </button>
@@ -345,19 +345,19 @@ export const LoginStreakModal: React.FC<LoginStreakModalProps> = ({
                 <button
                   type="button"
                   onClick={handleClaimDaily}
-                  className="flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-400 px-4 py-2.5 text-xs font-bold text-slate-950 shadow-[0_0_20px_rgba(251,191,36,0.3)] transition-transform hover:brightness-105 active:scale-[0.98]"
+                  className="obs-btn-gold flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold"
                 >
                   <Gift className="h-4 w-4 shrink-0" />
                   <span>Забрать подарок дня</span>
                 </button>
               ) : (
-                <div className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-emerald-500/35 bg-emerald-950/30 px-3 py-2 text-xs font-semibold text-emerald-200">
-                  <Check className="h-4 w-4 shrink-0 text-emerald-400" />
+                <div className="obs-card flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border-[#2CE6C0]/35 px-3 py-2 text-xs font-semibold text-[#A7F3D0]">
+                  <Check className="h-4 w-4 shrink-0 text-[#2CE6C0]" />
                   <span>Подарок дня получен</span>
-                  <span aria-hidden="true" className="text-emerald-500/60">
+                  <span aria-hidden="true" className="text-[#2CE6C0]/60">
                     ·
                   </span>
-                  <span className="font-mono-num text-[11px] tabular-nums text-slate-300">
+                  <span className="font-mono-num text-[11px] tabular-nums text-[#D8E6FA]">
                     {countdownText}
                   </span>
                 </div>
@@ -425,7 +425,7 @@ export const LoginStreakModal: React.FC<LoginStreakModalProps> = ({
               <button
                 type="button"
                 onClick={() => handleClaimMilestoneClick(firstReadyMilestone.days)}
-                className="mb-2.5 flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-sky-400 via-cyan-300 to-violet-400 px-4 py-2.5 text-xs font-bold text-slate-950 shadow-[0_0_22px_rgba(56,189,248,0.35)] transition-transform hover:brightness-105 active:scale-[0.98]"
+                className="obs-btn-diamond mb-2.5 flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold"
               >
                 <span className="inline-flex items-center gap-1 tabular-nums">
                   <span>Забрать +{firstReadyMilestone.diamonds}</span>

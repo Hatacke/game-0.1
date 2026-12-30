@@ -224,7 +224,7 @@ export const WeaponSelector: React.FC<WeaponSelectorProps> = ({
 
   if (mode === 'compact') {
     return (
-      <div className="rounded-xl border border-slate-800 bg-slate-900/65 p-2.5">
+      <div className="obs-card rounded-2xl p-2.5">
         {/* Compact Active Weapon Row */}
         <div className="flex items-center gap-2">
           <button
@@ -235,7 +235,7 @@ export const WeaponSelector: React.FC<WeaponSelectorProps> = ({
             }}
             className="flex min-w-0 flex-1 items-center gap-2 text-left"
           >
-            <div className="h-[34px] w-[76px] shrink-0 overflow-hidden rounded-lg border border-slate-800/90 bg-[#070C18] px-1 py-0.5">
+            <div className="obs-pedestal h-[36px] w-[78px] shrink-0 overflow-hidden rounded-xl px-1 py-0.5">
               <WeaponArtwork
                 weaponId={activeWeapon.id}
                 accentColor={activeWeapon.projectileColor}
@@ -244,10 +244,10 @@ export const WeaponSelector: React.FC<WeaponSelectorProps> = ({
               />
             </div>
             <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-1.5 text-[11px] text-slate-400">
+              <div className="flex items-center gap-1.5 text-[11px] text-[#C5D6EE]">
                 <span>Оружие</span>
                 <span aria-hidden="true">·</span>
-                <span className="font-mono-num font-semibold text-teal-300">
+                <span className="font-mono-num font-semibold text-[#38ECC8]">
                   Мощь {activePower.powerPct}%
                 </span>
               </div>
@@ -271,10 +271,8 @@ export const WeaponSelector: React.FC<WeaponSelectorProps> = ({
               soundEngine.uiClick();
               setPickerOpen((v) => !v);
             }}
-            className={`min-h-[40px] shrink-0 rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold transition-colors ${
-              pickerOpen
-                ? 'border-teal-400/50 bg-teal-500/15 text-teal-200'
-                : 'border-slate-700 bg-slate-800/80 text-slate-300 hover:border-slate-500 hover:text-slate-100'
+            className={`obs-btn-secondary !min-h-[40px] shrink-0 rounded-xl px-2.5 py-1.5 text-[11px] font-semibold ${
+              pickerOpen ? '!border-[#38ECC8]/55 !bg-[#38ECC8]/18 !text-[#9FFAE6]' : ''
             }`}
           >
             {pickerOpen ? 'Готово' : 'Сменить'}
@@ -283,8 +281,8 @@ export const WeaponSelector: React.FC<WeaponSelectorProps> = ({
 
         {/* Collapsible Weapon Picker Grid */}
         {pickerOpen && (
-          <div className="mt-2 border-t border-slate-800/80 pt-2">
-            <div className="mb-1.5 flex items-center justify-between gap-2 text-[11px] text-slate-400">
+          <div className="mt-2 border-t border-[#E2EEFF]/14 pt-2">
+            <div className="mb-1.5 flex items-center justify-between gap-2 text-[11px] text-[#C5D6EE]">
               <span className="truncate">{activeWeapon.tagline}</span>
               <span className="shrink-0 font-mono-num">
                 {unlockedWeapons.length}/{WEAPONS.length}
@@ -315,12 +313,12 @@ export const WeaponSelector: React.FC<WeaponSelectorProps> = ({
                       onSelectWeapon(w.id);
                       setPickerOpen(false);
                     }}
-                    className={`relative flex flex-col items-center justify-center rounded-lg border px-1 py-1 transition-all ${
+                    className={`relative flex flex-col items-center justify-center rounded-xl border px-1 py-1.5 transition-all ${
                       selected
-                        ? 'bg-slate-800/95'
+                        ? 'bg-[#172544]'
                         : unlocked
-                          ? 'border-slate-800 bg-slate-950/75 hover:border-slate-600 active:scale-95'
-                          : 'cursor-not-allowed border-slate-800/60 bg-slate-950/40 opacity-50'
+                          ? 'obs-pedestal hover:border-[#E2EEFF]/35 active:scale-95'
+                          : 'obs-card-locked cursor-not-allowed opacity-55'
                     }`}
                     style={
                       selected
@@ -339,11 +337,11 @@ export const WeaponSelector: React.FC<WeaponSelectorProps> = ({
                         className="h-full w-full"
                       />
                     </div>
-                    <span className="mt-0.5 w-full truncate text-center text-[11px] font-semibold text-slate-200">
+                    <span className="mt-0.5 w-full truncate text-center text-[11px] font-semibold text-[#F8FBFF]">
                       {COMPACT_WEAPON_LABELS[w.id]}
                     </span>
                     <div className="flex items-center gap-1 leading-none">
-                      <span className="font-mono-num text-[11px] font-semibold text-slate-400">
+                      <span className="font-mono-num text-[11px] font-semibold text-[#C5D6EE]">
                         {stats.powerPct}%
                       </span>
                       {!selected && renderDeltaText(stats.powerPct, true)}
@@ -354,7 +352,7 @@ export const WeaponSelector: React.FC<WeaponSelectorProps> = ({
                       </span>
                     )}
                     {!unlocked && (
-                      <span className="absolute right-0.5 top-0.5 flex h-3.5 w-3.5 items-center justify-center rounded bg-slate-950/90 text-slate-400">
+                      <span className="absolute right-0.5 top-0.5 flex h-3.5 w-3.5 items-center justify-center rounded bg-[#081326]/90 text-[#9EB5D9]">
                         <Lock className="h-2.5 w-2.5" />
                       </span>
                     )}
@@ -410,9 +408,9 @@ export const WeaponSelector: React.FC<WeaponSelectorProps> = ({
   return (
     <div className="space-y-2.5">
       {/* Compact 1-Row Filter Strip + Collapsible Search/Sort */}
-      <div className="rounded-xl border border-slate-800 bg-slate-900/55 p-1.5">
+      <div className="obs-rail rounded-2xl p-1.5">
         <div className="flex items-center gap-1.5">
-          <HorizontalScrollStrip className="flex min-w-0 flex-1 gap-1">
+          <HorizontalScrollStrip className="scroll-fade-r flex min-w-0 flex-1 gap-1 pr-6">
             {(
               [
                 { id: 'all', label: 'Все' },
@@ -429,10 +427,10 @@ export const WeaponSelector: React.FC<WeaponSelectorProps> = ({
                   soundEngine.uiClick();
                   setFilter(opt.id);
                 }}
-                className={`min-h-[34px] shrink-0 rounded-lg px-2.5 text-[11px] font-semibold whitespace-nowrap transition-colors ${
+                className={`min-h-[40px] shrink-0 rounded-xl px-2.5 text-[11.5px] font-semibold whitespace-nowrap transition-all ${
                   filter === opt.id
-                    ? 'bg-slate-800 text-teal-300'
-                    : 'text-slate-400 hover:text-slate-200'
+                    ? 'bg-[#E2EEFF]/[0.18] text-[#F8FBFF] ring-1 ring-[#FAE897]/45'
+                    : 'text-[#C5D6EE] hover:text-white'
                 }`}
               >
                 {opt.label}
@@ -448,38 +446,38 @@ export const WeaponSelector: React.FC<WeaponSelectorProps> = ({
             }}
             aria-expanded={searchOpen}
             aria-label="Поиск и сортировка оружия"
-            className={`relative flex min-h-[34px] shrink-0 items-center gap-1 rounded-lg border px-2 text-[11px] font-semibold transition-colors ${
+            className={`obs-btn-secondary relative flex !min-h-[40px] shrink-0 items-center gap-1 rounded-xl px-2.5 text-[11px] font-semibold ${
               searchOpen || hasActiveSearchOrSort
-                ? 'border-teal-400/50 bg-teal-500/15 text-teal-200'
-                : 'border-slate-700/80 bg-slate-950/80 text-slate-300 hover:border-slate-600'
+                ? 'border-[#38ECC8]/50 bg-[#38ECC8]/15 text-[#9FFAE6]'
+                : ''
             }`}
           >
             <SlidersHorizontal className="h-3.5 w-3.5" />
             {hasActiveSearchOrSort && !searchOpen && (
-              <span className="h-1.5 w-1.5 rounded-full bg-teal-400" />
+              <span className="h-1.5 w-1.5 rounded-full bg-[#38ECC8]" />
             )}
           </button>
         </div>
 
         {searchOpen && (
-          <div className="mt-1.5 space-y-1.5 border-t border-slate-800/80 pt-1.5">
+          <div className="mt-1.5 space-y-1.5 border-t border-[#E2EEFF]/12 pt-1.5">
             <div className="flex items-center gap-1.5">
-              <label className="flex min-h-[36px] min-w-0 flex-1 items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-950/80 px-2">
-                <Search className="h-3.5 w-3.5 shrink-0 text-slate-500" />
+              <label className="obs-pedestal flex min-h-[40px] min-w-0 flex-1 items-center gap-1.5 rounded-xl px-2.5">
+                <Search className="h-3.5 w-3.5 shrink-0 text-[#9CB2D4]" />
                 <input
                   type="search"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder="Поиск по названию"
                   aria-label="Поиск оружия по названию"
-                  className="w-full min-w-0 bg-transparent text-xs text-slate-100 outline-none placeholder:text-slate-500"
+                  className="w-full min-w-0 bg-transparent text-xs text-[#F5F8FF] outline-none placeholder:text-[#7C92B8]"
                 />
               </label>
               <select
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
                 aria-label="Сортировка оружия"
-                className="min-h-[36px] shrink-0 rounded-lg border border-slate-800 bg-slate-950/80 px-2 text-xs font-semibold text-slate-200 outline-none"
+                className="obs-pedestal min-h-[40px] shrink-0 rounded-xl px-2 text-xs font-semibold text-[#E6F0FC] outline-none"
               >
                 <option value="tier">По тиру</option>
                 <option value="power">По мощи</option>
@@ -487,7 +485,7 @@ export const WeaponSelector: React.FC<WeaponSelectorProps> = ({
                 <option value="group">3 цели</option>
               </select>
             </div>
-            <div className="font-mono-num text-[11px] text-slate-500">
+            <div className="font-mono-num text-[11px] text-[#9CB2D4]">
               Показано {visibleWeapons.length} из {WEAPONS.length} · открыто {unlockedWeapons.length}
             </div>
           </div>
@@ -495,7 +493,7 @@ export const WeaponSelector: React.FC<WeaponSelectorProps> = ({
       </div>
 
       {visibleWeapons.length === 0 && (
-        <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-4 text-center text-xs text-slate-400">
+        <div className="obs-card-locked rounded-2xl p-4 text-center text-xs text-[#9CB2D4]">
           Ничего не найдено — измените фильтр или запрос.
         </div>
       )}
@@ -515,60 +513,78 @@ export const WeaponSelector: React.FC<WeaponSelectorProps> = ({
         const highlightChips = getWeaponHighlightChips(w);
         const specsExpanded = Boolean(expandedSpecs[w.id]);
 
+        const pedestalGlow = isDiamond
+          ? 'rgba(125, 211, 252, 0.24)'
+          : isBossWeapon || w.isExotic
+            ? 'rgba(250, 232, 151, 0.22)'
+            : 'rgba(56, 236, 200, 0.20)';
+
         return (
           <div
             key={w.id}
-            className={`rounded-xl border p-3 transition-all ${
-              selected
-                ? 'bg-slate-900/90'
-                : unlocked
-                  ? 'border-slate-800/90 bg-slate-900/55'
-                  : 'border-slate-800/60 bg-slate-950/55 opacity-85'
+            className={`rounded-2xl p-3 transition-all ${
+              unlocked ? 'obs-card' : 'obs-card-locked'
             }`}
             style={
               selected
                 ? {
-                    borderColor: w.projectileColor,
-                    boxShadow: `0 0 16px -6px ${w.projectileColor}`,
+                    borderColor: isDiamond || w.isExotic ? 'rgba(250, 232, 151, 0.72)' : 'rgba(56, 236, 200, 0.68)',
                   }
                 : undefined
             }
           >
-            {/* 1. Preview + Name/Tier/Level + Power % & Role */}
+            {/* 1. Deep Contrast Showcase Pedestal (.obs-pedestal) + Name/Tier/Level + Power % */}
             <div className="flex items-start gap-2.5">
-              <div className="relative h-[56px] w-[108px] shrink-0 overflow-hidden rounded-lg border border-slate-800/80 bg-[#070C18]">
+              <div
+                className="obs-pedestal relative h-[64px] w-[114px] shrink-0 overflow-hidden rounded-xl"
+                style={{
+                  backgroundImage: `linear-gradient(rgba(226, 238, 255, 0.05) 1px, transparent 1px), linear-gradient(90deg, rgba(226, 238, 255, 0.05) 1px, transparent 1px), radial-gradient(ellipse 75% 70% at 50% 52%, ${pedestalGlow} 0%, #081326 78%)`,
+                  backgroundSize: '14px 14px, 14px 14px, 100% 100%',
+                }}
+              >
                 <WeaponArtwork
                   weaponId={w.id}
                   accentColor={w.projectileColor}
                   className="h-full w-full"
                 />
                 {!unlocked && (
-                  <span className="pointer-events-none absolute right-1 top-1 flex h-4 w-4 items-center justify-center rounded bg-slate-950/85 text-slate-300">
+                  <span className="pointer-events-none absolute right-1 top-1 flex h-4 w-4 items-center justify-center rounded bg-[#081326]/90 text-[#9CB2D4]">
                     <Lock className="h-2.5 w-2.5" />
                   </span>
                 )}
               </div>
 
               <div className="min-w-0 flex-1">
-                <div className="flex items-start justify-between gap-1.5">
-                  <div className="min-w-0">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-1">
-                      <h3 className="truncate text-sm font-semibold text-slate-100">{w.name}</h3>
+                      <h3
+                        className={`line-clamp-2 whitespace-normal text-sm font-semibold leading-tight ${
+                          unlocked ? 'text-[#F8FBFF]' : 'text-[#C5D6EE]'
+                        }`}
+                      >
+                        {w.name}
+                      </h3>
                       {unlocked && isDiamond && <DiamondWeaponLevelBadge level={diamondLv} compact />}
                     </div>
-                    <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px]">
-                      <span className="font-mono-num font-semibold text-slate-400">
+                    <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] leading-snug">
+                      <span className="font-mono-num font-semibold text-[#C5D6EE]">
                         Тир {stats.tier}
                       </span>
+                      {selected && (
+                        <span className="rounded-full border border-[#38ECC8]/45 bg-[#38ECC8]/14 px-1.5 py-px text-[10px] font-bold text-[#38ECC8]">
+                          Экипировано
+                        </span>
+                      )}
                       {w.isExotic && (
-                        <span className="inline-flex items-center gap-0.5 text-amber-300">
+                        <span className="inline-flex items-center gap-0.5 text-[#FAE897]">
                           <Sparkles className="h-2.5 w-2.5" />
                           Экзотика
                         </span>
                       )}
                       <span
-                        className="truncate font-medium"
-                        style={{ color: w.projectileColor }}
+                        className="font-medium"
+                        style={{ color: unlocked ? w.projectileColor : '#9EB5D9' }}
                       >
                         · {w.tagline}
                       </span>
@@ -577,7 +593,7 @@ export const WeaponSelector: React.FC<WeaponSelectorProps> = ({
 
                   {/* Single Primary Power Metric */}
                   <div className="shrink-0 text-right font-mono-num leading-tight">
-                    <div className="text-xs font-bold text-teal-300">Мощь {stats.powerPct}%</div>
+                    <div className="text-xs font-bold text-[#38ECC8]">Мощь {stats.powerPct}%</div>
                     {!selected && <div>{renderDeltaText(stats.powerPct, false)}</div>}
                   </div>
                 </div>
@@ -588,7 +604,7 @@ export const WeaponSelector: React.FC<WeaponSelectorProps> = ({
                     {highlightChips.map((chip) => (
                       <span
                         key={chip.label}
-                        className={`rounded border px-1.5 py-0.5 font-mono-num text-[11px] font-medium leading-none ${chip.toneClass}`}
+                        className={`rounded-md border px-1.5 py-0.5 font-mono-num text-[11px] font-medium leading-none ${chip.toneClass}`}
                       >
                         {chip.label}
                       </span>
@@ -608,46 +624,45 @@ export const WeaponSelector: React.FC<WeaponSelectorProps> = ({
               </div>
             )}
 
-            {/* 3 & 4. Action Button + Collapsible Характеристики Toggle */}
-            <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-slate-800/70 pt-2">
-              <div className="flex min-w-0 flex-1 items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => toggleWeaponSpecs(w.id)}
-                  aria-expanded={specsExpanded}
-                  className={`inline-flex min-h-[36px] shrink-0 items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-semibold transition-colors ${
-                    specsExpanded
-                      ? 'border-teal-400/50 bg-teal-500/10 text-teal-200'
-                      : 'border-slate-800 bg-slate-950/70 text-slate-400 hover:border-slate-700 hover:text-slate-200'
-                  }`}
-                >
-                  <span>Характеристики</span>
-                  {specsExpanded ? (
-                    <ChevronUp className="h-3 w-3" />
-                  ) : (
-                    <ChevronDown className="h-3 w-3" />
-                  )}
-                </button>
-
-                {!unlocked && (
-                  <span className="min-w-0 truncate text-[11px] text-slate-400">
-                    {isForgeWeapon ? (
-                      <span className="inline-flex items-center gap-1 text-orange-300">
-                        <Hammer className="h-3 w-3 shrink-0" />
-                        Кузница ур.{w.forgeUnlockLevel}
-                        {currentForgeLv > 0 ? ` (${currentForgeLv}/10)` : ''}
-                      </span>
-                    ) : isBossWeapon ? (
-                      <span className="inline-flex items-center gap-1 text-amber-300">
-                        <Skull className="h-3 w-3 shrink-0 text-rose-400" />
-                        Сектор {w.unlockSectorId}
-                      </span>
-                    ) : (
-                      w.unlockLabel
-                    )}
+            {/* Unlock Requirement Row (dedicated full-width line so it never truncates to "Кузн") */}
+            {!unlocked && (
+              <div className="mt-2.5 flex items-center gap-1.5 rounded-xl border border-[#E2EEFF]/12 bg-[#081326]/70 px-2.5 py-1.5 text-[11.5px] font-medium text-[#C5D6EE]">
+                {isForgeWeapon ? (
+                  <span className="inline-flex items-center gap-1.5 text-amber-200">
+                    <Hammer className="h-3.5 w-3.5 shrink-0" />
+                    <span>
+                      Открытие: Кузница ур. {w.forgeUnlockLevel}
+                      {currentForgeLv > 0 ? ` (сейчас ${currentForgeLv}/10)` : ''}
+                    </span>
                   </span>
+                ) : isBossWeapon ? (
+                  <span className="inline-flex items-center gap-1.5 text-[#FAE897]">
+                    <Skull className="h-3.5 w-3.5 shrink-0 text-rose-300" />
+                    <span>Трофей Босса · Сектор {w.unlockSectorId}</span>
+                  </span>
+                ) : (
+                  <span>{w.unlockLabel}</span>
                 )}
               </div>
+            )}
+
+            {/* 3 & 4. Action Button + Collapsible Характеристики Toggle */}
+            <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-[#E2EEFF]/14 pt-2.5">
+              <button
+                type="button"
+                onClick={() => toggleWeaponSpecs(w.id)}
+                aria-expanded={specsExpanded}
+                className={`obs-btn-secondary inline-flex !min-h-[40px] shrink-0 items-center gap-1 rounded-xl px-2.5 py-1 text-[11px] font-semibold ${
+                  specsExpanded ? 'border-[#38ECC8]/50 bg-[#38ECC8]/14 text-[#9FFAE6]' : ''
+                }`}
+              >
+                <span>Характеристики</span>
+                {specsExpanded ? (
+                  <ChevronUp className="h-3 w-3" />
+                ) : (
+                  <ChevronDown className="h-3 w-3" />
+                )}
+              </button>
 
               {unlocked ? (
                 <button
@@ -660,10 +675,10 @@ export const WeaponSelector: React.FC<WeaponSelectorProps> = ({
                     soundEngine.uiClick();
                     onSelectWeapon(w.id);
                   }}
-                  className={`flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold whitespace-nowrap transition-all ${
+                  className={`flex shrink-0 items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-bold whitespace-nowrap ${
                     selected
-                      ? 'cursor-default bg-slate-800 text-teal-300'
-                      : 'bg-teal-400 text-slate-950 hover:bg-teal-300 active:scale-95'
+                      ? 'min-h-[40px] cursor-default border border-[#38ECC8]/45 bg-[#38ECC8]/14 text-[#9FFAE6]'
+                      : 'obs-btn-jade !min-h-[40px]'
                   }`}
                 >
                   {selected ? (
@@ -682,7 +697,7 @@ export const WeaponSelector: React.FC<WeaponSelectorProps> = ({
                     soundEngine.uiClick();
                     onGoToForge();
                   }}
-                  className="flex min-h-[38px] shrink-0 items-center gap-1 rounded-lg border border-orange-400/50 bg-orange-500/15 px-2.5 py-1.5 text-xs font-semibold text-orange-200 whitespace-nowrap transition-all hover:bg-orange-500/25 active:scale-95"
+                  className="obs-btn-secondary flex !min-h-[40px] shrink-0 items-center gap-1 rounded-xl px-3 py-1.5 text-xs font-semibold text-amber-200 whitespace-nowrap"
                 >
                   <Building2 className="h-3.5 w-3.5" />
                   <span>На Базу</span>
@@ -695,7 +710,7 @@ export const WeaponSelector: React.FC<WeaponSelectorProps> = ({
                     soundEngine.uiClick();
                     onGoToBossSector(w.unlockSectorId!, w.unlockMissionId);
                   }}
-                  className="flex min-h-[38px] shrink-0 items-center gap-1 rounded-lg border border-amber-400/50 bg-amber-500/15 px-2.5 py-1.5 text-xs font-semibold text-amber-200 whitespace-nowrap transition-all hover:bg-amber-500/25 active:scale-95"
+                  className="obs-btn-secondary flex !min-h-[40px] shrink-0 items-center gap-1 rounded-xl px-3 py-1.5 text-xs font-semibold text-[#FAE897] whitespace-nowrap"
                 >
                   <Skull className="h-3.5 w-3.5 text-rose-300" />
                   <span>Сектор {w.unlockSectorId}</span>
@@ -706,8 +721,8 @@ export const WeaponSelector: React.FC<WeaponSelectorProps> = ({
 
             {/* Expandable Full Technical Datasheet */}
             {specsExpanded && (
-              <div className="mt-2.5 space-y-2 border-t border-slate-800/80 pt-2 text-[11px]">
-                <p className="leading-relaxed text-slate-300">{w.description}</p>
+              <div className="mt-2.5 space-y-2 border-t border-[#E2EEFF]/12 pt-2 text-[11px]">
+                <p className="leading-relaxed text-[#C6D5EE]">{w.description}</p>
 
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono-num text-slate-300">
                   <span className="inline-flex items-center gap-1 whitespace-nowrap" title="Урон за выстрел">

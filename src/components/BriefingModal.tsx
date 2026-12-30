@@ -83,13 +83,26 @@ export const BriefingModal: React.FC<BriefingModalProps> = ({
     return list;
   }, [mission.waves]);
 
+  React.useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
+
   return (
-    <div className="absolute inset-0 z-40 flex items-center justify-center bg-slate-950/82 p-3 backdrop-blur-xs">
-      <div className="flex max-h-[90dvh] w-full max-w-[390px] flex-col overflow-hidden rounded-2xl border border-slate-700/80 bg-[#0C1322] shadow-2xl">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={`Брифинг: ${mission.name}`}
+      className="absolute inset-0 z-40 flex items-center justify-center bg-[#060C1A]/82 p-3 backdrop-blur-xs"
+    >
+      <div className="obs-chrome-nav flex max-h-[90dvh] w-full max-w-[390px] flex-col overflow-hidden rounded-2xl border border-[#E2EEFF]/20 shadow-2xl">
         {/* Sticky Compact Header */}
-        <div className="flex shrink-0 items-center justify-between gap-2.5 border-b border-slate-800/90 px-4 py-3">
+        <div className="flex shrink-0 items-center justify-between gap-2.5 border-b border-[#E2EEFF]/14 bg-[#0A1328]/75 px-4 py-3">
           <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-400">
+            <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[#9BB0D4]">
               <span style={{ color: sector.palette.accentHex }} className="font-semibold">
                 {formatActLevelLabel(mission)}
               </span>
@@ -98,7 +111,7 @@ export const BriefingModal: React.FC<BriefingModalProps> = ({
                 Сектор {sector.id} ({sector.name})
               </span>
             </div>
-            <h2 className="font-display truncate text-sm font-semibold text-slate-100">
+            <h2 className="font-display truncate text-sm font-semibold text-[#F4F8FF]">
               {mission.name}
             </h2>
           </div>
@@ -106,7 +119,7 @@ export const BriefingModal: React.FC<BriefingModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Закрыть брифинг"
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-slate-400 transition-colors hover:bg-slate-800 hover:text-slate-100"
+            className="obs-btn-secondary !min-h-[40px] flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
           >
             <X className="h-4 w-4" />
           </button>
@@ -115,7 +128,7 @@ export const BriefingModal: React.FC<BriefingModalProps> = ({
         {/* Compact Scrollable Body */}
         <div className="custom-scroll flex-1 min-h-0 space-y-2.5 overflow-y-auto px-4 py-3">
           {/* Compact Objective, Sector Debuff & Rewards Block */}
-          <div className="space-y-1.5 rounded-xl border border-slate-800/90 bg-slate-900/55 px-3 py-2">
+          <div className="obs-card space-y-1.5 rounded-xl px-3 py-2">
             {isBlitz ? (
               <div className="space-y-1">
                 <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
@@ -203,7 +216,7 @@ export const BriefingModal: React.FC<BriefingModalProps> = ({
           </div>
 
           {/* Compact Iskra Briefing */}
-          <div className="flex items-start gap-2.5 rounded-xl border border-slate-800 bg-slate-900/60 px-2.5 py-2">
+          <div className="obs-card flex items-start gap-2.5 rounded-xl px-2.5 py-2">
             <IskraAvatar
               size={34}
               accentColor={sector.palette.accentHex}
@@ -215,7 +228,7 @@ export const BriefingModal: React.FC<BriefingModalProps> = ({
               }
               className="shrink-0"
             />
-            <p className="min-w-0 text-[11px] leading-snug text-slate-200">
+            <p className="min-w-0 text-[11px] leading-snug text-[#F8FBFF]">
               <span className="font-semibold" style={{ color: sector.palette.accentHex }}>
                 Искра:{' '}
               </span>
@@ -318,17 +331,17 @@ export const BriefingModal: React.FC<BriefingModalProps> = ({
 
           {/* Compact Enemy Fleet Preview Strip */}
           {missionEnemyShips.length > 0 && (
-            <div className="flex items-center gap-2 rounded-xl border border-slate-800/80 bg-slate-900/50 px-2.5 py-1.5">
-              <span className="shrink-0 text-[11px] font-semibold text-slate-400">Враги:</span>
-              <div className="custom-scroll flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto">
+            <div className="obs-card flex items-center gap-2 rounded-xl px-2.5 py-1.5">
+              <span className="shrink-0 text-[11px] font-semibold text-[#C5D6EE]">Враги:</span>
+              <div className="scrollbar-none scroll-fade-r flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto pr-5">
                 {missionEnemyShips.map((ship) => (
                   <div
                     key={ship.type}
                     title={ship.name}
-                    className="flex shrink-0 items-center gap-1 rounded-md border border-slate-800/80 bg-slate-950/70 px-1.5 py-0.5"
+                    className="obs-pedestal flex shrink-0 items-center gap-1 rounded-lg px-1.5 py-0.5"
                   >
                     <EnemyIllustration type={ship.type} elite={ship.elite} size={20} />
-                    <span className="text-[11px] text-slate-300 whitespace-nowrap">
+                    <span className="text-[11px] text-[#F8FBFF] whitespace-nowrap">
                       {ship.name}
                     </span>
                   </div>
@@ -348,19 +361,18 @@ export const BriefingModal: React.FC<BriefingModalProps> = ({
         </div>
 
         {/* Pinned Bottom Action Bar */}
-        <div className="flex shrink-0 items-center gap-2.5 border-t border-slate-800 bg-[#090F1D]/95 px-4 py-3">
+        <div className="flex shrink-0 items-center gap-2.5 border-t border-[#E2EEFF]/14 bg-[#0A1328]/90 px-4 py-3">
           <button
             type="button"
             onClick={onClose}
-            className="flex-1 rounded-xl border border-slate-700 bg-slate-900 py-3 text-xs font-semibold text-slate-300 whitespace-nowrap transition-colors hover:bg-slate-800"
+            className="obs-btn-secondary flex-1 rounded-xl py-3 text-xs font-semibold whitespace-nowrap"
           >
             Назад
           </button>
           <button
             type="button"
             onClick={() => onStart()}
-            className="flex flex-[1.9] items-center justify-center gap-2 rounded-xl py-3 text-sm font-bold text-slate-950 whitespace-nowrap shadow-lg transition-transform active:scale-[0.98]"
-            style={{ backgroundColor: sector.palette.accentHex }}
+            className="obs-btn-gold flex flex-[1.9] items-center justify-center gap-2 rounded-xl py-3 text-sm font-bold whitespace-nowrap"
           >
             <Play className="h-4 w-4 fill-current" />
             <span>В бой</span>

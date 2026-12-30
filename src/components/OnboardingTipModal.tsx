@@ -36,12 +36,14 @@ export const OnboardingTipModal: React.FC<OnboardingTipModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/75 px-4 backdrop-blur-sm"
+      role="dialog"
+      aria-modal="true"
+      className="fixed inset-0 z-[70] flex items-center justify-center bg-[#060C1A]/80 px-4 backdrop-blur-sm"
       onPointerDown={(e) => e.stopPropagation()}
     >
       <div
-        className="w-full max-w-sm overflow-hidden rounded-3xl border bg-slate-950/95 p-5 shadow-[0_20px_50px_rgba(2,6,23,0.85)] backdrop-blur-md"
-        style={{ borderColor: `${guide.accent}55` }}
+        className="obs-chrome-nav w-full max-w-sm overflow-hidden rounded-3xl border p-5 shadow-[0_20px_50px_rgba(4,10,24,0.88)]"
+        style={{ borderColor: `${guide.accent}60` }}
       >
         <div
           className="mx-auto mb-3 h-1 w-14 rounded-full"
@@ -62,14 +64,14 @@ export const OnboardingTipModal: React.FC<OnboardingTipModalProps> = ({
             >
               {guide.badge}
             </span>
-            <h3 className="font-display mt-1 text-lg font-bold leading-tight text-white">
+            <h3 className="font-display mt-1 text-lg font-bold leading-tight text-[#F8FBFF]">
               {guide.title}
             </h3>
-            <p className="mt-0.5 text-[13px] text-slate-300">{guide.subtitle}</p>
+            <p className="mt-0.5 text-[13px] text-[#C5D6EE]">{guide.subtitle}</p>
           </div>
         </div>
 
-        <ul className="mt-3.5 space-y-2.5 rounded-2xl border border-white/10 bg-slate-900/75 p-3.5 text-sm leading-relaxed text-slate-100">
+        <ul className="obs-card mt-3.5 space-y-2.5 rounded-2xl p-3.5 text-sm leading-relaxed text-[#F8FBFF]">
           {guide.bullets.map((line, i) => (
             <li key={i} className="flex items-start gap-2.5">
               <span
@@ -85,8 +87,7 @@ export const OnboardingTipModal: React.FC<OnboardingTipModalProps> = ({
           <button
             type="button"
             onClick={handleConfirm}
-            className="flex w-full items-center justify-center gap-1.5 rounded-xl py-3 text-[15px] font-extrabold text-slate-950 transition-transform active:scale-[0.98]"
-            style={{ backgroundColor: guide.accent }}
+            className="obs-btn-gold flex w-full items-center justify-center gap-1.5 rounded-xl py-3 text-[15px] font-extrabold"
           >
             <Check className="h-4 w-4" />
             <span>{guide.actionLabel || 'Понятно'}</span>
@@ -94,7 +95,7 @@ export const OnboardingTipModal: React.FC<OnboardingTipModalProps> = ({
           <button
             type="button"
             onClick={handleSkipAll}
-            className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-slate-900/80 py-2.5 text-[13px] font-semibold text-slate-300 hover:text-white active:scale-[0.98]"
+            className="obs-btn-secondary flex w-full items-center justify-center gap-1.5 rounded-xl py-2.5 text-[13px] font-semibold"
           >
             <SkipForward className="h-4 w-4" />
             <span>Пропустить всё обучение</span>
