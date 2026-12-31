@@ -1550,6 +1550,55 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
         const defaultZoomForStage = getAutoZoomForStage(d.expansionStage);
         const showLevelBadgesByZoom = cam.zoom >= Math.max(1.35, defaultZoomForStage + 0.25);
 
+        // Category-based color-coded footprint frame & soft glow (0 ctx.shadowBlur for 60 FPS)
+        const itemDef = getGridStructureById(item.defId);
+        const isHq = item.defId === 'command_center';
+        const catTheme = isHq
+          ? { fill: 'rgba(255, 247, 214, 0.22)', stroke: 'rgba(255, 247, 214, 0.90)', corner: '#FAE897' }
+          : itemDef.category === 'economy'
+            ? { fill: 'rgba(245, 158, 11, 0.16)', stroke: 'rgba(245, 158, 11, 0.72)', corner: '#FBBF24' }
+            : itemDef.category === 'defense' || itemDef.category === 'walls'
+              ? { fill: 'rgba(251, 113, 133, 0.15)', stroke: 'rgba(251, 113, 133, 0.72)', corner: '#FB7185' }
+              : { fill: 'rgba(56, 236, 200, 0.14)', stroke: 'rgba(56, 236, 200, 0.70)', corner: '#38BDF8' };
+
+        if (!isBeingDragged) {
+          const pad = isWall ? 0.5 : 1;
+          const overviewBoost = cam.zoom <= 1.25 ? 1 : 0.72;
+          ctx.save();
+          ctx.globalAlpha = overviewBoost;
+          ctx.fillStyle = catTheme.fill;
+          ctx.fillRect(px + pad, py + pad, pw - pad * 2, ph - pad * 2);
+          ctx.strokeStyle = catTheme.stroke;
+          ctx.lineWidth = isHq ? 2.1 : isWall ? 1.15 : 1.5;
+          ctx.strokeRect(px + pad, py + pad, pw - pad * 2, ph - pad * 2);
+
+          // Crisp corner ticks on Headquarters and multi-cell buildings for instant overview readability
+          if (!isWall && (isHq || item.width >= 2)) {
+            const tick = Math.min(7, pw * 0.22);
+            ctx.strokeStyle = catTheme.corner;
+            ctx.lineWidth = isHq ? 2.2 : 1.6;
+            ctx.beginPath();
+            // Top-left
+            ctx.moveTo(px + pad, py + pad + tick);
+            ctx.lineTo(px + pad, py + pad);
+            ctx.lineTo(px + pad + tick, py + pad);
+            // Top-right
+            ctx.moveTo(px + pw - pad - tick, py + pad);
+            ctx.lineTo(px + pw - pad, py + pad);
+            ctx.lineTo(px + pw - pad, py + pad + tick);
+            // Bottom-left
+            ctx.moveTo(px + pad, py + ph - pad - tick);
+            ctx.lineTo(px + pad, py + ph - pad);
+            ctx.lineTo(px + pad + tick, py + ph - pad);
+            // Bottom-right
+            ctx.moveTo(px + pw - pad - tick, py + ph - pad);
+            ctx.lineTo(px + pw - pad, py + ph - pad);
+            ctx.lineTo(px + pw - pad, py + ph - pad - tick);
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+
         drawBaseStructureCanvas(ctx, {
           defId: item.defId,
           x: px,
@@ -3837,8 +3886,31 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
           className="block h-full w-full cursor-grab active:cursor-grabbing select-none touch-none bg-[#060A13]"
         />
 
-        {/* FLOATING TOP STRIP: Active Mode or Compact Guided Onboarding */}
+        {/* FLOATING TOP STRIP: Active Mode, Compact Legend or Guided Onboarding */}
         <div className="pointer-events-none absolute inset-x-2.5 top-2 z-10 flex flex-col gap-1.5">
+          {mode === 'inspect' && !draggingUid && !bottomSheetVisible && !storyBuildTarget && (
+            <div
+              aria-label="Легенда категорий построек"
+              className="pointer-events-none inline-flex w-fit max-w-full flex-wrap items-center gap-x-2.5 gap-y-0.5 rounded-xl border border-[#D6E8FF]/18 bg-[#0F1930]/88 px-2.5 py-1 text-[10px] font-semibold text-[#D6E8FF]"
+            >
+              <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                <span className="h-2 w-2 rounded-[3px] border border-[#FAE897] bg-[#FFF7D6]" />
+                <span>Штаб</span>
+              </span>
+              <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                <span className="h-2 w-2 rounded-[3px] border border-[#FBBF24] bg-[#F59E0B]/70" />
+                <span>Добыча</span>
+              </span>
+              <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                <span className="h-2 w-2 rounded-[3px] border border-[#FB7185] bg-[#FB7185]/70" />
+                <span>Оборона</span>
+              </span>
+              <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                <span className="h-2 w-2 rounded-[3px] border border-[#38BDF8] bg-[#38ECC8]/70" />
+                <span>Энергия</span>
+              </span>
+            </div>
+          )}
           {mode === 'place' && placingDefId && placingDefId !== 'energy_wall' && storyBuildTarget && (
             <div className="story-holo-pop pointer-events-none flex items-center justify-center gap-2 rounded-xl border border-amber-300/80 bg-[#0A1324]/95 px-3 py-2 text-center text-xs font-bold text-amber-200 shadow-xl">
               <span>Нажми на свободную клетку рядом со Штабом, чтобы поставить здание!</span>
@@ -4367,7 +4439,7 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                     const unlockReq = getUnlockCcLevel(def.id);
                     const unlockHint = isDiamondMineDef
                       ? !act1Cleared
-                        ? 'Пройдите Акт I'
+                        ? 'Пройдите Акт 1'
                         : null
                       : maxCount === 0
                         ? getStructureUnlockHint(def.id)

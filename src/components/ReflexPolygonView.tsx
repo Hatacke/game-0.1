@@ -111,7 +111,6 @@ type PreviewKind =
   | 'laser_sniper'
   | 'miner'
   | 'reflector'
-  | 'decoy'
   | 'chrono'
   | 'repair';
 
@@ -131,7 +130,6 @@ const INTEL_ITEMS: Array<{
   { kind: 'laser_sniper', name: 'Лазер-снайпер', desc: 'Наводка и прожиг всей полосы', accent: 'text-pink-300' },
   { kind: 'miner', name: 'Минёр', desc: 'Ставит мину на полосе — уйдите до взрыва', accent: 'text-emerald-300' },
   { kind: 'reflector', name: 'Зеркало', desc: 'Мигает кольцом 0.35с, затем отражает выстрел', accent: 'text-yellow-300' },
-  { kind: 'decoy', name: 'Ложная цель (ЭМИ)', desc: 'Не стреляйте! Пропустите мимо, иначе −1 жизнь', accent: 'text-lime-300' },
   { kind: 'chrono', name: 'Хроно-дрон', desc: 'Сбейте: замедление врагов на 45% на 3.5с', accent: 'text-sky-300' },
   { kind: 'repair', name: 'Рем-дрон', desc: 'Сбейте: восстанавливает +1 жизнь', accent: 'text-emerald-300' },
 ];
@@ -207,13 +205,6 @@ function ReflexTargetSvg({ kind }: { kind: PreviewKind }) {
         <g>
           <circle cx="16" cy="16" r="13" fill="rgba(250,204,21,0.16)" stroke="#fde047" strokeWidth="2" />
           <polygon points="16,25 25,16 16,7 7,16" fill="#422006" stroke="#eab308" strokeWidth="1.8" />
-        </g>
-      )}
-      {kind === 'decoy' && (
-        <g>
-          <circle cx="16" cy="16" r="12" fill="#1a2e05" stroke="#a3e635" strokeWidth="2" />
-          <line x1="11" y1="11" x2="21" y2="21" stroke="#d9f99d" strokeWidth="2.8" strokeLinecap="round" />
-          <line x1="21" y1="11" x2="11" y2="21" stroke="#d9f99d" strokeWidth="2.8" strokeLinecap="round" />
         </g>
       )}
       {kind === 'chrono' && (

@@ -1,7 +1,12 @@
-import React, { useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Gauge, Music, Smartphone, Volume2, VolumeX, Zap } from 'lucide-react';
 import { soundEngine } from '../audio/soundEngine';
 import { MusicThemeId } from '../types/game';
+import {
+  isScreenShakeEnabled,
+  setScreenShakeEnabled,
+  subscribeScreenShakeEnabled,
+} from '../utils/screenShakeSettings';
 
 interface AudioSettingsPanelProps {
   muted: boolean;
@@ -42,6 +47,11 @@ export const AudioSettingsPanel: React.FC<AudioSettingsPanelProps> = ({
 }) => {
   const lastMusicRef = useRef(musicVolume > 0 ? musicVolume : 0.75);
   const lastSfxRef = useRef(sfxVolume > 0 ? sfxVolume : 0.85);
+  const [screenShake, setScreenShake] = useState<boolean>(() => isScreenShakeEnabled());
+
+  useEffect(() => {
+    return subscribeScreenShakeEnabled(setScreenShake);
+  }, []);
 
   if (musicVolume > 0.01) lastMusicRef.current = musicVolume;
   if (sfxVolume > 0.01) lastSfxRef.current = sfxVolume;
@@ -206,9 +216,25 @@ export const AudioSettingsPanel: React.FC<AudioSettingsPanelProps> = ({
         </div>
       )}
 
-      {/* Performance Mode Toggle (dead Haptics toggle removed per audit 10) */}
-      {onTogglePerformanceMode && (
-        <div className="border-t border-[#E2EEFF]/12 pt-2.5">
+      {/* Screen Shake Toggle + Performance Mode Toggle */}
+      <div className="space-y-2 border-t border-[#E2EEFF]/12 pt-2.5">
+        <button
+          type="button"
+          onClick={() => {
+            soundEngine.uiClick();
+            setScreenShakeEnabled(!screenShake);
+          }}
+          className={`obs-btn-secondary !min-h-[40px] flex w-full items-center justify-center gap-1.5 rounded-xl px-2.5 py-2 text-[11px] font-semibold whitespace-nowrap ${
+            screenShake
+              ? '!border-[#38ECC8]/50 !bg-[#38ECC8]/12 !text-[#9FFAE6]'
+              : '!text-[#9CB2D4]'
+          }`}
+        >
+          <Smartphone className="h-3.5 w-3.5 shrink-0" />
+          <span>Тряска экрана: {screenShake ? 'Вкл.' : 'Выкл.'}</span>
+        </button>
+
+        {onTogglePerformanceMode && (
           <button
             type="button"
             onClick={() => {
@@ -226,8 +252,8 @@ export const AudioSettingsPanel: React.FC<AudioSettingsPanelProps> = ({
               Режим графики: {performanceMode === 'high_fps' ? '60 кадр/с+' : 'Баланс'}
             </span>
           </button>
-        </div>
-      )}
+        )}
+      </div>
     </div>
   );
 };

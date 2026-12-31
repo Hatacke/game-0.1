@@ -9,7 +9,7 @@ import {
 import { DIAMOND_SKINS } from './diamondContent';
 
 /**
- * 5 Экзотических орудий Акта III и Глубокого Рейда (Обновление 5.0 «За Пределом»).
+ * 5 Экзотических орудий Акта 3 и Глубокого Рейда (Обновление 5.0 «За Пределом»).
  */
 export const EXOTIC_WEAPONS: WeaponDef[] = [
   {
@@ -24,7 +24,7 @@ export const EXOTIC_WEAPONS: WeaponDef[] = [
     unlockBossName: 'Тройная Сингулярность',
     unlockSectorId: 25,
     unlockMissionId: '25-4',
-    unlockLabel: 'Босс: Тройная Сингулярность (Акт III, Сектор XXV)',
+    unlockLabel: 'Босс: Тройная Сингулярность (Акт 3, Сектор 25)',
     damageMult: 2.58,
     fireRateMult: 0.58,
     armorPierce: 0.5,
@@ -49,7 +49,7 @@ export const EXOTIC_WEAPONS: WeaponDef[] = [
     unlockBossName: 'Фантомный Дредноут · Омега',
     unlockSectorId: 30,
     unlockMissionId: '30-4',
-    unlockLabel: 'Босс: Фантомный Дредноут · Омега (Акт III, Сектор XXX)',
+    unlockLabel: 'Босс: Фантомный Дредноут · Омега (Акт 3, Сектор 30)',
     damageMult: 1.50,
     fireRateMult: 0.78,
     armorPierce: 0.8,
@@ -75,7 +75,7 @@ export const EXOTIC_WEAPONS: WeaponDef[] = [
     unlockBossName: 'Повелитель Энтропии · Омега',
     unlockSectorId: 36,
     unlockMissionId: '36-5',
-    unlockLabel: 'Босс: Повелитель Энтропии · Омега (Акт IV, Сектор XXXVI)',
+    unlockLabel: 'Босс: Повелитель Энтропии · Омега (Акт 4, Сектор 36)',
     damageMult: 0.54,
     fireRateMult: 1.38,
     armorPierce: 0.35,
@@ -102,7 +102,7 @@ export const EXOTIC_WEAPONS: WeaponDef[] = [
     unlockBossName: 'Квантовая Гидра',
     unlockSectorId: 40,
     unlockMissionId: '40-5',
-    unlockLabel: 'Босс: Квантовая Гидра (Акт IV, Сектор XL)',
+    unlockLabel: 'Босс: Квантовая Гидра (Акт 4, Сектор 40)',
     damageMult: 1.39,
     fireRateMult: 1.0,
     armorPierce: 0.45,
@@ -170,7 +170,7 @@ export const HERO_SKINS: HeroSkinDef[] = [
     name: 'Алая Валькирия',
     tagline: 'Штурмовой клинок',
     description: 'Агрессивный рубиновый профиль с обратными крыльями для стремительных «Перехватов».',
-    unlockLabel: 'Пройти Сектор III или уничтожить 250 врагов',
+    unlockLabel: 'Пройти Сектор 3 или уничтожить 250 врагов',
     primaryColor: '#FB7185',
     secondaryColor: '#FDA4AF',
     coreColor: '#FFE4E6',
@@ -182,7 +182,7 @@ export const HERO_SKINS: HeroSkinDef[] = [
     name: 'Крио-Серафим',
     tagline: 'Арктический страж',
     description: 'Многогранная ледяная геометрия с крио-стабилизаторами и чистым голубым ореолом.',
-    unlockLabel: 'Пройти Сектор VIII или заработать 45 звёзд',
+    unlockLabel: 'Пройти Сектор 8 или заработать 45 звёзд',
     primaryColor: '#38BDF8',
     secondaryColor: '#BAE6FD',
     coreColor: '#F0F9FF',
@@ -194,7 +194,7 @@ export const HERO_SKINS: HeroSkinDef[] = [
     name: 'Солнечный Архонт',
     tagline: 'Золотая корона',
     description: 'Парадный корпус высшего офицера обороны с золотыми стабилизаторами и солнечным ядром.',
-    unlockLabel: 'Пройти Акт I (Сектор X) или заработать 100 звёзд',
+    unlockLabel: 'Пройти Акт 1 (Сектор 10) или заработать 100 звёзд',
     primaryColor: '#FBBF24',
     secondaryColor: '#FDE68A',
     coreColor: '#FEFCE8',
@@ -206,7 +206,7 @@ export const HERO_SKINS: HeroSkinDef[] = [
     name: 'Фантом Пустоты',
     tagline: 'Фазовый контур',
     description: 'Экспериментальная броня Внешнего Рубежа с фиолетовыми орбитальными дугами.',
-    unlockLabel: 'Пройти Акт III (Сектор XXX) или Глубокий Рейд ур. 3',
+    unlockLabel: 'Пройти Акт 3 (Сектор 30) или Глубокий Рейд ур. 3',
     primaryColor: '#C084FC',
     secondaryColor: '#E9D5FF',
     coreColor: '#FAF5FF',
@@ -218,7 +218,7 @@ export const HERO_SKINS: HeroSkinDef[] = [
     name: 'Вознёсшийся Предела',
     tagline: 'Призматический абсолют',
     description: 'Вершина инженерной эволюции: квантовая призма, пульсирующая энергией За Пределом.',
-    unlockLabel: 'Пройти Акт V (Сектор L) или Глубокий Рейд ур. 7',
+    unlockLabel: 'Пройти Акт 5 (Сектор 50) или Глубокий Рейд ур. 7',
     primaryColor: '#FDE047',
     secondaryColor: '#2DD4BF',
     coreColor: '#FFFFFF',

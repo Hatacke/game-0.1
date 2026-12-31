@@ -214,7 +214,7 @@ export const MISSIONS_100: Mission100Def[] = [
     id: 'm100_c07',
     category: 'campaign',
     title: 'Боевое крещение на 4 линиях',
-    description: 'Победите своего первого Босса на расширенном 4-линейном поле боя (с Босса VIII).',
+    description: 'Победите своего первого Босса на расширенном 4-линейном поле боя (с Босса 8).',
     target: 1,
     icon: 'skull',
     rewards: { crystals: 75, alloy: 85, techData: 35, plasma: 15 },
@@ -313,8 +313,8 @@ export const MISSIONS_100: Mission100Def[] = [
   {
     id: 'm100_c17',
     category: 'campaign',
-    title: 'Триумф Акта I (Боссы I–X)',
-    description: 'Победите всех 10 Боссов Акта I «Оборона Периметра».',
+    title: 'Триумф Акта 1 (Боссы 1–10)',
+    description: 'Победите всех 10 Боссов Акта 1 «Оборона Периметра».',
     target: 10,
     icon: 'trophy',
     rewards: { crystals: 150, alloy: 160, techData: 70, plasma: 30, swarmCores: 1 },
@@ -323,8 +323,8 @@ export const MISSIONS_100: Mission100Def[] = [
   {
     id: 'm100_c18',
     category: 'campaign',
-    title: 'Триумф Акта II (Боссы I–X)',
-    description: 'Победите всех 10 Боссов Акта II «Внешний Рубеж».',
+    title: 'Триумф Акта 2 (Боссы 1–10)',
+    description: 'Победите всех 10 Боссов Акта 2 «Внешний Рубеж».',
     target: 10,
     icon: 'trophy',
     rewards: { crystals: 220, alloy: 230, techData: 100, plasma: 55, swarmCores: 1 },
@@ -333,8 +333,8 @@ export const MISSIONS_100: Mission100Def[] = [
   {
     id: 'm100_c19',
     category: 'campaign',
-    title: 'Триумф Акта III (Боссы I–X)',
-    description: 'Победите всех 10 Боссов Акта III «Осада Монолита».',
+    title: 'Триумф Акта 3 (Боссы 1–10)',
+    description: 'Победите всех 10 Боссов Акта 3 «Осада Монолита».',
     target: 10,
     icon: 'crown',
     rewards: { crystals: 300, alloy: 300, techData: 135, plasma: 85, swarmCores: 2 },
@@ -343,8 +343,8 @@ export const MISSIONS_100: Mission100Def[] = [
   {
     id: 'm100_c20',
     category: 'campaign',
-    title: 'Триумф Акта IV (Боссы I–X)',
-    description: 'Победите всех 10 Боссов Акта IV «Сердце Разлома».',
+    title: 'Триумф Акта 4 (Боссы 1–10)',
+    description: 'Победите всех 10 Боссов Акта 4 «Сердце Разлома».',
     target: 10,
     icon: 'crown',
     rewards: { crystals: 420, alloy: 420, techData: 180, plasma: 120, nanites: 90, swarmCores: 3 },
@@ -357,7 +357,7 @@ export const MISSIONS_100: Mission100Def[] = [
   {
     id: 'm100_b01',
     category: 'base',
-    title: 'Укреплённый Штаб III',
+    title: 'Укреплённый Штаб 3',
     description: 'Улучшите Командный Центр (Штаб) до 3-го уровня.',
     target: 3,
     icon: 'wrench',
@@ -367,7 +367,7 @@ export const MISSIONS_100: Mission100Def[] = [
   {
     id: 'm100_b02',
     category: 'base',
-    title: 'Цитадель VI уровня',
+    title: 'Цитадель 6 уровня',
     description: 'Улучшите Командный Центр (Штаб) до 6-го уровня.',
     target: 6,
     icon: 'wrench',
@@ -377,7 +377,7 @@ export const MISSIONS_100: Mission100Def[] = [
   {
     id: 'm100_b03',
     category: 'base',
-    title: 'Неприступный Штаб X',
+    title: 'Неприступный Штаб 10',
     description: 'Улучшите Командный Центр (Штаб) до 10-го уровня.',
     target: 10,
     icon: 'crown',
@@ -387,7 +387,7 @@ export const MISSIONS_100: Mission100Def[] = [
   {
     id: 'm100_b04',
     category: 'base',
-    title: 'Вершина инженерии (Штаб XV)',
+    title: 'Вершина инженерии (Штаб 15)',
     description: 'Улучшите Командный Центр (Штаб) до 15-го уровня.',
     target: 15,
     icon: 'crown',
@@ -397,7 +397,7 @@ export const MISSIONS_100: Mission100Def[] = [
   {
     id: 'm100_b05',
     category: 'base',
-    title: 'Горн Оружейной Кузницы III',
+    title: 'Горн Оружейной Кузницы 3',
     description: 'Прокачайте Оружейную Кузницу до 3-го уровня.',
     target: 3,
     icon: 'flame',
@@ -407,7 +407,7 @@ export const MISSIONS_100: Mission100Def[] = [
   {
     id: 'm100_b06',
     category: 'base',
-    title: 'Мастерская калибровки V',
+    title: 'Мастерская калибровки 5',
     description: 'Прокачайте Оружейную Кузницу до 5-го уровня.',
     target: 5,
     icon: 'flame',
@@ -417,7 +417,7 @@ export const MISSIONS_100: Mission100Def[] = [
   {
     id: 'm100_b07',
     category: 'base',
-    title: 'Великая Кузница X',
+    title: 'Великая Кузница 10',
     description: 'Прокачайте Оружейную Кузницу до 10-го уровня.',
     target: 10,
     icon: 'trophy',
@@ -427,7 +427,7 @@ export const MISSIONS_100: Mission100Def[] = [
   {
     id: 'm100_b08',
     category: 'base',
-    title: 'Расширение периметра I',
+    title: 'Расширение периметра 1',
     description: 'Проведите первое расширение территории базы Цитадели.',
     target: 1,
     icon: 'radar',
@@ -572,7 +572,7 @@ export const MISSIONS_100: Mission100Def[] = [
   {
     id: 'm100_d02',
     category: 'defense',
-    title: 'Закалённый гарнизон III',
+    title: 'Закалённый гарнизон 3',
     description: 'Отразите Осаду базы 3-го уровня.',
     target: 3,
     icon: 'shield',
@@ -582,7 +582,7 @@ export const MISSIONS_100: Mission100Def[] = [
   {
     id: 'm100_d03',
     category: 'defense',
-    title: 'Железный рубеж V',
+    title: 'Железный рубеж 5',
     description: 'Отразите Осаду базы 5-го уровня.',
     target: 5,
     icon: 'shieldCheck',
@@ -592,7 +592,7 @@ export const MISSIONS_100: Mission100Def[] = [
   {
     id: 'm100_d04',
     category: 'defense',
-    title: 'Несокрушимая крепость X',
+    title: 'Несокрушимая крепость 10',
     description: 'Отразите Осаду базы 10-го уровня.',
     target: 10,
     icon: 'trophy',
@@ -602,7 +602,7 @@ export const MISSIONS_100: Mission100Def[] = [
   {
     id: 'm100_d05',
     category: 'defense',
-    title: 'Штормовой бастион XV',
+    title: 'Штормовой бастион 15',
     description: 'Отразите Осаду базы 15-го уровня.',
     target: 15,
     icon: 'crown',
@@ -612,7 +612,7 @@ export const MISSIONS_100: Mission100Def[] = [
   {
     id: 'm100_d06',
     category: 'defense',
-    title: 'Легенда обороны XX',
+    title: 'Легенда обороны 20',
     description: 'Отразите Осаду базы 20-го уровня.',
     target: 20,
     icon: 'crown',
@@ -782,7 +782,7 @@ export const MISSIONS_100: Mission100Def[] = [
   {
     id: 'm100_r02',
     category: 'raid',
-    title: 'Разведчик глубин III',
+    title: 'Разведчик глубин 3',
     description: 'Успешно завершите 3 полных Глубоких Рейда.',
     target: 3,
     icon: 'radar',
@@ -792,7 +792,7 @@ export const MISSIONS_100: Mission100Def[] = [
   {
     id: 'm100_r03',
     category: 'raid',
-    title: 'Ветеран Рейдов V',
+    title: 'Ветеран Рейдов 5',
     description: 'Успешно завершите 5 полных Глубоких Рейдов.',
     target: 5,
     icon: 'trophy',
@@ -802,7 +802,7 @@ export const MISSIONS_100: Mission100Def[] = [
   {
     id: 'm100_r04',
     category: 'raid',
-    title: 'Мастер Глубокого Рейда X',
+    title: 'Мастер Глубокого Рейда 10',
     description: 'Успешно завершите 10 полных Глубоких Рейдов.',
     target: 10,
     icon: 'trophy',
@@ -812,7 +812,7 @@ export const MISSIONS_100: Mission100Def[] = [
   {
     id: 'm100_r05',
     category: 'raid',
-    title: 'Покоритель аномалий XX',
+    title: 'Покоритель аномалий 20',
     description: 'Успешно завершите 20 полных Глубоких Рейдов.',
     target: 20,
     icon: 'crown',
@@ -822,7 +822,7 @@ export const MISSIONS_100: Mission100Def[] = [
   {
     id: 'm100_r06',
     category: 'raid',
-    title: 'Глубина II',
+    title: 'Глубина 2',
     description: 'Дойдите до глубины 2 в режиме «Глубокий Рейд».',
     target: 2,
     icon: 'zap',
@@ -832,7 +832,7 @@ export const MISSIONS_100: Mission100Def[] = [
   {
     id: 'm100_r07',
     category: 'raid',
-    title: '4-линейная комната (Глубина IV)',
+    title: '4-линейная комната (Глубина 4)',
     description: 'Дойдите до 4-линейной комнаты (глубина 4+) в Глубоком Рейде.',
     target: 4,
     icon: 'zap',
@@ -842,7 +842,7 @@ export const MISSIONS_100: Mission100Def[] = [
   {
     id: 'm100_r08',
     category: 'raid',
-    title: 'Горизонт Разлома VI',
+    title: 'Горизонт Разлома 6',
     description: 'Дойдите до глубины 6 в режиме «Глубокий Рейд».',
     target: 6,
     icon: 'flame',
@@ -852,7 +852,7 @@ export const MISSIONS_100: Mission100Def[] = [
   {
     id: 'm100_r09',
     category: 'raid',
-    title: 'Бездна глубин VIII',
+    title: 'Бездна глубин 8',
     description: 'Дойдите до глубины 8 в режиме «Глубокий Рейд».',
     target: 8,
     icon: 'flame',
@@ -862,7 +862,7 @@ export const MISSIONS_100: Mission100Def[] = [
   {
     id: 'm100_r10',
     category: 'raid',
-    title: 'Абсолютная глубина X',
+    title: 'Абсолютная глубина 10',
     description: 'Покорите глубину 10 в режиме «Глубокий Рейд».',
     target: 10,
     icon: 'crown',
@@ -892,7 +892,7 @@ export const MISSIONS_100: Mission100Def[] = [
   {
     id: 'm100_r13',
     category: 'raid',
-    title: 'Охотник за артефактами I',
+    title: 'Охотник за артефактами 1',
     description: 'Соберите 10 усилений/артефактов в Глубоком Рейде.',
     target: 10,
     icon: 'sparkles',
@@ -903,7 +903,7 @@ export const MISSIONS_100: Mission100Def[] = [
   {
     id: 'm100_r14',
     category: 'raid',
-    title: 'Коллекционер реликвий II',
+    title: 'Коллекционер реликвий 2',
     description: 'Соберите 35 усилений/артефактов в Глубоком Рейде.',
     target: 35,
     icon: 'sparkles',
@@ -914,7 +914,7 @@ export const MISSIONS_100: Mission100Def[] = [
   {
     id: 'm100_r15',
     category: 'raid',
-    title: 'Хранитель артефактов III',
+    title: 'Хранитель артефактов 3',
     description: 'Соберите 80 усилений/артефактов в Глубоком Рейде.',
     target: 80,
     icon: 'gem',
@@ -1069,7 +1069,7 @@ export const MISSIONS_100: Mission100Def[] = [
   {
     id: 'm100_e10',
     category: 'endless',
-    title: 'Жатва за один заход I',
+    title: 'Жатва за один заход 1',
     description: 'Уничтожьте 150 врагов за один забег в Бесконечном Рубеже.',
     target: 150,
     icon: 'crosshair',
@@ -1079,7 +1079,7 @@ export const MISSIONS_100: Mission100Def[] = [
   {
     id: 'm100_e11',
     category: 'endless',
-    title: 'Жатва за один заход II',
+    title: 'Жатва за один заход 2',
     description: 'Уничтожьте 500 врагов за один забег в Бесконечном Рубеже.',
     target: 500,
     icon: 'crosshair',
@@ -1129,7 +1129,7 @@ export const MISSIONS_100: Mission100Def[] = [
   {
     id: 'm100_e16',
     category: 'endless',
-    title: 'Охотник Бездны V',
+    title: 'Охотник Бездны 5',
     description: 'Победите 5 Боссов в режиме «Бесконечный Рубеж».',
     target: 5,
     icon: 'skull',
@@ -1139,7 +1139,7 @@ export const MISSIONS_100: Mission100Def[] = [
   {
     id: 'm100_e17',
     category: 'endless',
-    title: 'Истребитель титанов Бездны XV',
+    title: 'Истребитель титанов Бездны 15',
     description: 'Победите 15 Боссов в режиме «Бесконечный Рубеж».',
     target: 15,
     icon: 'skull',
@@ -1149,7 +1149,7 @@ export const MISSIONS_100: Mission100Def[] = [
   {
     id: 'm100_e18',
     category: 'endless',
-    title: 'Властелин циклов XXXV',
+    title: 'Властелин циклов 35',
     description: 'Победите 35 Боссов в режиме «Бесконечный Рубеж».',
     target: 35,
     icon: 'crown',

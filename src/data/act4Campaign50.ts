@@ -184,7 +184,7 @@ export const ACT4_ENEMY_ARCHIVE: EnemyArchiveEntry[] = [
   {
     type: 'boss_rift_overlord',
     name: 'Владыка Сердца Разлома',
-    role: 'Финальный Босс Кампании (Сектор LX · Омега)',
+    role: 'Финальный Босс Кампании (Сектор 60 · Омега)',
     threatLevel: 'Запредельная',
     description:
       'Верховный перворазум Машинного Роя и источник всех шести актов вторжения. Комбинирует перегрев линий, откат прочности, крио-блокировки и призыв элитной гвардии Бездны.',
@@ -206,7 +206,7 @@ export const ACT4_WEAPONS: WeaponDef[] = [
     unlockBossName: 'Абсолют За Пределом · Омега',
     unlockSectorId: 48,
     unlockMissionId: '48-5',
-    unlockLabel: 'Босс: Абсолют За Пределом · Омега (Акт V, Сектор XLVIII)',
+    unlockLabel: 'Босс: Абсолют За Пределом · Омега (Акт 5, Сектор 48)',
     damageMult: 1.12,
     fireRateMult: 1.24,
     armorPierce: 0.7,
@@ -233,7 +233,7 @@ export const ACT4_WEAPONS: WeaponDef[] = [
     unlockBossName: 'Астральный Серафим',
     unlockSectorId: 50,
     unlockMissionId: '50-5',
-    unlockLabel: 'Босс: Астральный Серафим (Акт V, Сектор L)',
+    unlockLabel: 'Босс: Астральный Серафим (Акт 5, Сектор 50)',
     damageMult: 2.15,
     fireRateMult: 0.66,
     armorPierce: 0.75,
@@ -261,7 +261,7 @@ export const ACT4_WEAPONS: WeaponDef[] = [
     unlockBossName: 'Пульсарный Левиафан · Омега',
     unlockSectorId: 54,
     unlockMissionId: '54-5',
-    unlockLabel: 'Босс: Пульсарный Левиафан · Омега (Акт VI, Сектор LIV)',
+    unlockLabel: 'Босс: Пульсарный Левиафан · Омега (Акт 6, Сектор 54)',
     damageMult: 0.49,
     fireRateMult: 1.48,
     armorPierce: 0.55,
@@ -291,7 +291,7 @@ export const ACT4_WEAPONS: WeaponDef[] = [
     unlockBossName: 'Аватар Сверхновой',
     unlockSectorId: 57,
     unlockMissionId: '57-5',
-    unlockLabel: 'Босс: Аватар Сверхновой (Акт VI, Сектор LVII)',
+    unlockLabel: 'Босс: Аватар Сверхновой (Акт 6, Сектор 57)',
     damageMult: 0.87,
     fireRateMult: 1.15,
     armorPierce: 0.75,
@@ -380,7 +380,7 @@ interface Act4SectorBlueprint {
 const ACT4_BLUEPRINTS: Act4SectorBlueprint[] = [
   {
     sectorId: 49,
-    roman: 'XLIX',
+    roman: '49',
     name: 'Врата Бездны',
     subtitle: 'Внешний контур за горизонтом',
     modifierType: 'act4_abyss_rift',
@@ -407,13 +407,13 @@ const ACT4_BLUEPRINTS: Act4SectorBlueprint[] = [
     roster: ['astral_lancer', 'entropy_sentinel', 'singularity_orb', 'abyssal_leecher'],
     bossType: 'boss_abyss_warden',
     bossName: 'Страж Бездны',
-    bossIntro: 'Страж Бездны перекрывает вход в Акт IV! Ловите уязвимую линию и сбивайте правую Эгиду!',
+    bossIntro: 'Страж Бездны перекрывает вход в Акт 4! Ловите уязвимую линию и сбивайте правую Эгиду!',
     bossPhase2: 'Страж Бездны ускоряет ротацию щитов и бросает в бой Астральных копьеносцев!',
     signatureObjects: ['overclock_beacon', 'cooldown_reset', 'crystal'],
   },
   {
     sectorId: 50,
-    roman: 'L',
+    roman: '50',
     name: 'Астральный Вихрь',
     subtitle: 'Поток звёздной плазмы',
     modifierType: 'act4_astral_storm',
@@ -446,7 +446,7 @@ const ACT4_BLUEPRINTS: Act4SectorBlueprint[] = [
   },
   {
     sectorId: 51,
-    roman: 'LI',
+    roman: '51',
     name: 'Поле Коллапса',
     subtitle: 'Гравитационная аномалия',
     modifierType: 'act4_collapse_field',
@@ -479,7 +479,7 @@ const ACT4_BLUEPRINTS: Act4SectorBlueprint[] = [
   },
   {
     sectorId: 52,
-    roman: 'LII',
+    roman: '52',
     name: 'Тёмная Кузня',
     subtitle: 'Плавильня мёртвых звёзд',
     modifierType: 'act4_dark_forge',
@@ -512,7 +512,7 @@ const ACT4_BLUEPRINTS: Act4SectorBlueprint[] = [
   },
   {
     sectorId: 53,
-    roman: 'LIII',
+    roman: '53',
     name: 'Призменный Горизонт',
     subtitle: 'Осколки световых сфер',
     modifierType: 'act4_prism_horizon',
@@ -545,7 +545,7 @@ const ACT4_BLUEPRINTS: Act4SectorBlueprint[] = [
   },
   {
     sectorId: 54,
-    roman: 'LIV',
+    roman: '54',
     name: 'Кольцо Пульсара',
     subtitle: 'Нейтронная орбита',
     modifierType: 'act4_pulsar_ring',
@@ -578,7 +578,7 @@ const ACT4_BLUEPRINTS: Act4SectorBlueprint[] = [
   },
   {
     sectorId: 55,
-    roman: 'LV',
+    roman: '55',
     name: 'Кромка Вечности',
     subtitle: 'Временной разлом Бездны',
     modifierType: 'act4_eternity_edge',
@@ -611,7 +611,7 @@ const ACT4_BLUEPRINTS: Act4SectorBlueprint[] = [
   },
   {
     sectorId: 56,
-    roman: 'LVI',
+    roman: '56',
     name: 'Багровая Туманность',
     subtitle: 'Сердце алого шторма',
     modifierType: 'act4_crimson_nebula',
@@ -644,7 +644,7 @@ const ACT4_BLUEPRINTS: Act4SectorBlueprint[] = [
   },
   {
     sectorId: 57,
-    roman: 'LVII',
+    roman: '57',
     name: 'Трон Сверхновой',
     subtitle: 'Преддверие Вечного Горизонта',
     modifierType: 'act4_supernova_throne',
@@ -677,13 +677,13 @@ const ACT4_BLUEPRINTS: Act4SectorBlueprint[] = [
   },
   {
     sectorId: 58,
-    roman: 'LVIII',
+    roman: '58',
     name: 'Вечный Нексус',
     subtitle: 'Финал Звёздной Бездны',
     modifierType: 'act4_eternal_nexus',
     modifierName: 'Абсолют Вечности',
     modifierDescription:
-      'Высший контур Акта IV: урон +35%, темп +45%, Овердрайв ×1.7, откат навыков ×1.4 — сокрушите Вечный Горизонт!',
+      'Высший контур Акта 4: урон +35%, темп +45%, Овердрайв ×1.7, откат навыков ×1.4 — сокрушите Вечный Горизонт!',
     lore: 'Точка схождения всех разломов. Здесь решается окончательная судьба Хроник Разлома.',
     palette: {
       bgTop: '#0B0A22',
@@ -710,7 +710,7 @@ const ACT4_BLUEPRINTS: Act4SectorBlueprint[] = [
   },
   {
     sectorId: 59,
-    roman: 'LIX',
+    roman: '59',
     name: 'Астральный Монолит',
     subtitle: 'Врата Первоистока Бездны',
     modifierType: 'act4_astral_monolith',
@@ -743,7 +743,7 @@ const ACT4_BLUEPRINTS: Act4SectorBlueprint[] = [
   },
   {
     sectorId: 60,
-    roman: 'LX',
+    roman: '60',
     name: 'Вечное Сердце Разлома',
     subtitle: 'Финал Хроник Разлома',
     modifierType: 'act4_rift_heart',
@@ -909,7 +909,7 @@ export const ACT4_MISSIONS: MissionConfig[] = ACT4_BLUEPRINTS.flatMap((bp, sIdx)
           ? `Уничтожьте ${targetCount} элитных врагов за ${timeLimitSec}с`
           : isBoss
             ? `Победите босса: ${bp.bossName}`
-            : `Выдержите ${waves.length} волн Акта IV`;
+            : `Выдержите ${waves.length} волн Акта 4`;
 
     return {
       id: `${bp.sectorId}-${num}`,

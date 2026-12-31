@@ -1,5 +1,6 @@
 import { soundEngine } from '../audio/soundEngine';
 import { musicEngine } from '../audio/musicEngine';
+import { isScreenShakeEnabled } from '../utils/screenShakeSettings';
 import { getWeaponById } from '../data/campaign';
 import { getBaseSiegeRewards } from '../data/baseConfig';
 import { getGridStructureById } from '../data/baseGridConfig';
@@ -679,7 +680,9 @@ export class BaseDefenseActionEngine {
   private waveIndex = 0;
   private spawnQueue: Array<{ kind: ActionEnemyKind; delay: number }> = [];
   private spawnTimer = 0;
-  private wavePauseTimer = 1.2;
+  private wavePauseTimer = 0.55;
+  private heroTrail: Array<{ x: number; y: number; life: number; maxLife: number }> = [];
+  private heroTrailEmitCd = 0;
   private bannerText = 'ПРИГОТОВЬТЕСЬ К ОСАДЕ';
   private bannerTimer = 2.0;
   private enemiesDefeated = 0;
@@ -2916,13 +2919,15 @@ export class BaseDefenseActionEngine {
       }
     }
 
-    this.spawnQueue = queue;
-    this.spawnTimer = 0.25;
+    this.spawnQueue = queue.map((q, idx) =>
+      idx < 3 ? { ...q, delay: Math.max(0.28, q.delay * 0.65) } : q
+    );
+    this.spawnTimer = 0.1;
   }
 
   private spawnEnemy(kind: ActionEnemyKind) {
-    const x = 48 + Math.random() * (BDA_WORLD_W - 96);
-    const y = 34;
+    const x = 52 + Math.random() * (BDA_WORLD_W - 104);
+    const y = 64 + Math.random() * 48;
     const waveMult = 1 + (this.waveIndex - 1) * 0.16;
     const siegeMult = 1 + Math.min(1.5, (this.siegeLevel - 1) * 0.08);
     // Плавное масштабирование урона врагов по уровню Осады (чтобы стены и здания честно пробивались на 1–30+ Осадах)
@@ -3130,7 +3135,7 @@ export class BaseDefenseActionEngine {
       } else {
         this.wavePauseTimer -= dt;
         if (this.wavePauseTimer <= 0) {
-          this.wavePauseTimer = 2.0;
+          this.wavePauseTimer = 1.05;
           this.startNextWave();
         }
       }
@@ -3258,18 +3263,32 @@ export class BaseDefenseActionEngine {
             }
           }
         }
-        this.blastWaves.push({
-          x: bomb.x,
-          y: bomb.y,
-          r: 16,
-          maxR: bomb.radius,
-          life: 0.34,
-          maxLife: 0.34,
-          color: '#F43F5E',
-        });
-        this.spawnBurst(bomb.x, bomb.y, '#FB923C', 22);
-        this.screenShake = Math.max(this.screenShake, 8);
-        soundEngine.enemyExplode(true);
+        if (this.blastWaves.length < 22) {
+          this.blastWaves.push(
+            {
+              x: bomb.x,
+              y: bomb.y,
+              r: 16,
+              maxR: bomb.radius,
+              life: 0.36,
+              maxLife: 0.36,
+              color: '#F43F5E',
+            },
+            {
+              x: bomb.x,
+              y: bomb.y,
+              r: 10,
+              maxR: bomb.radius * 0.68,
+              life: 0.26,
+              maxLife: 0.26,
+              color: '#FEF08A',
+            }
+          );
+        }
+        this.spawnBurst(bomb.x, bomb.y, '#FB923C', 20);
+        this.spawnBurst(bomb.x, bomb.y, '#FEF9C3', 10);
+        this.screenShake = Math.max(this.screenShake, 5.2);
+        soundEngine.bombDetonate();
         this.activeBombs.splice(i, 1);
       }
     }
@@ -3361,6 +3380,27 @@ export class BaseDefenseActionEngine {
         maxLife: 0.18,
       });
     } else {
+      // Dynamic flight engine trail (bounded to 12 points for mobile 60 FPS)
+      for (let ti = this.heroTrail.length - 1; ti >= 0; ti--) {
+        this.heroTrail[ti].life -= dt;
+        if (this.heroTrail[ti].life <= 0) {
+          this.heroTrail.splice(ti, 1);
+        }
+      }
+      if (this.heroTrailEmitCd > 0) this.heroTrailEmitCd -= dt;
+      const moveMag = Math.hypot(this.heroVelX, this.heroVelY);
+      if (moveMag > 30 && this.heroTrailEmitCd <= 0) {
+        this.heroTrailEmitCd = 0.026;
+        if (this.heroTrail.length >= 12) this.heroTrail.shift();
+        const trailAngle = Math.atan2(this.heroVelY, this.heroVelX);
+        this.heroTrail.push({
+          x: this.heroX - Math.cos(trailAngle) * 11,
+          y: this.heroY - Math.sin(trailAngle) * 11,
+          life: 0.24,
+          maxLife: 0.24,
+        });
+      }
+
       const targetVx = this.joyX * moveSpeed;
       const targetVy = this.joyY * moveSpeed;
       const hasInput = Math.hypot(this.joyX, this.joyY) > 0.01;
@@ -4093,7 +4133,8 @@ export class BaseDefenseActionEngine {
         if (skipNormal) continue;
       }
 
-      const effSpeed = e.speed * (e.slowTimer > 0 ? 0.55 : 1.0);
+      const entryBoost = e.y < BDA_WORLD_H * 0.32 ? 1.38 : 1.0;
+      const effSpeed = e.speed * (e.slowTimer > 0 ? 0.55 : 1.0) * entryBoost;
 
       const desiredDist =
         e.kind === 'sapper'
@@ -6055,8 +6096,10 @@ export class BaseDefenseActionEngine {
     const activeCamX = this.camX;
     const activeCamY = this.camY;
 
-    const shakeX = this.screenShake > 0 ? (Math.random() - 0.5) * this.screenShake : 0;
-    const shakeY = this.screenShake > 0 ? (Math.random() - 0.5) * this.screenShake : 0;
+    const shakeAmt =
+      this.screenShake > 0 && isScreenShakeEnabled() ? Math.min(8, this.screenShake) : 0;
+    const shakeX = shakeAmt > 0 ? (Math.random() - 0.5) * shakeAmt : 0;
+    const shakeY = shakeAmt > 0 ? (Math.random() - 0.5) * shakeAmt : 0;
 
     ctx.translate(
       cw / 2 - (activeCamX + shakeX) * scale,
@@ -6082,20 +6125,65 @@ export class BaseDefenseActionEngine {
       }
     }
 
-    // Arena deck & atmospheric lighting (cached gradient — zero per-frame allocation)
+    // Arena deck & atmospheric tactical lighting radiating from Command Center (cached — zero per-frame allocation)
+    const hqBuilding = this.buildings.find((b) => b.isCommandCenter);
+    const hqX = hqBuilding ? hqBuilding.x + hqBuilding.w / 2 : BDA_WORLD_W / 2;
+    const hqY = hqBuilding ? hqBuilding.y + hqBuilding.h / 2 : BDA_WORLD_H * 0.72;
     if (!this.cachedBgGrad) {
-      const g = ctx.createLinearGradient(0, 0, 0, BDA_WORLD_H);
-      g.addColorStop(0, '#160B1D');
-      g.addColorStop(0.18, '#0A1222');
-      g.addColorStop(0.84, '#08101E');
-      g.addColorStop(1, '#091E28');
+      const g = ctx.createRadialGradient(hqX, hqY, 30, hqX, hqY, BDA_WORLD_H * 0.92);
+      g.addColorStop(0, '#143054');
+      g.addColorStop(0.26, '#0E1F3B');
+      g.addColorStop(0.62, '#0A1326');
+      g.addColorStop(1, '#140C20');
       this.cachedBgGrad = g;
     }
     ctx.fillStyle = this.cachedBgGrad;
     ctx.fillRect(0, 0, BDA_WORLD_W, BDA_WORLD_H);
 
+    // Tactical HQ zone halo + concentric defense sector rings & radial deck lines (0 shadowBlur)
+    ctx.save();
+    ctx.fillStyle = 'rgba(56, 236, 200, 0.045)';
+    ctx.beginPath();
+    ctx.arc(hqX, hqY, 170, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = 'rgba(56, 236, 200, 0.11)';
+    ctx.lineWidth = 1.2;
+    ctx.setLineDash([8, 8]);
+    ctx.beginPath();
+    ctx.arc(hqX, hqY, 155, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(125, 211, 252, 0.08)';
+    ctx.setLineDash([12, 10]);
+    ctx.beginPath();
+    ctx.arc(hqX, hqY, 295, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Subtle diagonal tactical sector guides from HQ
+    ctx.strokeStyle = 'rgba(148, 197, 255, 0.05)';
+    ctx.lineWidth = 1;
+    for (let a = 0; a < 4; a++) {
+      const ang = (Math.PI / 4) + (a * Math.PI) / 2;
+      ctx.beginPath();
+      ctx.moveTo(hqX + Math.cos(ang) * 70, hqY + Math.sin(ang) * 70);
+      ctx.lineTo(hqX + Math.cos(ang) * 440, hqY + Math.sin(ang) * 440);
+      ctx.stroke();
+    }
+
+    // Subtle drifting ambient starlight dust inside arena (deterministic, 0 allocations)
+    ctx.fillStyle = 'rgba(198, 224, 255, 0.22)';
+    for (let di = 0; di < 22; di++) {
+      const px = ((di * 97 + Math.sin(this.elapsedSec * 0.4 + di) * 14) % BDA_WORLD_W + BDA_WORLD_W) % BDA_WORLD_W;
+      const py = ((di * 131 + this.elapsedSec * (5 + (di % 4) * 2)) % BDA_WORLD_H);
+      const r = di % 3 === 0 ? 1.8 : 1.1;
+      ctx.fillRect(px, py, r, r);
+    }
+    ctx.restore();
+
     // Armored deck plates & subtle tactical grid
-    ctx.strokeStyle = 'rgba(56, 189, 248, 0.065)';
+    ctx.strokeStyle = 'rgba(125, 211, 252, 0.06)';
     ctx.lineWidth = 1;
     for (let x = 0; x <= BDA_WORLD_W; x += 44) {
       ctx.beginPath();
@@ -6470,11 +6558,65 @@ export class BaseDefenseActionEngine {
       if (this.heroInvulnTimer > 0 && !isSupernovaCharge && Math.floor(this.elapsedSec * 20) % 2 === 0) {
         ctx.globalAlpha = 0.6;
       }
+
+      // Dynamic engine flight trail behind Hero
+      if (this.heroTrail.length > 0) {
+        for (let ti = 0; ti < this.heroTrail.length; ti++) {
+          const tp = this.heroTrail[ti];
+          const frac = Math.max(0, tp.life / tp.maxLife);
+          ctx.fillStyle = `rgba(34, 255, 204, ${(frac * 0.42).toFixed(3)})`;
+          ctx.beginPath();
+          ctx.arc(tp.x, tp.y, Math.max(2, frac * 6.5), 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      // Permanent high-contrast Hero visibility ring & nose direction chevron (distinct neon-mint #22FFCC, 0 shadowBlur)
+      {
+        const ringPulse = 0.86 + 0.14 * Math.sin(this.elapsedSec * 7);
+        const markerY = this.heroY - levitateLift;
+        const markerR = this.heroRadius + 6;
+        // Soft outer halo ring
+        ctx.strokeStyle = `rgba(34, 255, 204, ${(0.24 * ringPulse).toFixed(3)})`;
+        ctx.lineWidth = 5.5;
+        ctx.beginPath();
+        ctx.arc(this.heroX, markerY, markerR, 0, Math.PI * 2);
+        ctx.stroke();
+        // Crisp inner neon ring
+        ctx.strokeStyle = `rgba(125, 255, 224, ${(0.88 * ringPulse).toFixed(3)})`;
+        ctx.lineWidth = 1.7;
+        ctx.beginPath();
+        ctx.arc(this.heroX, markerY, markerR, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Crisp nose direction arrow pointing along movement (or aim when stationary)
+        const moveAngle =
+          Math.hypot(this.heroVelX, this.heroVelY) > 25
+            ? Math.atan2(this.heroVelY, this.heroVelX)
+            : drawAngle;
+        const tipDist = markerR + 8;
+        ctx.save();
+        ctx.translate(this.heroX + Math.cos(moveAngle) * tipDist, markerY + Math.sin(moveAngle) * tipDist);
+        ctx.rotate(moveAngle);
+        ctx.fillStyle = '#E0FFF7';
+        ctx.strokeStyle = '#052E2B';
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        ctx.moveTo(6.5, 0);
+        ctx.lineTo(-4, -4.5);
+        ctx.lineTo(-1.8, 0);
+        ctx.lineTo(-4, 4.5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+
       if (this.heroShield > 0) {
         ctx.strokeStyle = 'rgba(56, 189, 248, 0.55)';
         ctx.lineWidth = 2.0;
         ctx.beginPath();
-        ctx.arc(this.heroX, this.heroY - levitateLift, this.heroRadius + 7, 0, Math.PI * 2);
+        ctx.arc(this.heroX, this.heroY - levitateLift, this.heroRadius + 10, 0, Math.PI * 2);
         ctx.stroke();
       }
 
@@ -6896,9 +7038,11 @@ export class BaseDefenseActionEngine {
 
     ctx.restore();
 
-    // ==================== SCREEN-SPACE OFF-SCREEN ENEMY ARROWS ====================
+    // ==================== SCREEN-SPACE OFF-SCREEN ENEMY PULSING CHEVRONS ====================
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const margin = 18 * dpr;
+    const margin = 20 * dpr;
+    const pulse = 0.78 + 0.22 * Math.sin(this.elapsedSec * 9);
+    const pulseScale = 0.92 + 0.16 * Math.sin(this.elapsedSec * 9);
     for (const e of this.enemies) {
       const sx = cw / 2 + (e.x - activeCamX) * scale;
       const sy = ch / 2 + (e.y - activeCamY) * scale;
@@ -6908,19 +7052,34 @@ export class BaseDefenseActionEngine {
       const ex = Math.max(margin, Math.min(cw - margin, sx));
       const ey = Math.max(margin, Math.min(ch - margin, sy));
       const isMajor = e.isBoss || e.isMiniBoss;
-      const sz = (isMajor ? 10 : 6.5) * dpr;
+      const sz = (isMajor ? 12 : 8.5) * dpr * pulseScale;
 
       ctx.save();
       ctx.translate(ex, ey);
       ctx.rotate(ang);
-      ctx.fillStyle = e.isBoss ? '#F43F5E' : e.isMiniBoss ? '#F59E0B' : 'rgba(244, 63, 94, 0.85)';
+      ctx.globalAlpha = pulse;
+      // Outer crisp pulsing red/amber chevron
+      ctx.fillStyle = e.isBoss ? '#FF2E54' : e.isMiniBoss ? '#F59E0B' : '#FB3B5B';
+      ctx.strokeStyle = 'rgba(255, 241, 242, 0.92)';
+      ctx.lineWidth = 1.4 * dpr;
       ctx.beginPath();
       ctx.moveTo(sz, 0);
-      ctx.lineTo(-sz * 0.8, -sz * 0.65);
-      ctx.lineTo(-sz * 0.45, 0);
-      ctx.lineTo(-sz * 0.8, sz * 0.65);
+      ctx.lineTo(-sz * 0.75, -sz * 0.72);
+      ctx.lineTo(-sz * 0.3, 0);
+      ctx.lineTo(-sz * 0.75, sz * 0.72);
       ctx.closePath();
       ctx.fill();
+      ctx.stroke();
+
+      // Secondary trailing chevron for high visibility at screen edge
+      ctx.globalAlpha = pulse * 0.7;
+      ctx.strokeStyle = e.isBoss ? '#FDA4AF' : e.isMiniBoss ? '#FDE68A' : '#FB7185';
+      ctx.lineWidth = 1.8 * dpr;
+      ctx.beginPath();
+      ctx.moveTo(-sz * 0.55, -sz * 0.52);
+      ctx.lineTo(-sz * 0.12, 0);
+      ctx.lineTo(-sz * 0.55, sz * 0.52);
+      ctx.stroke();
       ctx.restore();
     }
 

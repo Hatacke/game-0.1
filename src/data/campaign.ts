@@ -77,7 +77,7 @@ import {
 const RAW_SECTORS: SectorConfig[] = [
   {
     id: 1,
-    roman: 'I',
+    roman: '1',
     name: 'Пепельный Периметр',
     subtitle: 'Внешнее кольцо энергосети',
     modifierType: 'none',
@@ -101,7 +101,7 @@ const RAW_SECTORS: SectorConfig[] = [
   },
   {
     id: 2,
-    roman: 'II',
+    roman: '2',
     name: 'Кристальный Разлом',
     subtitle: 'Высоковольтный каньон',
     modifierType: 'ion_storm',
@@ -126,7 +126,7 @@ const RAW_SECTORS: SectorConfig[] = [
   },
   {
     id: 3,
-    roman: 'III',
+    roman: '3',
     name: 'Цитадель Ядра',
     subtitle: 'Центральный Реактор',
     modifierType: 'overheat',
@@ -151,7 +151,7 @@ const RAW_SECTORS: SectorConfig[] = [
   },
   {
     id: 4,
-    roman: 'IV',
+    roman: '4',
     name: 'Ледяной Архив',
     subtitle: 'Криогенные серверные залы',
     modifierType: 'cryo_storm',
@@ -176,7 +176,7 @@ const RAW_SECTORS: SectorConfig[] = [
   },
   {
     id: 5,
-    roman: 'V',
+    roman: '5',
     name: 'Орбитальный Шпиль',
     subtitle: 'Главный ретранслятор энергосети',
     modifierType: 'gravity_shift',
@@ -201,7 +201,7 @@ const RAW_SECTORS: SectorConfig[] = [
   },
   {
     id: 6,
-    roman: 'VI',
+    roman: '6',
     name: 'Горизонт Пустоты',
     subtitle: 'Эпицентр первичного Разлома',
     modifierType: 'time_anomaly',
@@ -226,7 +226,7 @@ const RAW_SECTORS: SectorConfig[] = [
   },
   {
     id: 7,
-    roman: 'VII',
+    roman: '7',
     name: 'Пепельная Звезда',
     subtitle: 'Термоядерный рубеж короны',
     modifierType: 'solar_flare',
@@ -251,7 +251,7 @@ const RAW_SECTORS: SectorConfig[] = [
   },
   {
     id: 8,
-    roman: 'VIII',
+    roman: '8',
     name: 'Нексус Бесконечности',
     subtitle: 'Истинное ядро Машинного Роя',
     modifierType: 'quantum_resonance',
@@ -2496,7 +2496,7 @@ const BASE_MISSIONS_SCALED: MissionConfig[] = RAW_MISSIONS.map((m) => {
   const scaledReplay = Math.max(8, Math.round(m.crystalRewardReplay * 0.65));
   const briefing =
     m.id === '8-4'
-      ? 'Переломный рубеж Акта I: впервые в кампании поле расширяется до 4 тактических линий! Пробейтесь через плотные волны охраны, перегруппируйтесь и сокрушите Омега-Конструкт!'
+      ? 'Переломный рубеж Акта 1: впервые в кампании поле расширяется до 4 тактических линий! Пробейтесь через плотные волны охраны, перегруппируйтесь и сокрушите Омега-Конструкт!'
       : m.briefing;
 
   if (m.sectorId >= 7 || m.objectiveType === 'defeat_boss') {
@@ -3430,7 +3430,7 @@ export const WEAPONS: WeaponDef[] = [
     unlockBossName: 'Ядро Роя',
     unlockSectorId: 3,
     unlockMissionId: '3-4',
-    unlockLabel: 'Босс: Ядро Роя (Акт I · Сектор III)',
+    unlockLabel: 'Босс: Ядро Роя (Акт 1 · Сектор 3)',
     damageMult: 0.65,
     fireRateMult: 1.70,
     armorPierce: 0.15,
@@ -3452,7 +3452,7 @@ export const WEAPONS: WeaponDef[] = [
     unlockBossName: 'Буревестник Разлома',
     unlockSectorId: 10,
     unlockMissionId: '10-4',
-    unlockLabel: 'Босс: Буревестник Разлома (Акт I · Сектор X)',
+    unlockLabel: 'Босс: Буревестник Разлома (Акт 1 · Сектор 10)',
     damageMult: 0.99,
     fireRateMult: 1.0,
     armorPierce: 0.25,

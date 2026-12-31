@@ -310,6 +310,15 @@ export function drawEnemyModel(ctx: CanvasRenderingContext2D, opts: EnemyRenderO
       sectorPrimary: opts.sectorPrimary,
       isPreview: opts.isPreview,
     });
+    if (opts.hitFlash && !opts.isPreview) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.56)';
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 17, 15, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
     ctx.restore();
     return;
   }
@@ -335,5 +344,14 @@ export function drawEnemyModel(ctx: CanvasRenderingContext2D, opts: EnemyRenderO
     sectorPrimary: opts.sectorPrimary,
     isPreview: opts.isPreview,
   });
+  if (opts.hitFlash && !opts.isPreview) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.44)';
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 44, 30, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
 }
 

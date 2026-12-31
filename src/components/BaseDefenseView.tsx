@@ -18,6 +18,7 @@ import {
   Volume2,
   VolumeX,
   Wind,
+  X,
 } from 'lucide-react';
 import { soundEngine } from '../audio/soundEngine';
 import { ResourceIcon } from './ResourceIcon';
@@ -102,6 +103,11 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
   const bombPointerIdRef = useRef<number | null>(null);
   const bombStartRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const bombDragRef = useRef<{ dx: number; dy: number }>({ dx: 0, dy: 0 });
+  const bombHasDraggedRef = useRef(false);
+  const trapHasDraggedRef = useRef(false);
+  const cancelZoneRef = useRef<HTMLDivElement | null>(null);
+  const [isCancelBomb, setIsCancelBomb] = useState(false);
+  const [isCancelTrap, setIsCancelTrap] = useState(false);
   const [isAimingBomb, setIsAimingBomb] = useState(false);
 
   const [paused, setPaused] = useState(false);
@@ -403,6 +409,19 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
   const bombReady = hud.bombCooldown <= 0 && hud.heroRespawnTimer <= 0;
   const overdriveReady = hud.overdriveCharge >= 100 && hud.overdriveActiveTimer <= 0;
 
+  const isPointInCancelZone = (clientX: number, clientY: number): boolean => {
+    const el = cancelZoneRef.current;
+    if (!el) return false;
+    const rect = el.getBoundingClientRect();
+    const pad = 16;
+    return (
+      clientX >= rect.left - pad &&
+      clientX <= rect.right + pad &&
+      clientY >= rect.top - pad &&
+      clientY <= rect.bottom + pad
+    );
+  };
+
   const handleBombDown = (e: React.PointerEvent<HTMLButtonElement>) => {
     if (!bombReady) return;
     if (bombPointerIdRef.current !== null && bombPointerIdRef.current !== e.pointerId) return;
@@ -415,8 +434,10 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
     bombPointerIdRef.current = e.pointerId;
     bombStartRef.current = { x: e.clientX, y: e.clientY };
     bombDragRef.current = { dx: 0, dy: 0 };
+    bombHasDraggedRef.current = false;
+    setIsCancelBomb(false);
     setIsAimingBomb(true);
-    engineRef.current?.setBombAim(true, 0, 0, 0.6);
+    engineRef.current?.setBombAim(true, 0, 0, 0.55);
   };
 
   const handleBombMove = (e: React.PointerEvent<HTMLButtonElement>) => {
@@ -426,11 +447,38 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
     const dy = e.clientY - bombStartRef.current.y;
     bombDragRef.current = { dx, dy };
     const dist = Math.hypot(dx, dy);
-    if (dist >= 12) {
-      engineRef.current?.setBombAim(true, dx / dist, dy / dist, Math.min(1, dist / 82));
-    } else {
-      engineRef.current?.setBombAim(true, 0, 0, 0.6);
+    if (dist >= 18) {
+      bombHasDraggedRef.current = true;
     }
+    const overCancel =
+      isPointInCancelZone(e.clientX, e.clientY) || (bombHasDraggedRef.current && dist < 20);
+    setIsCancelBomb(overCancel);
+    if (overCancel) {
+      engineRef.current?.setBombAim(false, 0, 0, 0);
+      return;
+    }
+    if (dist >= 14) {
+      engineRef.current?.setBombAim(true, dx / dist, dy / dist, Math.min(1, dist / 86));
+    } else {
+      engineRef.current?.setBombAim(true, 0, 0, 0.55);
+    }
+  };
+
+  const handleBombCancel = (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (bombPointerIdRef.current !== e.pointerId) return;
+    e.stopPropagation();
+    try {
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+    } catch {
+      // ignore
+    }
+    bombPointerIdRef.current = null;
+    bombHasDraggedRef.current = false;
+    setIsCancelBomb(false);
+    setIsAimingBomb(false);
+    engineRef.current?.setBombAim(false, 0, 0, 0);
   };
 
   const handleBombUp = (e: React.PointerEvent<HTMLButtonElement>) => {
@@ -445,16 +493,27 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
     }
     const { dx, dy } = bombDragRef.current;
     const dist = Math.hypot(dx, dy);
+    const wasDragged = bombHasDraggedRef.current;
+    const overCancel =
+      isPointInCancelZone(e.clientX, e.clientY) || (wasDragged && dist < 20);
     bombPointerIdRef.current = null;
+    bombHasDraggedRef.current = false;
+    setIsCancelBomb(false);
     setIsAimingBomb(false);
-    if (dist >= 12) {
-      engineRef.current?.throwBomb(dx / dist, dy / dist, Math.min(1, dist / 82));
+    if (overCancel) {
+      engineRef.current?.setBombAim(false, 0, 0, 0);
+      soundEngine.uiBack();
+      return;
+    }
+    if (wasDragged && dist >= 14) {
+      engineRef.current?.throwBomb(dx / dist, dy / dist, Math.min(1, dist / 86));
     } else {
+      // Quick tap fallback: throw at nearest enemy or hero aim direction
       engineRef.current?.throwBomb();
     }
   };
 
-  // Trap swipe-aiming handlers (strict pointerId isolation)
+  // Trap Hold -> Drag -> Release aiming handlers (strict pointerId isolation + cancel zone)
   const handleTrapDown = (e: React.PointerEvent<HTMLButtonElement>) => {
     if (!trapReady) return;
     if (trapPointerIdRef.current !== null && trapPointerIdRef.current !== e.pointerId) return;
@@ -467,6 +526,8 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
     trapPointerIdRef.current = e.pointerId;
     trapStartRef.current = { x: e.clientX, y: e.clientY };
     trapDragRef.current = { dx: 0, dy: 0 };
+    trapHasDraggedRef.current = false;
+    setIsCancelTrap(false);
     setIsAimingTrap(true);
     engineRef.current?.setTrapAim(true, 0, 0, 0.55);
   };
@@ -478,12 +539,38 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
     const dy = e.clientY - trapStartRef.current.y;
     trapDragRef.current = { dx, dy };
     const dist = Math.hypot(dx, dy);
-    const maxSwipe = 82;
-    if (dist >= 12) {
-      engineRef.current?.setTrapAim(true, dx / dist, dy / dist, Math.min(1, dist / maxSwipe));
+    if (dist >= 18) {
+      trapHasDraggedRef.current = true;
+    }
+    const overCancel =
+      isPointInCancelZone(e.clientX, e.clientY) || (trapHasDraggedRef.current && dist < 20);
+    setIsCancelTrap(overCancel);
+    if (overCancel) {
+      engineRef.current?.setTrapAim(false, 0, 0, 0);
+      return;
+    }
+    if (dist >= 14) {
+      engineRef.current?.setTrapAim(true, dx / dist, dy / dist, Math.min(1, dist / 86));
     } else {
       engineRef.current?.setTrapAim(true, 0, 0, 0.55);
     }
+  };
+
+  const handleTrapCancel = (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (trapPointerIdRef.current !== e.pointerId) return;
+    e.stopPropagation();
+    try {
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+    } catch {
+      // ignore
+    }
+    trapPointerIdRef.current = null;
+    trapHasDraggedRef.current = false;
+    setIsCancelTrap(false);
+    setIsAimingTrap(false);
+    engineRef.current?.setTrapAim(false, 0, 0, 0);
   };
 
   const handleTrapUp = (e: React.PointerEvent<HTMLButtonElement>) => {
@@ -498,18 +585,28 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
     }
     const { dx, dy } = trapDragRef.current;
     const dist = Math.hypot(dx, dy);
+    const wasDragged = trapHasDraggedRef.current;
+    const overCancel =
+      isPointInCancelZone(e.clientX, e.clientY) || (wasDragged && dist < 20);
     trapPointerIdRef.current = null;
+    trapHasDraggedRef.current = false;
+    setIsCancelTrap(false);
     setIsAimingTrap(false);
-    if (dist >= 12) {
-      engineRef.current?.throwTrap(dx / dist, dy / dist, Math.min(1, dist / 82));
+    if (overCancel) {
+      engineRef.current?.setTrapAim(false, 0, 0, 0);
+      soundEngine.uiBack();
+      return;
+    }
+    if (wasDragged && dist >= 14) {
+      engineRef.current?.throwTrap(dx / dist, dy / dist, Math.min(1, dist / 86));
     } else {
-      // Quick tap: throw straight ahead
+      // Quick tap fallback: throw at nearest enemy or hero aim direction
       engineRef.current?.throwTrap();
     }
   };
 
   return (
-    <div className="fixed inset-0 z-40 mx-auto flex w-full max-w-[430px] flex-col overflow-hidden bg-[#070B14]">
+    <div className="fixed inset-0 z-40 mx-auto flex w-full max-w-[430px] touch-none flex-col overflow-hidden bg-[#070B14]">
       {/* ==================== TOP HUD ==================== */}
       <header className="z-20 shrink-0 w-full border-b border-[#D6E8FF]/18 bg-[#0C152A]/92 px-2 pb-1.5 pt-[max(6px,env(safe-area-inset-top))]">
         <div className="flex items-center justify-between gap-1.5">
@@ -533,12 +630,13 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
                 <button
                   type="button"
                   onClick={handleToggleSpeed}
-                  className={`flex h-10 min-w-[40px] items-center justify-center gap-0.5 rounded-xl border px-1.5 font-mono-num text-[11px] font-bold ${
+                  title={effectiveSpeed > 1 ? 'Вернуть скорость ×1' : 'Ускорить бой до ×2'}
+                  className={`flex h-10 min-w-[46px] items-center justify-center gap-0.5 rounded-xl border px-2 font-mono-num text-[11.5px] font-extrabold transition-all active:scale-95 ${
                     effectiveSpeed > 1
-                      ? 'border-[#FAE897]/65 bg-[#FAE897]/18 text-[#FAE897]'
+                      ? 'border-[#FAE897] bg-[#FAE897]/25 text-[#FAE897] ring-1 ring-[#FAE897]/50'
                       : effectiveSpeed < 1
                         ? 'border-fuchsia-400/65 bg-fuchsia-500/20 text-fuchsia-200'
-                        : 'border-[#D6E8FF]/20 bg-[#12203F]/90 text-[#F8FBFF]'
+                        : 'border-[#38ECC8]/50 bg-[#122645]/95 text-[#9FFAE6] hover:border-[#FAE897]/65 hover:text-[#FAE897]'
                   }`}
                 >
                   <FastForward className="h-3.5 w-3.5" />
@@ -929,17 +1027,19 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
                 </span>
               </button>
 
-              {/* 3. Decoy Trap (swipe 360°) */}
+              {/* 3. Decoy Trap (Hold -> Drag -> Release with Cancel Zone) */}
               <button
                 type="button"
                 disabled={!trapReady}
                 onPointerDown={handleTrapDown}
                 onPointerMove={handleTrapMove}
                 onPointerUp={handleTrapUp}
-                onPointerCancel={handleTrapUp}
+                onPointerCancel={handleTrapCancel}
                 className={`relative flex h-14 w-[72px] touch-none select-none flex-col items-center justify-center overflow-hidden rounded-2xl border font-bold transition-all ${
                   isAimingTrap
-                    ? 'border-orange-200 bg-orange-500 text-slate-950 scale-105'
+                    ? isCancelTrap
+                      ? 'border-rose-300 bg-rose-950/90 text-rose-200 scale-95'
+                      : 'border-orange-200 bg-orange-500 text-slate-950 scale-105'
                     : trapReady
                       ? 'border-orange-300/80 bg-orange-500/85 text-slate-950'
                       : 'border-[#D6E8FF]/14 bg-[#0C152A]/85 text-[#9EB5D9]'
@@ -951,23 +1051,35 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
                     style={{ height: `${Math.min(100, (hud.trapCooldown / hud.trapMaxCooldown) * 100)}%` }}
                   />
                 )}
-                <Crosshair className="h-4 w-4" />
+                {isAimingTrap && isCancelTrap ? (
+                  <X className="h-4 w-4" />
+                ) : (
+                  <Crosshair className="h-4 w-4" />
+                )}
                 <span className="font-mono-num text-[11px]">
-                  {isAimingTrap ? 'Цель...' : trapReady ? 'Ловушка' : `${hud.trapCooldown.toFixed(1)}с`}
+                  {isAimingTrap
+                    ? isCancelTrap
+                      ? 'Отмена'
+                      : 'Отпусти'
+                    : trapReady
+                      ? 'Ловушка'
+                      : `${hud.trapCooldown.toFixed(1)}с`}
                 </span>
               </button>
 
-              {/* 4. AoE Bomb (swipe 360°) */}
+              {/* 4. AoE Bomb (Hold -> Drag -> Release with Cancel Zone) */}
               <button
                 type="button"
                 disabled={!bombReady}
                 onPointerDown={handleBombDown}
                 onPointerMove={handleBombMove}
                 onPointerUp={handleBombUp}
-                onPointerCancel={handleBombUp}
+                onPointerCancel={handleBombCancel}
                 className={`relative flex h-14 w-[72px] touch-none select-none flex-col items-center justify-center overflow-hidden rounded-2xl border font-bold transition-all ${
                   isAimingBomb
-                    ? 'border-rose-200 bg-rose-500 text-white scale-105'
+                    ? isCancelBomb
+                      ? 'border-rose-300 bg-rose-950/90 text-rose-200 scale-95'
+                      : 'border-rose-200 bg-rose-500 text-white scale-105'
                     : bombReady
                       ? 'border-rose-300/85 bg-rose-500/85 text-white'
                       : 'border-[#D6E8FF]/14 bg-[#0C152A]/85 text-[#9EB5D9]'
@@ -979,13 +1091,38 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
                     style={{ height: `${Math.min(100, (hud.bombCooldown / hud.bombMaxCooldown) * 100)}%` }}
                   />
                 )}
-                <Flame className="h-4 w-4" />
+                {isAimingBomb && isCancelBomb ? (
+                  <X className="h-4 w-4" />
+                ) : (
+                  <Flame className="h-4 w-4" />
+                )}
                 <span className="font-mono-num text-[11px]">
-                  {isAimingBomb ? 'Цель...' : bombReady ? 'Бомба' : `${hud.bombCooldown.toFixed(1)}с`}
+                  {isAimingBomb
+                    ? isCancelBomb
+                      ? 'Отмена'
+                      : 'Отпусти'
+                    : bombReady
+                      ? 'Бомба'
+                      : `${hud.bombCooldown.toFixed(1)}с`}
                 </span>
               </button>
             </div>
           </div>
+
+          {/* Dedicated Cancel Drop-Zone during Hold-Drag Skill Aiming */}
+          {(isAimingBomb || isAimingTrap) && (
+            <div
+              ref={cancelZoneRef}
+              className={`pointer-events-none absolute bottom-[168px] right-4 z-30 flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-bold shadow-xl transition-transform ${
+                isCancelBomb || isCancelTrap
+                  ? 'scale-110 border-rose-300 bg-rose-600/95 text-white'
+                  : 'border-[#D6E8FF]/30 bg-[#0C152A]/92 text-[#E6F0FC]'
+              }`}
+            >
+              <X className="h-4 w-4 shrink-0" />
+              <span>Отмена</span>
+            </div>
+          )}
         </div>
       </div>
 

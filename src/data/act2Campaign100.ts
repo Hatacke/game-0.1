@@ -40,7 +40,7 @@ interface Act2SectorBlueprint {
 const ACT2_BLUEPRINTS: Act2SectorBlueprint[] = [
   {
     sectorId: 19,
-    roman: 'XIX',
+    roman: '19',
     name: 'Ледяная Корона',
     subtitle: 'Дрейфующий крио-архипелаг Рубежа',
     modifierType: 'act2_cryo_corona',
@@ -74,7 +74,7 @@ const ACT2_BLUEPRINTS: Act2SectorBlueprint[] = [
   },
   {
     sectorId: 20,
-    roman: 'XX',
+    roman: '20',
     name: 'Обломки Флота',
     subtitle: 'Кладбище старых крейсеров',
     modifierType: 'act2_fleet_wreckage',
@@ -108,7 +108,7 @@ const ACT2_BLUEPRINTS: Act2SectorBlueprint[] = [
   },
   {
     sectorId: 21,
-    roman: 'XXI',
+    roman: '21',
     name: 'Плазменный Шторм',
     subtitle: 'Высоковольтная ионная завеса',
     modifierType: 'act2_plasma_storm',
@@ -142,7 +142,7 @@ const ACT2_BLUEPRINTS: Act2SectorBlueprint[] = [
   },
   {
     sectorId: 22,
-    roman: 'XXII',
+    roman: '22',
     name: 'Зеркальный Сектор',
     subtitle: 'Кристаллическая призма отражений',
     modifierType: 'act2_mirror_prism',
@@ -176,7 +176,7 @@ const ACT2_BLUEPRINTS: Act2SectorBlueprint[] = [
   },
   {
     sectorId: 23,
-    roman: 'XXIII',
+    roman: '23',
     name: 'Чёрный Монолит',
     subtitle: 'Обсидиановая твердыня',
     modifierType: 'act2_monolith_shadow',
@@ -210,7 +210,7 @@ const ACT2_BLUEPRINTS: Act2SectorBlueprint[] = [
   },
   {
     sectorId: 24,
-    roman: 'XXIV',
+    roman: '24',
     name: 'Кислотный Пояс',
     subtitle: 'Коррозийные облака инкубаторов',
     modifierType: 'act2_acid_belt',
@@ -244,7 +244,7 @@ const ACT2_BLUEPRINTS: Act2SectorBlueprint[] = [
   },
   {
     sectorId: 25,
-    roman: 'XXV',
+    roman: '25',
     name: 'Резонансный Туннель',
     subtitle: 'Трёхканальный квантовый коридор',
     modifierType: 'act2_resonance_tunnel',
@@ -278,7 +278,7 @@ const ACT2_BLUEPRINTS: Act2SectorBlueprint[] = [
   },
   {
     sectorId: 26,
-    roman: 'XXVI',
+    roman: '26',
     name: 'Осколок Солнца',
     subtitle: 'Термоядерный фрагмент звезды',
     modifierType: 'act2_sun_shard',
@@ -312,7 +312,7 @@ const ACT2_BLUEPRINTS: Act2SectorBlueprint[] = [
   },
   {
     sectorId: 27,
-    roman: 'XXVII',
+    roman: '27',
     name: 'Кибер-Некрополь',
     subtitle: 'Цифровая гробница программ',
     modifierType: 'act2_cyber_necropolis',
@@ -346,7 +346,7 @@ const ACT2_BLUEPRINTS: Act2SectorBlueprint[] = [
   },
   {
     sectorId: 28,
-    roman: 'XXVIII',
+    roman: '28',
     name: 'Гравитационная Яма',
     subtitle: 'Горизонт первой сердцевины',
     modifierType: 'act2_gravity_pit',
@@ -382,7 +382,7 @@ const ACT2_BLUEPRINTS: Act2SectorBlueprint[] = [
   // ==================== СЕКТОРЫ XXIX–XXXVIII (ОМЕГА-ЭШЕЛОН) ====================
   {
     sectorId: 29,
-    roman: 'XXIX',
+    roman: '29',
     name: 'Завод Титанов',
     subtitle: 'Мегаверфь осадных колоссов',
     modifierType: 'act2_titan_forge',
@@ -416,7 +416,7 @@ const ACT2_BLUEPRINTS: Act2SectorBlueprint[] = [
   },
   {
     sectorId: 30,
-    roman: 'XXX',
+    roman: '30',
     name: 'Туманность Эха',
     subtitle: 'Фазовая завеса дальнодействия',
     modifierType: 'act2_echo_nebula',
@@ -450,7 +450,7 @@ const ACT2_BLUEPRINTS: Act2SectorBlueprint[] = [
   },
   {
     sectorId: 31,
-    roman: 'XXXI',
+    roman: '31',
     name: 'Сектор Инквизиции',
     subtitle: 'Бастион карательных трибуналов',
     modifierType: 'act2_inquisition',
@@ -484,7 +484,7 @@ const ACT2_BLUEPRINTS: Act2SectorBlueprint[] = [
   },
   {
     sectorId: 32,
-    roman: 'XXXII',
+    roman: '32',
     name: 'Квантовый Шов',
     subtitle: 'Разрыв зеркальной метрики',
     modifierType: 'act2_quantum_seam',
@@ -518,7 +518,7 @@ const ACT2_BLUEPRINTS: Act2SectorBlueprint[] = [
   },
   {
     sectorId: 33,
-    roman: 'XXXIII',
+    roman: '33',
     name: 'Сверхновая',
     subtitle: 'Вспышка умирающей звезды',
     modifierType: 'act2_supernova',
@@ -552,7 +552,7 @@ const ACT2_BLUEPRINTS: Act2SectorBlueprint[] = [
   },
   {
     sectorId: 34,
-    roman: 'XXXIV',
+    roman: '34',
     name: 'Бастион Роя',
     subtitle: 'Неприступная цитадель машин',
     modifierType: 'act2_swarm_bastion',
@@ -586,7 +586,7 @@ const ACT2_BLUEPRINTS: Act2SectorBlueprint[] = [
   },
   {
     sectorId: 35,
-    roman: 'XXXV',
+    roman: '35',
     name: 'Лабиринт Теней',
     subtitle: 'Криогенно-теневой лабиринт',
     modifierType: 'act2_shadow_labyrinth',
@@ -620,7 +620,7 @@ const ACT2_BLUEPRINTS: Act2SectorBlueprint[] = [
   },
   {
     sectorId: 36,
-    roman: 'XXXVI',
+    roman: '36',
     name: 'Предел Энтропии',
     subtitle: 'Граница распада систем',
     modifierType: 'act2_entropy_limit',
@@ -654,7 +654,7 @@ const ACT2_BLUEPRINTS: Act2SectorBlueprint[] = [
   },
   {
     sectorId: 37,
-    roman: 'XXXVII',
+    roman: '37',
     name: 'Врата Архитектора',
     subtitle: 'Преддверие Первоистока',
     modifierType: 'act2_architect_gate',
@@ -688,14 +688,14 @@ const ACT2_BLUEPRINTS: Act2SectorBlueprint[] = [
   },
   {
     sectorId: 38,
-    roman: 'XXXVIII',
+    roman: '38',
     name: 'Исток Сингулярности',
     subtitle: 'Первоначало всего Машинного Роя',
     modifierType: 'act2_singularity_source',
     modifierName: 'Абсолют Первоистока',
     modifierDescription:
-      'Ультимативное испытание Акта II: максимальный заряд Овердрайва и +35% к силе навыков против Омега-элиты.',
-    lore: 'Конечная точка Акта II. Здесь решается судьба всех тридцати восьми секторов Рубежа.',
+      'Ультимативное испытание Акта 2: максимальный заряд Овердрайва и +35% к силе навыков против Омега-элиты.',
+    lore: 'Конечная точка Акта 2. Здесь решается судьба всех тридцати восьми секторов Рубежа.',
     palette: {
       bgTop: '#090612',
       bgBottom: '#190E2E',

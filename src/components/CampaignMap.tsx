@@ -37,6 +37,154 @@ import {
 import { computePlayerCombatProfile } from '../utils/dailyRiftScaling';
 import { MissionConfig, PlayerProgress } from '../types/game';
 
+interface ActVisualTheme {
+  headerBg: string;
+  ribbonBg: string;
+  progressGradient: string;
+  constellationGradient: string;
+  borderGlow: string;
+  motif: 'station' | 'asteroids' | 'monolith' | 'rift';
+}
+
+function getActVisualTheme(actId: CampaignActId, accentHex: string): ActVisualTheme {
+  switch (actId) {
+    case 1:
+      return {
+        headerBg:
+          'linear-gradient(125deg, rgba(16, 44, 62, 0.92) 0%, rgba(14, 29, 54, 0.92) 60%, rgba(45, 212, 191, 0.18) 100%)',
+        ribbonBg:
+          'radial-gradient(ellipse 90% 340px at 50% 0%, rgba(45, 212, 191, 0.13) 0%, rgba(19, 29, 53, 0) 70%)',
+        progressGradient: 'linear-gradient(90deg, #2DD4BF 0%, #38BDF8 100%)',
+        constellationGradient:
+          'linear-gradient(180deg, rgba(45, 212, 191, 0.80) 0%, rgba(56, 189, 248, 0.68) 55%, rgba(250, 232, 151, 0.70) 100%)',
+        borderGlow: 'rgba(45, 212, 191, 0.36)',
+        motif: 'station',
+      };
+    case 2:
+      return {
+        headerBg:
+          'linear-gradient(125deg, rgba(46, 32, 18, 0.92) 0%, rgba(20, 26, 46, 0.92) 60%, rgba(245, 158, 11, 0.20) 100%)',
+        ribbonBg:
+          'radial-gradient(ellipse 90% 340px at 50% 0%, rgba(245, 158, 11, 0.13) 0%, rgba(19, 29, 53, 0) 70%)',
+        progressGradient: 'linear-gradient(90deg, #F59E0B 0%, #FDE047 100%)',
+        constellationGradient:
+          'linear-gradient(180deg, rgba(245, 158, 11, 0.82) 0%, rgba(251, 146, 60, 0.70) 55%, rgba(251, 113, 133, 0.68) 100%)',
+        borderGlow: 'rgba(245, 158, 11, 0.38)',
+        motif: 'asteroids',
+      };
+    case 3:
+      return {
+        headerBg:
+          'linear-gradient(125deg, rgba(49, 18, 36, 0.92) 0%, rgba(20, 22, 46, 0.92) 60%, rgba(251, 113, 133, 0.20) 100%)',
+        ribbonBg:
+          'radial-gradient(ellipse 90% 340px at 50% 0%, rgba(251, 113, 133, 0.14) 0%, rgba(19, 29, 53, 0) 70%)',
+        progressGradient: 'linear-gradient(90deg, #FB7185 0%, #F59E0B 100%)',
+        constellationGradient:
+          'linear-gradient(180deg, rgba(251, 113, 133, 0.82) 0%, rgba(244, 63, 94, 0.68) 55%, rgba(250, 232, 151, 0.72) 100%)',
+        borderGlow: 'rgba(251, 113, 133, 0.40)',
+        motif: 'monolith',
+      };
+    case 4:
+      return {
+        headerBg:
+          'linear-gradient(125deg, rgba(36, 20, 62, 0.92) 0%, rgba(17, 23, 48, 0.92) 60%, rgba(168, 85, 247, 0.22) 100%)',
+        ribbonBg:
+          'radial-gradient(ellipse 90% 340px at 50% 0%, rgba(168, 85, 247, 0.15) 0%, rgba(19, 29, 53, 0) 70%)',
+        progressGradient: 'linear-gradient(90deg, #A855F7 0%, #38ECC8 100%)',
+        constellationGradient:
+          'linear-gradient(180deg, rgba(168, 85, 247, 0.84) 0%, rgba(192, 132, 252, 0.70) 55%, rgba(56, 236, 200, 0.72) 100%)',
+        borderGlow: 'rgba(168, 85, 247, 0.42)',
+        motif: 'rift',
+      };
+    default: {
+      const motifs: ActVisualTheme['motif'][] = ['rift', 'station', 'asteroids', 'monolith'];
+      return {
+        headerBg: `linear-gradient(125deg, rgba(18, 28, 54, 0.94) 0%, rgba(13, 22, 44, 0.92) 58%, ${accentHex}2E 100%)`,
+        ribbonBg: `radial-gradient(ellipse 90% 340px at 50% 0%, ${accentHex}22 0%, rgba(19, 29, 53, 0) 70%)`,
+        progressGradient: `linear-gradient(90deg, ${accentHex} 0%, #FAE897 100%)`,
+        constellationGradient: `linear-gradient(180deg, ${accentHex}CC 0%, rgba(250, 232, 151, 0.68) 55%, rgba(251, 113, 133, 0.68) 100%)`,
+        borderGlow: `${accentHex}5C`,
+        motif: motifs[(actId - 5) % motifs.length],
+      };
+    }
+  }
+}
+
+const ActHeaderMotifSvg: React.FC<{ motif: ActVisualTheme['motif']; accent: string }> = ({
+  motif,
+  accent,
+}) => {
+  if (motif === 'station') {
+    // Орбитальная станция и защитные кольца
+    return (
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 180 76"
+        className="pointer-events-none absolute right-0 top-0 h-full w-44 opacity-[0.22]"
+        fill="none"
+      >
+        <circle cx="136" cy="38" r="28" stroke={accent} strokeWidth="1.2" strokeDasharray="4 3" />
+        <circle cx="136" cy="38" r="16" stroke={accent} strokeWidth="1.5" />
+        <ellipse cx="136" cy="38" rx="46" ry="13" stroke={accent} strokeWidth="1" transform="rotate(-14 136 38)" />
+        <rect x="131" y="16" width="10" height="44" rx="2" fill={accent} fillOpacity="0.28" />
+        <rect x="114" y="34" width="44" height="8" rx="2" fill={accent} fillOpacity="0.24" />
+        <circle cx="136" cy="38" r="4" fill={accent} />
+      </svg>
+    );
+  }
+  if (motif === 'asteroids') {
+    // Астероидный пояс и сканерные дуги
+    return (
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 180 76"
+        className="pointer-events-none absolute right-0 top-0 h-full w-44 opacity-[0.24]"
+        fill="none"
+      >
+        <path d="M56 72 C 92 48, 128 24, 178 8" stroke={accent} strokeWidth="1" strokeDasharray="3 4" />
+        <path d="M74 74 C 110 54, 142 36, 180 24" stroke={accent} strokeWidth="0.9" strokeOpacity="0.7" />
+        <polygon points="108,24 120,18 128,28 121,38 109,35" fill={accent} fillOpacity="0.32" stroke={accent} strokeWidth="1" />
+        <polygon points="142,42 156,36 164,47 154,58 140,54" fill={accent} fillOpacity="0.28" stroke={accent} strokeWidth="1" />
+        <polygon points="152,14 161,11 166,19 158,24" fill={accent} fillOpacity="0.35" />
+        <circle cx="94" cy="54" r="3" fill={accent} fillOpacity="0.5" />
+        <circle cx="132" cy="60" r="2" fill={accent} fillOpacity="0.6" />
+      </svg>
+    );
+  }
+  if (motif === 'monolith') {
+    // Ядро цитадели / шпили Монолита
+    return (
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 180 76"
+        className="pointer-events-none absolute right-0 top-0 h-full w-44 opacity-[0.24]"
+        fill="none"
+      >
+        <polygon points="136,6 154,32 148,74 124,74 118,32" fill={accent} fillOpacity="0.25" stroke={accent} strokeWidth="1.2" />
+        <polygon points="102,24 112,42 109,74 95,74 92,42" fill={accent} fillOpacity="0.20" stroke={accent} strokeWidth="1" />
+        <polygon points="164,22 174,40 171,74 157,74 154,40" fill={accent} fillOpacity="0.20" stroke={accent} strokeWidth="1" />
+        <polygon points="136,22 143,36 136,50 129,36" fill={accent} fillOpacity="0.65" />
+        <line x1="84" y1="72" x2="178" y2="72" stroke={accent} strokeWidth="1" strokeOpacity="0.5" />
+      </svg>
+    );
+  }
+  // Неоновый разлом / пространственная трещина
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 180 76"
+      className="pointer-events-none absolute right-0 top-0 h-full w-44 opacity-[0.28]"
+      fill="none"
+    >
+      <path d="M112 4 L128 24 L118 39 L142 56 L132 74" stroke={accent} strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M128 24 L152 18 M118 39 L96 46 M142 56 L166 52" stroke={accent} strokeWidth="1.1" strokeOpacity="0.7" strokeLinecap="round" />
+      <ellipse cx="130" cy="39" rx="34" ry="18" stroke={accent} strokeWidth="1" strokeDasharray="3 3" strokeOpacity="0.65" />
+      <circle cx="128" cy="24" r="3" fill={accent} />
+      <circle cx="142" cy="56" r="2.5" fill={accent} />
+    </svg>
+  );
+};
+
 interface CampaignMapProps {
   progress: PlayerProgress;
   focusMissionId: string | null;
@@ -320,11 +468,14 @@ export const CampaignMap: React.FC<CampaignMapProps> = ({
     }
   };
 
+  const activeActTheme = getActVisualTheme(activeAct.id, activeAct.accentColor);
+
   return (
     <div
       ref={scrollContainerRef}
       onScroll={(e) => onSaveScrollTop(e.currentTarget.scrollTop)}
-      className="relative flex-1 overflow-y-auto custom-scroll px-4 pb-6 pt-3"
+      className="relative flex-1 overflow-y-auto custom-scroll px-4 pb-6 pt-3 transition-[background] duration-500"
+      style={{ backgroundImage: activeActTheme.ribbonBg }}
     >
       {/* Full-viewport energetic flash burst & receding bottom dark mist during Act reveal */}
       {flashTick > 0 && activeCascadeAct !== null && (
@@ -529,32 +680,46 @@ export const CampaignMap: React.FC<CampaignMapProps> = ({
       </div>
       )}
 
-      {/* Clean Active Act Header with thin accent bar & ONE progress bar (no muddy background tint) */}
-      <div className="obs-card relative mb-3 overflow-hidden rounded-2xl px-3.5 py-2.5">
+      {/* Atmospheric Active Act Header with themed palette, SVG silhouette & progress bar */}
+      <div
+        className="obs-card relative mb-3 overflow-hidden rounded-2xl px-3.5 py-2.5 transition-all duration-300"
+        style={{
+          background: activeActTheme.headerBg,
+          borderColor: activeActTheme.borderGlow,
+        }}
+      >
+        <ActHeaderMotifSvg motif={activeActTheme.motif} accent={activeAct.accentColor} />
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute inset-y-0 left-0 w-[3px]"
-          style={{ backgroundColor: activeAct.accentColor }}
+          className="pointer-events-none absolute inset-y-0 left-0 w-[3.5px]"
+          style={{ background: activeActTheme.progressGradient }}
         />
-        <div className="flex items-center justify-between gap-2 pl-1">
-          <h3 className="font-display min-w-0 truncate text-sm font-semibold text-[#F5F8FF]">
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 top-0 h-[1px]"
+          style={{
+            background: `linear-gradient(90deg, ${activeAct.accentColor}88 0%, rgba(244,249,255,0.22) 50%, transparent 100%)`,
+          }}
+        />
+        <div className="relative z-10 flex items-start justify-between gap-2 pl-1">
+          <h3 className="font-display min-w-0 flex-1 text-[13px] font-semibold leading-snug text-[#F5F8FF] sm:text-sm">
             <span style={{ color: activeAct.accentColor }}>Акт {activeAct.id}</span>
-            <span className="mx-1.5 text-[#7C92B8]">—</span>
+            <span className="mx-1.5 text-[#9CB2D4]">—</span>
             <span>{activeAct.title}</span>
           </h3>
           <span
-            className="shrink-0 rounded-md border border-[#E2EEFF]/15 bg-[#0B1326]/65 px-1.5 py-0.5 font-mono-num text-[11px] font-semibold tabular-nums"
+            className="shrink-0 rounded-md border border-[#E2EEFF]/18 bg-[#0B1326]/75 px-1.5 py-0.5 font-mono-num text-[11px] font-semibold tabular-nums"
             style={{ color: activeAct.accentColor }}
           >
             {actCompletionPct}%
           </span>
         </div>
-        <div className="mt-2 ml-1 h-1.5 w-full overflow-hidden rounded-full bg-[#0B1326]/85">
+        <div className="relative z-10 mt-2 ml-1 h-1.5 w-full overflow-hidden rounded-full bg-[#0B1326]/85">
           <div
             className="h-full rounded-full transition-all duration-300"
             style={{
               width: `${actCompletionPct}%`,
-              backgroundColor: activeAct.accentColor,
+              background: activeActTheme.progressGradient,
             }}
           />
         </div>
@@ -662,8 +827,7 @@ export const CampaignMap: React.FC<CampaignMapProps> = ({
                     aria-hidden="true"
                     className="pointer-events-none absolute bottom-6 left-[30px] top-6 w-[2px] rounded-full transition-colors duration-500"
                     style={{
-                      background:
-                        'linear-gradient(180deg, rgba(56, 236, 200, 0.72) 0%, rgba(250, 232, 151, 0.68) 52%, rgba(251, 113, 133, 0.65) 100%)',
+                      background: activeActTheme.constellationGradient,
                     }}
                   />
                 )}

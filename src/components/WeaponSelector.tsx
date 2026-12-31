@@ -205,19 +205,29 @@ export const WeaponSelector: React.FC<WeaponSelectorProps> = ({
     const diffPct = Math.round(((targetPowerPct - activePower.powerPct) / activePower.powerPct) * 100);
     if (diffPct === 0) {
       return (
-        <span className="font-mono-num text-[11px] font-semibold text-slate-400">
-          {compact ? '0%' : '0%'}
+        <span
+          title="Равно текущему экипированному оружию"
+          className="font-mono-num whitespace-nowrap text-[10.5px] font-semibold text-[#9CB2D4]"
+        >
+          {compact ? '= тек.' : '= к тек.'}
         </span>
       );
     }
     const isBetter = diffPct > 0;
     return (
       <span
-        className={`font-mono-num text-[11px] font-bold ${
+        title="Сравнение с текущим экипированным оружием"
+        className={`font-mono-num whitespace-nowrap text-[10.5px] font-bold ${
           isBetter ? 'text-emerald-400' : 'text-rose-400'
         }`}
       >
-        {isBetter ? `+${diffPct}%` : `−${Math.abs(diffPct)}%`}
+        {isBetter
+          ? compact
+            ? `▲ +${diffPct}%`
+            : `▲ +${diffPct}% к тек.`
+          : compact
+            ? `▼ -${Math.abs(diffPct)}%`
+            : `▼ -${Math.abs(diffPct)}% к тек.`}
       </span>
     );
   };

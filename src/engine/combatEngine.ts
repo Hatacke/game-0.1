@@ -1,5 +1,6 @@
 import { musicEngine } from '../audio/musicEngine';
 import { soundEngine } from '../audio/soundEngine';
+import { isScreenShakeEnabled } from '../utils/screenShakeSettings';
 import {
   getBaseSiegeRewards,
   getBaseTurretStats,
@@ -760,9 +761,20 @@ export class CombatEngine {
   private static readonly MAX_FLOATING_TEXTS = 25;
   private static readonly MAX_SHARD_PROJECTILES = 26;
   private static readonly MAX_MINI_SINGULARITIES = 2;
+  private static readonly MAX_IMPACT_SHOCKWAVES = 16;
   private particleRingIdx = 0;
   private floatingTextRingIdx = 0;
   private weaponShakeCooldown = 0;
+  private overdriveFlashTimer = 0;
+  private impactShockwaves: Array<{
+    x: number;
+    y: number;
+    maxRadius: number;
+    color: string;
+    lineWidth: number;
+    life: number;
+    maxLife: number;
+  }> = [];
   private miniSingularities: MiniSingularity[] = [];
   private acidPools: {
     lane: LaneIndex;
@@ -1905,7 +1917,9 @@ export class CombatEngine {
     this.overdrivesUsedInMatch += 1;
 
     soundEngine.overdriveActivate();
+    this.overdriveFlashTimer = 0.45;
     this.triggerShake(7);
+    this.spawnImpactShockwave(this.heroX, HERO_Y, 165, '#FACC15', 4.2);
     this.spawnBurst(this.heroX, HERO_Y, '#FBBF24', 22);
     this.cleanseHeroDebuffs();
     this.callbacks.onTacticalNotification?.({
@@ -2618,7 +2632,8 @@ export class CombatEngine {
 
     if (skillId === 'pulse_wave') {
       soundEngine.skillPulseWave();
-      this.triggerShake(7);
+      this.triggerShake(5);
+      this.spawnImpactShockwave(this.heroX, HERO_Y - 12, 160, this.sector.palette.allyPrimary, 4);
       this.effects.push({
         kind: 'pulse_wave',
         timer: 0,
@@ -2718,6 +2733,8 @@ export class CombatEngine {
       const wellY = Math.max(125, Math.min(BASTION_Y - 115, rawWellY));
       const wellX = this.getLaneCenters()[targetLane];
       const pullDmg = calcSkillDmg();
+      this.spawnImpactShockwave(wellX, wellY, 140, '#C084FC', 4);
+      this.spawnBurst(wellX, wellY, '#A855F7', 12);
 
       this.effects.push({
         kind: 'gravity_well',
@@ -2802,6 +2819,7 @@ export class CombatEngine {
           radius: Math.round(68 * aoeRadiusMult),
           color: '#FB923C',
         });
+        this.spawnImpactShockwave(bx, by, Math.round(78 * aoeRadiusMult), '#FB923C', 3);
         this.spawnBurst(bx, by, '#FB923C', 10);
         for (const e of [...this.enemies]) {
           if (
@@ -6146,7 +6164,7 @@ export class CombatEngine {
       case 'boss_stardevourer':
         return 'При 50% ОЗ Пожиратель откроет узлы — уничтожьте их, чтобы вернуть уязвимость ядра!';
       case 'boss_nexus_abs':
-        return 'Финал Акта I! Абсолютный Нексус имеет 3 фазы — сносите модули и ловите золотую линию!';
+        return 'Финал Акта 1! Абсолютный Нексус имеет 3 фазы — сносите модули и ловите золотую линию!';
       case 'boss_ice_leviathan':
         return 'Ледяной Левиафан замораживает линию и мечет осколки — уходите на свободные фланги!';
       case 'boss_phantom_dreadnought':
@@ -13278,6 +13296,9 @@ export class CombatEngine {
     }
     enemy.hitFlash = 0.085;
     enemy.recoilY = enemy.isBoss ? -2.4 : isCrit ? -5.5 : -3.4;
+    if (isCrit && !isSkill) {
+      this.triggerWeaponShake(enemy.isBoss || enemy.elite ? 2.0 : 1.5);
+    }
 
     // Микро-фриз (hitStop) на критах оружия отключён для плавных 60 FPS при скорострельной стрельбе
 
@@ -13355,6 +13376,8 @@ export class CombatEngine {
         }
         if (hitNearby > 0) {
           soundEngine.comboReaction('detonate');
+          this.triggerShake(4.2);
+          this.spawnImpactShockwave(enemy.x, enemy.y, 115, '#F97316', 3.5);
           this.spawnBurst(enemy.x, enemy.y, '#F97316', 7);
           this.spawnFloatingText(enemy.x, enemy.y - 28, 'ДЕТОНАЦИЯ!', '#FDBA74', 1.08, true);
           if (this.elapsedTime - this.lastComboNotifTime >= 2.2) {
@@ -14940,6 +14963,42 @@ export class CombatEngine {
         this.effects.pop();
       }
     }
+
+    if (this.overdriveFlashTimer > 0) {
+      this.overdriveFlashTimer = Math.max(0, this.overdriveFlashTimer - dt);
+    }
+
+    for (let i = this.impactShockwaves.length - 1; i >= 0; i--) {
+      const sw = this.impactShockwaves[i];
+      sw.life += dt;
+      if (sw.life >= sw.maxLife) {
+        const last = this.impactShockwaves.length - 1;
+        if (i !== last) this.impactShockwaves[i] = this.impactShockwaves[last];
+        this.impactShockwaves.pop();
+      }
+    }
+  }
+
+  private spawnImpactShockwave(
+    x: number,
+    y: number,
+    maxRadius: number,
+    color: string,
+    lineWidth = 3.2,
+    maxLife = 0.34
+  ) {
+    if (this.impactShockwaves.length >= CombatEngine.MAX_IMPACT_SHOCKWAVES) {
+      this.impactShockwaves.shift();
+    }
+    this.impactShockwaves.push({
+      x,
+      y,
+      maxRadius,
+      color,
+      lineWidth,
+      life: 0,
+      maxLife,
+    });
   }
 
   /** Выделяет частицу в пределах жёсткого лимита 120 (кольцевая перезапись без спайков GC). */
@@ -15032,11 +15091,13 @@ export class CombatEngine {
   }
 
   private triggerShake(intensity: number) {
-    this.shakeIntensity = Math.max(this.shakeIntensity, intensity);
+    if (!isScreenShakeEnabled()) return;
+    this.shakeIntensity = Math.max(this.shakeIntensity, Math.min(8.5, intensity));
   }
 
   /** Мягкая оружейная тряска с глобальным кулдауном 0.25с (исключает дрожание на пулемётах и залпах). */
   private triggerWeaponShake(intensity: number) {
+    if (!isScreenShakeEnabled()) return;
     if (this.weaponShakeCooldown > 0) return;
     this.weaponShakeCooldown = 0.25;
     this.shakeIntensity = Math.max(this.shakeIntensity, Math.min(2.2, intensity));
@@ -16657,11 +16718,41 @@ export class CombatEngine {
       ctx.strokeRect(2, 2, WORLD_W - 4, BASTION_Y - 4);
     }
 
-    // Overdrive golden border glow
-    if (this.overdriveActiveTimer > 0) {
-      ctx.strokeStyle = 'rgba(250, 204, 21, 0.55)';
-      ctx.lineWidth = 4;
-      ctx.strokeRect(2, 2, WORLD_W - 4, WORLD_H - 4);
+    // Overdrive golden energy vignette + activation edge flash (0 ctx.shadowBlur)
+    if (this.overdriveActiveTimer > 0 || this.overdriveFlashTimer > 0) {
+      const pulse = 0.5 + 0.5 * Math.sin(this.elapsedTime * 10);
+      const flashBoost = this.overdriveFlashTimer > 0 ? (this.overdriveFlashTimer / 0.45) * 0.42 : 0;
+      const edgeAlpha = (this.overdriveActiveTimer > 0 ? 0.22 + pulse * 0.1 : 0) + flashBoost;
+      const edgeSize = 38 + flashBoost * 42;
+      ctx.save();
+      const topG = ctx.createLinearGradient(0, 0, 0, edgeSize);
+      topG.addColorStop(0, `rgba(250, 204, 21, ${edgeAlpha.toFixed(3)})`);
+      topG.addColorStop(1, 'rgba(250, 204, 21, 0)');
+      ctx.fillStyle = topG;
+      ctx.fillRect(0, 0, WORLD_W, edgeSize);
+
+      const botG = ctx.createLinearGradient(0, WORLD_H, 0, WORLD_H - edgeSize);
+      botG.addColorStop(0, `rgba(245, 158, 11, ${edgeAlpha.toFixed(3)})`);
+      botG.addColorStop(1, 'rgba(245, 158, 11, 0)');
+      ctx.fillStyle = botG;
+      ctx.fillRect(0, WORLD_H - edgeSize, WORLD_W, edgeSize);
+
+      const leftG = ctx.createLinearGradient(0, 0, edgeSize * 0.85, 0);
+      leftG.addColorStop(0, `rgba(250, 204, 21, ${(edgeAlpha * 0.85).toFixed(3)})`);
+      leftG.addColorStop(1, 'rgba(250, 204, 21, 0)');
+      ctx.fillStyle = leftG;
+      ctx.fillRect(0, 0, edgeSize * 0.85, WORLD_H);
+
+      const rightG = ctx.createLinearGradient(WORLD_W, 0, WORLD_W - edgeSize * 0.85, 0);
+      rightG.addColorStop(0, `rgba(250, 204, 21, ${(edgeAlpha * 0.85).toFixed(3)})`);
+      rightG.addColorStop(1, 'rgba(250, 204, 21, 0)');
+      ctx.fillStyle = rightG;
+      ctx.fillRect(WORLD_W - edgeSize * 0.85, 0, edgeSize * 0.85, WORLD_H);
+
+      ctx.strokeStyle = `rgba(254, 240, 138, ${Math.min(0.85, edgeAlpha + 0.25).toFixed(3)})`;
+      ctx.lineWidth = 3;
+      ctx.strokeRect(1.5, 1.5, WORLD_W - 3, WORLD_H - 3);
+      ctx.restore();
     }
 
     // 4b. Кислотные / огненные зоны (1 на линию) и мини-сингулярности (offscreen-спрайт, 0 shadowBlur)
@@ -17875,6 +17966,40 @@ export class CombatEngine {
 
     // 11. Active visual skill & field effects
     this.renderSkillEffects(ctx);
+
+    // 11b. Impact Shockwaves & detonation flashes (pooled, 0 ctx.shadowBlur)
+    for (let i = 0; i < this.impactShockwaves.length; i++) {
+      const sw = this.impactShockwaves[i];
+      const t = Math.min(1, sw.life / Math.max(0.01, sw.maxLife));
+      const easeOut = 1 - (1 - t) * (1 - t);
+      const radius = Math.max(4, sw.maxRadius * easeOut);
+      const alpha = Math.max(0, 1 - t);
+      ctx.save();
+      // Short crisp detonation core flash during first 28% of life
+      if (t < 0.28) {
+        const flashAlpha = (1 - t / 0.28) * 0.55;
+        ctx.globalAlpha = flashAlpha;
+        ctx.fillStyle = '#FFFFFF';
+        ctx.beginPath();
+        ctx.arc(sw.x, sw.y, Math.max(8, sw.maxRadius * 0.28 * (1 - t)), 0, Math.PI * 2);
+        ctx.fill();
+      }
+      // Expanding outer shockwave ring
+      ctx.globalAlpha = alpha * 0.82;
+      ctx.strokeStyle = sw.color;
+      ctx.lineWidth = Math.max(1, sw.lineWidth * (1 - t * 0.65));
+      ctx.beginPath();
+      ctx.arc(sw.x, sw.y, radius, 0, Math.PI * 2);
+      ctx.stroke();
+      // Inner soft echo ring
+      ctx.globalAlpha = alpha * 0.42;
+      ctx.strokeStyle = '#FFFFFF';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(sw.x, sw.y, radius * 0.72, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
 
     // 12. Particles & Geometric Shards (lightly dimmed during Boss telegraphs for crisp readability)
     const particleTelegraphMult = isBossTelegraphing ? 0.38 : 1;

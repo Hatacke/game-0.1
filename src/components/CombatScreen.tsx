@@ -48,6 +48,7 @@ import {
   formatSectorDebuffHud,
   isActFinaleMission,
 } from '../data/campaignActs';
+import { formatCompactScore } from '../utils/numberFormat';
 import { CombatEngine } from '../engine/combatEngine';
 import {
   CinematicAlertEvent,
@@ -905,8 +906,8 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
       >
         {/* Row 1: Objective, resources, controls */}
         <div className="flex items-center justify-between gap-1.5">
-          <div className="min-w-0 flex-1 overflow-hidden">
-            <div className="flex min-w-0 items-center gap-1.5 text-[11px] text-slate-400">
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-slate-400">
               {mission.isDailyRift ? (
                 <span className="inline-flex shrink-0 items-center gap-1 rounded border border-amber-400/50 bg-amber-500/15 px-1.5 py-px text-[11px] font-bold text-amber-200 whitespace-nowrap">
                   <Zap className="h-3 w-3 shrink-0" />
@@ -917,7 +918,7 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
                 !mission.isBaseSiege &&
                 !mission.isDeepRaid && (
                   <span
-                    className="shrink-0 rounded border px-1.5 py-px font-mono-num text-[11px] font-bold whitespace-nowrap"
+                    className="shrink-0 rounded border px-1.5 py-px font-mono-num text-[10.5px] font-bold whitespace-nowrap"
                     style={{
                       borderColor: `${sector.palette.accentHex}55`,
                       backgroundColor: `${sector.palette.accentHex}16`,
@@ -927,15 +928,6 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
                     {formatActLevelLabel(mission, true)}
                   </span>
                 )
-              )}
-              {!mission.isDailyRift && (
-                <span className="min-w-0 truncate font-semibold text-slate-200">
-                  {mission.isEndless || mission.objectiveType === 'defeat_boss'
-                    ? sector.name
-                    : mission.id === 'deep_raid_tutorial'
-                      ? 'Тренировочный Рейд'
-                      : mission.name}
-                </span>
               )}
               {!(
                 mission.objectiveType === 'defeat_miniboss' ||
@@ -957,13 +949,21 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
                 )}
               {mission.isEndless && hud && (
                 <>
-                  <span className="shrink-0" aria-hidden="true">·</span>
-                  <span className="shrink-0 font-mono-num whitespace-nowrap text-amber-300">
-                    {hud.endlessScore.toLocaleString('ru-RU')}
+                  <span className="shrink-0 font-mono-num whitespace-nowrap text-amber-300 tabular-nums">
+                    {formatCompactScore(hud.endlessScore)}
                   </span>
                 </>
               )}
             </div>
+            {!mission.isDailyRift && (
+              <div className="mt-0.5 text-[11.5px] font-semibold leading-tight text-[#F5F8FF] break-words">
+                {mission.isEndless || mission.objectiveType === 'defeat_boss'
+                  ? sector.name
+                  : mission.id === 'deep_raid_tutorial'
+                    ? 'Тренировочный Рейд'
+                    : mission.name}
+              </div>
+            )}
           </div>
 
           <div className="flex shrink-0 items-center gap-1">

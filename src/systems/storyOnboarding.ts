@@ -588,7 +588,7 @@ function resolvePostEventSpotlight(ctx: StoryMenuContext): StorySpotlightSpec | 
           speaker: 'iskra',
           phaseLabel: 'НОВЫЙ РЕЖИМ · ГЛУБОКИЙ РЕЙД',
           title: 'Искра · Глубокий Рейд открыт!',
-          message: 'Перейди на «Карту» — после Акта III открылся прорыв в глубинные слои Разлома!',
+          message: 'Перейди на «Карту» — после Акта 3 открылся прорыв в глубинные слои Разлома!',
           targetSelector: '[data-story-target="nav-map"]',
           accent: 'crimson',
           allowDismissLater: true,
@@ -1046,11 +1046,11 @@ export const STORY_BUILDING_INTROS: Record<string, StoryUnlockBanner> = {
     id: 'bldg_diamond_mine',
     tag: 'ДОСТУП ОТКРЫТ',
     title: 'Шахта алмазов',
-    subtitle: 'Трофей Акта I · Добыча Алмазов',
+    subtitle: 'Трофей Акта 1 · Добыча Алмазов',
     speaker: 'iskra',
     accent: 'amber',
     dialogue:
-      'Акт I пройден! На Базе открылась Шахта алмазов — собирай Алмазы для легендарных пушек и редких обликов.',
+      'Акт 1 пройден! На Базе открылась Шахта алмазов — собирай Алмазы для легендарных пушек и редких обликов.',
     resourceIcon: 'diamonds',
   },
   mastery_lv10: {

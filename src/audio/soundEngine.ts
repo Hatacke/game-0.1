@@ -241,11 +241,11 @@ class SoundEngine {
       master.gain.setValueAtTime(targetGain, ctx.currentTime);
 
       const comp = ctx.createDynamicsCompressor();
-      comp.threshold.setValueAtTime(-12, ctx.currentTime);
-      comp.knee.setValueAtTime(12, ctx.currentTime);
-      comp.ratio.setValueAtTime(6, ctx.currentTime);
-      comp.attack.setValueAtTime(0.004, ctx.currentTime);
-      comp.release.setValueAtTime(0.14, ctx.currentTime);
+      comp.threshold.setValueAtTime(-10, ctx.currentTime);
+      comp.knee.setValueAtTime(8, ctx.currentTime);
+      comp.ratio.setValueAtTime(10, ctx.currentTime);
+      comp.attack.setValueAtTime(0.002, ctx.currentTime);
+      comp.release.setValueAtTime(0.11, ctx.currentTime);
 
       master.connect(comp);
       comp.connect(ctx.destination);
@@ -295,6 +295,40 @@ class SoundEngine {
   private canSpawnVoice(priority = false): boolean {
     const cap = priority ? PRIORITY_VOICE_CAP : MAX_VOICES;
     return this.activeVoices < cap;
+  }
+
+  /**
+   * Плотный низкочастотный удар (sub-bass punch с быстрым pitch-drop + короткий транзиент атаки),
+   * слышимый и на наушниках, и на мобильных динамиках.
+   */
+  private playSubPunch(
+    startFreq = 145,
+    endFreq = 34,
+    duration = 0.24,
+    gainPeak = 0.16,
+    delay = 0,
+    opts?: { pan?: number; reverb?: number; clickFreq?: number; clickGain?: number }
+  ) {
+    this.playTone(startFreq, endFreq, duration, 'sine', gainPeak, delay, {
+      pan: opts?.pan ?? 0,
+      reverb: opts?.reverb ?? 0,
+      priority: true,
+    });
+    // Тёплый обертон в районе 80-160 Гц для читаемости баса на динамиках смартфона
+    this.playTone(startFreq * 1.35, Math.max(46, endFreq * 1.5), Math.min(0.18, duration * 0.65), 'triangle', gainPeak * 0.55, delay, {
+      pan: opts?.pan ?? 0,
+      lpFreq: 420,
+      priority: true,
+    });
+    // Хлёсткий транзиентный щелчок атаки (18 мс)
+    const clickFreq = opts?.clickFreq ?? 1850;
+    const clickGain = opts?.clickGain ?? gainPeak * 0.36;
+    if (clickGain > 0.005) {
+      this.playFilteredNoise(0.022, clickGain, 'bandpass', clickFreq, clickFreq * 0.55, delay, 1.4, {
+        pan: opts?.pan ?? 0,
+        priority: true,
+      });
+    }
   }
 
   private connectOutput(
@@ -638,8 +672,13 @@ class SoundEngine {
     const minGap = source === 'turret' ? 95 : isGatling ? 34 : isRapid ? 40 : 52;
     if (!this.throttle(`shot_${source}`, minGap)) return;
 
-    const p = isGatling ? 0.9 + Math.random() * 0.2 : 0.92 + Math.random() * 0.16;
-    const gainScale = source === 'turret' ? 0.45 : 1.0;
+    const p = 0.95 + Math.random() * 0.1; // ±5% pitch randomization without ear fatigue
+    const gainScale = source === 'turret' ? 0.55 : 1.0;
+
+    // Звонкий металлический/энергетический акцент критического попадания поверх любого оружия
+    if (isCrit && source === 'hero') {
+      this.critHit(pan);
+    }
 
     // --- 5 PREMIUM DIAMOND WEAPONS (3-layer signature presets) ---
     if (weaponId === 'star_annihilator') {
@@ -853,45 +892,100 @@ class SoundEngine {
       return;
     }
 
-    // Upgraded Pulse Rifle default: HP click + low kick + triangle body
+    // Upgraded Pulse Rifle default: crisp short attack + tight low punch (non-fatiguing)
     if (isCrit) {
-      this.playTone(860 * p, 260 * p, 0.11, 'sawtooth', 0.06 * gainScale, 0, { pan });
-      this.playTone(1240 * p, 620 * p, 0.08, 'triangle', 0.05 * gainScale, 0, { pan });
-      this.playTone(130, 46, 0.085, 'sine', 0.08 * gainScale, 0, { pan });
+      this.playTone(880 * p, 270 * p, 0.095, 'sawtooth', 0.072 * gainScale, 0, { pan, lpFreq: 2800 });
+      this.playTone(1380 * p, 680 * p, 0.075, 'triangle', 0.062 * gainScale, 0, { pan });
+      this.playTone(145, 46, 0.09, 'sine', 0.095 * gainScale, 0, { pan });
+      this.critHit(pan);
     } else {
-      this.playTone(680 * p, 180 * p, 0.07, 'triangle', 0.044 * gainScale, 0, { pan });
-      this.playTone(180 * p, 90 * p, 0.045, 'sine', 0.032 * gainScale, 0, { pan });
-      this.playFilteredNoise(0.018, 0.025 * gainScale, 'highpass', 3000, 4200, 0, 1.3, { pan });
+      this.playTone(690 * p, 195 * p, 0.062, 'triangle', 0.056 * gainScale, 0, { pan, lpFreq: 2600 });
+      this.playTone(195 * p, 84 * p, 0.048, 'sine', 0.052 * gainScale, 0, { pan });
+      this.playFilteredNoise(0.016, 0.032 * gainScale, 'highpass', 3000, 4200, 0, 1.3, { pan });
     }
   }
 
+  /**
+   * Звонкий металлический/энергетический акцент критического попадания поверх выстрела.
+   */
+  critHit(pan = 0) {
+    if (!this.throttle('critHit', 38)) return;
+    const j = 0.96 + Math.random() * 0.08;
+    this.playTone(1680 * j, 2420 * j, 0.065, 'triangle', 0.062, 0, { pan, reverb: 0.14 });
+    this.playTone(2520 * j, 1860 * j, 0.085, 'sine', 0.05, 0.01, { pan, reverb: 0.18 });
+    this.playFilteredNoise(0.022, 0.04, 'highpass', 3600, 5200, 0, 1.8, { pan });
+  }
+
+  /**
+   * Динамический pitch-scaling подтверждения попадания в серии комбо «Полигона» (×1 -> ×10 -> ×25+).
+   */
+  reflexComboHit(combo: number, pan = 0, heavy = false) {
+    if (!this.throttle('reflexComboHit', 35)) return;
+    // Гармоническая мажорная пентатоника (2 октавы вверх, мягкий потолок на 25+)
+    const scaleSemis = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24, 26, 28];
+    const stepIdx = Math.min(scaleSemis.length - 1, Math.floor(Math.max(0, combo - 1) / 2));
+    const semi = scaleSemis[stepIdx];
+    const baseFreq = 392 * Math.pow(2, semi / 12); // G4 -> G6
+    const j = 0.985 + Math.random() * 0.03;
+
+    // Хлёсткий удар + гармонический отклик
+    this.playTone(baseFreq * j, baseFreq * 1.06 * j, 0.095, 'triangle', 0.085, 0, { pan, reverb: 0.16 });
+    this.playTone(baseFreq * 1.5 * j, baseFreq * 1.52 * j, 0.08, 'sine', 0.048, 0.012, { pan, reverb: 0.2 });
+    if (heavy || combo >= 10) {
+      const punchGain = heavy ? 0.11 : 0.075;
+      this.playTone(135, 48, 0.08, 'sine', punchGain, 0, { pan });
+    }
+    // Веха серии (×10, ×20, ×25, ×30...) — яркий кристальный обертон
+    if (combo === 10 || combo === 25 || (combo > 10 && combo % 10 === 0)) {
+      this.playTone(baseFreq * 2, baseFreq * 2.5, 0.16, 'sine', 0.068, 0.02, { pan, reverb: 0.3, priority: true });
+    }
+  }
+
+  /**
+   * Чёткий приглушённый сброс при срыве комбо в «Полигоне».
+   */
+  reflexComboBreak() {
+    if (!this.throttle('reflexComboBreak', 90)) return;
+    this.playTone(340, 135, 0.19, 'triangle', 0.095, 0, { lpFreq: 760, priority: true });
+    this.playTone(140, 62, 0.22, 'sine', 0.11, 0.02, { lpFreq: 380, priority: true });
+    this.playFilteredNoise(0.11, 0.045, 'lowpass', 580, 180, 0, 1.0);
+  }
+
   turretShot(kind: TurretSoundKind) {
-    if (this.activeTurretVoices >= 2) return;
-    const minGap = kind === 'laser' || kind === 'inferno' || kind === 'flame' ? 140 : 105;
+    if (this.activeTurretVoices >= 3) return;
+    const minGap = kind === 'laser' || kind === 'inferno' || kind === 'flame' ? 115 : 85;
     if (!this.throttle(`turret_${kind}`, minGap)) return;
 
     this.activeTurretVoices += 1;
     window.setTimeout(() => {
       this.activeTurretVoices = Math.max(0, this.activeTurretVoices - 1);
-    }, 110);
+    }, 95);
 
-    const j = 0.92 + Math.random() * 0.16;
+    const j = 0.95 + Math.random() * 0.1;
     if (kind === 'mortar') {
-      this.playTone(150 * j, 52 * j, 0.12, 'sine', 0.026);
-      this.playFilteredNoise(0.09, 0.022, 'lowpass', 480, 140);
+      this.playSubPunch(155 * j, 46 * j, 0.16, 0.095, 0, { clickFreq: 1100, clickGain: 0.032 });
+      this.playFilteredNoise(0.12, 0.055, 'lowpass', 620, 140);
     } else if (kind === 'laser' || kind === 'inferno') {
-      this.playTone((kind === 'inferno' ? 420 : 1120) * j, 340 * j, 0.09, 'sawtooth', 0.018, 0, { lpFreq: 1800 });
+      // Ощутимый энергетический гул/импульс вместо тихого клика
+      const f = (kind === 'inferno' ? 380 : 940) * j;
+      this.playTone(f, f * 0.42, 0.13, 'sawtooth', 0.058, 0, { lpFreq: 2400, detune: 14 });
+      this.playTone(f * 0.5, f * 0.28, 0.14, 'triangle', 0.062, 0, { lpFreq: 1400, detune: -14 });
+      this.playFilteredNoise(0.06, 0.038, 'bandpass', 2200, 900, 0, 2.2);
     } else if (kind === 'cryo') {
-      this.playTone(1680 * j, 940 * j, 0.07, 'triangle', 0.02);
-      this.playFilteredNoise(0.05, 0.018, 'highpass', 3200, 2000);
+      this.playTone(1580 * j, 860 * j, 0.085, 'triangle', 0.048);
+      this.playFilteredNoise(0.06, 0.036, 'highpass', 3000, 1800);
     } else if (kind === 'flame') {
-      this.playFilteredNoise(0.11, 0.024, 'bandpass', 650, 240, 0, 1.0);
+      this.playFilteredNoise(0.13, 0.058, 'bandpass', 720, 240, 0, 1.1);
+      this.playTone(130 * j, 65 * j, 0.1, 'sine', 0.042);
     } else if (kind === 'rail') {
-      this.playTone(1240 * j, 220 * j, 0.09, 'sawtooth', 0.025);
+      this.playTone(1320 * j, 220 * j, 0.11, 'sawtooth', 0.068, 0, { lpFreq: 3200 });
+      this.playTone(165 * j, 52 * j, 0.09, 'sine', 0.075);
     } else if (kind === 'tesla') {
-      this.playFilteredNoise(0.055, 0.024, 'bandpass', 2800, 1800, 0, 2.5);
+      this.playFilteredNoise(0.07, 0.055, 'bandpass', 2900, 1600, 0, 2.6);
+      this.playTone(1120 * j, 480 * j, 0.065, 'square', 0.042, 0, { lpFreq: 2600 });
     } else {
-      this.playTone(620 * j, 210 * j, 0.045, 'triangle', 0.02);
+      this.playTone(620 * j, 195 * j, 0.055, 'triangle', 0.048);
+      this.playTone(170 * j, 75 * j, 0.045, 'sine', 0.042);
     }
   }
 
@@ -919,45 +1013,66 @@ class SoundEngine {
   }
 
   empBlast() {
-    if (!this.throttle('empBlast', 70)) return;
-    this.playTone(130, 35, 0.26, 'sine', 0.1);
-    this.playTone(960, 120, 0.28, 'sawtooth', 0.075, 0, { lpFreq: 2400 });
-    this.playFilteredNoise(0.26, 0.085, 'bandpass', 2800, 350, 0, 2.0);
+    if (!this.throttle('empBlast', 50)) return;
+    this.requestMusicDuck(0.28, 0.65);
+    this.playSubPunch(155, 32, 0.34, 0.18, 0, { clickFreq: 2100, clickGain: 0.075 });
+    this.playTone(960, 110, 0.3, 'sawtooth', 0.095, 0, { lpFreq: 2600, priority: true });
+    this.playFilteredNoise(0.32, 0.11, 'bandpass', 2800, 280, 0, 1.8, { priority: true });
+  }
+
+  /**
+   * Взрыв тактической «Бомбы» (Оборона Цитадели и тяжёлые взрывные заряды).
+   */
+  bombDetonate() {
+    if (!this.throttle('bombDetonate', 50)) return;
+    this.requestMusicDuck(0.34, 0.6);
+    this.playSubPunch(165, 30, 0.42, 0.21, 0, { reverb: 0.18, clickFreq: 1900, clickGain: 0.085 });
+    this.playTone(230, 44, 0.34, 'sawtooth', 0.11, 0, { lpFreq: 1200, priority: true });
+    this.playFilteredNoise(0.38, 0.135, 'lowpass', 1800, 160, 0, 1.0, { reverb: 0.2, priority: true });
   }
 
   overdriveActivate() {
-    this.playFilteredNoise(0.28, 0.08, 'lowpass', 250, 4000, 0, 1.2);
-    this.playTone(140, 42, 0.3, 'sine', 0.11, 0.14);
-    this.playTone(320, 960, 0.26, 'sawtooth', 0.075, 0, { detune: 10 });
-    this.playTone(640, 1280, 0.28, 'triangle', 0.07, 0.08, { detune: -10, reverb: 0.24 });
+    this.requestMusicDuck(0.38, 0.62);
+    this.playFilteredNoise(0.3, 0.1, 'lowpass', 260, 4600, 0, 1.2, { priority: true });
+    this.playSubPunch(155, 36, 0.38, 0.19, 0.11, { reverb: 0.2, clickFreq: 2400, clickGain: 0.07 });
+    this.playTone(320, 980, 0.28, 'sawtooth', 0.095, 0, { detune: 12, priority: true });
+    this.playTone(640, 1320, 0.32, 'triangle', 0.09, 0.07, { detune: -12, reverb: 0.26, priority: true });
   }
 
   gravityShift() {
-    if (!this.throttle('gravityShift', 90)) return;
-    this.playTone(160, 62, 0.26, 'sine', 0.075);
-    this.playTone(240, 480, 0.26, 'sine', 0.06, 0);
-    this.playTone(480, 190, 0.28, 'triangle', 0.055, 0.1);
+    if (!this.throttle('gravityShift', 80)) return;
+    this.playTone(160, 62, 0.26, 'sine', 0.095);
+    this.playTone(240, 480, 0.26, 'sine', 0.072, 0);
+    this.playTone(480, 190, 0.28, 'triangle', 0.068, 0.1);
   }
 
   enemyExplode(heavy = false, pan = 0) {
-    if (!this.throttle('enemyExplode', 45)) return;
-    const p = 0.92 + Math.random() * 0.16;
-    this.playNoise(heavy ? 0.26 : 0.13, heavy ? 0.11 : 0.055, (heavy ? 320 : 680) * p, { pan });
-    this.playTone((heavy ? 140 : 210) * p, 42, heavy ? 0.26 : 0.13, 'sawtooth', heavy ? 0.085 : 0.048, 0, { pan });
-    this.playTone(heavy ? 105 : 90, 32, heavy ? 0.21 : 0.1, 'sine', heavy ? 0.11 : 0.07, 0, { pan });
+    if (!this.throttle('enemyExplode', 40)) return;
+    const p = 0.94 + Math.random() * 0.12;
+    if (heavy) {
+      this.playSubPunch(135 * p, 30, 0.3, 0.17, 0, { pan, clickFreq: 1650, clickGain: 0.065 });
+      this.playNoise(0.28, 0.13, 360 * p, { pan, priority: true });
+      this.playTone(160 * p, 40, 0.28, 'sawtooth', 0.1, 0, { pan, lpFreq: 1100 });
+    } else {
+      this.playNoise(0.13, 0.068, 720 * p, { pan });
+      this.playTone(220 * p, 46, 0.12, 'sawtooth', 0.062, 0, { pan, lpFreq: 1400 });
+      this.playTone(110, 36, 0.11, 'sine', 0.095, 0, { pan });
+    }
   }
 
   comboReaction(kind: 'shatter' | 'detonate') {
-    if (!this.throttle(`combo_${kind}`, 75)) return;
-    const j = 0.94 + Math.random() * 0.12;
+    if (!this.throttle(`combo_${kind}`, 50)) return;
+    const j = 0.95 + Math.random() * 0.1;
     if (kind === 'shatter') {
-      this.playTone(1380 * j, 720 * j, 0.14, 'triangle', 0.075, 0, { reverb: 0.28 });
-      this.playTone(1820 * j, 960 * j, 0.12, 'sine', 0.06, 0.03, { reverb: 0.28 });
-      this.playFilteredNoise(0.1, 0.058, 'highpass', 2600, 1600);
+      this.playTone(1420 * j, 760 * j, 0.15, 'triangle', 0.09, 0, { reverb: 0.28 });
+      this.playTone(1880 * j, 980 * j, 0.13, 'sine', 0.075, 0.025, { reverb: 0.28 });
+      this.playFilteredNoise(0.11, 0.072, 'highpass', 2600, 1600);
     } else {
-      this.playTone(180 * j, 44 * j, 0.24, 'sawtooth', 0.095, 0);
-      this.playTone(110 * j, 34 * j, 0.26, 'sine', 0.115, 0);
-      this.playNoise(0.2, 0.085, 520 * j);
+      // «Детонация» — мощный sub-bass punch + взрывной кранч
+      this.requestMusicDuck(0.26, 0.66);
+      this.playSubPunch(155 * j, 30, 0.36, 0.2, 0, { reverb: 0.18, clickFreq: 2000, clickGain: 0.08 });
+      this.playTone(210 * j, 42 * j, 0.28, 'sawtooth', 0.12, 0, { lpFreq: 1400, priority: true });
+      this.playNoise(0.26, 0.12, 580 * j, { priority: true });
     }
   }
 
@@ -1012,9 +1127,10 @@ class SoundEngine {
   }
 
   skillGravityWell(tier6 = false) {
-    this.playTone(95, 34, 0.42, 'sine', 0.11, 0);
-    this.playTone(460, 120, 0.34, 'triangle', 0.075, 0);
-    this.playFilteredNoise(0.32, 0.075, 'lowpass', 1200, 140, 0, 1.4, { reverb: 0.22 });
+    this.requestMusicDuck(0.32, 0.65);
+    this.playSubPunch(125, 28, 0.48, 0.19, 0, { reverb: 0.24, clickFreq: 1400, clickGain: 0.055 });
+    this.playTone(480, 95, 0.38, 'triangle', 0.095, 0, { priority: true });
+    this.playFilteredNoise(0.38, 0.095, 'lowpass', 1400, 120, 0, 1.5, { reverb: 0.24, priority: true });
     if (tier6) this.quantumBoostLayer();
   }
 
@@ -1094,14 +1210,17 @@ class SoundEngine {
   }
 
   heroDeployThud() {
-    this.playTone(135, 38, 0.24, 'sine', 0.11, 0);
-    this.playFilteredNoise(0.16, 0.08, 'lowpass', 580, 120, 0, 1.1);
+    this.requestMusicDuck(0.3, 0.64);
+    this.playSubPunch(165, 30, 0.36, 0.2, 0, { reverb: 0.16, clickFreq: 1700, clickGain: 0.08 });
+    this.playTone(260, 62, 0.24, 'sawtooth', 0.085, 0, { lpFreq: 950, priority: true });
+    this.playFilteredNoise(0.22, 0.11, 'lowpass', 720, 120, 0, 1.2, { priority: true });
   }
 
   heroSupportCast(kind: 'titan' | 'valkyrie' | 'nova') {
     if (kind === 'titan') {
       this.heroDeployThud();
-      this.shieldDeploy();
+      this.shieldDeploy(true);
+      this.playTone(120, 42, 0.38, 'sine', 0.15, 0.08, { priority: true });
     } else if (kind === 'valkyrie') {
       this.rocketSalvo(5);
     } else {
@@ -1216,14 +1335,17 @@ class SoundEngine {
 
       case 'supernova_collapse':
         if (phase === 'charge') {
+          this.requestMusicDuck(0.42, 0.6);
           this.quantumRift();
+          this.playSubPunch(120, 32, 0.44, 0.18, 0.05, { reverb: 0.26 });
         } else if (phase === 'climax') {
-          this.requestMusicDuck(0.4, 0.58);
-          this.playTone(115, 26, 0.65, 'sine', 0.14, 0, { priority: true, reverb: 0.3 });
-          this.playFilteredNoise(0.55, 0.12, 'lowpass', 1400, 120, 0, 0.9);
-          this.playTone(880, 220, 0.42, 'sawtooth', 0.075, 0.12, { reverb: 0.32 });
+          this.requestMusicDuck(0.55, 0.52);
+          this.playSubPunch(145, 24, 0.72, 0.24, 0, { reverb: 0.32, clickFreq: 2200, clickGain: 0.095 });
+          this.playFilteredNoise(0.62, 0.155, 'lowpass', 1800, 110, 0, 0.9, { priority: true });
+          this.playTone(920, 180, 0.48, 'sawtooth', 0.1, 0.08, { reverb: 0.34, priority: true });
         } else {
-          this.playTone(220, 660, 0.3, 'triangle', 0.07, 0, { reverb: 0.28 });
+          this.playSubPunch(130, 36, 0.32, 0.15, 0);
+          this.playTone(220, 680, 0.34, 'triangle', 0.09, 0, { reverb: 0.3 });
         }
         break;
     }

@@ -393,11 +393,11 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
                     size={96}
                   />
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-center justify-between gap-1.5">
-                      <h3 className="font-display truncate text-sm font-bold text-[#F8FBFF]">
+                    <div className="flex flex-wrap items-start justify-between gap-x-2 gap-y-1">
+                      <h3 className="font-display min-w-0 flex-1 text-[13.5px] font-bold leading-snug break-words text-[#F8FBFF]">
                         {discovered ? activeRegularEntry.name : 'Неизвестная цель'}
                       </h3>
-                      <span className="obs-pedestal font-mono-num shrink-0 rounded-lg px-1.5 py-0.5 text-[11px] font-bold text-[#38ECC8]">
+                      <span className="obs-pedestal font-mono-num shrink-0 rounded-lg px-1.5 py-0.5 text-[11px] font-bold text-[#38ECC8] whitespace-nowrap">
                         Побед: {kills}
                       </span>
                     </div>
@@ -513,11 +513,11 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
                 >
                   <EnemyIllustration type={entry.type} locked={!discovered} size={46} />
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-center justify-between gap-1">
-                      <span className="truncate text-xs font-semibold text-slate-100">
+                    <div className="flex items-start justify-between gap-1">
+                      <span className="line-clamp-2 text-xs font-semibold leading-tight text-slate-100">
                         {discovered ? entry.name : '???'}
                       </span>
-                      {!discovered && <Lock className="h-3 w-3 shrink-0 text-slate-500" />}
+                      {!discovered && <Lock className="mt-0.5 h-3 w-3 shrink-0 text-slate-500" />}
                     </div>
                     <div className="truncate text-[11px] text-slate-400">
                       {discovered ? entry.role : 'Не изучено'}
@@ -652,7 +652,7 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
                   </div>
                   <div className="min-w-0 flex-1">
                     <div
-                      className="truncate text-xs font-semibold"
+                      className="line-clamp-2 text-xs font-semibold leading-tight"
                       style={{ color: isMiniDiscovered ? mb.accentColor : '#94A3B8' }}
                     >
                       {isMiniDiscovered ? mb.label : 'Засекречен'}

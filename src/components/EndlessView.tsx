@@ -29,6 +29,7 @@ import { SkillSelector } from './SkillSelector';
 import { WeaponSelector } from './WeaponSelector';
 import { AdminPreBattleBuilder } from './AdminPreBattleBuilder';
 import { AdminBattleBuildConfig } from '../state/adminSandbox';
+import { formatCompactScore } from '../utils/numberFormat';
 
 interface EndlessViewProps {
   endlessProgress: EndlessProgress;
@@ -116,8 +117,11 @@ export const EndlessView: React.FC<EndlessViewProps> = ({
           </div>
           <div className="px-2.5">
             <div className="text-[11px] text-[#9CB2D4] whitespace-nowrap">Рекорд</div>
-            <div className="font-mono-num mt-0.5 truncate text-base font-bold text-[#FAE897]">
-              {endlessProgress.bestScore.toLocaleString('ru-RU')}
+            <div
+              title={endlessProgress.bestScore.toLocaleString('ru-RU')}
+              className="font-mono-num mt-0.5 whitespace-nowrap text-base font-bold tabular-nums text-[#FAE897]"
+            >
+              {formatCompactScore(endlessProgress.bestScore)}
             </div>
           </div>
           <div className="pl-2.5">
@@ -328,8 +332,11 @@ export const EndlessView: React.FC<EndlessViewProps> = ({
                       <span className="text-slate-600" aria-hidden="true">
                         ·
                       </span>
-                      <span className="font-mono-num text-amber-300">
-                        {run.score.toLocaleString('ru-RU')}
+                      <span
+                        title={run.score.toLocaleString('ru-RU')}
+                        className="font-mono-num whitespace-nowrap text-amber-300 tabular-nums"
+                      >
+                        {formatCompactScore(run.score)}
                       </span>
                     </div>
                     <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 font-mono-num text-[11px] text-slate-400">

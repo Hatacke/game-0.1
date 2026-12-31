@@ -330,10 +330,10 @@ export function getReflexLevelConfig(level: number): ReflexLevelConfig {
 
   const sectorLabel =
     laneCount === 5
-      ? 'Сектор I · 5 линий'
+      ? 'Сектор 1 · 5 линий'
       : laneCount === 6
-        ? 'Сектор II · 6 линий'
-        : 'Сектор III · 7 линий';
+        ? 'Сектор 2 · 6 линий'
+        : 'Сектор 3 · 7 линий';
 
   const isBossLevel = L % 10 === 0;
   const themeIndex = Math.min(REFLEX_ARENA_THEMES.length - 1, Math.floor((L - 1) / 10));
@@ -411,7 +411,7 @@ export function getReflexLevelConfig(level: number): ReflexLevelConfig {
   let armoredChance = L < 3 ? 0 : Math.min(0.08, 0.035 + (L - 3) * 0.0009);
   let zigzagChance = L < 2 ? 0 : Math.min(0.085, 0.035 + (L - 2) * 0.0009);
   let sprinterChance = Math.min(0.105, 0.045 + (L - 1) * 0.001);
-  let decoyChance = L < 2 ? 0 : Math.min(0.11, 0.045 + (L - 2) * 0.0012);
+  const decoyChance = 0;
   const bonusDroneChance = 0.075;
 
   if (trialFormat === 'sprinter_hunt') {
@@ -419,11 +419,9 @@ export function getReflexLevelConfig(level: number): ReflexLevelConfig {
     zigzagChance = 0.14;
     shooterChance *= 0.4;
     fanTrooperChance *= 0.3;
-    decoyChance = Math.min(0.08, decoyChance);
   } else if (trialFormat === 'sniper_range') {
     zigzagChance = 0.22;
     laserSniperChance = Math.max(0.12, laserSniperChance);
-    decoyChance = 0.14;
     sprinterChance = 0.08;
   } else if (trialFormat === 'mini_assault') {
     armoredChance = Math.max(0.12, armoredChance);
@@ -526,10 +524,10 @@ export function getDailyReflexSprintConfig(dateStr = getTodayDateStr()): ReflexL
     hash = Math.imul(hash, 16777619) >>> 0;
   }
   const mods = [
-    { label: 'Спринтеры и Хроно', sprinter: 0.34, zigzag: 0.12, decoy: 0.06, bonus: 0.12, shooter: 0.06 },
-    { label: 'Двойные прыгуны', sprinter: 0.12, zigzag: 0.34, decoy: 0.08, bonus: 0.09, shooter: 0.08 },
-    { label: 'Чистая точность (ЭМИ-ловушки)', sprinter: 0.14, zigzag: 0.14, decoy: 0.14, bonus: 0.09, shooter: 0.1 },
-    { label: 'Перекрёстный огонь', sprinter: 0.12, zigzag: 0.12, decoy: 0.06, bonus: 0.1, shooter: 0.14 },
+    { label: 'Спринтеры и Хроно', sprinter: 0.34, zigzag: 0.12, decoy: 0, bonus: 0.12, shooter: 0.06 },
+    { label: 'Двойные прыгуны', sprinter: 0.12, zigzag: 0.34, decoy: 0, bonus: 0.09, shooter: 0.08 },
+    { label: 'Снайперская точность', sprinter: 0.16, zigzag: 0.18, decoy: 0, bonus: 0.09, shooter: 0.12 },
+    { label: 'Перекрёстный огонь', sprinter: 0.12, zigzag: 0.12, decoy: 0, bonus: 0.1, shooter: 0.14 },
   ];
   const mod = mods[hash % mods.length];
   const theme = REFLEX_ARENA_THEMES[hash % REFLEX_ARENA_THEMES.length];
@@ -599,7 +597,7 @@ export function getExpert8LReflexConfig(): ReflexLevelConfig {
     minerChance: 0.05,
     reflectorChance: 0.06,
     twinGunnerChance: 0.06,
-    decoyChance: 0.08,
+    decoyChance: 0,
     bonusDroneChance: 0.08,
     seed: 0x88e81337,
     isDiamondMilestone: false,

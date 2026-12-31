@@ -140,6 +140,7 @@ export const HeroUpgrades: React.FC<HeroUpgradesProps> = ({
     loadLoadoutPresets()
   );
   const [activePresetId, setActivePresetId] = useState<LoadoutPresetId>('boss');
+  const [presetSavedFlash, setPresetSavedFlash] = useState(false);
   const unlocks = useMemo(() => getFeatureUnlocks(progress), [progress]);
   const skillsUnlocked = unlocks.labCraftExpeditionsUnlocked || adminUnlockAll;
 
@@ -195,6 +196,8 @@ export const HeroUpgrades: React.FC<HeroUpgradesProps> = ({
       /* storage unavailable */
     }
     soundEngine.upgradePick();
+    setPresetSavedFlash(true);
+    window.setTimeout(() => setPresetSavedFlash(false), 1200);
   };
 
   const applyPreset = (id: LoadoutPresetId) => {
@@ -324,47 +327,55 @@ export const HeroUpgrades: React.FC<HeroUpgradesProps> = ({
                 {garrison.fortificationHpMult > 1 && ` · Гарнизон ${pctLabel(garrison.fortificationHpMult)}`}
               </div>
             </div>
-
-            {/* 3 Quick Loadout Presets (Босс / Толпа / Фарм / Сохранить) */}
-            <div className="obs-rail flex items-center gap-1 rounded-xl p-1">
-              {(['boss', 'crowd', 'farm'] as const).map((pid) => {
-                const saved = Boolean(presets[pid]);
-                const isCurrent = activePresetId === pid;
-                return (
-                  <button
-                    key={pid}
-                    type="button"
-                    onClick={() => applyPreset(pid)}
-                    title={
-                      saved
-                        ? `Загрузить сборку «${LOADOUT_PRESET_LABELS[pid]}»`
-                        : `Выбрать слот «${LOADOUT_PRESET_LABELS[pid]}» и сохранить текущую сборку`
-                    }
-                    className={`flex min-h-[40px] flex-1 items-center justify-center gap-1 rounded-lg px-2 text-[11px] font-semibold whitespace-nowrap transition-colors ${
-                      isCurrent
-                        ? 'bg-[#E2EEFF]/[0.18] text-[#F5F8FF] ring-1 ring-[#FAE897]/45'
-                        : saved
-                          ? 'text-[#C6D5EE] hover:bg-[#E2EEFF]/[0.08]'
-                          : 'text-[#8CA4CC] hover:text-[#E6F0FC]'
-                    }`}
-                  >
-                    <span>{LOADOUT_PRESET_LABELS[pid]}</span>
-                    {saved && <span className="h-1.5 w-1.5 rounded-full bg-[#38ECC8]" />}
-                  </button>
-                );
-              })}
-              <button
-                type="button"
-                onClick={saveCurrentPreset}
-                title={`Сохранить текущее оружие, 3 навыка и напарника в пресет «${LOADOUT_PRESET_LABELS[activePresetId]}»`}
-                className="obs-btn-secondary flex !min-h-[40px] shrink-0 items-center gap-1 rounded-lg border-[#38ECC8]/40 bg-[#38ECC8]/15 px-2.5 text-[11px] font-semibold text-[#9FFAE6] whitespace-nowrap"
-              >
-                <Save className="h-3 w-3 shrink-0" />
-                <span>Сохранить</span>
-              </button>
-            </div>
           </div>
         )}
+      </div>
+
+      {/* Quick Loadout Presets Strip (Босс / Толпа / Фарм / Сохранить) — always accessible in Hero tab */}
+      <div className="obs-rail mb-2.5 flex items-center gap-1 rounded-2xl p-1">
+        {(['boss', 'crowd', 'farm'] as const).map((pid) => {
+          const saved = Boolean(presets[pid]);
+          const isCurrent = activePresetId === pid;
+          return (
+            <button
+              key={pid}
+              type="button"
+              onClick={() => applyPreset(pid)}
+              title={
+                saved
+                  ? `Загрузить сборку «${LOADOUT_PRESET_LABELS[pid]}»`
+                  : `Выбрать слот «${LOADOUT_PRESET_LABELS[pid]}» и сохранить текущую сборку`
+              }
+              className={`flex min-h-[40px] flex-1 items-center justify-center gap-1 rounded-xl px-2 text-[11.5px] font-semibold whitespace-nowrap transition-colors active:translate-y-[1px] ${
+                isCurrent
+                  ? 'bg-[#E2EEFF]/[0.18] text-[#F5F8FF] ring-1 ring-[#FAE897]/45'
+                  : saved
+                    ? 'text-[#C6D5EE] hover:bg-[#E2EEFF]/[0.08]'
+                    : 'text-[#8CA4CC] hover:text-[#E6F0FC]'
+              }`}
+            >
+              <span>{LOADOUT_PRESET_LABELS[pid]}</span>
+              {saved && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#38ECC8]" />}
+            </button>
+          );
+        })}
+        <button
+          type="button"
+          onClick={saveCurrentPreset}
+          title={`Сохранить текущее оружие, 3 навыка и напарника в пресет «${LOADOUT_PRESET_LABELS[activePresetId]}»`}
+          className={`obs-btn-secondary flex !min-h-[40px] shrink-0 items-center gap-1 rounded-xl px-2.5 text-[11px] font-semibold whitespace-nowrap transition-colors ${
+            presetSavedFlash
+              ? 'border-[#38ECC8]/70 bg-[#38ECC8]/25 text-[#F5F8FF]'
+              : 'border-[#38ECC8]/40 bg-[#38ECC8]/15 text-[#9FFAE6]'
+          }`}
+        >
+          {presetSavedFlash ? (
+            <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[#38ECC8]" />
+          ) : (
+            <Save className="h-3.5 w-3.5 shrink-0" />
+          )}
+          <span>{presetSavedFlash ? 'Готово' : 'Сохр.'}</span>
+        </button>
       </div>
 
       {/* Single-Row Horizontal Scrollable Sub-tab Strip (overflow-x-auto, unified active capsule) */}

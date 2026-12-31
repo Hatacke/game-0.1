@@ -1,6 +1,7 @@
 import { soundEngine } from '../audio/soundEngine';
 import { musicEngine } from '../audio/musicEngine';
 import { ReflexLevelConfig } from '../config/reflexMode';
+import { isScreenShakeEnabled } from '../utils/screenShakeSettings';
 
 export type ReflexEntityKind =
   | 'standard'
@@ -979,11 +980,14 @@ export class ReflexEngine {
     const pts = (basePts + this.combo * 8) * this.flowMultiplier;
     this.score += pts;
 
-    // Avoid fatiguing crit-sound on every shot after combo 10 — play only on milestones or elites!
-    const isMilestoneSound = this.combo % 10 === 0 || target.kind === 'armored' || target.kind === 'reflector';
+    // Dynamic combo pitch-scaling (×1 -> ×10 -> ×25+) + crisp kill feedback
+    const isHeavyTarget = target.kind === 'armored' || target.kind === 'reflector';
     const lanePan = ((target.lane + 0.5) / Math.max(1, this.config.laneCount) - 0.5) * 1.1;
-    soundEngine.shot(isMilestoneSound, undefined, lanePan);
-    soundEngine.enemyExplode(target.kind === 'armored', lanePan);
+    soundEngine.reflexComboHit(this.combo, lanePan, isHeavyTarget);
+    soundEngine.enemyExplode(isHeavyTarget, lanePan);
+    if (isHeavyTarget) {
+      this.screenShake = Math.max(this.screenShake, 2.6);
+    }
 
     const explosionColor =
       target.kind === 'sprinter'
@@ -1054,7 +1058,11 @@ export class ReflexEngine {
       maxLife: 0.1,
       width: isBoosted ? 7 : 4.5,
     });
-    soundEngine.shot(isBoosted && this.combo % 3 === 0);
+    const bossPan = ((lane + 0.5) / Math.max(1, this.config.laneCount) - 0.5) * 1.1;
+    soundEngine.reflexComboHit(this.combo, bossPan, isBoosted);
+    if (isBoosted) {
+      this.screenShake = Math.max(this.screenShake, 2.2);
+    }
     this.spawnBurst(this.getLaneCenterNorm(this.boss.visualLane), this.boss.y + 20, isBoosted ? '#fbbf24' : '#38bdf8', 5);
 
     // Phase transitions at 66%, 33% and special Level 100 Omega-Zero Enrage at 25% ОЗ!
@@ -1163,6 +1171,7 @@ export class ReflexEngine {
     if (this.heroInvulnTimer > 0) return;
 
     this.heroInvulnTimer = HERO_INVULN_DURATION;
+    if (this.combo > 1) soundEngine.reflexComboBreak();
     this.combo = 1;
     this.lives = Math.max(0, this.lives - 1);
     this.damageFlash = 0.5;
@@ -1224,6 +1233,7 @@ export class ReflexEngine {
       this.pushHud(true);
       return;
     }
+    if (this.combo > 1) soundEngine.reflexComboBreak();
     this.combo = 1;
     this.flowStreak = 0;
     this.recomputeFlowMultiplier();
@@ -2465,25 +2475,6 @@ export class ReflexEngine {
       this.bonusSpawnedInLevel += 1;
     }
 
-    // Decoy EMP targets (never block wave completion; injected on clean offset lanes)
-    if (this.config.decoyChance > 0 && !this.config.isBossLevel) {
-      const decoyCount = Math.min(3, Math.max(1, Math.round(waveHostiles * this.config.decoyChance)));
-      for (let d = 0; d < decoyCount; d++) {
-        const insertAt = Math.min(
-          queue.length,
-          Math.max(1, Math.floor(((d + 0.65) / (decoyCount + 0.5)) * queue.length))
-        );
-        const prevLane = queue[insertAt - 1]?.lane ?? 0;
-        const decoyLane = (prevLane + 2) % laneCount;
-        queue.splice(insertAt, 0, {
-          kind: 'decoy',
-          lane: decoyLane,
-          delay: 0.26,
-          speedMult: 0.94,
-        });
-      }
-    }
-
     // Sync totalEnemiesInLevel accurately with actual generated hostiles across waves
     const actualWaveHostiles = queue.filter((q) => isHostileKind(q.kind)).length;
     if (this.currentWave === 1) {
@@ -2657,10 +2648,11 @@ export class ReflexEngine {
 
     ctx.save();
 
-    // Screen shake on damage
-    if (this.screenShake > 0.2) {
-      const sx = (Math.random() - 0.5) * this.screenShake;
-      const sy = (Math.random() - 0.5) * this.screenShake * 0.6;
+    // Screen shake on damage / heavy impacts (respects user toggle)
+    if (this.screenShake > 0.2 && isScreenShakeEnabled()) {
+      const clamped = Math.min(8, this.screenShake);
+      const sx = (Math.random() - 0.5) * clamped;
+      const sy = (Math.random() - 0.5) * clamped * 0.65;
       ctx.translate(sx, sy);
     }
 

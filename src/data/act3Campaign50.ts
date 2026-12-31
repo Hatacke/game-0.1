@@ -163,7 +163,7 @@ export const ACT3_ENEMY_ARCHIVE: EnemyArchiveEntry[] = [
   {
     type: 'boss_beyond_absolute',
     name: 'Абсолют За Пределом',
-    role: 'Финальный Босс Акта III (Сектор XLVIII)',
+    role: 'Финальный Босс Акта 3 (Сектор 48)',
     threatLevel: 'Запредельная',
     description:
       'Истинная сингулярность за границей известного космоса. Три боевые фазы, фланговые квантовые ядра и шквал из всех элитных сил.',
@@ -173,7 +173,7 @@ export const ACT3_ENEMY_ARCHIVE: EnemyArchiveEntry[] = [
 ];
 
 export const ACT3_EPILOGUE_STORY = {
-  title: 'Акт III завершён: Горизонт Закрыт',
+  title: 'Акт 3 завершён: Горизонт Закрыт',
   subtitle: 'Финал Хроник Разлома · «За Пределом»',
   paragraphs: [
     'Последний квантовый импульс «Бастиона» пронзил сердце Абсолюта За Пределом. Пространственный шов, десятилетиями питавший Машинный Рой, вспыхнул чистым золотым светом и навсегда сомкнулся.',
@@ -211,7 +211,7 @@ interface Act3SectorBlueprint {
 const ACT3_BLUEPRINTS: Act3SectorBlueprint[] = [
   {
     sectorId: 39,
-    roman: 'XXXIX',
+    roman: '39',
     name: 'Квантовый Дрейф',
     subtitle: 'Граница за Первоистоком',
     modifierType: 'act3_quantum_drift',
@@ -238,13 +238,13 @@ const ACT3_BLUEPRINTS: Act3SectorBlueprint[] = [
     roster: ['quantum_wraith', 'warper', 'null_paladin', 'chrono_archon'],
     bossType: 'boss_rift_sentinel',
     bossName: 'Страж Предела',
-    bossIntro: 'Страж Предела блокирует вход в Акт III! Следите за открытой золотой линией!',
+    bossIntro: 'Страж Предела блокирует вход в Акт 3! Следите за открытой золотой линией!',
     bossPhase2: 'Страж Предела ускоряет ротацию щитов и вызывает Квантовых фантомов!',
     signatureObjects: ['overclock_beacon', 'cooldown_reset', 'crystal'],
   },
   {
     sectorId: 40,
-    roman: 'XL',
+    roman: '40',
     name: 'Приливы Пустоты',
     subtitle: 'Био-квантовая бездна',
     modifierType: 'act3_void_tides',
@@ -277,7 +277,7 @@ const ACT3_BLUEPRINTS: Act3SectorBlueprint[] = [
   },
   {
     sectorId: 41,
-    roman: 'XLI',
+    roman: '41',
     name: 'Трон Безмолвия',
     subtitle: 'Цитадель Ткачей Пустоты',
     modifierType: 'act3_tachyon_surge',
@@ -310,7 +310,7 @@ const ACT3_BLUEPRINTS: Act3SectorBlueprint[] = [
   },
   {
     sectorId: 42,
-    roman: 'XLII',
+    roman: '42',
     name: 'Тахионный Разгон',
     subtitle: 'Сверхсветовой тоннель',
     modifierType: 'act3_null_field',
@@ -343,7 +343,7 @@ const ACT3_BLUEPRINTS: Act3SectorBlueprint[] = [
   },
   {
     sectorId: 43,
-    roman: 'XLIII',
+    roman: '43',
     name: 'Астральный Лабиринт',
     subtitle: 'Зеркальные сферы Предела',
     modifierType: 'act3_astral_mirror',
@@ -376,7 +376,7 @@ const ACT3_BLUEPRINTS: Act3SectorBlueprint[] = [
   },
   {
     sectorId: 44,
-    roman: 'XLIV',
+    roman: '44',
     name: 'Кузница Распада',
     subtitle: 'Топливный реактор Энтропии',
     modifierType: 'act3_entropy_cascade',
@@ -409,7 +409,7 @@ const ACT3_BLUEPRINTS: Act3SectorBlueprint[] = [
   },
   {
     sectorId: 45,
-    roman: 'XLV',
+    roman: '45',
     name: 'Корона Затмения',
     subtitle: 'Орбита чёрного солнца',
     modifierType: 'act3_eclipse_corona',
@@ -442,7 +442,7 @@ const ACT3_BLUEPRINTS: Act3SectorBlueprint[] = [
   },
   {
     sectorId: 46,
-    roman: 'XLVI',
+    roman: '46',
     name: 'Нексус Омега-Прайм',
     subtitle: 'Узел абсолютной координации',
     modifierType: 'act3_omega_nexus',
@@ -475,7 +475,7 @@ const ACT3_BLUEPRINTS: Act3SectorBlueprint[] = [
   },
   {
     sectorId: 47,
-    roman: 'XLVII',
+    roman: '47',
     name: 'Излом Реальности',
     subtitle: 'Преддверие Абсолюта',
     modifierType: 'act3_reality_fracture',
@@ -508,7 +508,7 @@ const ACT3_BLUEPRINTS: Act3SectorBlueprint[] = [
   },
   {
     sectorId: 48,
-    roman: 'XLVIII',
+    roman: '48',
     name: 'Горизонт За Пределом',
     subtitle: 'Финал Хроник Разлома',
     modifierType: 'act3_beyond_horizon',
@@ -665,7 +665,7 @@ export const ACT3_MISSIONS: MissionConfig[] = ACT3_BLUEPRINTS.flatMap((bp, sIdx)
           ? `Уничтожьте ${targetCount} врагов за ${timeLimitSec}с`
           : isBoss
             ? `Победите босса: ${bp.bossName}`
-            : `Выдержите ${waves.length} волн Акта III`;
+            : `Выдержите ${waves.length} волн Акта 3`;
 
     return {
       id: `${bp.sectorId}-${num}`,
