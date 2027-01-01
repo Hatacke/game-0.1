@@ -133,7 +133,8 @@ export const ReflexCombatScreen: React.FC<ReflexCombatScreenProps> = ({
           ? 'РЕАКЦИЯ ДНЯ · 60С'
           : config.trialFormat === 'expert_8l'
             ? 'ПЕРЕГРУЗКА 8Л'
-            : 'ВОЛНА 1',
+            : '',
+    waveBannerAlpha: 0,
     kills: 0,
     targetKills: config.targetKills,
     totalEnemiesInLevel: config.targetKills,
@@ -460,14 +461,17 @@ export const ReflexCombatScreen: React.FC<ReflexCombatScreenProps> = ({
           swipeStartRef.current = null;
         }}
       >
-        {/* Wave transition banner */}
-        {hud.waveBannerText && hud.status === 'playing' && (
-          <div className="pointer-events-none absolute inset-x-0 top-1/3 z-20 flex justify-center px-4">
+        {/* Lightweight non-blocking wave transition banner (fade-in/fade-out, 0 backdrop-filter) */}
+        {hud.waveBannerText && hud.waveBannerAlpha > 0.01 && hud.status === 'playing' && (
+          <div
+            style={{ opacity: hud.waveBannerAlpha }}
+            className="pointer-events-none absolute inset-x-0 top-[18%] z-20 flex justify-center px-4 transition-opacity duration-75"
+          >
             <div
-              className={`rounded-xl border px-5 py-2 text-center font-display text-sm font-extrabold tracking-widest uppercase shadow-xl ${
+              className={`rounded-xl border px-4 py-1.5 text-center font-display text-xs font-extrabold tracking-widest uppercase shadow-lg ${
                 hud.waveBannerText.includes('ФИНАЛЬНЫЙ') || hud.waveBannerText.includes('РАЗЛОМ')
-                  ? 'border-rose-400/75 bg-[#2A1022]/92 text-rose-100'
-                  : 'border-[#38ECC8]/65 bg-[#0C152A]/92 text-[#9FFAE6]'
+                  ? 'border-rose-400/65 bg-[#2A1022]/74 text-rose-100'
+                  : 'border-[#38ECC8]/55 bg-[#0C152A]/72 text-[#9FFAE6]'
               }`}
             >
               {hud.waveBannerText}

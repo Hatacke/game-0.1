@@ -370,47 +370,52 @@ export function getReflexLevelConfig(level: number): ReflexLevelConfig {
   const targetKills = isBossLevel
     ? 1
     : trialFormat === 'sprinter_hunt'
-      ? Math.min(110, 42 + Math.floor(L * 0.65))
+      ? Math.min(125, 48 + Math.floor(L * 0.72))
       : trialFormat === 'sniper_range'
-        ? Math.min(90, 32 + Math.floor(L * 0.5))
-        : Math.min(180, Math.round(totalWaves * 15 + (L - 1) * 1.15));
+        ? Math.min(100, 38 + Math.floor(L * 0.55))
+        : Math.min(200, Math.round(totalWaves * 17 + (L - 1) * 1.15));
 
-  // Calibrated for fair human reaction across all 100 trials (arena vertical range 0..920)
+  // Brisk continuous pressure across all 100 trials (Lv 1–10: engaging entry; Lv 11–100: sharp escalation)
+  const tierBoost = L <= 10 ? (L - 1) * 4.2 : 38 + (L - 10) * 1.25;
   const baseSpeed = Math.min(
-    335,
+    375,
     Math.round(
-      (195 + (L - 1) * 2.1 + Math.min(28, Math.floor((L - 1) / 10) * 3.5)) *
-        (trialFormat === 'sprinter_hunt' ? 1.14 : trialFormat === 'sniper_range' ? 0.92 : 1.0)
+      (222 + tierBoost + Math.min(26, Math.floor((L - 1) / 10) * 3.0)) *
+        (trialFormat === 'sprinter_hunt' ? 1.12 : trialFormat === 'sniper_range' ? 0.94 : 1.0)
     )
   );
 
-  // Spawn interval shrinks deterministically down to a human-playable 0.54s floor
+  // Conveyor base spawn interval: Lv 1 ~0.62s -> Lv 10 ~0.50s -> Lv 50 ~0.37s -> Lv 100 ~0.30s
+  const rawInterval =
+    L <= 10
+      ? 0.62 - (L - 1) * 0.013
+      : 0.50 - Math.min(0.20, (L - 10) * 0.00225);
   const spawnInterval = Math.max(
-    0.54,
+    0.29,
     Number(
       (
-        (1.0 - Math.min(0.36, (L - 1) * 0.009) - (L > 40 ? Math.min(0.10, (L - 40) * 0.0018) : 0)) *
+        rawInterval *
         (trialFormat === 'sprinter_hunt' ? 0.88 : trialFormat === 'mini_assault' ? 0.9 : 1.0)
       ).toFixed(3)
     )
   );
 
-  // Always keep at least 2 breathing lanes open for dodging
+  // Allow lively conveyor flow (5..8 simultaneous targets) while Fairness Guard keeps escape lanes open
   const maxSimultaneous = Math.min(
-    Math.max(3, Math.min(5, laneCount - 2)),
-    3 + Math.floor((L - 1) / 14)
+    Math.max(5, Math.min(8, laneCount + 2)),
+    5 + Math.floor((L - 1) / 16)
   );
 
-  // Progressive mob probabilities capped so total special-mob share stays <= 65% (no visual clutter on Lv 80–100!)
-  let shooterChance = L < 2 ? 0 : Math.min(0.085, 0.035 + (L - 2) * 0.0009);
-  let twinGunnerChance = L < 4 ? 0 : Math.min(0.065, 0.025 + (L - 4) * 0.0007);
-  let fanTrooperChance = L < 6 ? 0 : Math.min(0.06, 0.022 + (L - 6) * 0.0007);
-  let laserSniperChance = L < 8 ? 0 : Math.min(0.06, 0.02 + (L - 8) * 0.0007);
-  let minerChance = L < 11 ? 0 : Math.min(0.055, 0.02 + (L - 11) * 0.0006);
-  let reflectorChance = L < 14 ? 0 : Math.min(0.055, 0.02 + (L - 14) * 0.0006);
-  let armoredChance = L < 3 ? 0 : Math.min(0.08, 0.035 + (L - 3) * 0.0009);
-  let zigzagChance = L < 2 ? 0 : Math.min(0.085, 0.035 + (L - 2) * 0.0009);
-  let sprinterChance = Math.min(0.105, 0.045 + (L - 1) * 0.001);
+  // Progressive mob probabilities: attackers appear from Lv 1 so pressure ramps smoothly across waves
+  let shooterChance = Math.min(0.14, 0.06 + (L - 1) * 0.0009);
+  let twinGunnerChance = L < 3 ? 0 : Math.min(0.09, 0.038 + (L - 3) * 0.0007);
+  let fanTrooperChance = L < 5 ? 0 : Math.min(0.08, 0.032 + (L - 5) * 0.00065);
+  let laserSniperChance = L < 6 ? 0 : Math.min(0.085, 0.032 + (L - 6) * 0.0007);
+  let minerChance = L < 9 ? 0 : Math.min(0.075, 0.028 + (L - 9) * 0.0006);
+  let reflectorChance = L < 12 ? 0 : Math.min(0.06, 0.024 + (L - 12) * 0.0005);
+  let armoredChance = L < 3 ? 0 : Math.min(0.09, 0.04 + (L - 3) * 0.0008);
+  let zigzagChance = L < 2 ? 0 : Math.min(0.095, 0.045 + (L - 2) * 0.00075);
+  let sprinterChance = Math.min(0.12, 0.06 + (L - 1) * 0.0009);
   const decoyChance = 0;
   const bonusDroneChance = 0.075;
 
@@ -544,9 +549,9 @@ export function getDailyReflexSprintConfig(dateStr = getTodayDateStr()): ReflexL
     totalWaves: 10,
     maxLives: 3,
     targetKills: 999,
-    baseSpeed: 245,
-    spawnInterval: 0.68,
-    maxSimultaneous: 4,
+    baseSpeed: 275,
+    spawnInterval: 0.44,
+    maxSimultaneous: 6,
     sprinterChance: mod.sprinter,
     zigzagChance: mod.zigzag,
     armoredChance: 0.08,
@@ -585,9 +590,9 @@ export function getExpert8LReflexConfig(): ReflexLevelConfig {
     totalWaves: 5,
     maxLives: 3,
     targetKills: 110,
-    baseSpeed: 285,
-    spawnInterval: 0.58,
-    maxSimultaneous: 5,
+    baseSpeed: 315,
+    spawnInterval: 0.36,
+    maxSimultaneous: 7,
     sprinterChance: 0.12,
     zigzagChance: 0.1,
     armoredChance: 0.09,
