@@ -19,6 +19,8 @@ import {
   VolumeX,
   Wind,
   X,
+  ZoomIn,
+  ZoomOut,
 } from 'lucide-react';
 import { soundEngine } from '../audio/soundEngine';
 import { ResourceIcon } from './ResourceIcon';
@@ -91,6 +93,7 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
   // Virtual joystick state (knob transform driven directly via ref for 0-lag 60fps touch response)
   const joyPadRef = useRef<HTMLDivElement | null>(null);
   const joyKnobRef = useRef<HTMLDivElement | null>(null);
+  const joyOriginRef = useRef<{ x: number; y: number } | null>(null);
   const joyPointerIdRef = useRef<number | null>(null);
   const [joyActive, setJoyActive] = useState(false);
 
@@ -344,11 +347,13 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
     const pad = joyPadRef.current;
     if (!pad) return;
     const rect = pad.getBoundingClientRect();
-    const cx = rect.left + rect.width / 2;
-    const cy = rect.top + rect.height / 2;
-    const maxR = rect.width * 0.42;
-    const rawDx = clientX - cx;
-    const rawDy = clientY - cy;
+    const origin = joyOriginRef.current ?? {
+      x: rect.left + rect.width / 2,
+      y: rect.top + rect.height / 2,
+    };
+    const maxR = Math.min(rect.width, rect.height) * 0.36;
+    const rawDx = clientX - origin.x;
+    const rawDy = clientY - origin.y;
     const dist = Math.hypot(rawDx, rawDy);
     // Minimal 2px deadzone for immediate twitch-dodging
     if (dist < 2) {
@@ -359,8 +364,8 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
     const clampedDist = Math.min(maxR, dist);
     const nx = rawDx / dist;
     const ny = rawDy / dist;
-    // Reach 100% speed at 45% ring tilt for crisp, ultra-fast dodging
-    const ratio = maxR > 0 ? Math.min(1, clampedDist / (maxR * 0.45)) : 0;
+    // Reach 100% speed at 42% ring tilt for crisp, ultra-fast dodging
+    const ratio = maxR > 0 ? Math.min(1, clampedDist / (maxR * 0.42)) : 0;
     setJoyKnobTransform(nx * clampedDist, ny * clampedDist);
     engineRef.current?.setJoystick(nx * ratio, ny * ratio);
   };
@@ -374,6 +379,15 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
       // ignore
     }
     joyPointerIdRef.current = e.pointerId;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const centerX = rect.left + rect.width / 2;
+    const centerY = rect.top + rect.height / 2;
+    // Floating anchor: if finger lands near center use fixed center, if near edge anchor to finger for instant response
+    const distFromCenter = Math.hypot(e.clientX - centerX, e.clientY - centerY);
+    joyOriginRef.current =
+      distFromCenter > rect.width * 0.28
+        ? { x: e.clientX, y: e.clientY }
+        : { x: centerX, y: centerY };
     setJoyActive(true);
     updateJoystickFromClient(e.clientX, e.clientY);
   };
@@ -395,6 +409,7 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
       // ignore
     }
     joyPointerIdRef.current = null;
+    joyOriginRef.current = null;
     setJoyActive(false);
     setJoyKnobTransform(0, 0);
     engineRef.current?.setJoystick(0, 0);
@@ -606,23 +621,39 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-40 mx-auto flex w-full max-w-[430px] touch-none flex-col overflow-hidden bg-[#070B14]">
+    <div className="fixed inset-0 z-40 mx-auto flex w-full max-w-[min(100vw,430px)] touch-none flex-col overflow-hidden bg-[#070B14]">
       {/* ==================== TOP HUD ==================== */}
       <header className="z-20 shrink-0 w-full border-b border-[#D6E8FF]/18 bg-[#0C152A]/92 px-2 pb-1.5 pt-[max(6px,env(safe-area-inset-top))]">
-        <div className="flex items-center justify-between gap-1.5">
+        <div className="flex items-center justify-between gap-1">
           <div className="flex min-w-0 items-center gap-1">
-            <span className="rounded-lg border border-[#38ECC8]/45 bg-[#38ECC8]/15 px-1.5 py-0.5 font-mono-num text-[11px] font-bold text-[#9FFAE6] whitespace-nowrap">
+            <span className="rounded-lg border border-[#38ECC8]/45 bg-[#38ECC8]/15 px-1.5 py-0.5 font-mono-num text-[10.5px] font-bold text-[#9FFAE6] whitespace-nowrap">
               Осада {hud.siegeLevel}
             </span>
-            <span className="font-mono-num text-[11px] font-semibold text-[#F8FBFF] whitespace-nowrap">
+            <span className="font-mono-num text-[10.5px] font-semibold text-[#F8FBFF] whitespace-nowrap">
               В{hud.waveIndex}/{hud.totalWaves}
             </span>
-            <span className="font-mono-num text-[11px] text-rose-300 whitespace-nowrap">
-              · {hud.enemiesRemaining}
+            <span className="font-mono-num text-[10.5px] text-rose-300 whitespace-nowrap">
+              ·{hud.enemiesRemaining}
             </span>
           </div>
 
-          <div className="flex shrink-0 items-center gap-1">
+          <div className="flex shrink-0 items-center gap-0.5">
+            <button
+              type="button"
+              onClick={() => {
+                soundEngine.uiClick();
+                engineRef.current?.toggleOverviewZoom();
+              }}
+              title={hud.overviewZoom ? 'Вернуть камеру к герою' : 'Отдалить камеру (обзор всей базы)'}
+              aria-label={hud.overviewZoom ? 'Приблизить камеру' : 'Обзор всей базы'}
+              className={`flex h-10 w-10 items-center justify-center rounded-xl border transition-all active:scale-95 ${
+                hud.overviewZoom
+                  ? 'border-[#FAE897] bg-[#FAE897]/22 text-[#FAE897]'
+                  : 'border-[#D6E8FF]/20 bg-[#12203F]/90 text-[#C5D6EE]'
+              }`}
+            >
+              {hud.overviewZoom ? <ZoomIn className="h-4 w-4" /> : <ZoomOut className="h-4 w-4" />}
+            </button>
             {(() => {
               const effectiveSpeed =
                 adminMode && adminRuntime.timeScale !== 1 ? adminRuntime.timeScale : speedMult;
@@ -1139,6 +1170,8 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
       {adminMode && !outcome && (
         <AdminCombatMiniPanel
           modeLabel="Оборона базы"
+          fabTop={154}
+          fabRight={8}
           runtime={adminRuntime}
           actions={{
             onToggleGodMode: (next) => {
@@ -1248,6 +1281,13 @@ export const BaseDefenseView: React.FC<BaseDefenseViewProps> = ({
             >
               {outcome.victory ? `ОСАДА ${outcome.siegeLevel} ОТБИТА!` : 'ОБОРОНА ПРОРВАНА'}
             </h2>
+            {!outcome.victory && (
+              <div className="mt-1.5 inline-flex items-center gap-1.5 rounded-full border border-rose-400/45 bg-rose-500/18 px-3 py-0.5 text-[11px] font-bold text-rose-200">
+                {outcome.defeatReason === 'hero_lives'
+                  ? 'Причина: Герой потерял все 3 жизни'
+                  : 'Причина: Командный Центр разрушен'}
+              </div>
+            )}
             <p className="mt-1 text-xs text-[#C5D6EE]">
               Уничтожено врагов: <strong className="text-[#F8FBFF]">{outcome.enemiesDefeated}</strong> ·
               Штаб: <strong className="text-[#F8FBFF]">{outcome.ccHpPercent}%</strong>

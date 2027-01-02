@@ -482,6 +482,7 @@ export interface ActiveExpedition {
 
 export interface BaseDefenseOutcome {
   victory: boolean;
+  defeatReason?: 'hq_destroyed' | 'hero_lives';
   siegeLevel: number;
   ccHpPercent: number;
   structuresIntact: number;

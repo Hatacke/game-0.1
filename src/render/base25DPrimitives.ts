@@ -39,6 +39,7 @@ export interface BaseStructureRenderOptions {
   expeditionActive?: boolean;
   mastery?: { lv10?: boolean; lv15?: boolean };
   showLevelBadge?: boolean;
+  isGhost?: boolean;
 }
 
 export interface BaseOutpostTerrainOptions {
@@ -701,11 +702,19 @@ export function drawBaseOutpostTerrain(
 
   ctx.save();
 
-  // 1. Deep outer indigo-graphite perimeter deck
-  ctx.fillStyle = isCombat ? '#060A17' : '#080E1E';
-  ctx.fillRect(0, 0, worldPx, worldPx);
+  // 1. Outer locked zone (darker cool slate so the sunlit unlocked base deck pops out cleanly)
+  if (isCombat) {
+    ctx.fillStyle = '#0B1222';
+    ctx.fillRect(0, 0, worldPx, worldPx);
+  } else {
+    const outerGrad = ctx.createLinearGradient(0, 0, worldPx, worldPx);
+    outerGrad.addColorStop(0, '#1B2945');
+    outerGrad.addColorStop(1, '#131E34');
+    ctx.fillStyle = outerGrad;
+    ctx.fillRect(0, 0, worldPx, worldPx);
+  }
 
-  // Outer structural indigo-slate plates (outside unlocked perimeter)
+  // Outer structural slate plates (outside unlocked perimeter)
   const blockPx = cellPx * 2;
   for (let by = 0; by < gridSize; by += 2) {
     for (let bx = 0; bx < gridSize; bx += 2) {
@@ -716,19 +725,19 @@ export function drawBaseOutpostTerrain(
       const x0 = bx * cellPx;
       const y0 = by * cellPx;
       if (hash % 3 === 0) {
-        ctx.fillStyle = 'rgba(23, 37, 72, 0.52)';
+        ctx.fillStyle = isCombat ? 'rgba(23, 37, 72, 0.42)' : 'rgba(34, 52, 86, 0.36)';
         ctx.fillRect(x0 + 2, y0 + 2, blockPx - 4, blockPx - 4);
       } else if (hash % 5 === 0) {
-        ctx.fillStyle = 'rgba(37, 57, 102, 0.26)';
+        ctx.fillStyle = isCombat ? 'rgba(37, 57, 102, 0.22)' : 'rgba(48, 72, 114, 0.22)';
         ctx.fillRect(x0 + 3, y0 + 3, blockPx - 6, blockPx - 6);
       }
-      ctx.strokeStyle = 'rgba(30, 48, 86, 0.62)';
-      ctx.lineWidth = 1;
+      ctx.strokeStyle = isCombat ? 'rgba(30, 48, 86, 0.48)' : 'rgba(148, 184, 232, 0.08)';
+      ctx.lineWidth = 0.85;
       ctx.strokeRect(x0 + 0.5, y0 + 0.5, blockPx - 1, blockPx - 1);
     }
   }
 
-  // 2. Unlocked outpost deep dark-blue / indigo-graphite deck with soft radial center lighting around HQ
+  // 2. Unlocked outpost sunlit lunar orbital deck / light regolith slate (high contrast under dark-metal 2.5D buildings)
   const deckGrad = ctx.createRadialGradient(
     centerPx,
     centerPx,
@@ -737,34 +746,36 @@ export function drawBaseOutpostTerrain(
     centerPx,
     unlockedPx * 0.78
   );
-  deckGrad.addColorStop(0, isCombat ? '#1A2B4C' : '#1F3359');
-  deckGrad.addColorStop(0.42, isCombat ? '#13203A' : '#162544');
-  deckGrad.addColorStop(0.78, isCombat ? '#0E172C' : '#101B34');
-  deckGrad.addColorStop(1, isCombat ? '#091021' : '#0B1428');
+  if (isCombat) {
+    deckGrad.addColorStop(0, '#1D3052');
+    deckGrad.addColorStop(0.5, '#162542');
+    deckGrad.addColorStop(1, '#101B33');
+  } else {
+    deckGrad.addColorStop(0, '#465F88');
+    deckGrad.addColorStop(0.48, '#3B5278');
+    deckGrad.addColorStop(1, '#2C3F61');
+  }
   ctx.fillStyle = deckGrad;
   ctx.fillRect(minPx, minPx, unlockedPx, unlockedPx);
 
-  // Soft warm-gold & sky ambient illumination radiating gently from Command Center
-  drawRadialBloom(
-    ctx,
-    centerPx,
-    centerPx,
-    unlockedPx * 0.44,
-    'rgba(56, 189, 248, 0.14)',
-    'rgba(37, 99, 235, 0.04)',
-    1
-  );
-  drawRadialBloom(
-    ctx,
-    centerPx,
-    centerPx,
-    unlockedPx * 0.22,
-    'rgba(251, 191, 36, 0.11)',
-    'rgba(245, 158, 11, 0.02)',
-    1
-  );
+  // Soft diagonal sunlight from top-left across the entire deck (1 light radial gradient, 0 ctx.shadowBlur)
+  if (!isCombat) {
+    const sunGrad = ctx.createRadialGradient(
+      minPx + unlockedPx * 0.2,
+      minPx + unlockedPx * 0.18,
+      unlockedPx * 0.02,
+      minPx + unlockedPx * 0.32,
+      minPx + unlockedPx * 0.3,
+      unlockedPx * 0.86
+    );
+    sunGrad.addColorStop(0, 'rgba(235, 246, 255, 0.13)');
+    sunGrad.addColorStop(0.45, 'rgba(191, 224, 255, 0.05)');
+    sunGrad.addColorStop(1, 'rgba(191, 224, 255, 0)');
+    ctx.fillStyle = sunGrad;
+    ctx.fillRect(minPx, minPx, unlockedPx, unlockedPx);
+  }
 
-  // Subtle low-contrast 2x2 indigo armor slab texture + faint blue-slate seams
+  // Subtle matte 2x2 orbital deck plates (opacity 0.08–0.10 seams so grid never slices through buildings)
   for (let gy = bounds.min; gy <= bounds.max; gy += 2) {
     for (let gx = bounds.min; gx <= bounds.max; gx += 2) {
       const pw = Math.min(2, bounds.max - gx + 1) * cellPx;
@@ -773,23 +784,29 @@ export function drawBaseOutpostTerrain(
       const y0 = gy * cellPx;
       const checker = ((gx + gy) >> 1) & 1;
 
-      ctx.fillStyle = checker ? 'rgba(148, 197, 255, 0.022)' : 'rgba(5, 10, 26, 0.055)';
+      ctx.fillStyle = checker
+        ? isCombat
+          ? 'rgba(148, 197, 255, 0.025)'
+          : 'rgba(235, 245, 255, 0.042)'
+        : isCombat
+          ? 'rgba(5, 10, 26, 0.055)'
+          : 'rgba(12, 22, 42, 0.055)';
       ctx.fillRect(x0 + 1, y0 + 1, pw - 2, ph - 2);
 
-      // Faint blue-slate plate seam
-      ctx.strokeStyle = 'rgba(96, 165, 250, 0.065)';
+      // Subtle 2x2 plate seam
+      ctx.strokeStyle = isCombat ? 'rgba(96, 165, 250, 0.07)' : 'rgba(226, 240, 255, 0.088)';
       ctx.lineWidth = 0.85;
       ctx.strokeRect(x0 + 0.5, y0 + 0.5, pw - 1, ph - 1);
     }
   }
 
-  // Refined service avenues (North, South, East, West) leading to HQ with subtle cyan center markings
+  // Refined service avenues (North, South, East, West) subtly integrated into the lunar deck
   const roadW = cellPx * 1.25;
-  ctx.fillStyle = 'rgba(30, 52, 92, 0.28)';
+  ctx.fillStyle = isCombat ? 'rgba(30, 52, 92, 0.28)' : 'rgba(24, 38, 64, 0.14)';
   ctx.fillRect(centerPx - roadW / 2, minPx + 6, roadW, unlockedPx - 12);
   ctx.fillRect(minPx + 6, centerPx - roadW / 2, unlockedPx - 12, roadW);
 
-  ctx.strokeStyle = 'rgba(56, 189, 248, 0.2)';
+  ctx.strokeStyle = isCombat ? 'rgba(56, 189, 248, 0.2)' : 'rgba(214, 236, 255, 0.16)';
   ctx.lineWidth = 1;
   ctx.setLineDash([6, 10]);
   ctx.beginPath();
@@ -800,24 +817,22 @@ export function drawBaseOutpostTerrain(
   ctx.stroke();
   ctx.setLineDash([]);
 
-  // 3. ULTRA-CLEAN GRID (subtle cool blue in normal view; crisp in placement/move mode)
-  ctx.strokeStyle = showSharpGrid
-    ? 'rgba(125, 211, 252, 0.32)'
-    : 'rgba(125, 211, 252, 0.055)';
-  ctx.lineWidth = showSharpGrid ? 1 : 0.75;
-  ctx.beginPath();
-  for (let i = bounds.min; i <= bounds.max + 1; i++) {
-    const p = i * cellPx + 0.5;
-    ctx.moveTo(p, minPx);
-    ctx.lineTo(p, maxPx);
-    ctx.moveTo(minPx, p);
-    ctx.lineTo(maxPx, p);
-  }
-  ctx.stroke();
-
+  // 3. Sharp 1x1 tactical grid ONLY while placing or moving buildings (hidden in normal view!)
   if (showSharpGrid) {
-    ctx.strokeStyle = 'rgba(56, 189, 248, 0.42)';
-    ctx.lineWidth = 1.05;
+    ctx.strokeStyle = 'rgba(214, 238, 255, 0.30)';
+    ctx.lineWidth = 0.95;
+    ctx.beginPath();
+    for (let i = bounds.min; i <= bounds.max + 1; i++) {
+      const p = i * cellPx + 0.5;
+      ctx.moveTo(p, minPx);
+      ctx.lineTo(p, maxPx);
+      ctx.moveTo(minPx, p);
+      ctx.lineTo(maxPx, p);
+    }
+    ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(125, 211, 252, 0.44)';
+    ctx.lineWidth = 1.1;
     ctx.beginPath();
     for (let i = bounds.min; i <= bounds.max + 1; i += 2) {
       const p = i * cellPx + 0.5;
@@ -829,13 +844,17 @@ export function drawBaseOutpostTerrain(
     ctx.stroke();
   }
 
-  // 4. Crisp turquoise/sky-blue perimeter guide frame, directional ticks, and soft corner beacons
-  ctx.strokeStyle = showSharpGrid ? 'rgba(56, 189, 248, 0.72)' : 'rgba(56, 189, 248, 0.38)';
-  ctx.lineWidth = 1.8;
+  // 4. Crisp bright perimeter deck border separating unlocked sunlit base from darker outer zone
+  ctx.strokeStyle = showSharpGrid
+    ? 'rgba(125, 211, 252, 0.85)'
+    : isCombat
+      ? 'rgba(56, 189, 248, 0.42)'
+      : 'rgba(198, 226, 255, 0.52)';
+  ctx.lineWidth = 2;
   ctx.strokeRect(minPx + 1, minPx + 1, unlockedPx - 2, unlockedPx - 2);
 
-  // Inner thin turquoise perimeter guide rail
-  ctx.strokeStyle = 'rgba(45, 212, 191, 0.16)';
+  // Inner thin light-slate bevel rail
+  ctx.strokeStyle = isCombat ? 'rgba(45, 212, 191, 0.16)' : 'rgba(235, 246, 255, 0.18)';
   ctx.lineWidth = 1;
   ctx.strokeRect(minPx + 5, minPx + 5, unlockedPx - 10, unlockedPx - 10);
 
@@ -2197,118 +2216,295 @@ export function drawEnergyWall25D(
   neighbors: BaseStructureRenderOptions['wallNeighbors'],
   flash: boolean
 ) {
-  const tierColor = level >= 10 ? '#FBBF24' : level >= 5 ? '#38BDF8' : '#2DD4BF';
-  const pulse = 0.66 + Math.sin(time * 2.4) * 0.14;
+  const wallTier = level >= 15 ? 4 : level >= 10 ? 3 : level >= 5 ? 2 : 1;
+  const pulse = 0.78 + Math.sin(time * 3.0) * 0.16;
 
+  const u = Math.min(w, h);
   const cx = x + w / 2;
   const cy = y + h / 2;
-  const wallThick = Math.max(6, Math.min(w, h) * (level >= 10 ? 0.54 : 0.46));
-  const wallH = Math.max(3.5, Math.min(w, h) * 0.24);
-  const topY = cy - wallThick * 0.55;
+  const wallThick = Math.max(7, u * (wallTier >= 3 ? 0.5 : 0.46));
+  const frontH = Math.max(3.5, u * (wallTier >= 3 ? 0.24 : 0.2));
+  const topY = cy - wallThick * 0.5;
+  const bleed = 0.65; // seamless overlap across cell edges
 
   const up = Boolean(neighbors?.up);
   const down = Boolean(neighbors?.down);
   const left = Boolean(neighbors?.left);
   const right = Boolean(neighbors?.right);
+  const isStraightRun = (left && right && !up && !down) || (up && down && !left && !right);
 
-  // 1. Cast drop shadow
-  ctx.fillStyle = 'rgba(2, 6, 23, 0.58)';
+  const bodyTop = flash ? '#F8FAFC' : wallTier >= 3 ? '#283245' : '#2C364A';
+  const bodyHighlight = flash ? '#FFFFFF' : '#43526D';
+  const bodyFront = flash ? '#CBD5E1' : '#1B2333';
+  const outlineColor = '#101622';
+  const goldMain = '#D9A441';
+  const goldHi = '#F7D77E';
+  const goldDark = '#8A5E18';
+  const energyMain = wallTier === 4 ? '#5EEAD4' : wallTier >= 2 ? '#38F2FF' : '#4CE8FF';
+  const energyCore = '#E0FCFF';
+
+  ctx.save();
+
+  // 1. Contact ground shadow (0 ctx.shadowBlur)
+  ctx.fillStyle = 'rgba(2, 6, 23, 0.5)';
   if (left || right) {
-    const sx = left ? x : cx - wallThick * 0.5;
-    const sw = (left ? w / 2 : wallThick * 0.5) + (right ? w / 2 : wallThick * 0.5);
-    ctx.fillRect(sx + 2, topY + wallH + 3, sw, wallThick);
+    const sx = left ? x - bleed : cx - wallThick * 0.5;
+    const sw = (left ? w / 2 + bleed : wallThick * 0.5) + (right ? w / 2 + bleed : wallThick * 0.5);
+    ctx.fillRect(sx + 1.5, topY + wallThick * 0.62 + frontH + 1, sw, Math.max(2.5, u * 0.14));
   }
   if (up || down || (!left && !right)) {
-    const sy = up ? y : topY;
-    const sh = (up ? cy - y : 0) + (down ? y + h - cy : wallThick + wallH);
-    ctx.fillRect(cx - wallThick * 0.5 + 2, sy + 3, wallThick, sh);
+    const sy = up ? y - bleed : topY;
+    const sh =
+      (up ? cy - y + bleed : 0) +
+      (down ? y + h - cy + bleed : wallThick * 0.62 + frontH + 1.5);
+    ctx.fillRect(cx - wallThick * 0.5 + 2, sy + 2.5, wallThick, sh);
   }
 
-  // 2. Horizontal armored titanium-steel barrier span
+  // 2. Monolithic Horizontal Span
   if (left || right) {
-    const sx = left ? x : cx - wallThick * 0.5;
-    const sw = (left ? w / 2 : wallThick * 0.5) + (right ? w / 2 : wallThick * 0.5);
+    const sx = left ? x - bleed : cx - wallThick * 0.5;
+    const sw = (left ? w / 2 + bleed : wallThick * 0.5) + (right ? w / 2 + bleed : wallThick * 0.5);
+    const deckH = wallThick * 0.64;
 
-    ctx.fillStyle = flash ? '#CBD5E1' : '#182438';
-    ctx.fillRect(sx, topY + wallThick * 0.68, sw, wallH);
-    ctx.strokeStyle = 'rgba(2, 6, 23, 0.85)';
-    ctx.lineWidth = 0.8;
-    ctx.strokeRect(sx, topY + wallThick * 0.68, sw, wallH);
+    // Front dark 2.5D face
+    ctx.fillStyle = bodyFront;
+    ctx.fillRect(sx, topY + deckH, sw, frontH);
 
-    ctx.fillStyle = flash ? '#FFFFFF' : '#455B7A';
-    ctx.fillRect(sx, topY, sw, wallThick * 0.68);
-    ctx.fillStyle = 'rgba(226, 232, 240, 0.34)';
-    ctx.fillRect(sx, topY, sw, 1.1);
+    // Top armored deck
+    ctx.fillStyle = bodyTop;
+    ctx.fillRect(sx, topY, sw, deckH);
 
-    // Crisp energy filament along top center
-    ctx.fillStyle = tierColor;
+    // Top edge specular highlight
+    ctx.fillStyle = bodyHighlight;
+    ctx.fillRect(sx, topY + 0.8, sw, 1.1);
+
+    // Outer dark contour lines (only top & bottom outer edges so horizontal joints are invisible)
+    ctx.fillStyle = outlineColor;
+    ctx.fillRect(sx, topY - 0.7, sw, 1.1);
+    ctx.fillRect(sx, topY + deckH + frontH - 0.4, sw, 1.1);
+
+    // Gold armor bands / ribs by tier
+    if (wallTier >= 2) {
+      ctx.fillStyle = goldMain;
+      const bandH = wallTier >= 4 ? 1.8 : 1.3;
+      ctx.fillRect(sx, topY + deckH - bandH * 0.5, sw, bandH);
+      // Periodic gold ribs along straight wall
+      ctx.fillStyle = goldDark;
+      ctx.fillRect(cx - 1.3, topY + deckH, 2.6, frontH * 0.85);
+      ctx.fillStyle = goldMain;
+      ctx.fillRect(cx - 1.0, topY + 0.6, 2.0, deckH - 0.6);
+    }
+
+    // Tier 3 & 4 spikes along outer front face
+    if (wallTier >= 3 && !down) {
+      const spikeColor = wallTier === 4 ? goldHi : '#7DD3FC';
+      const spikeBase = wallTier === 4 ? goldDark : '#334155';
+      const spikeY = topY + deckH + frontH * 0.55;
+      for (const offset of [-w * 0.26, w * 0.26]) {
+        const spx = cx + offset;
+        ctx.fillStyle = spikeBase;
+        ctx.beginPath();
+        ctx.moveTo(spx - 1.8, spikeY);
+        ctx.lineTo(spx + 1.8, spikeY);
+        ctx.lineTo(spx, spikeY + Math.max(3.2, u * 0.16));
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = spikeColor;
+        ctx.beginPath();
+        ctx.moveTo(spx - 1.0, spikeY + 0.5);
+        ctx.lineTo(spx + 1.0, spikeY + 0.5);
+        ctx.lineTo(spx, spikeY + Math.max(3.0, u * 0.15));
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+
+    // Energy conduit along top center
     ctx.globalAlpha = pulse;
-    ctx.fillRect(sx, topY + wallThick * 0.28, sw, Math.max(1.4, wallThick * 0.15));
+    if (wallTier === 1) {
+      ctx.fillStyle = energyMain;
+      ctx.fillRect(sx, topY + deckH * 0.36, sw, Math.max(1.5, deckH * 0.24));
+    } else if (wallTier === 2) {
+      ctx.fillStyle = energyMain;
+      ctx.fillRect(sx, topY + deckH * 0.24, sw, Math.max(2.4, deckH * 0.44));
+      ctx.fillStyle = energyCore;
+      ctx.fillRect(sx, topY + deckH * 0.38, sw, Math.max(1.0, deckH * 0.16));
+    } else if (wallTier === 3) {
+      // Dual parallel plasma beams
+      const lineH = Math.max(1.3, deckH * 0.2);
+      ctx.fillStyle = energyMain;
+      ctx.fillRect(sx, topY + deckH * 0.18, sw, lineH);
+      ctx.fillRect(sx, topY + deckH * 0.62, sw, lineH);
+      ctx.fillStyle = energyCore;
+      ctx.fillRect(sx, topY + deckH * 0.22, sw, lineH * 0.45);
+      ctx.fillRect(sx, topY + deckH * 0.66, sw, lineH * 0.45);
+    } else {
+      // Tier 4 Omega: translucent golden-cyan energy crest shield
+      const crestH = Math.max(4.5, u * 0.22);
+      const crestGrad = ctx.createLinearGradient(0, topY - crestH, 0, topY + deckH * 0.5);
+      crestGrad.addColorStop(0, 'rgba(250, 224, 130, 0.72)');
+      crestGrad.addColorStop(0.55, 'rgba(94, 234, 212, 0.42)');
+      crestGrad.addColorStop(1, 'rgba(56, 189, 248, 0.12)');
+      ctx.fillStyle = crestGrad;
+      ctx.fillRect(sx, topY - crestH + deckH * 0.35, sw, crestH);
+      ctx.fillStyle = '#FEF08A';
+      ctx.fillRect(sx, topY - crestH + deckH * 0.35, sw, 1.2);
+      ctx.fillStyle = energyCore;
+      ctx.fillRect(sx, topY + deckH * 0.34, sw, Math.max(1.6, deckH * 0.24));
+    }
     ctx.globalAlpha = 1;
   }
 
-  // 3. Vertical armored titanium-steel barrier span
+  // 3. Monolithic Vertical Span
   if (up || down) {
-    const sy = up ? y : topY;
-    const sh = (up ? topY - y : 0) + (down ? y + h - topY : wallThick * 0.68);
+    const sy = up ? y - bleed : topY;
+    const sh =
+      (up ? topY - y + bleed : 0) + (down ? y + h - topY + bleed : wallThick * 0.64 + frontH);
+    const vW = wallThick * 0.86;
+    const vx = cx - vW / 2;
 
-    ctx.fillStyle = flash ? '#FFFFFF' : '#455B7A';
-    ctx.fillRect(cx - wallThick * 0.44, sy, wallThick * 0.88, sh);
-    ctx.fillStyle = '#182438';
-    ctx.fillRect(cx + wallThick * 0.28, sy, wallThick * 0.16, sh);
+    ctx.fillStyle = bodyTop;
+    ctx.fillRect(vx, sy, vW, sh);
 
-    ctx.fillStyle = tierColor;
+    // Side shadow bevel (right face)
+    ctx.fillStyle = bodyFront;
+    ctx.fillRect(vx + vW * 0.72, sy, vW * 0.28, sh);
+
+    // Left edge highlight
+    ctx.fillStyle = bodyHighlight;
+    ctx.fillRect(vx + 0.7, sy, 1.1, sh);
+
+    // Outer dark contour lines (left & right exposed edges)
+    ctx.fillStyle = outlineColor;
+    ctx.fillRect(vx - 0.7, sy, 1.1, sh);
+    ctx.fillRect(vx + vW - 0.4, sy, 1.1, sh);
+
+    if (wallTier >= 2) {
+      ctx.fillStyle = goldMain;
+      ctx.fillRect(vx + 0.6, cy - 1.1, vW - 1.2, 2.2);
+    }
+
+    // Tier 3 & 4 spikes along outer vertical sides
+    if (wallTier >= 3) {
+      const spikeColor = wallTier === 4 ? goldHi : '#7DD3FC';
+      const spikeBase = wallTier === 4 ? goldDark : '#334155';
+      const spLen = Math.max(3.0, u * 0.14);
+      for (const side of [-1, 1]) {
+        if ((side === -1 && left) || (side === 1 && right)) continue;
+        const baseX = side === -1 ? vx : vx + vW;
+        ctx.fillStyle = spikeBase;
+        ctx.beginPath();
+        ctx.moveTo(baseX, cy - 1.8);
+        ctx.lineTo(baseX, cy + 1.8);
+        ctx.lineTo(baseX + side * spLen, cy);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = spikeColor;
+        ctx.beginPath();
+        ctx.moveTo(baseX, cy - 0.9);
+        ctx.lineTo(baseX, cy + 0.9);
+        ctx.lineTo(baseX + side * (spLen - 0.3), cy);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+
+    // Vertical energy conduit
     ctx.globalAlpha = pulse;
-    ctx.fillRect(cx - Math.max(0.8, wallThick * 0.08), sy, Math.max(1.4, wallThick * 0.16), sh);
+    if (wallTier === 1) {
+      ctx.fillStyle = energyMain;
+      ctx.fillRect(cx - Math.max(0.9, vW * 0.12), sy, Math.max(1.6, vW * 0.24), sh);
+    } else if (wallTier === 2) {
+      ctx.fillStyle = energyMain;
+      ctx.fillRect(cx - vW * 0.18, sy, vW * 0.36, sh);
+      ctx.fillStyle = energyCore;
+      ctx.fillRect(cx - vW * 0.07, sy, vW * 0.14, sh);
+    } else if (wallTier === 3) {
+      const lineW = Math.max(1.2, vW * 0.16);
+      ctx.fillStyle = energyMain;
+      ctx.fillRect(cx - vW * 0.26, sy, lineW, sh);
+      ctx.fillRect(cx + vW * 0.1, sy, lineW, sh);
+    } else {
+      ctx.fillStyle = 'rgba(250, 224, 130, 0.52)';
+      ctx.fillRect(cx - vW * 0.22, sy, vW * 0.44, sh);
+      ctx.fillStyle = energyCore;
+      ctx.fillRect(cx - vW * 0.08, sy, vW * 0.16, sh);
+    }
     ctx.globalAlpha = 1;
   }
 
-  // 4. Heavy Titanium-Steel Junction Pillar Post
-  const isStraightRun = (left && right && !up && !down) || (up && down && !left && !right);
-  const postW = isStraightRun ? wallThick * 0.72 : wallThick * 1.16;
-  const postH = isStraightRun ? wallThick * 0.84 : wallThick * 1.18;
+  // 4. Bastion / Corner / Junction / End Pylon — ONLY on non-straight cells!
+  if (!isStraightRun) {
+    const postW = wallThick * (wallTier >= 4 ? 1.26 : wallTier >= 3 ? 1.18 : 1.1);
+    const postH = wallThick * (wallTier >= 4 ? 1.22 : 1.1);
+    const postDepth = Math.max(4, frontH * (wallTier >= 4 ? 1.2 : 1.0));
+    const px0 = cx - postW / 2;
+    const py0 = cy - postH * 0.56;
 
-  draw25DVolumeBox(
-    ctx,
-    cx - postW / 2,
-    cy - postH * 0.56,
-    postW,
-    postH,
-    Math.max(3, wallH * 0.9),
-    {
-      roofTop: '#647C9C',
-      roofMid: '#4A607D',
-      roofBot: '#304159',
-      wallTop: '#213047',
-      wallBot: '#0E1624',
-      rim: '#94A3B8',
-    },
-    flash,
-    { radius: 2, ribs: 0 }
-  );
+    draw25DVolumeBox(
+      ctx,
+      px0,
+      py0,
+      postW,
+      postH,
+      postDepth,
+      {
+        roofTop: '#3E4C66',
+        roofMid: '#2C364A',
+        roofBot: '#1E2738',
+        wallTop: '#1B2333',
+        wallBot: '#101622',
+        rim: wallTier >= 2 ? goldMain : '#5B6E8C',
+      },
+      flash,
+      { radius: 2.2, ribs: 0 }
+    );
 
-  // Illuminated indicator cap on top of post (+ energy spikes on Lv.10+)
-  ctx.fillStyle = tierColor;
-  ctx.globalAlpha = 0.9;
-  ctx.beginPath();
-  ctx.arc(cx, cy - postH * 0.28, Math.max(1.5, postW * 0.16), 0, Math.PI * 2);
-  ctx.fill();
-  if (level >= 10) {
-    ctx.strokeStyle = '#FDE047';
-    ctx.lineWidth = 1.1;
-    for (const [sx, sy] of [
-      [-1, -1],
-      [1, -1],
-      [-1, 1],
-      [1, 1],
-    ]) {
+    // Gold corner/cap trim on pylon
+    ctx.strokeStyle = wallTier >= 2 ? goldHi : goldMain;
+    ctx.lineWidth = wallTier >= 3 ? 1.45 : 1.05;
+    roundRectPath(ctx, px0 + 1, py0 + 1, postW - 2, postH * 0.72 - 1, 1.8);
+    ctx.stroke();
+
+    if (wallTier === 4) {
+      // Tier 4 Omega: golden crown turrets + glowing turquoise-gold core
+      const crownY = py0 - Math.max(2.5, u * 0.12);
+      const coreR = Math.max(2.6, postW * 0.24);
+      ctx.fillStyle = goldMain;
+      ctx.strokeStyle = outlineColor;
+      ctx.lineWidth = 0.8;
+      // 3 crown prongs
+      for (const ox of [-postW * 0.34, 0, postW * 0.34]) {
+        const prH = ox === 0 ? 4.2 : 3.2;
+        ctx.fillRect(cx + ox - 1.4, crownY + (4.2 - prH), 2.8, prH);
+      }
+      // Radiant turquoise-gold core
+      ctx.fillStyle = '#5EEAD4';
+      ctx.globalAlpha = pulse;
       ctx.beginPath();
-      ctx.moveTo(cx + sx * postW * 0.36, cy - postH * 0.22 + sy * postH * 0.28);
-      ctx.lineTo(cx + sx * postW * 0.58, cy - postH * 0.22 + sy * postH * 0.48);
-      ctx.stroke();
+      ctx.arc(cx, py0 + postH * 0.34, coreR * 1.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#FEF08A';
+      ctx.beginPath();
+      ctx.arc(cx, py0 + postH * 0.34, coreR * 0.65, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    } else {
+      // Illuminated energy node on bastion cap
+      ctx.fillStyle = energyMain;
+      ctx.globalAlpha = pulse;
+      ctx.beginPath();
+      ctx.arc(cx, py0 + postH * 0.34, Math.max(1.8, postW * (wallTier >= 2 ? 0.2 : 0.15)), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = energyCore;
+      ctx.beginPath();
+      ctx.arc(cx, py0 + postH * 0.34, Math.max(0.9, postW * 0.08), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
     }
   }
-  ctx.globalAlpha = 1;
+
+  ctx.restore();
 }
 
 export function drawTrap25D(
@@ -2322,18 +2518,19 @@ export function drawTrap25D(
   time: number,
   triggered: boolean,
   flash: boolean,
-  tier: 1 | 2 | 3 = 1
+  tier: 1 | 2 | 3 | 4 = 1
 ) {
   const cx = x + w / 2;
   const cy = y + h / 2;
-  const r = Math.min(w, h) * 0.4;
+  const trapScale = tier === 4 ? 1.12 : tier === 3 ? 1.08 : tier === 2 ? 1.04 : 1.0;
+  const r = Math.min(w, h) * 0.38 * trapScale;
   const isCryo = defId === 'cryo_trap';
   const accent = isCryo ? '#38BDF8' : '#FACC15';
 
-  // Distinct base plate: octagonal hazard ring for EMP mine vs 6-point frost crystal plate for Cryo trap
+  // Flat compact floor plate: scale (1.04x / 1.08x / 1.12x) + thicker outer rim by tier (no extra rings/towers)
   ctx.fillStyle = isCryo ? '#08182B' : '#181409';
-  ctx.strokeStyle = tier >= 3 ? '#FDE047' : accent;
-  ctx.lineWidth = tier >= 2 ? 1.4 : 1.05;
+  ctx.strokeStyle = tier >= 4 ? '#F0C65A' : tier >= 2 ? '#D9A441' : accent;
+  ctx.lineWidth = tier === 4 ? 2.4 : tier === 3 ? 2.0 : tier === 2 ? 1.6 : 1.1;
   drawPolygon(ctx, cx, cy, r * 1.04, isCryo ? 6 : 8, isCryo ? 0 : Math.PI / 8);
   ctx.fill();
   ctx.stroke();
@@ -2347,7 +2544,7 @@ export function drawTrap25D(
   }
 
   const blink = 0.6 + Math.sin(time * (isCryo ? 4.2 : 7)) * 0.35;
-  drawRadialBloom(ctx, cx, cy, r * 1.05, accent, 'rgba(0,0,0,0)', blink * 0.55);
+  drawRadialBloom(ctx, cx, cy, r * 0.95, accent, 'rgba(0,0,0,0)', blink * 0.42);
 
   if (isCryo) {
     // 6-prong pulsing frost crystal / snowflake emblem

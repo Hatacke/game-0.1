@@ -13,13 +13,13 @@ interface AdminFloatingButtonProps {
 
 const POS_STORAGE_KEY = 'rubezh_admin_fab_pos_v1';
 
-function clampFabPos(x: number, y: number, compact: boolean): { x: number; y: number } {
+function clampFabPos(x: number, y: number, compact: boolean, minTop = 60): { x: number; y: number } {
   const vw = typeof window !== 'undefined' ? window.innerWidth : 390;
   const vh = typeof window !== 'undefined' ? window.innerHeight : 780;
   const isCompact = compact || vw <= 430;
-  const btnW = isCompact ? 36 : 72;
-  const btnH = isCompact ? 36 : 30;
-  const minY = 54;
+  const btnW = isCompact ? 40 : 72;
+  const btnH = isCompact ? 40 : 40;
+  const minY = Math.max(60, minTop);
   const maxY = Math.max(minY, vh - btnH - 66);
   return {
     x: Math.max(6, Math.min(Math.max(6, vw - btnW - 6), x)),
@@ -49,26 +49,26 @@ export const AdminFloatingButton: React.FC<AdminFloatingButtonProps> = ({
     const vw = typeof window !== 'undefined' ? window.innerWidth : 390;
     const vh = typeof window !== 'undefined' ? window.innerHeight : 780;
     const isComp = compact || vw <= 430;
-    const defaultTop = initialTop ?? Math.max(58, vh - 166);
-    const defaultX = vw - (isComp ? 36 : 72) - initialRight;
+    const defaultTop = initialTop ?? Math.max(60, vh - 166);
+    const defaultX = vw - (isComp ? 40 : 72) - initialRight;
     try {
       const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(POS_STORAGE_KEY) : null;
       if (raw) {
         const parsed = JSON.parse(raw) as { x?: number; y?: number };
         if (typeof parsed.x === 'number' && typeof parsed.y === 'number') {
-          return clampFabPos(parsed.x, parsed.y, compact);
+          return clampFabPos(parsed.x, parsed.y, compact, initialTop ?? 60);
         }
       }
     } catch {
       // ignore
     }
-    return clampFabPos(defaultX, defaultTop, compact);
+    return clampFabPos(defaultX, defaultTop, compact, initialTop ?? 60);
   });
 
   useEffect(() => {
     const handleResize = () => {
       setIsNarrow(window.innerWidth <= 430);
-      setPos((prev) => clampFabPos(prev.x, prev.y, compact));
+      setPos((prev) => clampFabPos(prev.x, prev.y, compact, initialTop ?? 60));
     };
     handleResize();
     window.addEventListener('resize', handleResize);
@@ -161,8 +161,8 @@ export const AdminFloatingButton: React.FC<AdminFloatingButtonProps> = ({
         touchAction: 'none',
       }}
       aria-label="Открыть панель Админа"
-      className={`fixed z-[35] flex select-none items-center justify-center gap-1 rounded-full border border-fuchsia-400/70 bg-fuchsia-950/75 font-mono-num text-[11px] font-extrabold text-fuchsia-100 shadow-[0_4px_16px_rgba(192,38,211,0.38)] backdrop-blur-md transition-colors hover:bg-fuchsia-900/85 active:scale-95 ${
-        effectiveCompact ? 'h-9 w-9 p-0' : 'h-7 px-2'
+      className={`fixed z-[35] flex select-none items-center justify-center gap-1 rounded-full border border-fuchsia-400/70 bg-fuchsia-950/92 font-mono-num text-[11px] font-extrabold text-fuchsia-100 shadow-[0_4px_14px_rgba(192,38,211,0.35)] transition-colors hover:bg-fuchsia-900/95 active:scale-95 ${
+        effectiveCompact ? 'h-10 w-10 p-0' : 'h-10 px-2.5'
       }`}
     >
       <Wrench className="h-3.5 w-3.5 shrink-0 text-fuchsia-300" />

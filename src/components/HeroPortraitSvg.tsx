@@ -2,10 +2,11 @@ import React, { useEffect, useRef } from 'react';
 import { getBuiltHeroPosts, resolveSelectedSupportHero } from '../data/baseGridConfig';
 import { drawCitadelHeroUnit } from '../render/baseBuildingsRenderer';
 import { drawGuardianHeroUnit } from '../render/heroRenderer';
+import { getHeroSpriteUrl } from '../render/heroSprites';
 import { HeroSkinDef, PlayerProgress, SupportHeroKind, WeaponId } from '../types/game';
 
 /**
- * Detailed top-down 2.5D sci-fi exo-armor SVG portrait for Base Defense & Support Heroes
+ * Detailed 2.5D sci-fi exo-armor portrait for Base Defense & Support Heroes
  */
 export const DefenseHeroPortraitSvg: React.FC<{
   kind: SupportHeroKind;
@@ -13,6 +14,30 @@ export const DefenseHeroPortraitSvg: React.FC<{
   className?: string;
 }> = ({ kind, size = 56, className = '' }) => {
   const accent = kind === 'titan' ? '#F59E0B' : kind === 'valkyrie' ? '#E879F9' : '#34D399';
+  const spriteUrl = getHeroSpriteUrl(kind);
+
+  if (spriteUrl) {
+    return (
+      <div
+        style={{
+          width: size,
+          height: size,
+          borderColor: `${accent}7A`,
+        }}
+        className={`shrink-0 rounded-xl border bg-[#080D1A] flex items-center justify-center overflow-hidden p-0.5 ${className}`}
+      >
+        <img
+          src={spriteUrl}
+          alt={kind}
+          width={size}
+          height={size}
+          decoding="async"
+          draggable={false}
+          className="w-full h-full object-contain select-none"
+        />
+      </div>
+    );
+  }
 
   return (
     <svg
@@ -214,8 +239,10 @@ export const DefenseHeroCanvasPreview: React.FC<{
 }> = ({ kind, size = 72, className = '' }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const accent = kind === 'titan' ? '#F59E0B' : kind === 'valkyrie' ? '#E879F9' : '#34D399';
+  const spriteUrl = getHeroSpriteUrl(kind);
 
   useEffect(() => {
+    if (spriteUrl) return;
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
@@ -263,7 +290,30 @@ export const DefenseHeroCanvasPreview: React.FC<{
 
     rafId = requestAnimationFrame(renderFrame);
     return () => cancelAnimationFrame(rafId);
-  }, [kind, accent, size]);
+  }, [kind, accent, size, spriteUrl]);
+
+  if (spriteUrl) {
+    return (
+      <div
+        style={{
+          width: size,
+          height: size,
+          borderColor: `${accent}66`,
+        }}
+        className={`shrink-0 rounded-xl border bg-[#080D1A] flex items-center justify-center overflow-hidden p-0.5 ${className}`}
+      >
+        <img
+          src={spriteUrl}
+          alt={kind}
+          width={size}
+          height={size}
+          decoding="async"
+          draggable={false}
+          className="w-full h-full object-contain select-none"
+        />
+      </div>
+    );
+  }
 
   return (
     <canvas

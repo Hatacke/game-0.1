@@ -14,6 +14,8 @@ import {
   drawBaseStructureCanvas,
   drawCitadelHeroUnit,
 } from '../render/baseBuildingsRenderer';
+import { preloadBuildingSprites } from '../render/buildingSprites';
+import { preloadHeroSprites } from '../render/heroSprites';
 import {
   drawEnemyProjectile,
   drawEnemyShip,
@@ -211,6 +213,9 @@ interface MiniHeroUnit {
   x: number;
   y: number;
   homeX: number;
+  walkPhase?: number;
+  moveBlend?: number;
+  facingLeft?: boolean;
   homeY: number;
   aimAngle: number;
   fireCd: number;
@@ -460,6 +465,7 @@ export interface BaseDefenseActionHud {
   } | null;
   bannerText: string;
   elapsedSec: number;
+  overviewZoom?: boolean;
 }
 
 export class BaseDefenseActionEngine {
@@ -480,6 +486,7 @@ export class BaseDefenseActionEngine {
 
   // Strict hero-centered camera state (in world coords)
   private camX = BDA_WORLD_W / 2;
+  private overviewZoom = false;
   private camY = BDA_WORLD_H - 190;
 
   // Player combat profile & weapon
@@ -707,6 +714,8 @@ export class BaseDefenseActionEngine {
 
     this.siegeLevel = Math.max(1, progress.base?.siegeLevel || 1);
     this.totalWaves = isSiegeBossLevel(this.siegeLevel) ? 4 : 3;
+    preloadBuildingSprites();
+    preloadHeroSprites();
 
     // Resolve player weapon & profile
     this.weapon = applyDiamondWeaponUpgrades(
@@ -787,11 +796,297 @@ export class BaseDefenseActionEngine {
 
     const ccLv = Math.max(1, this.progress.base?.buildings?.command_center || 1);
     const fortMult = 1 + Math.min(0.45, Math.max(0, this.garrisonFortHpMult - 1) * 0.45);
-    const ccMaxHp = Math.max(900, Math.round((900 + Math.min(25, ccLv) * 130) * fortMult));
-    const ccX = BDA_WORLD_W / 2;
-    const ccY = BDA_WORLD_H - 84;
+    const ccDef = getGridStructureById('command_center');
+    const ccRealHp = Math.round(
+      (ccDef.hpBase + Math.max(0, ccLv - 1) * (ccDef.hpPerLevel || 180)) * fortMult
+    );
+    const ccMaxHp = Math.max(900, ccRealHp);
 
     const ccItem = (this.progress.base?.gridItems || []).find((i) => i.defId === 'command_center');
+    const allGridItems = this.progress.base?.gridItems || [];
+
+    // Real player 30×30 base transfer: map player's actual building coordinates directly onto the Defense arena!
+    if (allGridItems.length > 0 && ccItem) {
+      const BDA_CELL = 26;
+      const ccGridCx = ccItem.x + (ccItem.width || 3) / 2;
+      const ccGridCy = ccItem.y + (ccItem.height || 3) / 2;
+
+      // Compute bounding box of player's base so the entire fortress fits cleanly below the top spawn strip (y >= 210)
+      let minGx = ccItem.x;
+      let maxGx = ccItem.x + (ccItem.width || 3);
+      let minGy = ccItem.y;
+      let maxGy = ccItem.y + (ccItem.height || 3);
+      for (const it of allGridItems) {
+        const wCells = it.width || getGridStructureById(it.defId).size || 1;
+        const hCells = it.height || getGridStructureById(it.defId).size || 1;
+        if (it.x < minGx) minGx = it.x;
+        if (it.x + wCells > maxGx) maxGx = it.x + wCells;
+        if (it.y < minGy) minGy = it.y;
+        if (it.y + hCells > maxGy) maxGy = it.y + hCells;
+      }
+      const spanX = Math.max(6, maxGx - minGx);
+      const spanY = Math.max(6, maxGy - minGy);
+      const usableW = BDA_WORLD_W - 88;
+      const usableH = BDA_WORLD_H - 270; // reserve top 200px for enemy waves + 70px bottom margin
+      const cellPx = Math.max(16, Math.min(BDA_CELL, usableW / spanX, usableH / spanY));
+      const baseCenterGx = (minGx + maxGx) / 2;
+      const baseCenterGy = (minGy + maxGy) / 2;
+      const worldCenterX = BDA_WORLD_W / 2;
+      const worldCenterY = 205 + usableH / 2;
+
+      const mapToWorld = (gx: number, gy: number, wCells: number, hCells: number) => ({
+        x: worldCenterX + (gx + wCells / 2 - baseCenterGx) * cellPx,
+        y: worldCenterY + (gy + hCells / 2 - baseCenterGy) * cellPx,
+        w: Math.max(18, Math.round(wCells * cellPx)),
+        h: Math.max(18, Math.round(hCells * cellPx)),
+      });
+
+      const ccMapped = mapToWorld(ccItem.x, ccItem.y, ccItem.width || 3, ccItem.height || 3);
+      const ccW = Math.max(66, Math.min(112, ccMapped.w));
+      const ccH = Math.max(66, Math.min(112, ccMapped.h));
+
+      this.buildings.push({
+        uid: 'command_center',
+        defId: 'command_center',
+        name: 'Командный Центр',
+        x: ccMapped.x,
+        y: ccMapped.y,
+        w: ccW,
+        h: ccH,
+        level: ccLv,
+        specId: ccItem.specId,
+        hp: ccMaxHp,
+        maxHp: ccMaxHp,
+        alive: true,
+        destroyed: false,
+        isCommandCenter: true,
+        isTurret: false,
+        clusterId: 0,
+        fireCd: 0,
+        aimAngle: -Math.PI / 2,
+        hitFlash: 0,
+        muzzleFlash: 0,
+        accent: '#2DD4BF',
+      });
+
+      // Position Hero right in front of the player's Command Center
+      this.heroX = ccMapped.x;
+      this.heroY = Math.max(210, ccMapped.y - ccH * 0.5 - 32);
+      this.camX = this.heroX;
+      this.camY = Math.min(BDA_WORLD_H - 120, this.heroY + 26);
+
+      const otherItems = allGridItems.filter((i) => i.defId !== 'command_center');
+      this.hasEarlyWarningRadar = otherItems.some((i) => i.defId === 'early_warning_radar');
+
+      const seenHeroKinds = new Set<string>();
+      let cid = 1;
+      for (const item of otherItems) {
+        const def = getGridStructureById(item.defId);
+        const wCells = item.width || def.size || 1;
+        const hCells = item.height || def.size || 1;
+        const mapped = mapToWorld(item.x, item.y, wCells, hCells);
+
+        // Hero Posts -> spawn deduplicated companion heroes at their real post positions
+        if (
+          item.defId === 'hero_post_titan' ||
+          item.defId === 'hero_post_valkyrie' ||
+          item.defId === 'hero_post_nova'
+        ) {
+          const kind =
+            item.defId === 'hero_post_titan'
+              ? 'titan'
+              : item.defId === 'hero_post_valkyrie'
+                ? 'valkyrie'
+                : 'nova';
+          if (!seenHeroKinds.has(kind)) {
+            seenHeroKinds.add(kind);
+            this.miniHeroes.push({
+              uid: item.uid,
+              kind,
+              name: kind === 'titan' ? 'Титан' : kind === 'valkyrie' ? 'Валькирия' : 'Нова',
+              level: Math.max(1, item.level || 1),
+              specId: item.specId,
+              x: mapped.x,
+              y: mapped.y,
+              homeX: mapped.x,
+              homeY: mapped.y,
+              aimAngle: -Math.PI / 2,
+              fireCd: 0.4 + seenHeroKinds.size * 0.2,
+              abilityCd: kind === 'titan' ? 5.0 : kind === 'nova' ? 4.0 : 3.5,
+              muzzleFlash: 0,
+              accent: kind === 'titan' ? '#F59E0B' : kind === 'valkyrie' ? '#E879F9' : '#34D399',
+            });
+          }
+          continue;
+        }
+
+        // Traps
+        if (item.defId === 'emp_mine' || item.defId === 'cryo_trap') {
+          this.buildings.push({
+            uid: item.uid,
+            defId: item.defId,
+            name: def.name,
+            x: mapped.x,
+            y: mapped.y,
+            w: Math.max(20, mapped.w),
+            h: Math.max(20, mapped.h),
+            level: Math.max(1, item.level || 1),
+            specId: item.specId,
+            hp: 9999,
+            maxHp: 9999,
+            alive: true,
+            isCommandCenter: false,
+            isTurret: false,
+            isTrap: true,
+            trapTriggered: false,
+            clusterId: cid++,
+            fireCd: 0,
+            aimAngle: -Math.PI / 2,
+            hitFlash: 0,
+            muzzleFlash: 0,
+            accent: def.accent,
+          });
+          continue;
+        }
+
+        // Walls (all real player walls at their exact grid coordinates!)
+        if (item.defId === 'energy_wall') {
+          const wallHp = Math.max(
+            200,
+            Math.round((def.hpBase + Math.max(0, (item.level || 1) - 1) * (def.hpPerLevel || 45)) * fortMult)
+          );
+          this.buildings.push({
+            uid: item.uid,
+            defId: 'energy_wall',
+            name: def.name,
+            x: mapped.x,
+            y: mapped.y,
+            w: Math.max(18, mapped.w),
+            h: Math.max(18, mapped.h),
+            level: Math.max(1, item.level || 1),
+            hp: wallHp,
+            maxHp: wallHp,
+            alive: true,
+            destroyed: false,
+            isCommandCenter: false,
+            isTurret: false,
+            isWall: true,
+            clusterId: cid++,
+            fireCd: 0,
+            aimAngle: -Math.PI / 2,
+            hitFlash: 0,
+            muzzleFlash: 0,
+            accent: '#38BDF8',
+          });
+          continue;
+        }
+
+        // Combat Turrets
+        const isTurret =
+          item.defId === 'turret_perimeter' ||
+          item.defId === 'laser_tower' ||
+          item.defId === 'mortar_battery' ||
+          item.defId === 'cryo_tower' ||
+          item.defId === 'flame_bunker' ||
+          item.defId === 'rail_tower' ||
+          item.defId === 'tesla_coil' ||
+          item.defId === 'inferno_emitter';
+
+        const rawMaxHp = (def.hpBase + Math.max(0, (item.level || 1) - 1) * (def.hpPerLevel || 40)) * fortMult;
+        const maxHp = Math.max(200, Math.round(Number.isFinite(rawMaxHp) ? rawMaxHp : 280));
+
+        if (isTurret) {
+          const tk: CoverBuilding['turretKind'] =
+            item.defId === 'laser_tower'
+              ? 'laser'
+              : item.defId === 'mortar_battery'
+                ? 'mortar'
+                : item.defId === 'cryo_tower'
+                  ? 'cryo'
+                  : item.defId === 'flame_bunker'
+                    ? 'flame'
+                    : item.defId === 'rail_tower'
+                      ? 'rail'
+                      : item.defId === 'tesla_coil'
+                        ? 'tesla'
+                        : item.defId === 'inferno_emitter'
+                          ? 'inferno'
+                          : 'turret';
+          const lvMult = 1 + Math.max(0, (item.level || 1) - 1) * 0.18;
+          const realDamage = Math.round((def.attackDamage || 22) * lvMult * (item.specId === 'b' ? 1.15 : 1));
+          const realRate = (def.attackRate || 1.5) * (item.specId === 'a' ? 1.18 : 1);
+          const realRangePx = Math.round((def.attackRange || 5) * 58);
+          this.buildings.push({
+            uid: item.uid,
+            defId: item.defId,
+            name: def.name,
+            x: mapped.x,
+            y: mapped.y,
+            w: Math.max(36, Math.min(54, mapped.w)),
+            h: Math.max(36, Math.min(54, mapped.h)),
+            level: Math.max(1, item.level || 1),
+            specId: item.specId,
+            hp: maxHp,
+            maxHp,
+            alive: true,
+            destroyed: false,
+            isCommandCenter: false,
+            isTurret: true,
+            turretKind: tk,
+            attackDamage: realDamage,
+            attackRate: realRate,
+            attackRangePx: realRangePx,
+            clusterId: cid++,
+            fireCd: 0.4 + rng() * 0.5,
+            aimAngle: -Math.PI / 2,
+            hitFlash: 0,
+            muzzleFlash: 0,
+            accent: def.accent,
+          });
+        } else {
+          // Peaceful / Support buildings (dimmed cleanly in render so turrets, HQ & heroes pop!)
+          this.buildings.push({
+            uid: item.uid,
+            defId: item.defId,
+            name: def.name,
+            x: mapped.x,
+            y: mapped.y,
+            w: Math.max(24, Math.min(54, mapped.w)),
+            h: Math.max(24, Math.min(54, mapped.h)),
+            level: Math.max(1, item.level || 1),
+            specId: item.specId,
+            fillRatio: 0.5,
+            hp: maxHp,
+            maxHp,
+            alive: true,
+            destroyed: false,
+            isCommandCenter: false,
+            isTurret: false,
+            clusterId: cid++,
+            fireCd: 0,
+            aimAngle: -Math.PI / 2,
+            hitFlash: 0,
+            muzzleFlash: 0,
+            accent: def.accent,
+          });
+        }
+      }
+
+      // Validate finite positive HP on all non-trap structures & apply initial building auras
+      for (const b of this.buildings) {
+        if (!b.isTrap) {
+          if (!Number.isFinite(b.maxHp) || b.maxHp <= 0) b.maxHp = 280;
+          if (!Number.isFinite(b.hp) || b.hp <= 0) b.hp = b.maxHp;
+          b.destroyed = false;
+        }
+      }
+      this.recalculateStructureAuras(true);
+      this.computeFlowField();
+      return;
+    }
+
+    const ccX = BDA_WORLD_W / 2;
+    const ccY = BDA_WORLD_H - 84;
     // 1. Command Center strictly at the bottom center (square 112x112)
     this.buildings.push({
       uid: 'command_center',
@@ -3913,8 +4208,23 @@ export class BaseDefenseActionEngine {
       if (mh.muzzleFlash > 0) mh.muzzleFlash = Math.max(0, mh.muzzleFlash - dt * 7);
       const patrolX = mh.homeX + Math.sin(this.elapsedSec * 1.1 + mh.homeX) * 34;
       const patrolY = mh.homeY + Math.cos(this.elapsedSec * 0.9 + mh.homeY) * 16;
+      const prevX = mh.x;
+      const prevY = mh.y;
       mh.x += (patrolX - mh.x) * Math.min(1, dt * 3.5);
       mh.y += (patrolY - mh.y) * Math.min(1, dt * 3.5);
+      const movedX = mh.x - prevX;
+      const movedY = mh.y - prevY;
+      const movedDist = Math.hypot(movedX, movedY);
+      const strideFactor = mh.kind === 'titan' ? 0.19 : mh.kind === 'valkyrie' ? 0.23 : 0.21;
+      if (movedDist > 0.05) {
+        mh.walkPhase = ((mh.walkPhase || 0) + movedDist * strideFactor) % 6;
+        mh.moveBlend = 1;
+        if (Math.abs(movedX) > 0.02) {
+          mh.facingLeft = movedX < 0;
+        }
+      } else {
+        mh.moveBlend = 0;
+      }
 
       const levelMult = 1 + (mh.level - 1) * 0.12;
       const allyDps = Math.max(18, this.heroEffectiveDps * 0.14 * levelMult * this.garrisonDmgMult);
@@ -5967,6 +6277,11 @@ export class BaseDefenseActionEngine {
 
     const outcome: BaseDefenseOutcome = {
       victory,
+      defeatReason: victory
+        ? undefined
+        : this.heroLives <= 0 && ccHpPercent > 0
+          ? 'hero_lives'
+          : 'hq_destroyed',
       siegeLevel: this.siegeLevel,
       ccHpPercent,
       structuresIntact: structuresAlive,
@@ -6060,7 +6375,14 @@ export class BaseDefenseActionEngine {
         : null,
       bannerText: this.bannerTimer > 0 ? this.bannerText : '',
       elapsedSec: this.elapsedSec,
+      overviewZoom: this.overviewZoom,
     });
+  }
+
+  public toggleOverviewZoom(): boolean {
+    this.overviewZoom = !this.overviewZoom;
+    this.emitHud();
+    return this.overviewZoom;
   }
 
   // ==================== RENDER ====================
@@ -6086,8 +6408,8 @@ export class BaseDefenseActionEngine {
     ctx.fillStyle = '#03060E';
     ctx.fillRect(0, 0, cw, ch);
 
-    // Zoomed-out tactical viewport (~18% wider view around Hero)
-    const viewWorldW = Math.min(BDA_WORLD_W, 535);
+    // Zoomed-out tactical viewport (or full-arena Overview when toggled by player)
+    const viewWorldW = this.overviewZoom ? BDA_WORLD_W : Math.min(BDA_WORLD_W, 600);
     const scale = cw / viewWorldW;
     const viewWorldH = ch / scale;
 
@@ -6488,6 +6810,9 @@ export class BaseDefenseActionEngine {
         time: this.elapsedSec,
         muzzleFlash: mh.muzzleFlash,
         showBadge: false,
+        isMoving: (mh.moveBlend ?? 0) > 0.5,
+        walkPhase: mh.walkPhase || 0,
+        facingLeft: mh.facingLeft,
       });
     }
 
@@ -7083,11 +7408,11 @@ export class BaseDefenseActionEngine {
       ctx.restore();
     }
 
-    // ==================== CIRCULAR LOCAL RADAR (TOP-RIGHT, CENTERED ON HERO) ====================
+    // ==================== CIRCULAR LOCAL RADAR (TOP-RIGHT, COMPACT 72px) ====================
     {
-      const radarR = 50 * dpr; // 100px diameter
-      const rCx = cw - radarR - 12 * dpr;
-      const rCy = radarR + 12 * dpr;
+      const radarR = 36 * dpr; // 72px diameter — stays clear of turrets & wave arrows
+      const rCx = cw - radarR - 10 * dpr;
+      const rCy = radarR + 10 * dpr;
       const radarWorldRange = viewWorldW * 1.18; // ~2.36x visible screen diameter
       const worldToRadar = radarR / radarWorldRange;
       const centerWorldX = this.heroRespawnTimer > 0 ? activeCamX : this.heroX;
@@ -7427,6 +7752,18 @@ export class BaseDefenseActionEngine {
         ctx.restore();
       }
     } else {
+      // Soft visual separation: clearly dim peaceful buildings so combat turrets, HQ & heroes pop immediately
+      const isCombatStructure =
+        b.isCommandCenter ||
+        b.isTurret ||
+        b.isTrap ||
+        b.defId === 'dome_generator' ||
+        b.defId === 'overclock_tower' ||
+        b.defId === 'early_warning_radar';
+      if (!isCombatStructure) {
+        ctx.save();
+        ctx.globalAlpha = 0.6;
+      }
       drawBaseStructureCanvas(ctx, {
         defId: b.defId,
         x: x0,
@@ -7445,19 +7782,7 @@ export class BaseDefenseActionEngine {
         hasShield: Boolean(b.hasShield && (b.shieldHp || 0) > 0),
         defenseMode: true,
       });
-
-      // Soft visual separation: subtly mute peaceful buildings so combat turrets & heroes pop immediately
-      const isCombatStructure =
-        b.isCommandCenter ||
-        b.isTurret ||
-        b.isTrap ||
-        b.defId === 'dome_generator' ||
-        b.defId === 'overclock_tower' ||
-        b.defId === 'early_warning_radar';
       if (!isCombatStructure) {
-        ctx.save();
-        ctx.fillStyle = 'rgba(8, 13, 26, 0.22)';
-        ctx.fillRect(x0 + 2, y0 + 2, b.w - 4, b.h - 4);
         ctx.restore();
       }
 

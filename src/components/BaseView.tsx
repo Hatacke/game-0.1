@@ -396,7 +396,8 @@ export const BaseView: React.FC<BaseViewProps> = ({
       ? RESOURCE_HINTS.find((h) => h.id === activeHintId)
       : undefined;
 
-  const effectiveSiegeLevel = Math.max(1, Math.min(selectedSiegeLevel, Math.max(1, base.siegeLevel)));
+  const maxSelectableSiege = adminUnlockAll ? Math.max(30, base.siegeLevel) : Math.max(1, base.siegeLevel);
+  const effectiveSiegeLevel = Math.max(1, Math.min(selectedSiegeLevel, maxSelectableSiege));
   const earlyRadarLvSum = gridItems
     .filter((i) => i.defId === 'early_warning_radar' && i.level >= 1)
     .reduce((sum, i) => sum + i.level, 0);
@@ -565,9 +566,44 @@ export const BaseView: React.FC<BaseViewProps> = ({
           </div>
         </div>
 
-        {/* Row 2: Compact 3-Column Base-Specific Resources (Plasma, Nanites, Energy MW) — no duplicate Alloy, hidden on Drones & Siege */}
+        {/* Row 2: Compact Base Resources (Alloy on <410px + Plasma, Nanites, Energy MW) */}
         {(subTab === 'grid' || subTab === 'lab') && (
-          <div className="mt-1 grid grid-cols-3 gap-1">
+          <div className="mt-1 grid grid-cols-4 gap-1 min-[410px]:grid-cols-3">
+            {/* Alloy (shown here on <410px where global top bar hides it to avoid overlap) */}
+            <button
+              type="button"
+              onClick={() => {
+                soundEngine.uiClick();
+                setActiveHintId((v) => (v === 'alloy' ? null : 'alloy'));
+              }}
+              title={`Сплав: ${progress.alloy || 0}`}
+              className={`flex min-h-[40px] flex-col justify-center rounded-xl border px-1.5 py-1 text-left transition-all active:scale-[0.97] min-[410px]:hidden ${
+                activeHintId === 'alloy'
+                  ? 'border-amber-400/65 bg-amber-500/18'
+                  : 'border-[#E2EEFF]/16 bg-[#081326]/88 hover:bg-[#111E3A]'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-1 whitespace-nowrap">
+                <ResourceIcon type="alloy" size={12} />
+                <span className="font-mono-num truncate text-micro font-bold tabular-nums text-amber-200">
+                  {(progress.alloy || 0) >= 10000
+                    ? `${Math.floor((progress.alloy || 0) / 1000)}k`
+                    : (progress.alloy || 0) >= 1000
+                      ? `${((progress.alloy || 0) / 1000).toFixed(1)}k`
+                      : progress.alloy || 0}
+                </span>
+              </div>
+              <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-[#182747]">
+                <div
+                  className="h-full rounded-full transition-all"
+                  style={{
+                    width: `${Math.max(4, Math.min(100, Math.round(((progress.alloy || 0) / Math.max(1, storageCaps.alloy)) * 100)))}%`,
+                    backgroundColor: (progress.alloy || 0) / Math.max(1, storageCaps.alloy) >= 0.92 ? '#FB7185' : '#F59E0B',
+                  }}
+                />
+              </div>
+            </button>
+
             {/* Plasma */}
             <button
               type="button"
@@ -647,7 +683,8 @@ export const BaseView: React.FC<BaseViewProps> = ({
               }`}
             >
               <div className="flex items-center justify-between gap-0.5 whitespace-nowrap">
-                <span className="text-micro font-bold normal-case text-[#9BB0D4]">МВт</span>
+                <Zap className="h-3 w-3 shrink-0 text-cyan-300 min-[410px]:hidden" />
+                <span className="hidden text-micro font-bold normal-case text-[#9BB0D4] min-[410px]:inline">МВт</span>
                 <span className={`font-mono-num truncate text-micro font-bold tabular-nums ${energyTextClass}`}>
                   {energyStats.used}/{energyStats.produced}
                 </span>
@@ -1980,15 +2017,16 @@ export const BaseView: React.FC<BaseViewProps> = ({
                         <ChevronLeft className="h-4 w-4" />
                       </button>
                       <span className="px-1 font-mono-num text-xs font-bold tabular-nums text-rose-100 whitespace-nowrap">
-                        Осада {effectiveSiegeLevel}/{Math.max(1, base.siegeLevel)}
+                        Осада {effectiveSiegeLevel}/{adminUnlockAll ? Math.max(30, base.siegeLevel) : Math.max(1, base.siegeLevel)}
                       </span>
                       <button
                         type="button"
                         aria-label="Следующий уровень осады"
-                        disabled={effectiveSiegeLevel >= Math.max(1, base.siegeLevel)}
+                        disabled={effectiveSiegeLevel >= (adminUnlockAll ? Math.max(30, base.siegeLevel) : Math.max(1, base.siegeLevel))}
                         onClick={() => {
                           soundEngine.uiClick();
-                          setSelectedSiegeLevel((lv) => Math.min(Math.max(1, base.siegeLevel), lv + 1));
+                          const maxLv = adminUnlockAll ? Math.max(30, base.siegeLevel) : Math.max(1, base.siegeLevel);
+                          setSelectedSiegeLevel((lv) => Math.min(maxLv, lv + 1));
                         }}
                         className="flex h-10 w-10 items-center justify-center text-rose-200 disabled:opacity-35"
                       >

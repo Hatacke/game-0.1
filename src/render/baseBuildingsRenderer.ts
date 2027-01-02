@@ -1,5 +1,12 @@
 import { formatDuration } from '../data/baseGridConfig';
 import {
+  BuildingVisualTier,
+  getBuildingSprite,
+  getBuildingVisualTier,
+  hasCustomTierSprite,
+} from './buildingSprites';
+import { getHeroSprite, getHeroWalkSheet } from './heroSprites';
+import {
   BaseConstructionRenderState,
   BaseOutpostTerrainOptions,
   BaseStructureRenderOptions,
@@ -47,6 +54,191 @@ export type {
   BaseConstructionRenderState,
 };
 export { drawBaseOutpostTerrain };
+
+/**
+ * Реестр зданий с чистой 4-тировой эволюцией («рост масштаба 1.00× / 1.05× / 1.10× / 1.15× + ровно 1 выразительная деталь на ступень»,
+ * без свечения и визуального шума). Командный Центр использует свои отдельные тир-спрайты `_t2.._t4`,
+ * Энергостены — 4-тировый авто-тайлинг, Ловушки — масштабирование + утолщение обода.
+ */
+const TIER_EVOLVED_BUILDING_IDS = new Set<RenderableStructureId>([
+  // Экономика
+  'alloy_factory',
+  'energy_reactor',
+  'plasma_synthesizer',
+  'nano_incubator',
+  'diamond_mine',
+  'alloy_storage',
+  'plasma_storage',
+  'nanite_bunker',
+  // Инфраструктура
+  'synthesis_lab',
+  'expedition_hangar',
+  'consumables_workshop',
+  'weapon_forge',
+  'radar_array',
+  // Оборона
+  'turret_perimeter',
+  'mortar_battery',
+  'laser_tower',
+  'cryo_tower',
+  'flame_bunker',
+  'rail_tower',
+  'tesla_coil',
+  'early_warning_radar',
+  'overclock_tower',
+  'inferno_emitter',
+  'dome_generator',
+  // Посты Героев
+  'hero_post_titan',
+  'hero_post_valkyrie',
+  'hero_post_nova',
+]);
+
+function getTierAccentColor(defId: RenderableStructureId): string {
+  switch (defId) {
+    case 'alloy_factory':
+    case 'alloy_storage':
+    case 'weapon_forge':
+    case 'mortar_battery':
+    case 'flame_bunker':
+    case 'inferno_emitter':
+    case 'overclock_tower':
+    case 'hero_post_titan':
+      return '#F59E0B';
+    case 'plasma_synthesizer':
+    case 'plasma_storage':
+    case 'tesla_coil':
+    case 'consumables_workshop':
+    case 'hero_post_valkyrie':
+      return '#C084FC';
+    case 'nano_incubator':
+    case 'nanite_bunker':
+    case 'hero_post_nova':
+    case 'expedition_hangar':
+      return '#34D399';
+    default:
+      return '#38BDF8';
+  }
+}
+
+/**
+ * Чистый, нешумный постамент тира (БЕЗ свечения, колец, заклёпок и частиц, 0 ctx.shadowBlur):
+ * - Тир II (Ур. 5–9): ровно 1 деталь — единый утолщённый матово-золотой цоколь-окантовка под основанием.
+ * - Тир III (Ур. 10–14): ровно 1 деталь — массивный двухуровневый постамент с крупным фронтальным щитком-эмблемой.
+ * - Тир IV Омега (Ур. 15): чистый постамент + ровно 1 верхняя деталь — крупный золотой гребень/шпиль вверху силуэта.
+ */
+function drawCleanTierBaseBack(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  u: number,
+  vTier: BuildingVisualTier
+) {
+  const pad = Math.max(2, u * 0.045);
+  const fx = x + pad;
+  const fy = y + pad + h * 0.1;
+  const fw = w - pad * 2;
+  const fh = h - pad * 2 - h * 0.1;
+  const rad = Math.max(4, u * 0.13);
+
+  if (vTier === 2) {
+    // Тир II: единая сплошная матово-золотая окантовка-цоколь под основанием (без сегментов и заклёпок)
+    const plinthH = Math.max(3, u * 0.09);
+    ctx.fillStyle = '#8F621B';
+    roundRectPath(ctx, fx, fy + plinthH * 0.65, fw, fh, rad);
+    ctx.fill();
+
+    ctx.fillStyle = '#1E293B';
+    roundRectPath(ctx, fx, fy, fw, fh - plinthH * 0.25, rad);
+    ctx.fill();
+
+    ctx.strokeStyle = '#D9A441';
+    ctx.lineWidth = Math.max(1.8, u * 0.045);
+    ctx.stroke();
+    return;
+  }
+
+  // Тир III и Тир IV: массивный двухуровневый бронированный постамент
+  const depth = Math.max(4.5, u * (vTier === 4 ? 0.13 : 0.11));
+  const stepIn = Math.max(3, u * 0.075);
+
+  // Нижняя ступень (тёмный сапфир + передняя грань)
+  ctx.fillStyle = '#0F172A';
+  roundRectPath(ctx, fx - 1, fy + depth * 0.55, fw + 2, fh, rad);
+  ctx.fill();
+
+  ctx.fillStyle = '#1E293B';
+  roundRectPath(ctx, fx - 1, fy, fw + 2, fh - depth * 0.3, rad);
+  ctx.fill();
+  ctx.strokeStyle = vTier === 4 ? '#E7B94E' : '#D9A441';
+  ctx.lineWidth = Math.max(1.6, u * 0.04);
+  ctx.stroke();
+
+  // Верхняя ступень постамента
+  ctx.fillStyle = '#28354D';
+  roundRectPath(
+    ctx,
+    fx + stepIn,
+    fy + stepIn * 0.45,
+    fw - stepIn * 2,
+    fh - depth * 0.3 - stepIn * 1.1,
+    Math.max(3, rad * 0.75)
+  );
+  ctx.fill();
+  ctx.strokeStyle = '#0B1220';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+}
+
+/**
+ * Передний акцент тира (строго 1 выразительная деталь, без корон, свечения и частиц):
+ * - Тир III (Ур. 10–14): фронтальный щиток-эмблема с матово-золотой окантовкой по центру передней грани.
+ * - Тир IV Омега (Ур. 15): укрупнённый золотой щиток-эмблема по центру передней грани (без короны сверху!).
+ */
+function drawCleanTierDetailFront(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  _u: number,
+  vTier: BuildingVisualTier,
+  accentColor: string
+) {
+  const cx = x + w / 2;
+
+  if (vTier >= 3) {
+    const isOmega = vTier === 4;
+    const sw = Math.max(isOmega ? 13 : 11, w * (isOmega ? 0.32 : 0.27));
+    const sh = Math.max(isOmega ? 9 : 8, h * (isOmega ? 0.21 : 0.18));
+    const sy = y + h - sh * 0.62;
+
+    ctx.fillStyle = isOmega ? '#1A243A' : '#141D30';
+    ctx.strokeStyle = isOmega ? '#F7D77E' : '#D9A441';
+    ctx.lineWidth = isOmega ? 1.9 : 1.5;
+    ctx.beginPath();
+    ctx.moveTo(cx - sw * 0.5, sy - sh * 0.45);
+    ctx.lineTo(cx + sw * 0.5, sy - sh * 0.45);
+    ctx.lineTo(cx + sw * 0.42, sy + sh * 0.18);
+    ctx.lineTo(cx, sy + sh * 0.55);
+    ctx.lineTo(cx - sw * 0.42, sy + sh * 0.18);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Центральный кристалл ресурса внутри щитка
+    ctx.fillStyle = accentColor;
+    ctx.beginPath();
+    ctx.moveTo(cx, sy - sh * 0.26);
+    ctx.lineTo(cx + sw * 0.22, sy + sh * 0.04);
+    ctx.lineTo(cx, sy + sh * 0.3);
+    ctx.lineTo(cx - sw * 0.22, sy + sh * 0.04);
+    ctx.closePath();
+    ctx.fill();
+  }
+}
 
 function drawConstructionFoundation25D(
   ctx: CanvasRenderingContext2D,
@@ -377,12 +569,14 @@ export function drawBaseStructureCanvas(
     expeditionActive = false,
     mastery,
     showLevelBadge = true,
+    isGhost = false,
   } = opts;
 
   const u = Math.min(w, h);
   const cx = x + w / 2;
   const cy = y + h / 2;
   const effectiveLevel = Math.max(1, level);
+  const vTier: BuildingVisualTier = getBuildingVisualTier(effectiveLevel);
   const tier: 1 | 2 | 3 = effectiveLevel >= 10 ? 3 : effectiveLevel >= 5 ? 2 : 1;
   const role = getVisualRole(defId);
   const flash = hitFlash > 0.05;
@@ -401,8 +595,9 @@ export function drawBaseStructureCanvas(
     ctx.fill();
   }
 
-  // Soft ground ambient glow beneath key buildings (radialGradient, alpha 0.12–0.22)
-  if (!compact && level > 0 && !(construction && construction.isNewBuild)) {
+  // Soft ground ambient glow beneath procedural-only buildings (skipped for crisp raster sprites)
+  const hasRasterSprite = Boolean(getBuildingSprite(defId, effectiveLevel));
+  if (!compact && !hasRasterSprite && level > 0 && !(construction && construction.isNewBuild)) {
     let glowInner: string | null = null;
     let glowOuter = 'rgba(0,0,0,0)';
     let glowRadiusMult = 0.72;
@@ -536,6 +731,92 @@ export function drawBaseStructureCanvas(
   }
 
   const drawMainStructure = () => {
+    // Energy walls use monolithic 2.5D auto-tiling on the grid & in Base Defense
+    // (raster wall sprites remain active as preview icons in Catalog / Inspector)
+    const sprite =
+      defId === 'energy_wall' && !compact ? null : getBuildingSprite(defId, effectiveLevel);
+    if (sprite) {
+      const isHqOrCustomTier =
+        defId === 'command_center' || hasCustomTierSprite(defId, effectiveLevel);
+      const isEvolvedBuilding =
+        !compact &&
+        !isGhost &&
+        !isHqOrCustomTier &&
+        TIER_EVOLVED_BUILDING_IDS.has(defId) &&
+        vTier >= 2 &&
+        level > 0;
+
+      ctx.save();
+      if (isGhost) {
+        ctx.globalAlpha *= 0.65;
+      }
+
+      // 1. Чистая овальная контактная тень под основанием (без свечения и без коробок, 0 ctx.shadowBlur)
+      const shadowScale =
+        isEvolvedBuilding || (defId === 'command_center' && !compact && !isGhost)
+          ? vTier === 4
+            ? 1.1
+            : vTier === 3
+              ? 1.06
+              : vTier === 2
+                ? 1.03
+                : 1.0
+          : 1.0;
+      ctx.fillStyle = 'rgba(7, 12, 24, 0.38)';
+      ctx.beginPath();
+      ctx.ellipse(
+        cx + (compact ? 1 : 2.5),
+        y + h * 0.8,
+        w * 0.4 * shadowScale,
+        h * 0.19 * shadowScale,
+        0,
+        0,
+        Math.PI * 2
+      );
+      ctx.fill();
+
+      // 2. Чистый постамент тира (только для поэтапно включённых зданий, без колец и шума)
+      if (isEvolvedBuilding) {
+        drawCleanTierBaseBack(ctx, x, y, w, h, u, vTier);
+      }
+
+      // 3. Спрайт здания с чётким ростом масштаба по тиру: 1.00× / 1.05× / 1.10× / 1.15×
+      let tierScale = 0.98;
+      if (!compact) {
+        if (isEvolvedBuilding) {
+          tierScale = vTier === 4 ? 1.15 : vTier === 3 ? 1.1 : 1.05;
+        } else if (defId === 'command_center' && level > 0) {
+          tierScale = vTier === 4 ? 1.08 : vTier === 3 ? 1.05 : vTier === 2 ? 1.02 : 0.98;
+        }
+      }
+      const overhangRatio = compact ? 0.02 : isEvolvedBuilding ? 0.045 : 0.03;
+      const drawW = w * tierScale;
+      const drawH = h * tierScale;
+      const drawX = cx - drawW / 2;
+      const drawY = y + h - drawH - h * overhangRatio;
+
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(sprite, drawX, drawY, drawW, drawH);
+
+      // Brief bright impact flash in Base Defense when hit (0 ctx.shadowBlur)
+      if (flash) {
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = 0.36;
+        ctx.drawImage(sprite, drawX, drawY, drawW, drawH);
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.globalAlpha = 1;
+      }
+
+      // 4. Ровно 1 выразительная передняя/верхняя деталь для Тира III и Тира IV (без свечения и частиц)
+      if (isEvolvedBuilding && vTier >= 3) {
+        drawCleanTierDetailFront(ctx, x, y, w, h, u, vTier, getTierAccentColor(defId));
+      }
+
+      ctx.restore();
+      return;
+    }
+
     switch (defId) {
       case 'command_center':
         drawCommandCenter25D(ctx, x, y, w, h, u, tier, time, flash, specId, effectiveLevel);
@@ -573,11 +854,18 @@ export function drawBaseStructureCanvas(
         drawUltLab25D(ctx, x, y, w, h, u, time, flash, tier, effectiveLevel);
         break;
       case 'energy_wall':
-        drawEnergyWall25D(ctx, defId, x, y, w, h, effectiveLevel, time, wallNeighbors, flash);
+        if (isGhost) {
+          ctx.save();
+          ctx.globalAlpha *= 0.65;
+          drawEnergyWall25D(ctx, defId, x, y, w, h, effectiveLevel, time, wallNeighbors, flash);
+          ctx.restore();
+        } else {
+          drawEnergyWall25D(ctx, defId, x, y, w, h, effectiveLevel, time, wallNeighbors, flash);
+        }
         break;
       case 'emp_mine':
       case 'cryo_trap':
-        drawTrap25D(ctx, defId, x, y, w, h, u, time, trapTriggered, flash, tier);
+        drawTrap25D(ctx, defId, x, y, w, h, u, time, trapTriggered, flash, vTier);
         break;
       case 'hero_post_titan':
       case 'hero_post_valkyrie':
@@ -700,6 +988,102 @@ export function drawBaseStructureCanvas(
   ctx.restore();
 }
 
+export interface AnimatedHeroDrawOptions {
+  isMoving: boolean;
+  facingLeft: boolean;
+  walkPhase: number;
+  idleTime: number;
+  flash?: boolean;
+}
+
+/**
+ * Draws a hero using their real 6-frame (960x160) walk sprite sheet when moving,
+ * or their crisp static sprite with subtle calm breathing when standing guard (Idle).
+ * Anchored bottom-center to `(x, y)` (feet point). Strictly 0 `ctx.shadowBlur`.
+ */
+export function drawAnimatedHeroSprite(
+  ctx: CanvasRenderingContext2D,
+  heroId: 'titan' | 'valkyrie' | 'nova',
+  x: number,
+  y: number,
+  size: number,
+  opts: AnimatedHeroDrawOptions
+): boolean {
+  const { isMoving, facingLeft, walkPhase, idleTime, flash = false } = opts;
+  const walkSheet = isMoving ? getHeroWalkSheet(heroId) : null;
+  const idleSprite = getHeroSprite(heroId);
+
+  if (isMoving && walkSheet) {
+    const frameCount = 6;
+    const frameW = Math.floor(walkSheet.naturalWidth / frameCount);
+    const frameH = walkSheet.naturalHeight;
+    const frame = ((Math.floor(walkPhase) % frameCount) + frameCount) % frameCount;
+
+    ctx.save();
+    ctx.translate(x, y);
+    // Nova & Valkyrie walk sheets face RIGHT; Titan's cannon & stride lead toward LEFT -> mirror accordingly
+    const walkArtFacesLeft = heroId === 'titan';
+    const flipWalkX = walkArtFacesLeft ? !facingLeft : facingLeft;
+    if (flipWalkX) {
+      ctx.scale(-1, 1);
+    }
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(
+      walkSheet,
+      frame * frameW,
+      0,
+      frameW,
+      frameH,
+      -size / 2,
+      -size * 0.96,
+      size,
+      size
+    );
+    if (flash) {
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = 0.36;
+      ctx.drawImage(
+        walkSheet,
+        frame * frameW,
+        0,
+        frameW,
+        frameH,
+        -size / 2,
+        -size * 0.96,
+        size,
+        size
+      );
+    }
+    ctx.restore();
+    return true;
+  }
+
+  if (idleSprite) {
+    const phaseOffset = heroId === 'titan' ? 0 : heroId === 'valkyrie' ? 1.8 : 3.6;
+    const breathScaleY = 1 + (0.5 + 0.5 * Math.sin(idleTime * 2.4 + phaseOffset)) * 0.02;
+    // Static titan.webp & valkyrie.webp face left (weapons point left); static nova.webp faces right
+    const idleArtFacesLeft = heroId === 'valkyrie' || heroId === 'titan';
+    const flipX = idleArtFacesLeft ? !facingLeft : facingLeft;
+
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(flipX ? -1 : 1, breathScaleY);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(idleSprite, -size / 2, -size * 0.95, size, size);
+    if (flash) {
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = 0.36;
+      ctx.drawImage(idleSprite, -size / 2, -size * 0.95, size, size);
+    }
+    ctx.restore();
+    return true;
+  }
+
+  return false;
+}
+
 export interface CitadelHeroRenderOptions {
   kind: 'titan' | 'valkyrie' | 'nova';
   x: number;
@@ -713,6 +1097,12 @@ export interface CitadelHeroRenderOptions {
   novaAuraTimer?: number;
   muzzleFlash?: number;
   showBadge?: boolean;
+  /** True while hero is actively moving (plays 6-frame walk sheet) */
+  isMoving?: boolean;
+  /** Continuous walk-cycle frame phase (proportional to distance moved; 0..6 wraps) */
+  walkPhase?: number;
+  /** Optional explicit facing direction so vertical walks don't flicker flipX */
+  facingLeft?: boolean;
 }
 
 export function drawCitadelHeroUnit(
@@ -731,7 +1121,10 @@ export function drawCitadelHeroUnit(
     selected = false,
     novaAuraTimer = 0,
     muzzleFlash = 0,
-    showBadge = true,
+    showBadge = false,
+    isMoving = false,
+    walkPhase = 0,
+    facingLeft,
   } = opts;
   const flash = hitFlash > 0.02;
 
@@ -766,16 +1159,45 @@ export function drawCitadelHeroUnit(
     ctx.restore();
   }
 
-  // Ground shadow
-  ctx.fillStyle = 'rgba(2, 6, 23, 0.62)';
+  // Ground contact shadow (0 ctx.shadowBlur)
+  ctx.fillStyle = 'rgba(7, 12, 24, 0.44)';
   ctx.beginPath();
-  ctx.ellipse(x, y + 3.2, r * 1.05, r * 0.72, 0, 0, Math.PI * 2);
+  ctx.ellipse(x, y + r * 0.66, r * 1.08, r * 0.48, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  // Oriented 2.5D Exo-Soldier (+X is forward, -Y is left, +Y is right)
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.rotate(angle);
+  const spriteSize = r * (kind === 'titan' ? 3.55 : 3.4);
+  const faceLeft = facingLeft !== undefined ? facingLeft : Math.cos(angle) < -0.15;
+  const footY = y + r * 0.72;
+
+  const drawnAnimated = drawAnimatedHeroSprite(ctx, kind, x, footY, spriteSize, {
+    isMoving,
+    facingLeft: faceLeft,
+    walkPhase,
+    idleTime: time,
+    flash,
+  });
+
+  if (drawnAnimated) {
+
+    if (muzzleFlash > 0.02) {
+      const mx = x + Math.cos(angle) * r * 1.15;
+      const my = y + Math.sin(angle) * r * 1.15;
+      const mColor =
+        kind === 'titan'
+          ? `rgba(251, 146, 60, ${Math.min(1, muzzleFlash).toFixed(2)})`
+          : kind === 'valkyrie'
+            ? `rgba(244, 63, 94, ${Math.min(1, muzzleFlash).toFixed(2)})`
+            : `rgba(94, 234, 212, ${Math.min(1, muzzleFlash).toFixed(2)})`;
+      ctx.fillStyle = mColor;
+      ctx.beginPath();
+      ctx.arc(mx, my, r * 0.36 * (0.6 + muzzleFlash * 0.5), 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else {
+    // Oriented 2.5D Exo-Soldier procedural fallback (+X is forward, -Y is left, +Y is right)
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(angle);
 
   if (kind === 'titan') {
     ctx.fillStyle = flash ? '#FFFFFF' : '#1E293B';
@@ -1070,39 +1492,40 @@ export function drawCitadelHeroUnit(
     ctx.fill();
   }
 
-  ctx.restore();
-
-  if (kind === 'nova') {
-    const orbitAngle = time * 2.8;
-    const orbitR = r * 1.52;
-    const dx = x + Math.cos(orbitAngle) * orbitR;
-    const dy = y + Math.sin(orbitAngle) * orbitR;
-    ctx.save();
-    ctx.strokeStyle = 'rgba(52, 211, 153, 0.32)';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(x, y);
-    ctx.lineTo(dx, dy);
-    ctx.stroke();
-
-    ctx.translate(dx, dy);
-    ctx.rotate(orbitAngle + Math.PI / 2);
-    ctx.fillStyle = '#064E3B';
-    ctx.strokeStyle = '#6EE7B7';
-    ctx.lineWidth = 1.1;
-    ctx.beginPath();
-    ctx.moveTo(r * 0.34, 0);
-    ctx.lineTo(-r * 0.22, -r * 0.26);
-    ctx.lineTo(-r * 0.12, 0);
-    ctx.lineTo(-r * 0.22, r * 0.26);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = '#A7F3D0';
-    ctx.beginPath();
-    ctx.arc(0, 0, r * 0.11, 0, Math.PI * 2);
-    ctx.fill();
     ctx.restore();
+
+    if (kind === 'nova') {
+      const orbitAngle = time * 2.8;
+      const orbitR = r * 1.52;
+      const dx = x + Math.cos(orbitAngle) * orbitR;
+      const dy = y + Math.sin(orbitAngle) * orbitR;
+      ctx.save();
+      ctx.strokeStyle = 'rgba(52, 211, 153, 0.32)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(dx, dy);
+      ctx.stroke();
+
+      ctx.translate(dx, dy);
+      ctx.rotate(orbitAngle + Math.PI / 2);
+      ctx.fillStyle = '#064E3B';
+      ctx.strokeStyle = '#6EE7B7';
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.moveTo(r * 0.34, 0);
+      ctx.lineTo(-r * 0.22, -r * 0.26);
+      ctx.lineTo(-r * 0.12, 0);
+      ctx.lineTo(-r * 0.22, r * 0.26);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#A7F3D0';
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.11, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
   }
 
   if (shieldHp > 0) {

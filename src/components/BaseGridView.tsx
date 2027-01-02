@@ -1,5 +1,14 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  getBuildingSpriteUrl,
+  getBuildingVisualTier,
+  getBuildingVisualTierMeta,
+  hasBuildingSprite,
+  onBuildingSpriteLoaded,
+  preloadBuildingSprites,
+} from '../render/buildingSprites';
+import { preloadHeroSprites } from '../render/heroSprites';
+import {
   ArrowRightLeft,
   ArrowUpCircle,
   Check,
@@ -172,7 +181,8 @@ const SEEN_TAB_CC_KEY = 'rubezh_base_seen_tab_cc_v1';
 function getAutoZoomForStage(stage: number): number {
   const bounds = getUnlockedBounds(stage);
   const raw = WORLD_PX / ((bounds.size + 0.4) * CELL_PX);
-  return Math.max(0.95, Math.min(2.05, Number(raw.toFixed(2))));
+  // Start with a lush Clash-of-Clans close-up (~135% minimum) focused on HQ & nearby buildings
+  return Math.max(1.35, Math.min(2.05, Number(raw.toFixed(2))));
 }
 
 const PRIORITY_LABELS: Record<TurretFirePriority, string> = {
@@ -229,56 +239,84 @@ const StructureThumb: React.FC<{ defId: GridStructureId; size?: number; level?: 
   level = 1,
 }) => {
   const ref = useRef<HTMLCanvasElement | null>(null);
+  const [imgFailed, setImgFailed] = useState(false);
+  const spriteUrl = !imgFailed && hasBuildingSprite(defId, level) ? getBuildingSpriteUrl(defId, level) : null;
 
   useEffect(() => {
+    setImgFailed(false);
+  }, [defId, level]);
+
+  useEffect(() => {
+    if (spriteUrl) return;
     const canvas = ref.current;
     if (!canvas) return;
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
-    canvas.width = size * dpr;
-    canvas.height = size * dpr;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, size, size);
-    const pad = 2;
-    drawBaseStructureCanvas(ctx, {
-      defId,
-      x: pad,
-      y: pad,
-      w: size - pad * 2,
-      h: size - pad * 2,
-      level,
-      time: 1.2,
-      compact: true,
-      fillRatio:
-        defId === 'alloy_storage' || defId === 'plasma_storage' || defId === 'nanite_bunker'
-          ? 0.62
-          : undefined,
-      wallNeighbors: defId === 'energy_wall' ? { left: true, right: true } : undefined,
-    });
-    // Unified preview with Inspector: draw mini Hero figure over Hero Post pad in Catalog too
-    if (
-      defId === 'hero_post_titan' ||
-      defId === 'hero_post_valkyrie' ||
-      defId === 'hero_post_nova'
-    ) {
-      const heroKind =
-        defId === 'hero_post_titan'
-          ? 'titan'
-          : defId === 'hero_post_valkyrie'
-            ? 'valkyrie'
-            : 'nova';
-      drawCitadelHeroUnit(ctx, {
-        kind: heroKind,
-        x: size * 0.5,
-        y: size * 0.52,
-        r: Math.max(7, size * 0.17),
-        angle: -Math.PI / 2,
+    const renderCanvas = () => {
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      canvas.width = size * dpr;
+      canvas.height = size * dpr;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, size, size);
+      const pad = 2;
+      drawBaseStructureCanvas(ctx, {
+        defId,
+        x: pad,
+        y: pad,
+        w: size - pad * 2,
+        h: size - pad * 2,
+        level,
         time: 1.2,
-        shieldHp: heroKind === 'titan' ? 1 : 0,
+        compact: true,
+        fillRatio:
+          defId === 'alloy_storage' || defId === 'plasma_storage' || defId === 'nanite_bunker'
+            ? 0.62
+            : undefined,
+        wallNeighbors: defId === 'energy_wall' ? { left: true, right: true } : undefined,
       });
-    }
-  }, [defId, size, level]);
+      // Unified preview with Inspector: draw mini Hero figure over Hero Post pad in Catalog too
+      if (
+        defId === 'hero_post_titan' ||
+        defId === 'hero_post_valkyrie' ||
+        defId === 'hero_post_nova'
+      ) {
+        const heroKind =
+          defId === 'hero_post_titan'
+            ? 'titan'
+            : defId === 'hero_post_valkyrie'
+              ? 'valkyrie'
+              : 'nova';
+        drawCitadelHeroUnit(ctx, {
+          kind: heroKind,
+          x: size * 0.5,
+          y: size * 0.52,
+          r: Math.max(7, size * 0.17),
+          angle: -Math.PI / 2,
+          time: 1.2,
+          shieldHp: heroKind === 'titan' ? 1 : 0,
+        });
+      }
+    };
+    renderCanvas();
+    return onBuildingSpriteLoaded(renderCanvas);
+  }, [defId, size, level, spriteUrl]);
+
+  if (spriteUrl) {
+    return (
+      <div
+        style={{ width: size, height: size }}
+        className="flex shrink-0 items-center justify-center overflow-hidden rounded-xl border border-slate-700/80 bg-[#070E1C] p-0.5"
+      >
+        <img
+          src={spriteUrl}
+          alt=""
+          draggable={false}
+          onError={() => setImgFailed(true)}
+          className="h-full w-full object-contain"
+        />
+      </div>
+    );
+  }
 
   return (
     <canvas
@@ -338,6 +376,29 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
   const [buildModalOpen, setBuildModalOpen] = useState(false);
   const [resetModalOpen, setResetModalOpen] = useState(false);
 
+  const heroWalkersRef = useRef<
+    Map<
+      string,
+      {
+        x: number;
+        y: number;
+        path: Array<{ x: number; y: number }>;
+        pauseTimer: number;
+        angle: number;
+        facingLeft: boolean;
+        walkPhase: number;
+        moveBlend: number;
+        dustPuffs: Array<{ x: number; y: number; life: number; maxLife: number }>;
+        lastTSec: number;
+      }
+    >
+  >(new Map());
+
+  useEffect(() => {
+    preloadBuildingSprites();
+    preloadHeroSprites();
+  }, []);
+
   useEffect(() => {
     onBuildModeChange?.(buildModalOpen || mode === 'place');
     return () => {
@@ -394,8 +455,24 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
   });
 
   // Единый контроллер камеры (zoom / panX / panY / инерция в ref без React-ререндеров на каждый пиксель)
-  const initialZoom = getAutoZoomForStage(expansionStage);
+  // Сохраняем пользовательский зум между переключениями подвкладок Базы (Сетка ↔ Дроны / Оборона)
+  const initialZoom = (() => {
+    try {
+      const saved = typeof sessionStorage !== 'undefined' ? Number(sessionStorage.getItem('rubezh_base_zoom_v1')) : NaN;
+      if (Number.isFinite(saved) && saved >= 0.75 && saved <= 2.4) return saved;
+    } catch {
+      // ignore
+    }
+    return getAutoZoomForStage(expansionStage);
+  })();
   const [zoom, setZoom] = useState<number>(initialZoom);
+  useEffect(() => {
+    try {
+      sessionStorage.setItem('rubezh_base_zoom_v1', String(zoom));
+    } catch {
+      // ignore
+    }
+  }, [zoom]);
   const cameraRef = useRef<{
     zoom: number;
     panX: number;
@@ -432,6 +509,10 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
   const collectTextsRef = useRef<FloatingCollectText[]>([]);
   const completionFlashesRef = useRef<Map<string, number>>(new Map());
   const prevConstructingRef = useRef<Map<string, number>>(new Map());
+  const prevLevelsRef = useRef<Map<string, number>>(new Map());
+  const evolutionBurstsRef = useRef<
+    Array<{ wx: number; wy: number; radius: number; timer: number; duration: number }>
+  >([]);
 
   // Multi-touch pinch-to-zoom + 2-finger pan tracking
   const activePointersRef = useRef<Map<number, { x: number; y: number }>>(new Map());
@@ -540,18 +621,45 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
   const activeBuilders = getActiveBuildersCount(gridItems, now);
   const freeBuilders = Math.max(0, maxBuilders - activeBuilders);
 
-  // Detect construction completions to trigger golden flash + "УР. X ГОТОВО!" floating text
+  // Detect construction completions & tier evolutions (Lv. 5 / 10 / 15) to trigger golden burst + floating text
   useEffect(() => {
     const prevMap = prevConstructingRef.current;
+    const prevLvMap = prevLevelsRef.current;
     const nextMap = new Map<string, number>();
+    const nextLvMap = new Map<string, number>();
+    const initialized = prevLvMap.size > 0;
 
     for (const item of gridItems) {
+      nextLvMap.set(item.uid, item.level);
+      const prevLv = prevLvMap.get(item.uid);
+      const evolvedTier =
+        initialized &&
+        typeof prevLv === 'number' &&
+        item.level > prevLv &&
+        getBuildingVisualTier(item.level) > getBuildingVisualTier(prevLv);
+
       if (typeof item.constructionEndTime === 'number' && item.constructionEndTime > 0) {
         nextMap.set(item.uid, item.constructionTargetLevel ?? item.level + 1);
-      } else if (prevMap.has(item.uid)) {
+      } else if (prevMap.has(item.uid) || evolvedTier) {
         const expectedLv = prevMap.get(item.uid) || item.level;
         if (item.level >= expectedLv && item.level >= 1) {
           completionFlashesRef.current.set(item.uid, 1.0);
+          const wx = (item.x + item.width / 2) * CELL_PX;
+          const wy = (item.y + item.height / 2) * CELL_PX;
+          const tierMeta = getBuildingVisualTierMeta(item.level);
+
+          if (evolvedTier && tierMeta.evolutionBanner) {
+            if (evolutionBurstsRef.current.length < 6) {
+              evolutionBurstsRef.current.push({
+                wx,
+                wy,
+                radius: Math.max(item.width, item.height) * CELL_PX * 0.72,
+                timer: 0,
+                duration: 1.35,
+              });
+            }
+          }
+
           const canvas = canvasRef.current;
           if (canvas) {
             const rect = canvas.getBoundingClientRect();
@@ -559,17 +667,24 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
             const displayH = Math.max(240, rect.height || WORLD_PX);
             const baseScale = Math.min(displayW, displayH) / WORLD_PX;
             const cam = cameraRef.current;
-            const wx = (item.x + item.width / 2) * CELL_PX;
-            const wy = item.y * CELL_PX;
-            const sx = displayW / 2 + cam.panX + (wx - WORLD_PX / 2) * (baseScale * cam.zoom);
-            const sy = displayH / 2 + cam.panY + (wy - WORLD_PX / 2) * (baseScale * cam.zoom) - 10;
+            const rawSx = displayW / 2 + cam.panX + (wx - WORLD_PX / 2) * (baseScale * cam.zoom);
+            const rawSy =
+              displayH / 2 + cam.panY + (item.y * CELL_PX - WORLD_PX / 2) * (baseScale * cam.zoom) - 10;
+            const sx = Math.max(88, Math.min(displayW - 88, rawSx));
+            const sy = Math.max(28, Math.min(displayH - 96, rawSy));
+            // Replace any previous nearby evolution/upgrade banner so fast upgrades never stack overlapping text
+            collectTextsRef.current = collectTextsRef.current.filter(
+              (ft) => Math.hypot(ft.x - sx, ft.y - sy) > 56
+            );
             collectTextsRef.current.push({
               x: sx,
               y: sy,
-              text: `УР. ${item.level} ГОТОВО!`,
-              color: '#FDE047',
+              text: evolvedTier && tierMeta.evolutionBanner
+                ? tierMeta.evolutionBanner
+                : `УР. ${item.level} ГОТОВО!`,
+              color: evolvedTier ? '#FDE047' : '#FDE047',
               timer: 0,
-              duration: 1.55,
+              duration: evolvedTier ? 2.0 : 1.55,
             });
           }
         }
@@ -577,6 +692,7 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
     }
 
     prevConstructingRef.current = nextMap;
+    prevLevelsRef.current = nextLvMap;
   }, [gridItems]);
 
   const energyStats = useMemo(
@@ -818,17 +934,47 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
     zoomAroundScreenPoint(nextZoom, displayW / 2, displayH / 2);
   };
 
+  const initialHqCenteredRef = useRef(false);
+
+  const getHqFocusPan = (targetZoom: number): { panX: number; panY: number } => {
+    const canvas = canvasRef.current;
+    const hq = gridItems.find((it) => it.defId === 'command_center');
+    if (!canvas || !hq) return { panX: 0, panY: -24 };
+    const displayW = canvas.clientWidth || 380;
+    const displayH = canvas.clientHeight || 520;
+    const baseScale = Math.min(displayW, displayH) / WORLD_PX;
+    const activeScale = baseScale * targetZoom;
+    const hqWx = (hq.x + hq.width / 2) * CELL_PX;
+    const hqWy = (hq.y + hq.height / 2) * CELL_PX;
+    return {
+      panX: (WORLD_PX / 2 - hqWx) * activeScale,
+      panY: (WORLD_PX / 2 - hqWy) * activeScale - 24,
+    };
+  };
+
+  useEffect(() => {
+    if (initialHqCenteredRef.current) return;
+    const canvas = canvasRef.current;
+    if (!canvas || !canvas.clientWidth) return;
+    initialHqCenteredRef.current = true;
+    const cam = cameraRef.current;
+    const { panX, panY } = getHqFocusPan(cam.zoom);
+    cam.panX = panX;
+    cam.panY = panY;
+  }, [gridItems]);
+
   const resetCamera = () => {
     soundEngine.uiClick();
     const targetZoom = getAutoZoomForStage(expansionStage);
+    const { panX, panY } = getHqFocusPan(targetZoom);
     const cam = cameraRef.current;
     cam.vx = 0;
     cam.vy = 0;
     cam.targetAnim = {
       active: true,
       targetZoom,
-      targetPanX: 0,
-      targetPanY: 0,
+      targetPanX: panX,
+      targetPanY: panY,
     };
   };
 
@@ -1014,7 +1160,7 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
       if (built) {
         soundEngine.buildStart();
         const nextCount = (countsByDef.energy_wall || 0) + 1;
-        if (nextCount >= getStructureMaxCount('energy_wall', ccLevel, expansionStage)) {
+        if (!adminFreeBuild && nextCount >= getStructureMaxCount('energy_wall', ccLevel, expansionStage)) {
           setMode('inspect');
           setPlacingDefId(null);
         }
@@ -1308,8 +1454,8 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
       // Render in crisp CSS pixel space scaled by DPR
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-      // Deep noble indigo-graphite outpost backdrop filling entire rectangular viewport
-      ctx.fillStyle = '#080E1E';
+      // Outer locked outpost backdrop matching drawBaseOutpostTerrain
+      ctx.fillStyle = '#131E34';
       ctx.fillRect(0, 0, displayW, displayH);
 
       ctx.save();
@@ -1547,8 +1693,8 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                 ? d.storageFillRatios.nanites
                 : undefined;
 
-        const defaultZoomForStage = getAutoZoomForStage(d.expansionStage);
-        const showLevelBadgesByZoom = cam.zoom >= Math.max(1.35, defaultZoomForStage + 0.25);
+        // Only show level badge for the actively selected/dragged building (zero clutter over 2.5D sprites)
+        const showLevelBadgeNow = isSel || isBeingDragged;
 
         // Category-based color-coded footprint frame & soft glow (0 ctx.shadowBlur for 60 FPS)
         const itemDef = getGridStructureById(item.defId);
@@ -1561,7 +1707,7 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
               ? { fill: 'rgba(251, 113, 133, 0.15)', stroke: 'rgba(251, 113, 133, 0.72)', corner: '#FB7185' }
               : { fill: 'rgba(56, 236, 200, 0.14)', stroke: 'rgba(56, 236, 200, 0.70)', corner: '#38BDF8' };
 
-        if (!isBeingDragged) {
+        if (!isBeingDragged && !hasBuildingSprite(item.defId, item.level)) {
           const pad = isWall ? 0.5 : 1;
           const overviewBoost = cam.zoom <= 1.25 ? 1 : 0.72;
           ctx.save();
@@ -1610,7 +1756,7 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
           specId: item.specId,
           overclocked: oc,
           selected: isSel || isBeingDragged,
-          showLevelBadge: showLevelBadgesByZoom || isSel || isBeingDragged,
+          showLevelBadge: showLevelBadgeNow,
           fillRatio: itemFillRatio,
           construction: constructionRender,
           completionFlash: compFlash,
@@ -1717,33 +1863,333 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
         }
       }
 
-      // Render Heroes patrolling around their completed Hero Posts on Base
-      for (const item of orderedItems) {
-        if (item.level <= 0) continue;
+      // Render Heroes walking around the Base along open corridors between buildings
+      const activeHeroPosts = orderedItems.filter((item) => {
+        if (item.level <= 0) return false;
         const def = getGridStructureById(item.defId);
-        if (!def.isHeroPost || !def.heroInfo) continue;
-        const isBeingDragged = hd.active && hd.uid === item.uid;
-        if (isBeingDragged) continue;
-        const px = item.x * CELL_PX;
-        const py = item.y * CELL_PX;
-        const pw = item.width * CELL_PX;
-        const ph = item.height * CELL_PX;
-        const orbitAng = tSec * 0.65 + item.x * 0.5;
-        const hx = px + pw * 0.5 + Math.cos(orbitAng) * (pw * 0.44);
-        const hy = py + ph * 0.5 + Math.sin(orbitAng) * (ph * 0.44);
-        drawCitadelHeroUnit(ctx, {
-          kind: def.heroInfo.heroKind,
-          x: hx,
-          y: hy,
-          r: 8.5,
-          angle: orbitAng + Math.PI / 2,
-          time: tSec,
-        });
+        if (!def.isHeroPost || !def.heroInfo) return false;
+        if (hd.active && hd.uid === item.uid) return false;
+        return true;
+      });
+
+      if (activeHeroPosts.length > 0) {
+        const bMin = d.unlockedBounds.min;
+        const bMax = d.unlockedBounds.max;
+        const blockedCells = new Uint8Array(GRID_SIZE * GRID_SIZE);
+        for (const it of orderedItems) {
+          if (it.defId === 'emp_mine' || it.defId === 'cryo_trap') continue;
+          for (let gy = it.y; gy < it.y + it.height; gy++) {
+            for (let gx = it.x; gx < it.x + it.width; gx++) {
+              if (gx >= 0 && gx < GRID_SIZE && gy >= 0 && gy < GRID_SIZE) {
+                blockedCells[gy * GRID_SIZE + gx] = 1;
+              }
+            }
+          }
+        }
+
+        const isWalkable = (cx: number, cy: number) =>
+          cx >= bMin &&
+          cx <= bMax &&
+          cy >= bMin &&
+          cy <= bMax &&
+          blockedCells[cy * GRID_SIZE + cx] === 0;
+
+        const findFreeCellNear = (px: number, py: number, pw: number, ph: number) => {
+          const sx = Math.max(bMin, Math.min(bMax, Math.floor(px / CELL_PX)));
+          const sy = Math.max(bMin, Math.min(bMax, Math.floor(py / CELL_PX)));
+          if (isWalkable(sx, sy)) return { cx: sx, cy: sy };
+          const gx0 = Math.floor(px / CELL_PX);
+          const gy0 = Math.floor(py / CELL_PX);
+          const gw = Math.max(1, Math.round(pw / CELL_PX));
+          const gh = Math.max(1, Math.round(ph / CELL_PX));
+          for (let r = 1; r <= 3; r++) {
+            for (let cy = gy0 - r; cy <= gy0 + gh - 1 + r; cy++) {
+              for (let cx = gx0 - r; cx <= gx0 + gw - 1 + r; cx++) {
+                if (isWalkable(cx, cy)) return { cx, cy };
+              }
+            }
+          }
+          return null;
+        };
+
+        const computePatrolPath = (startCx: number, startCy: number): Array<{ x: number; y: number }> => {
+          const total = GRID_SIZE * GRID_SIZE;
+          const parent = new Int16Array(total).fill(-1);
+          const dist = new Int16Array(total).fill(-1);
+          const queue = new Int16Array(total);
+          let head = 0;
+          let tail = 0;
+          const startIdx = startCy * GRID_SIZE + startCx;
+          dist[startIdx] = 0;
+          queue[tail++] = startIdx;
+
+          const candidates: number[] = [];
+          const dirs = [
+            [1, 0],
+            [-1, 0],
+            [0, 1],
+            [0, -1],
+          ];
+
+          while (head < tail) {
+            const cur = queue[head++];
+            const curDist = dist[cur];
+            if (curDist >= 3 && curDist <= 14) {
+              candidates.push(cur);
+            }
+            if (curDist >= 14) continue;
+            const cx = cur % GRID_SIZE;
+            const cy = (cur - cx) / GRID_SIZE;
+            for (let k = 0; k < 4; k++) {
+              const nx = cx + dirs[k][0];
+              const ny = cy + dirs[k][1];
+              if (!isWalkable(nx, ny)) continue;
+              const nIdx = ny * GRID_SIZE + nx;
+              if (dist[nIdx] !== -1) continue;
+              dist[nIdx] = curDist + 1;
+              parent[nIdx] = cur;
+              queue[tail++] = nIdx;
+            }
+          }
+
+          if (candidates.length === 0) return [];
+          const targetIdx = candidates[Math.floor(Math.random() * candidates.length)];
+          const rev: Array<{ x: number; y: number }> = [];
+          let trace = targetIdx;
+          while (trace !== -1 && trace !== startIdx) {
+            const tx = trace % GRID_SIZE;
+            const ty = (trace - tx) / GRID_SIZE;
+            rev.push({ x: (tx + 0.5) * CELL_PX, y: (ty + 0.5) * CELL_PX });
+            trace = parent[trace];
+          }
+          rev.reverse();
+          return rev;
+        };
+
+        const walkers = heroWalkersRef.current;
+        const activeUids = new Set(activeHeroPosts.map((it) => it.uid));
+        for (const uid of walkers.keys()) {
+          if (!activeUids.has(uid)) walkers.delete(uid);
+        }
+
+        // Depth-sort heroes by Y so lower heroes naturally overlap upper ones
+        const heroesToDraw: Array<{
+          kind: SupportHeroKind;
+          x: number;
+          y: number;
+          angle: number;
+          facingLeft: boolean;
+          isMoving: boolean;
+          walkPhase: number;
+          dustPuffs: Array<{ x: number; y: number; life: number; maxLife: number }>;
+        }> = [];
+
+        const seenPatrolKinds = new Set<SupportHeroKind>();
+        for (const item of activeHeroPosts) {
+          const def = getGridStructureById(item.defId);
+          if (!def.heroInfo) continue;
+          const kind = def.heroInfo.heroKind;
+          if (seenPatrolKinds.has(kind)) continue;
+          seenPatrolKinds.add(kind);
+          const px = item.x * CELL_PX;
+          const py = item.y * CELL_PX;
+          const pw = item.width * CELL_PX;
+          const ph = item.height * CELL_PX;
+
+          let w = walkers.get(item.uid);
+          if (!w) {
+            const spawn = findFreeCellNear(px, py, pw, ph);
+            const sx = spawn ? (spawn.cx + 0.5) * CELL_PX : px + pw * 0.5;
+            const sy = spawn ? (spawn.cy + 0.5) * CELL_PX : py + ph + CELL_PX * 0.35;
+            w = {
+              x: sx,
+              y: sy,
+              path: [],
+              pauseTimer: 0.4 + Math.random() * 1.0,
+              angle: 0,
+              facingLeft: false,
+              walkPhase: 0,
+              moveBlend: 0,
+              dustPuffs: [],
+              lastTSec: tSec,
+            };
+            walkers.set(item.uid, w);
+          }
+
+          const dt = Math.max(0, Math.min(0.08, tSec - w.lastTSec));
+          w.lastTSec = tSec;
+
+          // If player built something on top of the hero's current cell, nudge to nearest free cell
+          const curCx = Math.max(bMin, Math.min(bMax, Math.floor(w.x / CELL_PX)));
+          const curCy = Math.max(bMin, Math.min(bMax, Math.floor(w.y / CELL_PX)));
+          if (!isWalkable(curCx, curCy)) {
+            const escape = findFreeCellNear(w.x, w.y, CELL_PX, CELL_PX) ?? findFreeCellNear(px, py, pw, ph);
+            if (escape) {
+              w.x = (escape.cx + 0.5) * CELL_PX;
+              w.y = (escape.cy + 0.5) * CELL_PX;
+              w.path = [];
+            }
+          }
+
+          let isMoving = false;
+          const speedPx = kind === 'valkyrie' ? 44 : kind === 'nova' ? 38 : 30;
+          // Calibrated frame-stride factor: Titan ~6.5 fps, Nova ~8.0 fps, Valkyrie ~9.5 fps
+          const strideFactor = kind === 'titan' ? 0.215 : kind === 'valkyrie' ? 0.215 : 0.21;
+          const prevFrame = Math.floor(w.walkPhase);
+
+          if (w.path.length > 0) {
+            const nextPt = w.path[0];
+            const dx = nextPt.x - w.x;
+            const dy = nextPt.y - w.y;
+            const distToPt = Math.hypot(dx, dy);
+            if (distToPt > 1.0) {
+              const step = Math.min(distToPt, speedPx * dt);
+              const vx = (dx / distToPt) * speedPx;
+              w.x += (dx / distToPt) * step;
+              w.y += (dy / distToPt) * step;
+              w.angle = Math.atan2(dy, dx);
+              if (vx < -0.5) {
+                w.facingLeft = true;
+              } else if (vx > 0.5) {
+                w.facingLeft = false;
+              }
+              w.walkPhase = (w.walkPhase + step * strideFactor) % 6;
+              isMoving = true;
+            }
+            if (distToPt <= speedPx * dt + 1.4) {
+              w.x = nextPt.x;
+              w.y = nextPt.y;
+              w.path.shift();
+              if (w.path.length === 0) {
+                w.pauseTimer = 1.6 + Math.random() * 2.2;
+              }
+            }
+          } else {
+            w.pauseTimer -= dt;
+            if (w.pauseTimer <= 0) {
+              const startCell = isWalkable(curCx, curCy)
+                ? { cx: curCx, cy: curCy }
+                : findFreeCellNear(px, py, pw, ph);
+              if (startCell) {
+                const nextPath = computePatrolPath(startCell.cx, startCell.cy);
+                if (nextPath.length > 0) {
+                  w.path = nextPath;
+                } else {
+                  w.pauseTimer = 1.5;
+                }
+              } else {
+                w.pauseTimer = 1.5;
+              }
+            }
+          }
+
+          if (isMoving) {
+            const curFrame = Math.floor(w.walkPhase);
+            // Spawn subtle dust puff on foot-contact frames (0 and 3)
+            if (curFrame !== prevFrame && (curFrame === 0 || curFrame === 3)) {
+              if (w.dustPuffs.length < 6) {
+                w.dustPuffs.push({
+                  x: w.x + (Math.random() - 0.5) * 4,
+                  y: w.y + 8,
+                  life: 0.34,
+                  maxLife: 0.34,
+                });
+              }
+            }
+          }
+
+          for (let di = w.dustPuffs.length - 1; di >= 0; di--) {
+            w.dustPuffs[di].life -= dt;
+            if (w.dustPuffs[di].life <= 0) {
+              w.dustPuffs.splice(di, 1);
+            }
+          }
+
+          heroesToDraw.push({
+            kind,
+            x: w.x,
+            y: w.y,
+            angle: w.angle,
+            facingLeft: w.facingLeft,
+            isMoving,
+            walkPhase: w.walkPhase,
+            dustPuffs: w.dustPuffs,
+          });
+        }
+
+        heroesToDraw.sort((a, b) => a.y - b.y);
+        for (const h of heroesToDraw) {
+          if (h.dustPuffs.length > 0) {
+            for (const dp of h.dustPuffs) {
+              const frac = Math.max(0, dp.life / dp.maxLife);
+              ctx.fillStyle = `rgba(214, 232, 255, ${(frac * 0.32).toFixed(2)})`;
+              ctx.beginPath();
+              ctx.arc(dp.x, dp.y - (1 - frac) * 2.5, 1.6 + (1 - frac) * 2.2, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          }
+          drawCitadelHeroUnit(ctx, {
+            kind: h.kind,
+            x: h.x,
+            y: h.y,
+            r: 12.5,
+            angle: h.angle,
+            time: tSec,
+            isMoving: h.isMoving,
+            walkPhase: h.walkPhase,
+            facingLeft: h.facingLeft,
+            showBadge: false,
+          });
+        }
       }
 
       // Top-layer floating construction progress & timer plates (never clipped by adjacent roofs)
       for (const tp of timerPlatesToDraw) {
         drawConstructionTimerPlate(ctx, tp.x, tp.y, tp.w, tp.construction, tSec);
+      }
+
+      // Golden Tier Evolution Shockwaves (2 expanding rings + 12 deterministic golden sparks, 0 shadowBlur)
+      const evoBursts = evolutionBurstsRef.current;
+      for (let ei = evoBursts.length - 1; ei >= 0; ei--) {
+        const eb = evoBursts[ei];
+        eb.timer += dt;
+        const p = eb.timer / eb.duration;
+        if (p >= 1) {
+          evoBursts.splice(ei, 1);
+          continue;
+        }
+        const fade = 1 - p;
+        const r1 = eb.radius * (0.45 + p * 1.45);
+        const r2 = eb.radius * (0.25 + Math.max(0, p - 0.12) * 1.25);
+
+        ctx.save();
+        ctx.strokeStyle = `rgba(254, 240, 138, ${(fade * 0.92).toFixed(2)})`;
+        ctx.lineWidth = Math.max(1.2, 3.2 * fade);
+        ctx.beginPath();
+        ctx.arc(eb.wx, eb.wy, r1, 0, Math.PI * 2);
+        ctx.stroke();
+
+        if (p > 0.12) {
+          ctx.strokeStyle = `rgba(245, 158, 11, ${(fade * 0.72).toFixed(2)})`;
+          ctx.lineWidth = Math.max(1, 2.2 * fade);
+          ctx.beginPath();
+          ctx.arc(eb.wx, eb.wy, r2, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+
+        // 12 deterministic golden sparks radiating outward
+        const sparkCount = 12;
+        for (let si = 0; si < sparkCount; si++) {
+          const ang = (si / sparkCount) * Math.PI * 2 + p * 0.45;
+          const dist = eb.radius * (0.3 + p * (1.1 + (si % 3) * 0.22));
+          const sx = eb.wx + Math.cos(ang) * dist;
+          const sy = eb.wy + Math.sin(ang) * dist - p * 14;
+          ctx.fillStyle = si % 2 === 0 ? `rgba(254, 240, 138, ${(fade * 0.95).toFixed(2)})` : `rgba(56, 189, 248, ${(fade * 0.85).toFixed(2)})`;
+          ctx.beginPath();
+          ctx.arc(sx, sy, Math.max(1.1, 2.8 * fade), 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
       }
 
       // Interactive Ghost Placement Preview («Призрак»)
@@ -1809,6 +2255,8 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
           level: 1,
           time: tSec,
           selected: true,
+          isGhost: true,
+          showLevelBadge: false,
           fillRatio: 0.5,
           aimAngle: -Math.PI / 2,
           wallNeighbors:
@@ -2226,7 +2674,7 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
     return (
       <div className="pointer-events-none absolute inset-x-0 bottom-0 z-30 flex justify-center px-2 pb-2">
         <div
-          className="obs-chrome-nav pointer-events-auto flex max-h-[66dvh] w-full flex-col overflow-hidden rounded-2xl border shadow-[0_-14px_40px_rgba(4,10,24,0.92)]"
+          className="obs-chrome-nav pointer-events-auto flex max-h-[60dvh] w-full flex-col overflow-hidden rounded-2xl border shadow-[0_-14px_40px_rgba(4,10,24,0.92)]"
           style={{
             borderColor: underConstruction
               ? 'rgba(250, 232, 151, 0.6)'
@@ -2234,12 +2682,12 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
           }}
         >
           {/* Compact Sticky Header: Icon + Name + Level + Category/Size + Close */}
-          <div className="sticky top-0 z-10 shrink-0 border-b border-[#E2EEFF]/14 bg-[#0D1830]/96 px-3 pb-2 pt-1.5">
+          <div className="sticky top-0 z-10 shrink-0 border-b border-[#E2EEFF]/14 bg-[#0D1830]/96 px-3 pb-2 pt-2">
             <div className="mb-1.5 flex justify-center">
               <div className="h-1 w-8 rounded-full bg-white/20" />
             </div>
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex min-w-0 items-center gap-2">
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex min-w-0 flex-1 items-center gap-2">
                 {selectedDef.isHeroPost && selectedDef.heroInfo ? (
                   <DefenseHeroCanvasPreview kind={selectedDef.heroInfo.heroKind} size={36} />
                 ) : (
@@ -2249,9 +2697,9 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                     level={Math.max(1, selectedItem.level)}
                   />
                 )}
-                <div className="min-w-0">
-                  <div className="flex items-center gap-1.5">
-                    <h3 className="font-display truncate text-[13.5px] font-bold leading-tight text-slate-100">
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                    <h3 className="font-display text-[13px] font-bold leading-snug text-slate-100">
                       {selectedDef.name}
                     </h3>
                     {underConstruction ? (
@@ -2265,6 +2713,24 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                         Ур. {selectedItem.level}/{selectedDef.maxLevel}
                       </span>
                     )}
+                    {selectedItem.level >= 1 && (() => {
+                      const tMeta = getBuildingVisualTierMeta(selectedItem.level);
+                      const badgeCls =
+                        tMeta.tier === 4
+                          ? 'border-amber-300/70 bg-amber-400/20 text-amber-200'
+                          : tMeta.tier === 3
+                            ? 'border-violet-400/50 bg-violet-500/20 text-violet-200'
+                            : tMeta.tier === 2
+                              ? 'border-sky-400/45 bg-sky-500/15 text-sky-200'
+                              : 'border-white/15 bg-slate-900/75 text-slate-300';
+                      return (
+                        <span
+                          className={`shrink-0 rounded border px-1.5 py-px text-[10px] font-extrabold whitespace-nowrap ${badgeCls}`}
+                        >
+                          {tMeta.shortLabel}
+                        </span>
+                      );
+                    })()}
                     <span className="shrink-0 rounded border border-white/10 bg-slate-950/75 px-1 py-px font-mono-num text-[11px] text-slate-400 whitespace-nowrap">
                       {selectedDef.size}×{selectedDef.size}
                     </span>
@@ -2290,7 +2756,7 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
           </div>
 
           {/* Scrollable Compact Middle Body */}
-          <div className="min-h-0 flex-1 space-y-2 overflow-y-auto custom-scroll px-3 py-2">
+          <div className="min-h-0 flex-1 space-y-2 overflow-y-auto overflow-x-hidden custom-scroll px-3 py-2">
             {/* Панель Админа для выбранного здания */}
             {adminMode && (() => {
               const masteryDef = getBuildingMasteryDef(selectedDef.id);
@@ -3390,6 +3856,15 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
 
                 {/* Primary Full-Width Upgrade + Secondary Action Row (zero truncation on 360px) */}
                 <div className="space-y-1.5">
+                  {!isMax &&
+                    (selectedItem.level === 4 ||
+                      selectedItem.level === 9 ||
+                      selectedItem.level === 14) && (
+                      <div className="flex items-center justify-center gap-1.5 rounded-lg border border-amber-400/35 bg-amber-400/10 px-2.5 py-1 text-[11px] font-semibold text-amber-200">
+                        <Sparkles className="h-3.5 w-3.5 shrink-0 text-amber-300" />
+                        <span>Следующий уровень обновит внешний вид здания</span>
+                      </div>
+                    )}
                   <button
                     type="button"
                     disabled={!canUpgrade}
@@ -3883,34 +4358,11 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
             hoverCellRef.current = null;
             setHoverCell(null);
           }}
-          className="block h-full w-full cursor-grab active:cursor-grabbing select-none touch-none bg-[#060A13]"
+          className="block h-full w-full cursor-grab active:cursor-grabbing select-none touch-none bg-[#131E34]"
         />
 
-        {/* FLOATING TOP STRIP: Active Mode, Compact Legend or Guided Onboarding */}
+        {/* FLOATING TOP STRIP: Active Mode or Guided Onboarding */}
         <div className="pointer-events-none absolute inset-x-2.5 top-2 z-10 flex flex-col gap-1.5">
-          {mode === 'inspect' && !draggingUid && !bottomSheetVisible && !storyBuildTarget && (
-            <div
-              aria-label="Легенда категорий построек"
-              className="pointer-events-none inline-flex w-fit max-w-full flex-wrap items-center gap-x-2.5 gap-y-0.5 rounded-xl border border-[#D6E8FF]/18 bg-[#0F1930]/88 px-2.5 py-1 text-[10px] font-semibold text-[#D6E8FF]"
-            >
-              <span className="inline-flex items-center gap-1 whitespace-nowrap">
-                <span className="h-2 w-2 rounded-[3px] border border-[#FAE897] bg-[#FFF7D6]" />
-                <span>Штаб</span>
-              </span>
-              <span className="inline-flex items-center gap-1 whitespace-nowrap">
-                <span className="h-2 w-2 rounded-[3px] border border-[#FBBF24] bg-[#F59E0B]/70" />
-                <span>Добыча</span>
-              </span>
-              <span className="inline-flex items-center gap-1 whitespace-nowrap">
-                <span className="h-2 w-2 rounded-[3px] border border-[#FB7185] bg-[#FB7185]/70" />
-                <span>Оборона</span>
-              </span>
-              <span className="inline-flex items-center gap-1 whitespace-nowrap">
-                <span className="h-2 w-2 rounded-[3px] border border-[#38BDF8] bg-[#38ECC8]/70" />
-                <span>Энергия</span>
-              </span>
-            </div>
-          )}
           {mode === 'place' && placingDefId && placingDefId !== 'energy_wall' && storyBuildTarget && (
             <div className="story-holo-pop pointer-events-none flex items-center justify-center gap-2 rounded-xl border border-amber-300/80 bg-[#0A1324]/95 px-3 py-2 text-center text-xs font-bold text-amber-200 shadow-xl">
               <span>Нажми на свободную клетку рядом со Штабом, чтобы поставить здание!</span>
@@ -4505,13 +4957,10 @@ export const BaseGridView: React.FC<BaseGridViewProps> = ({
                           </span>
                         </div>
 
-                        {/* Live 2.5D Preview with clear 1×1 / 2×2 scale badge */}
+                        {/* Live 2.5D Preview */}
                         <div className="my-2 flex justify-center">
                           <div className="relative">
                             <StructureThumb defId={def.id} size={56} />
-                            <span className="pointer-events-none absolute -bottom-1 -right-1 rounded border border-slate-700 bg-slate-950/95 px-1 py-0.5 font-mono-num text-[11px] font-bold leading-none text-slate-200">
-                              {def.size}×{def.size}
-                            </span>
                             {isLocked && (
                               <div className="absolute inset-0 flex items-center justify-center rounded-xl bg-slate-950/70">
                                 <Lock className="h-5 w-5 text-slate-300" />
